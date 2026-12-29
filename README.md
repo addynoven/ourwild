@@ -1,3 +1,44 @@
 # World creator
 
-Build a small world from above, then drop in and explore. Working title. Engine: Unity.
+Build a small world from above, then drop in and explore. Working title. Engine: Unity 6000.7.1f1 (URP).
+
+Play: `Builds/WorldCreator.x86_64` (double-click).
+
+| Drawing | |
+|---|---|
+| drag | draw |
+| right-drag / middle-drag / wheel | turn / slide / zoom |
+| E | erase on and off |
+| Ctrl+Z / Ctrl+Y | undo / redo |
+| R | new seed |
+| Space | drop in at the pointer |
+| H | hide the help line |
+
+| Walking | |
+|---|---|
+| WASD or arrows, mouse | walk, look |
+| Space | jump; hold in the air to glide |
+| Tab | back to drawing |
+
+The sheet you draw on is the world plane most square-on to the view: from the side strokes go up,
+looking steeply down they spread flat.
+
+## Code
+
+```
+Assets/WorldCreator/
+  App/                start-up only
+  Core/               hash, stroke, config (no Unity)
+  Features/Clay/      strokes into a distance field, undo (no Unity)
+  Features/Town/      lots, houses, roofs, bridges: the rules (no Unity)
+  Features/Scenery/   chunk meshes, shaders, sky, light
+  Features/Studio/    drawing screen, camera, help line, benchmark
+  Features/Explore/   the walker
+  Tests/EditMode/
+```
+
+The rules are ported from Cloud Town. Every decision is a hash of the seed and a name, so the same
+strokes and seed give the same town, and drawing elsewhere changes nothing already there.
+
+Build: menu `World Creator > Build Linux`. Frame times: run the build with `-benchmark <folder>`.
+The scene is empty on purpose; everything is made in code.

@@ -5,6 +5,7 @@
         "WorldCreator.Core",
         "WorldCreator.Clay",
         "WorldCreator.Town",
+        "WorldCreator.Explore",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

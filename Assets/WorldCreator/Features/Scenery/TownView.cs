@@ -19,11 +19,7 @@ namespace WorldCreator.Scenery
         private readonly Transform root;
         private readonly Material material;
 
-        private readonly List<Vector3> positions = new List<Vector3>();
-        private readonly List<Vector3> normals = new List<Vector3>();
-        private readonly List<Color> colors = new List<Color>();
-        private readonly List<Vector4> grow = new List<Vector4>();
-        private readonly List<int> indices = new List<int>();
+        private readonly PrimMesh builder = new PrimMesh();
 
         public TownView()
         {
@@ -70,24 +66,14 @@ namespace WorldCreator.Scenery
 
         private void Build(Mesh mesh, List<GrowingPart> parts)
         {
-            positions.Clear();
-            normals.Clear();
-            colors.Clear();
-            grow.Clear();
-            indices.Clear();
+            builder.Clear();
             foreach (GrowingPart g in parts)
             {
                 Vector3 pivot = Pivot(g.Part);
                 var growth = new Vector4(pivot.x, pivot.y, pivot.z, g.Birth);
-                foreach (Prim p in g.Part.Prims) Append(p, growth);
+                foreach (Prim p in g.Part.Prims) builder.Add(p, growth);
             }
-            mesh.Clear();
-            mesh.SetVertices(positions);
-            mesh.SetNormals(normals);
-            mesh.SetColors(colors);
-            mesh.SetUVs(0, grow);
-            mesh.SetTriangles(indices, 0);
-            mesh.RecalculateBounds();
+            builder.Apply(mesh);
         }
 
         /// <summary>Houses rise from their floor, rocks hang down from their top.</summary>
@@ -105,41 +91,6 @@ namespace WorldCreator.Scenery
                 maxY = Mathf.Max(maxY, p.Y + p.Sy / 2);
             }
             return new Vector3((minX + maxX) / 2, part.Kind == PartKind.Rock ? maxY : minY, (minZ + maxZ) / 2);
-        }
-
-        private void Append(in Prim p, Vector4 growth)
-        {
-            Vector3[] shape = PrimitiveShapes.Get(p.Shape);
-            Color color = new Color32((byte)(p.Color >> 16), (byte)(p.Color >> 8), (byte)p.Color, 255);
-            color = color.linear;
-            color.a = p.Glow ? 1f : 0f;
-            float cos = Mathf.Cos(p.Ry), sin = Mathf.Sin(p.Ry);
-            var centre = new Vector3(p.X, p.Y, p.Z);
-            for (int i = 0; i < shape.Length; i += 3)
-            {
-                Vector3 a = Place(shape[i], p, cos, sin) + centre;
-                Vector3 b = Place(shape[i + 1], p, cos, sin) + centre;
-                Vector3 c = Place(shape[i + 2], p, cos, sin) + centre;
-                Vector3 n = Vector3.Cross(b - a, c - a).normalized; // flat shading: a carved look
-                Vertex(a, n, color, growth);
-                Vertex(b, n, color, growth);
-                Vertex(c, n, color, growth);
-            }
-        }
-
-        private static Vector3 Place(Vector3 v, in Prim p, float cos, float sin)
-        {
-            float x = v.x * p.Sx, z = v.z * p.Sz;
-            return new Vector3(x * cos + z * sin, v.y * p.Sy, -x * sin + z * cos);
-        }
-
-        private void Vertex(Vector3 position, Vector3 normal, Color color, Vector4 growth)
-        {
-            indices.Add(positions.Count);
-            positions.Add(position);
-            normals.Add(normal);
-            colors.Add(color);
-            grow.Add(growth);
         }
     }
 }

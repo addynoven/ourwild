@@ -1,0 +1,10 @@
+{
+    "name": "WorldCreator.Explore",
+    "rootNamespace": "WorldCreator.Explore",
+    "references": [
+        "WorldCreator.Town",
+        "WorldCreator.Scenery",
+        "Unity.InputSystem"
+    ],
+    "autoReferenced": true
+}

@@ -6,6 +6,7 @@
         "WorldCreator.Clay",
         "WorldCreator.Town",
         "WorldCreator.Scenery",
+        "WorldCreator.Explore",
         "Unity.InputSystem"
     ],
     "autoReferenced": true

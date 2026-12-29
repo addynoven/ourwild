@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using WorldCreator.Clay;
 using WorldCreator.Core;
+using WorldCreator.Explore;
 using WorldCreator.Scenery;
 using WorldCreator.Town;
 
@@ -22,6 +23,9 @@ namespace WorldCreator.Studio
         public int PartCount { get; private set; }
         public int HouseCount { get; private set; }
         public float LastRebuildMs { get; private set; }
+
+        /// <summary>Set while walking about; null while drawing.</summary>
+        public Explorer Walker { get; private set; }
 
         private bool stale;
         private float lastRebuild;
@@ -51,6 +55,13 @@ namespace WorldCreator.Studio
         {
             Keyboard keys = Keyboard.current;
             Mouse mouse = Mouse.current;
+            if (Walker != null)
+            {
+                if (keys != null && keys.hKey.wasPressedThisFrame) HelpShown = !HelpShown;
+                if (keys != null && keys.tabKey.wasPressedThisFrame) BackToDrawing();
+                View.Tick();
+                return;
+            }
             if (keys != null) ReadKeys(keys);
             if (mouse != null) ReadMouse(mouse);
             Orbit.Tick(Time.unscaledDeltaTime);
@@ -64,6 +75,7 @@ namespace WorldCreator.Studio
             if (ctrl && keys.zKey.wasPressedThisFrame) stale |= Clay.Undo();
             if (ctrl && keys.yKey.wasPressedThisFrame) stale |= Clay.Redo();
             if (ctrl) return;
+            if (keys.spaceKey.wasPressedThisFrame) DropIn();
             if (keys.eKey.wasPressedThisFrame) Erasing = !Erasing;
             if (keys.hKey.wasPressedThisFrame) HelpShown = !HelpShown;
             if (keys.rKey.wasPressedThisFrame)
@@ -71,6 +83,23 @@ namespace WorldCreator.Studio
                 Seed = Random.Range(0, 16384);
                 stale = true;
             }
+        }
+
+        private void DropIn()
+        {
+            Clay.End();
+            if (stale) Rebuild();
+            Vector2 pointer = Mouse.current != null
+                ? Mouse.current.position.ReadValue()
+                : new Vector2(Screen.width / 2f, Screen.height / 2f);
+            Walker = Explorer.Enter(Orbit.Camera, pointer, View.Chunks);
+        }
+
+        public void BackToDrawing()
+        {
+            if (Walker == null) return;
+            Walker.Leave();
+            Walker = null;
         }
 
         private void ReadMouse(Mouse mouse)
@@ -143,9 +172,11 @@ namespace WorldCreator.Studio
             int size = Mathf.Max(12, Screen.height / 68);
             if (help == null || help.fontSize != size)
                 help = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = size };
-            string text = (Erasing ? "erasing   ·   " : "") +
-                          "drag to draw   ·   right-drag turns   ·   wheel zooms   ·   E erase   ·   " +
-                          "Ctrl+Z / Ctrl+Y undo, redo   ·   R new seed   ·   H hide";
+            string text = Walker != null
+                ? "WASD walks   ·   Space jumps, hold to glide   ·   mouse looks   ·   Tab draws again   ·   H hide"
+                : (Erasing ? "erasing   ·   " : "") +
+                  "drag to draw   ·   right-drag turns   ·   wheel zooms   ·   E erase   ·   " +
+                  "Ctrl+Z / Ctrl+Y undo, redo   ·   R new seed   ·   Space drops in   ·   H hide";
             var line = new Rect(0, Screen.height - size * 2.6f, Screen.width, size * 2f);
             help.normal.textColor = new Color(0.1f, 0.05f, 0.1f, 0.45f);
             GUI.Label(new Rect(line.x + 1, line.y + 1, line.width, line.height), text, help);
