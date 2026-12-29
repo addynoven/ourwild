@@ -1,0 +1,112 @@
+#ifndef WILDBRUSH_AIR_INCLUDED
+#define WILDBRUSH_AIR_INCLUDED
+
+// The sketch's air, fog and ground colours (Reference/sketch/g.js). "Sketch space" is the world
+// with z negated: the sketch looked towards -z, this world looks towards +z.
+
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+float _Now, _FogStart, _FogDensity, _SunPatch;
+float4 _ShadeRect; // xy = corner, z = 1 / size
+TEXTURE2D(_ShadeMap);
+SAMPLER(sampler_ShadeMap);
+
+// Integer hash: float hashes left one-pixel spikes. Same numbers as Core/Noise.cs.
+float Hash21(int2 p)
+{
+    uint h = (uint(p.x + 32768) * 1597334673u) ^ (uint(p.y + 32768) * 3812015801u);
+    h = (h ^ (h >> 16)) * 1597334673u;
+    return float(h >> 8) / 16777216.0;
+}
+
+float ns(float2 p)
+{
+    float2 cell = floor(p), f = p - cell;
+    int2 i = int2(cell);
+    f = f * f * (3.0 - 2.0 * f);
+    return lerp(lerp(Hash21(i), Hash21(i + int2(1, 0)), f.x),
+                lerp(Hash21(i + int2(0, 1)), Hash21(i + int2(1, 1)), f.x), f.y);
+}
+
+float fb(float2 p) { return ns(p) * .5 + ns(p * 2.03 + 7.) * .27 + ns(p * 4.1 + 3.) * .15 + ns(p * 8.3) * .08; }
+
+// How far a direction is from straight ahead, sideways: negative is the warm side of the sun. The
+// sketch only looked ahead; behind, the warm side fades back into the cool one.
+float AirX(float3 d)
+{
+    float a = atan2(d.x, d.z);
+    float x = tan(clamp(a, -1.05, 1.05));
+    return lerp(x, 1.7, smoothstep(1.6, 2.7, -a));
+}
+
+float3 AirAt(float x, float y)
+{
+    float a = smoothstep(-.75, .55, x);
+    float3 lo = lerp(float3(.98, .70, .58), float3(.36, .80, .86), a);
+    float3 mi = lerp(float3(.99, .80, .66), float3(.42, .80, .88), a);
+    float3 hi = lerp(float3(.80, .58, .70), float3(.16, .50, .76), a);
+    float3 c = lerp(lo, mi, smoothstep(0., .14, y));
+    c = lerp(c, hi, smoothstep(.10, .62, y));
+    float l = length(float2((x + .42) * 1.1, (y - .16) * 1.7));
+    float g = exp(-l * l * 7.);
+    return lerp(c, float3(1., .93, .76), g * .8);
+}
+
+float3 Air(float3 d) { return AirAt(AirX(d), d.y); }
+
+float3 Fogged(float3 c, float3 w)
+{
+    float3 v = w - _WorldSpaceCameraPos;
+    float d = length(v);
+    v /= max(d, 1e-4);
+    float f = 1. - exp(-pow(max(d - _FogStart, 0.) * _FogDensity, 1.15));
+    float far = d - (_FogStart - 7.);
+    float l = exp(-max(w.y + .6, 0.) * .30) * smoothstep(10., 46., far) * .62;
+    float x = AirX(v);
+    float3 a = AirAt(x, max(v.y, 0.) * .7 + .02);
+    float3 deep = lerp(a * float3(.80, .66, .80), a * float3(.38, .80, 1.), smoothstep(-.55, .35, x));
+    float3 k = lerp(deep, a, smoothstep(.55, 1., f));
+    c = lerp(c, k, f);
+    return lerp(c, lerp(a, float3(.62, .90, .92), .25), l * (1. - f * .4));
+}
+
+// The foreground sinks into blue shade: the darkest thing in the picture is what is nearest.
+float3 Foreground(float3 c, float3 w)
+{
+    float near = smoothstep(11., 3., distance(w, _WorldSpaceCameraPos) - (_FogStart - 7.));
+    return lerp(c, c * float3(.42, .64, .84) + float3(0., .008, .02), near);
+}
+
+// r = shade under trees, g = golden meadow, b = bare or stony ground.
+float3 ShadeAt(float2 world)
+{
+    return SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, (world - _ShadeRect.xy) * _ShadeRect.z, 0).rgb;
+}
+
+float3 GroundColor(float2 world)
+{
+    float2 p = float2(world.x, -world.y);
+    float a = fb(p * .16), b = fb(p * .55 + 9.);
+    float3 c = lerp(float3(.07, .20, .27), float3(.13, .33, .30), smoothstep(.3, .65, a));
+    c = lerp(c, float3(.30, .38, .22), smoothstep(.45, .75, b) * .55);
+    float2 q = float2(dot(p, float2(.83, -.55)), dot(p, float2(.55, .83)));
+    float sketchOnly = smoothstep(3., -6., p.y) * smoothstep(9., -3., p.x);
+    float su = smoothstep(.50, .66, fb(float2(q.x * .055 + 2., q.y * .36))) * lerp(.75, sketchOnly, _SunPatch);
+    c = lerp(c, float3(.80, .56, .34), su * .62);
+    float3 shade = ShadeAt(world);
+    c = lerp(c, float3(.66, .52, .28), shade.g * smoothstep(.35, .7, fb(p * .4 + 3.)) * .6);
+    c = lerp(c, float3(.25, .22, .30), shade.b * .5);
+    return lerp(c, c * float3(.42, .50, .72), shade.r);
+}
+
+// The ground as painted: patches, grain, and purple-brown banks near the water.
+float3 GroundPaint(float3 w)
+{
+    float2 p = float2(w.x, -w.z);
+    float3 c = GroundColor(w.xz);
+    float3 bank = lerp(float3(.24, .17, .26), float3(.46, .31, .33), fb(p * float2(1.3, 2.6)));
+    c = lerp(c, bank, smoothstep(-.15, -.62, w.y));
+    return c * (.82 + .36 * fb(p * float2(2.2, 5.)));
+}
+
+#endif

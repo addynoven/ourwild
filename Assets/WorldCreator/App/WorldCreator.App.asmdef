@@ -1,6 +1,0 @@
-{
-    "name": "WorldCreator.App",
-    "rootNamespace": "WorldCreator.App",
-    "references": ["WorldCreator.Studio"],
-    "autoReferenced": true
-}

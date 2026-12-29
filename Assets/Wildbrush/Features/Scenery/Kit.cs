@@ -1,0 +1,98 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Wildbrush.Core;
+
+namespace Wildbrush.Scenery
+{
+    /// <summary>The painted pictures, the materials made from them, and how to put meshes on stage.</summary>
+    public sealed class Kit
+    {
+        public Textures Textures;
+        public Material Ground, Water, Tree, TreeTop, Plant, Wood, Stone, Window, Mist, Glow, Ray, Speck;
+        public CabinModel Cabin;
+
+        private readonly Vector4[] lamps = new Vector4[16];
+
+        private static Material Make(string shader) => new Material(Resources.Load<Shader>(shader));
+
+        public static Kit Make()
+        {
+            var kit = new Kit { Textures = Scenery.Textures.Paint(), Cabin = CabinModel.Make() };
+            Textures t = kit.Textures;
+            kit.Ground = Make("Ground");
+            kit.Water = Make("Water");
+            kit.Tree = Make("Tree");
+            kit.Tree.SetTexture("_Pictures", t.Pines);
+            kit.TreeTop = Make("Tree");
+            kit.TreeTop.SetTexture("_Pictures", t.Tops);
+            kit.TreeTop.SetFloat("_Top", 1);
+            kit.Plant = Make("Plant");
+            kit.Plant.SetTexture("_Pictures", t.Plants);
+            kit.Wood = Make("Solid");
+            kit.Wood.SetTexture("_Wood", t.Wood);
+            kit.Stone = Make("Solid");
+            kit.Stone.SetFloat("_Stone", 1);
+            kit.Window = Make("Window");
+            kit.Window.SetTexture("_Picture", t.Window);
+            kit.Mist = Wisps(t.Soft, BlendMode.OneMinusSrcAlpha, 1.6f, false);
+            kit.Glow = Wisps(t.Soft, BlendMode.One, 0, false);
+            kit.Speck = Wisps(t.Soft, BlendMode.One, .45f, false);
+            kit.Ray = Wisps(t.Ray, BlendMode.One, .25f, true);
+            for (int i = 0; i < 3; i++) Shader.SetGlobalTexture("_Ridge" + i, t.Ridges[i]);
+            Shader.SetGlobalTexture("_ShadeMap", Texture2D.blackTexture);
+            return kit;
+        }
+
+        private static Material Wisps(Texture picture, BlendMode to, float drift, bool upright)
+        {
+            Material m = Make("Wisp");
+            m.SetTexture("_Picture", picture);
+            m.SetFloat("_Dst", (float)to);
+            m.SetFloat("_Drift", drift);
+            m.SetFloat("_Upright", upright ? 1 : 0);
+            m.renderQueue = to == BlendMode.One ? 3100 : 3000;
+            return m;
+        }
+
+        /// <summary>One renderer for one mesh. Nothing here casts or takes real shadows.</summary>
+        public static GameObject Show(Transform parent, string name, Mesh mesh, Material material)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.lightProbeUsage = LightProbeUsage.Off;
+            renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            return go;
+        }
+
+        public GameObject ShowCabin(Transform parent, Vector3 at, Quaternion turn)
+        {
+            var root = new GameObject("Cabin");
+            root.transform.SetParent(parent, false);
+            root.transform.SetPositionAndRotation(at, turn);
+            Show(root.transform, "Wood", Cabin.Wood, Wood);
+            Show(root.transform, "Chimney", Cabin.Stones, Stone);
+            Show(root.transform, "Windows", Cabin.Windows, Window);
+            return root;
+        }
+
+        /// <summary>Tell the wood and stone where the lamps are: the nearest cabins only.</summary>
+        public void Light(IReadOnlyList<(Vector3 at, Quaternion turn)> cabins, Vector3 near)
+        {
+            var sorted = new List<(Vector3 at, Quaternion turn)>(cabins);
+            sorted.Sort((a, b) => (a.at - near).sqrMagnitude.CompareTo((b.at - near).sqrMagnitude));
+            int n = 0;
+            foreach (var cabin in sorted)
+            foreach (Vector3 lamp in CabinModel.Lamps)
+                if (n < lamps.Length)
+                    lamps[n++] = cabin.at + cabin.turn * lamp;
+            Shader.SetGlobalVectorArray("_Lamps", lamps);
+            Shader.SetGlobalFloat("_LampCount", n);
+        }
+    }
+}

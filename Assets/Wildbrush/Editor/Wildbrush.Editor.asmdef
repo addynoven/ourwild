@@ -1,0 +1,7 @@
+{
+    "name": "Wildbrush.Editor",
+    "rootNamespace": "Wildbrush.Editor",
+    "references": [],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": true
+}

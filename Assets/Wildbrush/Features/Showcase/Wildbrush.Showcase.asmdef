@@ -1,0 +1,6 @@
+{
+    "name": "Wildbrush.Showcase",
+    "rootNamespace": "Wildbrush.Showcase",
+    "references": ["Wildbrush.Core", "Wildbrush.Scenery"],
+    "autoReferenced": true
+}

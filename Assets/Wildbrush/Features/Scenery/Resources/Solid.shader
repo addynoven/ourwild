@@ -1,0 +1,72 @@
+// Cabin wood (_Stone = 0) and mossy boulders (_Stone = 1), lit as in the sketch.
+Shader "Wildbrush/Solid"
+{
+    Properties { _Wood ("Wood", 2D) = "white" {} _Stone ("Stone", Float) = 0 }
+    SubShader
+    {
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" }
+        Pass
+        {
+            Tags { "LightMode" = "UniversalForward" }
+            Cull Off
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #include "Air.hlsl"
+
+            TEXTURE2D(_Wood);
+            SAMPLER(sampler_Wood);
+            float _Stone;
+            float4 _Lamps[16];
+            float _LampCount;
+
+            struct A { float4 p : POSITION; float3 n : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; };
+            struct V { float4 cs : SV_POSITION; float3 w : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float4 color : COLOR; };
+
+            V Vert(A a)
+            {
+                V o;
+                o.w = TransformObjectToWorld(a.p.xyz);
+                o.cs = TransformWorldToHClip(o.w);
+                o.n = TransformObjectToWorldNormal(a.n);
+                o.uv = a.uv;
+                o.color = a.color;
+                return o;
+            }
+
+            float4 Frag(V i, bool front : SV_IsFrontFace) : SV_Target
+            {
+                float3 n = normalize(i.n);
+                if (dot(n, _WorldSpaceCameraPos - i.w) < 0 && _Stone < .5) n = -n;
+                float2 p = float2(i.w.x, -i.w.z);
+                float3 sun = normalize(float3(-.75, .5, .25));
+                float3 c, L;
+                if (_Stone > .5)
+                {
+                    float g = fb(p * 1.7 + i.w.y * 2.3), h = fb(float2(p.x * 2. + p.y, i.w.y * 6.));
+                    c = i.color.rgb * (.70 + .5 * h);
+                    c = lerp(c, float3(.16, .30, .27), smoothstep(.35, .8, n.y + g * .7 - .35) * .75);
+                    float sn = smoothstep(.0, .6, dot(n, sun));
+                    L = lerp(float3(.20, .24, .44), float3(.62, .74, .90), n.y * .5 + .5) + float3(1., .62, .40) * sn * .8;
+                }
+                else
+                {
+                    float3 t = SAMPLE_TEXTURE2D(_Wood, sampler_Wood, i.uv).rgb;
+                    c = i.color.rgb * (t * 1.75);
+                    float sn = smoothstep(-.05, .55, dot(n, sun));
+                    L = lerp(float3(.20, .24, .42), float3(.52, .62, .80), n.y * .5 + .5) + float3(1., .62, .38) * sn * .95;
+                    c *= .84 + .32 * fb(float2(i.w.x, i.w.y) * 3. + p.y * 2.);
+                }
+                for (int k = 0; k < (int)_LampCount; k++)
+                {
+                    float3 l = _Lamps[k].xyz - i.w;
+                    float d = length(l);
+                    L += float3(1., .55, .22) * (.35 + .65 * max(dot(n, l / d), 0.)) * 1.15 / (1. + d * d * .9);
+                }
+                return float4(Fogged(c * L, i.w), 1);
+            }
+            ENDHLSL
+        }
+    }
+}

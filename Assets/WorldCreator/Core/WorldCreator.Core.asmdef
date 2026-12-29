@@ -1,7 +1,0 @@
-{
-    "name": "WorldCreator.Core",
-    "rootNamespace": "WorldCreator.Core",
-    "references": [],
-    "autoReferenced": true,
-    "noEngineReferences": true
-}

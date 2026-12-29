@@ -1,0 +1,13 @@
+{
+    "name": "Wildbrush.Studio",
+    "rootNamespace": "Wildbrush.Studio",
+    "references": [
+        "Wildbrush.Core",
+        
+        
+        "Wildbrush.Scenery",
+        "Wildbrush.Explore",
+        "Unity.InputSystem"
+    ],
+    "autoReferenced": true
+}

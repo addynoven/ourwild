@@ -1,7 +1,0 @@
-{
-    "name": "WorldCreator.Town",
-    "rootNamespace": "WorldCreator.Town",
-    "references": ["WorldCreator.Core", "WorldCreator.Clay"],
-    "autoReferenced": true,
-    "noEngineReferences": true
-}

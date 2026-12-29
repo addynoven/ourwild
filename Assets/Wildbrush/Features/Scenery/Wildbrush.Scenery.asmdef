@@ -1,0 +1,10 @@
+{
+    "name": "Wildbrush.Scenery",
+    "rootNamespace": "Wildbrush.Scenery",
+    "references": [
+        "Wildbrush.Core",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "autoReferenced": true
+}
