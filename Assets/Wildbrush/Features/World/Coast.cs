@@ -104,14 +104,16 @@ namespace Wildbrush.World
             for (int x = 0; x < N; x++, i++)
             {
                 float wx = x + .5f - WorldData.Half, wz = z + .5f - WorldData.Half;
-                float r = wx * wx + wz * wz;
+                float r = wx * wx + wz * wz, ragged = 1f;
                 if (r > Rim * Rim)
                 {
+                    // Beyond the rim: what the rim has, unwandering, so that no dry specks lie out at sea.
                     float pull = Rim / (float)Math.Sqrt(r);
                     wx *= pull;
                     wz *= pull;
+                    ragged = 0f;
                 }
-                bool wet = world.Sample(Layer.Sea, wx + wobbleX[i], wz + wobbleZ[i]) >= 100f;
+                bool wet = world.Sample(Layer.Sea, wx + wobbleX[i] * ragged, wz + wobbleZ[i] * ragged) >= 100f;
                 inSea[i] = wet ? Far : 0f;
                 onLand[i] = wet ? 0f : Far;
             }
