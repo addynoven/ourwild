@@ -1,0 +1,213 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>body{margin:0;overflow:hidden}</style>
+<body>
+<script type="module">
+// The water, after Shadeland (MIT): a small beach drawn with the game's own Sea/*.hlsl, so the page
+// and the game cannot drift apart. The page only turns their HLSL words into GLSL.
+//   tools/look/look.sh "sea.html?time=8&eye=2,2,-9&at=-6,0,6" /tmp/sea.jpg
+// Extra words: quality=0..3, drop=1 (rings round a few splashes), above=1 (the painting view).
+import { show } from './look.js';
+import { chunk, createTexture, generateMips } from 'file:///storage/programs/games/wildbrush-refs/shadeland/src/core/gl.js';
+
+const ask = new URLSearchParams(location.search);
+const hour = Number(ask.get('hour') ?? 17);
+
+const read = (name) => {
+  const request = new XMLHttpRequest();
+  request.open('GET', '../../Assets/Wildbrush/Features/Scenery/Resources/Sea/' + name, false);
+  request.send();
+  if (!request.responseText) throw new Error('cannot read ' + name);
+  return request.responseText.replace(/^\s*#include.*$/gm, '').replace(/^float4 _RippleWin;/m, 'uniform vec4 _RippleWin;');
+};
+chunk('sea', ['Caustics.hlsl', 'Swash.hlsl', 'Ripples.hlsl', 'Foam.hlsl'].map(read).join('\n'));
+
+const sun = (-23 + (hour - 17) * 15) * Math.PI / 180;
+const night = Math.min(1, Math.max(0, (hour - 18.8) / 2.5));
+
+// The net picture (Land/CoastView makes the same kind for the game) and a few rings for the ripples.
+function pictures(gl, shared) {
+  const N = 256, cells = 8;
+  const hash = (x, y) => { let h = (Math.imul(x + 32768, 1597334673) ^ Math.imul(y + 32768, 3812015801)) >>> 0; h = Math.imul(h ^ (h >>> 16), 1597334673) >>> 0; return (h >>> 8) / 16777216; };
+  const smooth = (u, v, c, salt) => {
+    const x = u * c, y = v * c, ix = Math.floor(x), iy = Math.floor(y);
+    let fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    const at = (a, b) => hash(a % c + salt * 101, b % c + salt);
+    const top = at(ix, iy) + (at(ix + 1, iy) - at(ix, iy)) * fx, low = at(ix, iy + 1) + (at(ix + 1, iy + 1) - at(ix, iy + 1)) * fx;
+    return top + (low - top) * fy;
+  };
+  const web = (salt) => Array.from({ length: cells * cells }, (_, i) => [.12 + .76 * hash(i, salt), .12 + .76 * hash(i, salt + 1)]);
+  const edge = (sites, x, y) => {
+    const cx = Math.floor(x), cy = Math.floor(y);
+    const site = (a, b) => sites[((b % cells + cells) % cells) * cells + (a % cells + cells) % cells];
+    let best = 9, near = [0, 0], home = [0, 0];
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const s = site(cx + i, cy + j), r = [cx + i + s[0] - x, cy + j + s[1] - y], d = r[0] * r[0] + r[1] * r[1];
+      if (d < best) { best = d; near = r; home = [cx + i, cy + j]; }
+    }
+    let e = 9;
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+      if (!i && !j) continue;
+      const s = site(home[0] + i, home[1] + j), r = [home[0] + i + s[0] - x, home[1] + j + s[1] - y];
+      const dx = r[0] - near[0], dy = r[1] - near[1], length = Math.hypot(dx, dy);
+      if (length > 1e-4) e = Math.min(e, ((near[0] + r[0]) * dx + (near[1] + r[1]) * dy) * .5 / length);
+    }
+    return e;
+  };
+  const one = web(5), two = web(23), data = new Uint8Array(N * N * 4);
+  const byte = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
+  for (let y = 0, o = 0; y < N; y++) for (let x = 0; x < N; x++, o += 4) {
+    const u = (x + .5) / N, v = (y + .5) / N;
+    const qx = u * cells + (smooth(u, v, 6, 31) - .5) * .9, qy = v * cells + (smooth(u, v, 6, 47) - .5) * .9;
+    data.set([byte(edge(one, qx, qy) * 2), byte(edge(two, qx, qy) * 2),
+      byte(smooth(u, v, 8, 3) * .7 + smooth(u, v, 24, 11) * .3), byte(smooth(u, v, 12, 59) * .7 + smooth(u, v, 40, 71) * .3)], o);
+  }
+  shared._SeaNet = createTexture(gl, { w: N, h: N, data, wrap: 'repeat', mips: true, filter: 'linear' });
+  generateMips(gl, shared._SeaNet);
+
+  // Rings as a few splashes leave them: height and slope, in a 24 m window.
+  const W = 256, size = 24, ring = new Float32Array(W * W * 4);
+  const drops = [[-3, 3, 1.1], [-1.2, 6, .6], [-5, 5, 1.8]];
+  const height = (x, z) => drops.reduce((sum, [a, b, age]) => {
+    const d = Math.hypot(x - a, z - b), r = d - age * 1.3;
+    return sum + .022 * Math.exp(-r * r * 9) * Math.cos(r * 11) * (1 - age / 3);
+  }, 0);
+  const x0 = -3 - size / 2, z0 = 4 - size / 2, e = size / W;
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+    const x = x0 + (i + .5) * e, z = z0 + (j + .5) * e;
+    ring.set([height(x, z), (height(x + e, z) - height(x - e, z)) / (2 * e), (height(x, z + e) - height(x, z - e)) / (2 * e), 0], (j * W + i) * 4);
+  }
+  shared._RippleMap = createTexture(gl, { w: W, h: W, data: ring, format: 'rgba16f', filter: 'linear' });
+}
+
+// look.js owns the GL context; make the pictures on the same one, just before it draws.
+const make = HTMLCanvasElement.prototype.getContext;
+const extra = {};
+HTMLCanvasElement.prototype.getContext = function (...words) {
+  const gl = make.apply(this, words);
+  pictures(gl, extra);
+  return gl;
+};
+
+show({
+  chunks: ['core/chunks.js'],
+  textures: true,
+  eye: [2.5, 1.9, -9],
+  at: [-5, 0, 6],
+  uniforms: {
+    _NearShade: ask.has('above') ? 0 : 1,
+    ...(ask.has('above') ? { _FogStart: 70, _FogDensity: .006 } : {}),
+    _Quality: Number(ask.get('quality') ?? 3),
+    _SunDisc: [Math.sin(sun) * .95, .3, Math.cos(sun) * .95, hour < 19 && hour > 6 ? 1 : 0],
+    _MoonDisc: [-.35, .45, .82, night],
+    _RippleWin: [-3, 4, 1 / 24, ask.has('drop') ? 1 : 0],
+    get _SeaNet() { return extra._SeaNet; },
+    get _RippleMap() { return extra._RippleMap; },
+  },
+  frag: `
+#include <air>
+uniform vec3 _Forward, _Right, _Up;
+uniform vec2 _Lens;
+uniform float _Quality;
+uniform vec4 _SunDisc, _MoonDisc;
+uniform sampler2D _SeaNet, _RippleMap;
+in vec2 vUv;
+out vec4 o;
+
+#define float2 vec2
+#define float3 vec3
+#define float4 vec4
+#define int2 ivec2
+#define lerp mix
+#define frac fract
+#define saturate(x) clamp(x, 0., 1.)
+#define atan2(y, x) atan(y, x)
+#define ddx dFdx
+#define ddy dFdy
+#define exp2(x) pow(2., x)
+#define _WorldSpaceCameraPos _Eye
+#define static
+#define SEA_TEX(t, uv, lod) textureLod(t, uv, lod)
+#define SEA_RIPPLE_TEX(uv) textureLod(_RippleMap, uv, 0.)
+const float LEVEL = -.78;
+
+float Shore(vec2 p) { return -1.6 * sin(p.y * .09) - .6 * sin(p.y * .27) - p.x - 1.; }
+float Openness(vec2 p) { return .92; }
+vec2 Seaward(vec2 p) {
+  const float e = 1.5;
+  vec2 g = vec2(Shore(p + vec2(e, 0)) - Shore(p - vec2(e, 0)), Shore(p + vec2(0, e)) - Shore(p - vec2(0, e)));
+  return g / max(length(g), 1e-4);
+}
+#include <sea>
+
+float ground(vec2 p) {
+  float s = Shore(p);
+  return s < 0. ? LEVEL - s * .085 + (ns(p * .35) - .5) * .06 * min(1., -s * .4) : LEVEL - SeaBedDepth(s);
+}
+float rock(vec3 w, vec3 c, vec3 r) {
+  float d = (length((w - c) / r) - 1.) * min(r.x, min(r.y, r.z));
+  return d + (fb(w.xz * 2.4 + w.y * 1.7) - .5) * .25;
+}
+float rocks(vec3 w) {
+  float d = rock(w, vec3(-6.5, -.7, 3.), vec3(.9, .8, .8));
+  d = min(d, rock(w, vec3(1.2, -.5, 4.), vec3(.6, .4, .6)));
+  return min(d, rock(w, vec3(3.5, -.3, 14.), vec3(2.5, 2.2, 2.2)));
+}
+vec3 land(vec3 w) {
+  vec2 q = vec2(w.x, -w.z);
+  vec3 c = mix(vec3(.62, .48, .46), vec3(.93, .73, .54), smoothstep(.25, .7, fb(q * vec2(.35, .9) + 3.)));
+  c *= 1. + (ns(vec2(q.x * .7 + ns(q * .2) * 3., q.y * 3.)) - .5) * .16;
+  float inland = -Shore(w.xz) + 3. * (fb(q * .45) - .5);
+  c = mix(c, mix(vec3(.13, .33, .30), vec3(.30, .38, .22), fb(w.xz * .55)), smoothstep(6.5, 10.5, inland));
+  c = mix(vec3(.66, .52, .50), c, smoothstep(-.2, 2.2, inland));
+  return SwashOver(c, w, Shore(w.xz));
+}
+void main() {
+  vec2 s = vUv * 2. - 1.;
+  vec3 d = normalize(_Forward + _Right * s.x * _Lens.x + _Up * s.y * _Lens.y);
+  float above = Above();
+  // The water: down to just over the sea, then in small steps to the moving surface.
+  float water = 1e5;
+  if (d.y < -.001) {
+    float t = max(0., (_Eye.y - LEVEL - .45) / -d.y);
+    float end = (_Eye.y - LEVEL + .4) / -d.y;
+    for (int i = 0; i < 120; i++) {
+      vec3 w = _Eye + d * t;
+      float gap = w.y - LEVEL - SeaHeight(w.xz, _Now, smoothstep(150., 40., t), 1.);
+      if (gap < .004 * (1. + t * .1)) break;
+      t += max(gap * .6, .02) + t * .004;
+      if (t > end) break;
+    }
+    water = t;
+  }
+  // The land and the rocks.
+  float t = .1, kind = -1.;
+  for (int i = 0; i < 200; i++) {
+    vec3 w = _Eye + d * t;
+    float g = (w.y - ground(w.xz)) * .6, r = rocks(w), near = min(g, r);
+    if (near < .002 * t) { kind = r < g ? 1. : 0.; break; }
+    t += near;
+    if (t > 120. || t > water) break;
+  }
+  vec3 c = SkyColor(d);
+  if (kind >= 0. && t < water) {
+    vec3 w = _Eye + d * t;
+    vec3 paint;
+    if (kind > .5) {
+      float beds = ns(vec2((w.x + w.z) * .4, w.y * 4. + ns(w.xz * .5) * 2.));
+      paint = mix(vec3(.30, .25, .34), vec3(.56, .47, .50), beds);
+    } else paint = land(w);
+    c = Fogged(Foreground(paint, w), w);
+  } else if (water < 500.) {
+    vec3 w = _Eye + d * water;
+    float shore = Shore(w.xz);
+    vec3 river = vec3(.20, .45, .55);
+    vec3 sea = SeaColor(river, w, d, water, shore, above);
+    if (_Quality > .5) sea = RipplesOver(sea, w);
+    sea = mix(sea, Foreground(sea, w), smoothstep(7., 0., shore));
+    c = SeaShine(Fogged(sea, w), w, d, water, above, 1., shore);
+  }
+  o = vec4(c, 1.);
+}`,
+});
+</script>

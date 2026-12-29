@@ -122,7 +122,7 @@ float2 SeaFront(float2 p, float2 seaward, float coord, float front, float age, f
     if (age > 1.2 || behind < -.25 || behind > 4.5) return none;
     // The net opens while the wave climbs and is carried back with the draining water.
     float2 q = p - seaward * (front * .75);
-    float4 wear = SEA_TEX(_SeaNet, q * .071 + float2(k * .37, k * .61));
+    float4 wear = SeaNet(q * .071 + float2(k * .37, k * .61), .071);
     float lobe = (wear.b - .5) * .55 + (ns(q * 2.3) - .5) * .18;
     behind += lobe;
     if (behind < 0.) return none;
@@ -134,12 +134,12 @@ float2 SeaFront(float2 p, float2 seaward, float coord, float front, float age, f
     float cover = roll * smoothstep(-.05, .2, fresh + .25 * wear.a - .1);
     if (_Quality > .5 && edge < 1.)
     {
-        float2 net = SEA_TEX(_SeaNet, q * .23 + float2(k * .19, k * .73) + (wear.ba - .5) * .09).rg * .5;
+        float2 net = SeaNet(q * .23 + float2(k * .19, k * .73) + (wear.ba - .5) * .09, .23).rg * .5;
         float thin = (1. - edge) * (.35 + .65 * fresh);
         float large = SeaThread(net.x, .115 * thin * thin + .014 * thin, px * .23);
         float small = SeaThread(net.y, .055 * (1. - smoothstep(.0, .55, edge)) * fresh, px * .3);
         // Late in its life the net tears into pieces.
-        float torn = smoothstep(.30, .46, SEA_TEX(_SeaNet, q * .14 - float2(k * .53, 0.)).b - .30 * age + .14 * (1. - edge));
+        float torn = smoothstep(.30, .46, SeaNet(q * .14 - float2(k * .53, 0.), .14).b - .30 * age + .14 * (1. - edge));
         cover = max(cover, max(large, small * .8) * torn * (1. - edge * .5));
     }
     else cover = max(cover, (1. - edge) * .25 * fresh);
@@ -166,11 +166,11 @@ float2 SeaFoam(float2 p, float2 seaward, float coord, float exposure, float px, 
     if (d > -.5 && d < 2.5 && crest.x < 8.)
     {
         float rise = smoothstep(9., 4., crest.x) * saturate(crest.y * 1.3);
-        float4 n = SEA_TEX(_SeaNet, p * .11 + float2(k * .71, k * .29));
+        float4 n = SeaNet(p * .11 + float2(k * .71, k * .29), .11);
         float dash = smoothstep(.56 - .34 * rise, .64 - .28 * rise, n.a * .6 + n.b * .4);
         float wide = .14 + .75 * rise * n.b;
         float lip = (1. - smoothstep(wide * .5, wide, abs(d - wide * .4 + (ns(p * 2.7) - .5) * .25))) * dash * smoothstep(.2, .6, rise);
-        float2 net = SEA_TEX(_SeaNet, p * .23 + float2(k * .41, 0.)).rg * .5;
+        float2 net = SeaNet(p * .23 + float2(k * .41, 0.), .23).rg * .5;
         float trail = _Quality > .5 ? SeaThread(net.x, .06 * (1. - saturate(d / 2.3)), px * .23) * smoothstep(4., 1.5, crest.x) * step(0., d) * dash : 0.;
         float white = max(lip, trail * .8) * saturate(crest.y * 1.8);
         if (white > foam.x) foam = float2(white, .8);
@@ -212,7 +212,7 @@ float3 SwashOver(float3 c, float3 w, float shore)
     float3 v = w - _WorldSpaceCameraPos;
     float d = length(v);
     v /= max(d, 1e-4);
-    float px = max(length(ddx(p)), length(ddy(p)));
+    SeaLook(d);
     float phase = SeaClock(p, _Now), k = floor(phase), x = phase - k;
     float run0 = SeaRun(k, p, exposure), run1 = SeaRun(k - 1., p, exposure), run2 = SeaRun(k - 2., p, exposure);
     float coord = shore + (ns(p * .55) - .5) * .55 + (ns(p * 1.9) - .5) * .18;
@@ -238,7 +238,7 @@ float3 SwashOver(float3 c, float3 w, float shore)
     {
         c = lerp(c, SeaFilm(c, sky, p, under, graze, d), film);
     }
-    float2 foam = SeaFoam(p, Seaward(p), coord, exposure, px, _Now);
+    float2 foam = SeaFoam(p, Seaward(p), coord, exposure, SeaPixel, _Now);
     // Only where the water has been; the foam casts a little shade under its front.
     float there = smoothstep(-.1, .1, under);
     c *= 1. - .14 * foam.x * (1. - there);

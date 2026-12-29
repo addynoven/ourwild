@@ -51,8 +51,9 @@ namespace Wildbrush.Land
             if (awake <= 0f) Wake(x, z);
             else if (gx < 8f || gz < 8f || gx > N - 8f || gz > N - 8f)
             {
-                // Near the edge of the window the newest splash wins it, if the walker caused it.
-                if (!Near(x, z)) return;
+                // The window moves only when the eye has walked away from its middle, and then to a
+                // splash near the eye: a distant duck never wipes the rings at the walker's feet.
+                if (!Near(x, z) || Near(left + Size * .5f, top + Size * .5f, 6f)) return;
                 Wake(x, z);
             }
             gx = (x - left) / Cell;
@@ -69,12 +70,12 @@ namespace Wildbrush.Land
             awake = Life;
         }
 
-        private static bool Near(float x, float z)
+        private static bool Near(float x, float z, float within = 14f)
         {
             Camera eye = Camera.main;
             if (eye == null) return false;
             Vector3 at = eye.transform.position;
-            return (at.x - x) * (at.x - x) + (at.z - z) * (at.z - z) < 14f * 14f;
+            return (at.x - x) * (at.x - x) + (at.z - z) * (at.z - z) < within * within;
         }
 
         private void Wake(float x, float z)

@@ -33,6 +33,7 @@ float3 SeaBed(float2 p, float depth, float d)
 float3 SeaColor(float3 river, float3 w, float3 v, float d, float shore, float above)
 {
     float2 p = w.xz, q = float2(p.x, -p.y);
+    SeaLook(d);
     float exposure = SeaExposure(p, shore);
     float fine = _Quality > .5 ? 1. : 0.;
     // Calm far out and from high above: no busy dashes there.
@@ -47,16 +48,16 @@ float3 SeaColor(float3 river, float3 w, float3 v, float d, float shore, float ab
         float h = SeaHeight(p, _Now, 1., 1.);
         slope = float2(SeaHeight(p + float2(e, 0.), _Now, 1., 1.) - h, SeaHeight(p + float2(0., e), _Now, 1., 1.) - h) / e * fade;
         float ripply = smoothstep(26., 6., d) * (1. - above) * smoothstep(-.5, 2., shore);
-        slope += (SEA_TEX(_SeaNet, p * .21 + float2(_Now * .017, _Now * .009)).ba
-            + SEA_TEX(_SeaNet, p * .37 - float2(_Now * .013, _Now * .021)).ab - 1.) * .09 * ripply;
+        slope += (SeaNet(p * .21 + float2(_Now * .017, _Now * .009), .21).ba
+            + SeaNet(p * .37 - float2(_Now * .013, _Now * .021), .37).ab - 1.) * .09 * ripply;
     }
     slope += RippleAt(p).yz;
     float3 n = normalize(float3(-slope.x, 1., -slope.y));
 
     // Colour by depth, and the bottom seen through the clear shallows.
     float depth = SeaBedDepth(shore + 2.5 * (fb(p * .18) - .5) * smoothstep(0., 5., shore));
-    float3 body = lerp(float3(.74, .70, .62), float3(.52, .74, .70), smoothstep(.04, .45, depth));
-    body = lerp(body, float3(.24, .60, .66), smoothstep(.35, 1.15, depth));
+    float3 body = lerp(float3(.72, .68, .62), float3(.49, .68, .68), smoothstep(.04, .45, depth));
+    body = lerp(body, float3(.23, .53, .62), smoothstep(.35, 1.15, depth));
     body = lerp(body, float3(.11, .40, .55), smoothstep(1., 2.4, depth));
     body = lerp(body, float3(.07, .27, .47), smoothstep(2.2, 3.6, depth));
     float steep = max(-v.y, 0.);
@@ -90,13 +91,10 @@ float3 SeaColor(float3 river, float3 w, float3 v, float d, float shore, float ab
 
     // The water's edge turns clear into the wet sand.
     float ragged = shore + (ns(p * .55) - .5) * .55 + (ns(p * 1.9) - .5) * .18;
-    float thin = 1. - smoothstep(.1, 2.2, ragged);
-    if (thin > 0.)
-    {
-        float graze = 1. - saturate(steep);
-        float3 wetSand = SeaSand(p) * float3(.835, .82, .925);
-        c = lerp(c, SeaFilm(wetSand, AirAt(x, steep * .6 + .06), p, max(ragged, 0.), graze * graze, d), thin);
-    }
+    // Over the last metre the sea is painted by the very code that paints the wet sand, so the two
+    // meet without a line.
+    float thin = 1. - smoothstep(0., 1.4, shore);
+    if (thin > 0.) c = lerp(c, SwashOver(SeaSand(p), w, shore), thin);
 
     if (shore < 15.)
     {
@@ -105,7 +103,7 @@ float3 SeaColor(float3 river, float3 w, float3 v, float d, float shore, float ab
         float phase = SeaClock(p, _Now), k = floor(phase);
         float2 crest = SeaCrest(p, exposure, k, phase - k);
         float risen = CrestLift(crest.x, crest) / SEA_BREAKER * smoothstep(.6, 2., shore);
-        if (risen > .01)
+        if (risen > .01 && fine > .5)
         {
             float off = shore - crest.x + (ns(p * .9) - .5) * .3;
             float trough = smoothstep(-4.2, -2.4, off) * (1. - smoothstep(-2., -.9, off));
@@ -118,13 +116,13 @@ float3 SeaColor(float3 river, float3 w, float3 v, float d, float shore, float ab
             c = lerp(c, float3(.70, .90, .86), lip * power * .7);
             c = lerp(c, c * 1.18 + float3(.03, .05, .06), back_ * power * .8);
         }
-        float px = max(length(ddx(p)), length(ddy(p)));
-        float2 foam = SeaFoam(p, Seaward(p), ragged, Openness(p), px, _Now);
+        // The wet sand above has its own distance; the same here.
+        SeaLook(d);
+        float2 foam = SeaFoam(p, Seaward(p), ragged, Openness(p), SeaPixel, _Now);
         // Stones and the steep edge of a sheltered bay keep a soft pale wash.
         float wash = smoothstep(.9, .15, abs(ragged - .25 - .2 * sin(_Now * .7 + ns(p * .2) * 7.))) * .5;
         foam.x = max(foam.x, wash * lerp(.2, .8, above) * (.5 + .5 * ns(p * 2.6)));
-        c *= 1. - .12 * SeaFoam(p + _SunWay.xy * .16, Seaward(p), ragged + .1, Openness(p), px, _Now).x * step(2.5, _Quality) * (1. - above);
-        c = lerp(c, SeaFoamColor(foam.y), saturate(foam.x * (1. - above * .35)) * .94);
+        c = lerp(c, SeaFoamColor(foam.y), saturate(foam.x * (1. - above * .35)) * .94 * (1. - thin * .7));
     }
     return c;
 }
@@ -133,11 +131,12 @@ float3 SeaColor(float3 river, float3 w, float3 v, float d, float shore, float ab
 // their light lying on the waves themselves. sea: 0 on a river, 1 on the sea.
 float3 SeaGlints(float3 done, float3 w, float3 v, float d, float above, float sea)
 {
+    SeaLook(d);
     float2 ahead = normalize(v.xz + float2(1e-5, 0.));
     float glint = smoothstep(.62, .92, ns(float2(w.x * 2.1 + _Now * .5, w.z * 2.1 - _Now * .35)) * .7 + ns(w.xz * 7. + _Now) * .4);
     float open_ = smoothstep(6., 30., d) * (1. - above);
-    float2 rough = RippleAt(w.xz).yz + (SEA_TEX(_SeaNet, w.xz * .29 + _Now * .013).ba
-        + SEA_TEX(_SeaNet, w.xz * .17 - _Now * .009).ab - 1.) * .13;
+    float2 rough = RippleAt(w.xz).yz + (SeaNet(w.xz * .29 + _Now * .013, .29).ba
+        + SeaNet(w.xz * .17 - _Now * .009, .17).ab - 1.) * .13;
     float3 mirrored = reflect(v, normalize(float3(-rough.x, 1., -rough.y)));
     float near_ = (1. - smoothstep(20., 60., d)) * (1. - above) * step(.5, _Quality);
     if (_MoonDisc.w > .01)
