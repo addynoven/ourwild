@@ -33,6 +33,19 @@ along the river. Go back up, paint some more, and return to the very same spot.
 |---|---|
 | ![A meadow with a cabin and a grazing deer](docs/media/meadow.jpg) | ![Flying over the river](docs/media/river.jpg) |
 
+## Row out to the lighthouse
+
+Paint a sea and the beach and foam come by themselves. Raise cliffs, build a pier, take the boat out.
+
+**[Walk into Lighthouse Bay](https://addynoven.github.io/wildbrush/play/?world=lighthouse-bay)**
+
+[![Lighthouse Bay at evening: cabin, pier, rowing boat and a lighthouse](docs/media/bay.jpg)](https://addynoven.github.io/wildbrush/play/?world=lighthouse-bay)
+
+## Share your world
+
+Press **Share** and send the link. Your friend walks through your world but cannot change it, and can make
+a copy of their own. No account needed. Press **P** for a clean photo.
+
 ## Come in, the fire is on
 
 Every cabin you paint can be entered. Sit in the armchair, add a log to the fire, switch off the lamp,
@@ -73,6 +86,8 @@ To build it yourself, for the browser or for Linux, see [docs/DEVELOPING.md](doc
 |---|---|
 | Drag | Paint |
 | 1 – 6 | Hills, water, forest, flowers, rocks, cabin |
+| 7, 8 | Sea, cliffs |
+| 9 | Pier, rowing boat or lighthouse; Q turns it |
 | E | Smooth or erase |
 | `[` `]` | Brush size |
 | Right-drag, wheel | Turn, zoom |
@@ -87,13 +102,15 @@ To build it yourself, for the browser or for Linux, see [docs/DEVELOPING.md](doc
 | Shift | Run |
 | Space, Shift+Space | Jump, very high jump |
 | Space in the air, or F | Fly: Space up, C down, F to stop |
-| E | Doors, chairs, bed, lamps, fire |
+| E | Doors, chairs, bed, lamps, fire, boat |
+| In the boat | W S row, A D turn, E get out |
 | Tab | Back to painting |
 
 | Any time | |
 |---|---|
 | T | Next part of the day; hold to stop the clock |
 | M, `-`, `=` | Sound on or off, quieter, louder |
+| P | Photo |
 | H | Hide the help line |
 
 ## Tell me what you think
