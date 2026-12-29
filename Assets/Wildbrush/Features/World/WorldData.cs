@@ -127,6 +127,7 @@ namespace Wildbrush.World
             Cabins.Clear();
             Things.Clear();
             Coast.Dirty();
+            CliffChanged();
         }
 
         /// <summary>The meadow before anyone painted on it: gentle, never below the water.</summary>
@@ -146,9 +147,29 @@ namespace Wildbrush.World
         /// <summary>How deep the sea is this far from its shore: a shallow shelf, then deeper.</summary>
         public static float SeaDepth(float out_) => .04f + .9f * Noise.Smooth(0f, 6f, out_) + 2.7f * Noise.Smooth(5f, 24f, out_);
 
+        private bool cliffStale = true, anyCliff;
+
+        public void CliffChanged() => cliffStale = true;
+
+        /// <summary>Is there any cliff? Most worlds have none, and heights are asked for all the time.</summary>
+        public bool AnyCliff
+        {
+            get
+            {
+                if (!cliffStale) return anyCliff;
+                cliffStale = false;
+                anyCliff = false;
+                foreach (byte v in Maps[(int)Layer.Cliff])
+                    if (v > 0)
+                        return anyCliff = true;
+                return false;
+            }
+        }
+
         /// <summary>The cliff brush's say at a point, 0 to 1, with a ragged edge.</summary>
         public float CliffAt(float x, float z)
         {
+            if (!AnyCliff) return 0f;
             float wx = x + (Noise.Value(x * .3f, z * .3f) - .5f) * 3f + (Noise.Value(x * .11f + 7f, z * .11f) - .5f) * 4f;
             float wz = z + (Noise.Value(z * .3f + 40f, x * .3f) - .5f) * 3f + (Noise.Value(z * .11f + 2f, x * .11f) - .5f) * 4f;
             return Sample(Layer.Cliff, wx, wz) / 255f;

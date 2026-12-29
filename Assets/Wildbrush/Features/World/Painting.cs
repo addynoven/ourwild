@@ -336,6 +336,7 @@ namespace Wildbrush.World
             {
                 World.Maps[map][WorldData.Cell(x, z)] = v;
                 if (map == (int)Layer.Sea) World.Coast.Dirty();
+                else if (map == (int)Layer.Cliff) World.CliffChanged();
             }
             else World.Painted[map - WorldData.Layers].Set(x, z, v);
         }
@@ -380,6 +381,7 @@ namespace Wildbrush.World
                 return;
             }
             if (map == (int)Layer.Sea) World.Coast.Dirty();
+            else if (map == (int)Layer.Cliff) World.CliffChanged();
             for (int row = 0; row < Tile; row++)
                 Array.Copy(tile, row * Tile, World.Maps[map], WorldData.Cell(tx * Tile, tz * Tile + row), Tile);
         }
