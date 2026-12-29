@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://addynoven.github.io/wildbrush/"><img src="docs/media/banner.jpg" alt="Wildbrush. Paint a forest. Then walk into it. A log cabin with lit windows in a misty pine forest at sunset."></a>
+  <a href="https://addynoven.github.io/wildbrush/play/"><img src="docs/media/banner.jpg" alt="Wildbrush. Paint a forest. Then walk into it. A log cabin with lit windows in a misty pine forest at sunset."></a>
 </p>
 
 <p align="center">
@@ -8,8 +8,8 @@
 </p>
 
 <p align="center">
-  <a href="https://addynoven.github.io/wildbrush/"><b>▶ Watch the gameplay video</b> (71 s, with sound)</a> ·
-  <a href="#play-it">Play it</a> ·
+  <a href="https://addynoven.github.io/wildbrush/play/"><b>▶ Play it in your browser</b></a> ·
+  <a href="https://addynoven.github.io/wildbrush/">Watch the video</a> ·
   <a href="#controls">Controls</a>
 </p>
 
@@ -58,13 +58,14 @@ long silences in between.
 
 ## Play it
 
-Wildbrush is an early version, made and tested on Linux. For now you build it yourself:
+**[Play Wildbrush in your browser](https://addynoven.github.io/wildbrush/play/).** Nothing to install: about 12 MB
+the first time, then your browser keeps it. You need a computer with a mouse and a keyboard, and a recent
+browser. Your world saves itself in that browser.
 
-1. Install [Unity](https://unity.com/download) **6000.7.1f1** with Linux build support.
-2. Clone this repository and open the folder in Unity.
-3. Choose **Wildbrush > Build Linux** in the menu, then start `Builds/alive/Wildbrush.x86_64`.
+This is an early version. If it runs slowly or something breaks, please
+[tell me](https://github.com/addynoven/wildbrush/issues), with your browser and computer.
 
-Your world saves itself.
+To build it yourself, for the browser or for Linux, see [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
 ## Controls
 

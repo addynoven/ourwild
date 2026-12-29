@@ -24,7 +24,8 @@ and painting in one place changes nothing elsewhere.
 
 ## Building and checking
 
-Build: menu `Wildbrush > Build Linux`. The scene is empty on purpose; everything is made in code.
+Build: menu `Wildbrush > Build Web` (to `Builds/web`, serve it with any web server) or `Wildbrush > Build Linux`
+(to `Builds/alive`). The scene is empty on purpose; everything is made in code.
 
 The player takes these arguments:
 

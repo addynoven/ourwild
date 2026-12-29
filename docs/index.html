@@ -22,10 +22,14 @@ body { margin: 0; min-height: 100svh; display: grid; place-content: center; just
   padding: 40px 20px; background: #2b1a26; color: #fff3e6; font: 400 19px/1.5 Fraunces, Georgia, serif; text-align: center }
 h1 { margin: 0; font-size: clamp(44px, 8vw, 84px); font-weight: 500; line-height: 1; letter-spacing: -.025em }
 p { margin: 12px 0 0; text-wrap: balance }
-video { display: block; width: min(1120px, 100%, calc((100svh - 330px) * 16 / 9)); min-width: min(100%, 560px);
+video { display: block; width: min(1120px, 100%, calc((100svh - 420px) * 16 / 9)); min-width: min(100%, 560px);
   aspect-ratio: 16 / 9; border-radius: 12px; background: #000 }
 nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 28px }
 a { color: inherit; text-underline-offset: 5px; text-decoration-thickness: 1px; padding: 8px 0 }
+nav { font-size: 17px }
+.play { background: #ffd9a8; color: #2b1a26; text-decoration: none; font-size: 24px; font-weight: 500; line-height: 1; padding: 17px 36px 19px; border-radius: 999px }
+.play:hover { background: #ffe6c4 }
+.play:active { transform: scale(.98) }
 a:hover { text-decoration-thickness: 2px }
 a:focus-visible, video:focus-visible { outline: 2px solid; outline-offset: 4px; border-radius: 4px }
 </style>
@@ -33,6 +37,7 @@ a:focus-visible, video:focus-visible { outline: 2px solid; outline-offset: 4px; 
 <body>
 <header><h1>Wildbrush</h1><p>Paint a forest. Then walk into it.</p></header>
 <video controls playsinline preload="metadata" poster="media/evening.jpg" src="media/gameplay.mp4" aria-label="Wildbrush gameplay video, with sound"></video>
-<nav><a href="https://github.com/addynoven/wildbrush">Get the game on GitHub</a><a href="https://github.com/addynoven/wildbrush/issues">Tell me what you think</a></nav>
+<a class="play" href="play/">Play now</a>
+<nav><a href="https://github.com/addynoven/wildbrush">See it on GitHub</a><a href="https://github.com/addynoven/wildbrush/issues">Tell me what you think</a></nav>
 </body>
 </html>
