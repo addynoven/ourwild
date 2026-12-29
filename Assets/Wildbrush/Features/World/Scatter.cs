@@ -183,7 +183,7 @@ namespace Wildbrush.World
         }
 
         /// <summary>Is there room beside the cabins? Distance in metres from the nearest one's walls.</summary>
-        private static bool Clear(WorldData world, float x, float z, float margin)
+        internal static bool Clear(WorldData world, float x, float z, float margin)
         {
             foreach (Cabin c in world.Cabins)
             {
@@ -195,7 +195,7 @@ namespace Wildbrush.World
                 if (Math.Abs(lx) < 3.6f + margin && lz > -5.2f - margin && lz < 2.6f + margin) return false;
             }
             foreach (Thing t in world.Things)
-                if (ThingRules.Of(t.Kind).Clears(t, x, z, margin))
+                if (!Planting.Is(t.Kind) && ThingRules.Of(t.Kind).Clears(t, x, z, margin))
                     return false;
             return true;
         }
@@ -234,6 +234,7 @@ namespace Wildbrush.World
                     into.Add(Pine(ref s, y, g));
                 }
             }
+            Planting.Stand(world, true, x0, z0, size, into);
         }
 
         /// <summary>The woods around the walking ground, which frame the meadow and are never painted.</summary>
@@ -278,6 +279,7 @@ namespace Wildbrush.World
             Bushes(world, x0, z0, size, into);
             Ferns(world, x0, z0, size, into);
             Flowers(world, x0, z0, size, into);
+            Planting.Stand(world, false, x0, z0, size, into);
         }
 
         private static void Bushes(WorldData world, float x0, float z0, float size, List<Plant> into)

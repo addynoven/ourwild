@@ -104,6 +104,7 @@ namespace Wildbrush.World
         public void End()
         {
             if (open == null) return;
+            World.Coast.Lazy = false;
             if (open.Before.Count > 0 || open.Cabins != null || open.Things != null)
             {
                 done.AddLast(open);
@@ -150,10 +151,13 @@ namespace Wildbrush.World
             if (step.Things != null)
             {
                 var things = new List<Thing>(World.Things);
-                foreach (Thing t in things) area.Add(About(t));
+                // Only what comes or goes is drawn again, not the ground of every thing there is.
+                var stays = new HashSet<Thing>(step.Things);
+                foreach (Thing t in things)
+                    if (!stays.Remove(t)) area.Add(About(t));
+                foreach (Thing t in stays) area.Add(About(t));
                 World.Things.Clear();
                 World.Things.AddRange(step.Things);
-                foreach (Thing t in step.Things) area.Add(About(t));
                 step.Things = things;
             }
             if (step.Cabins == null) return area;
@@ -194,9 +198,15 @@ namespace Wildbrush.World
             var seed = (int)(Hash.Seeded(World.Seed).Add("thing").Add(x).Add(z).Unit * int.MaxValue);
             if (World.Things.Count >= Things.Most || !ThingRules.Of(tool.Thing).Fits(World, x, z, Turn, seed, out Thing made))
                 return new Area();
-            open.Things = new List<Thing>(World.Things);
-            World.Things.Add(made);
+            Add(made);
             return About(made);
+        }
+
+        /// <summary>Stand a thing in the world, as part of this stroke.</summary>
+        internal void Add(Thing made)
+        {
+            if (open.Things == null) open.Things = new List<Thing>(World.Things);
+            World.Things.Add(made);
         }
 
         /// <summary>One dab of the brush in hand at this spot.</summary>

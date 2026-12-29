@@ -119,6 +119,18 @@ namespace Wildbrush.World
             return (near + (far - near) * fz) * LandStep;
         }
 
+        /// <summary><see cref="LandAt"/> of the hand-shaped cells alone: those that are no whole quarter metres.</summary>
+        private float ShapedAt(float x, float z)
+        {
+            float gx = x + Half - .5f, gz = z + Half - .5f;
+            int ix = (int)Math.Floor(gx), iz = (int)Math.Floor(gz);
+            float fx = gx - ix, fz = gz - iz;
+            float At(int a, int b) => a < 0 || b < 0 || a >= Size || b >= Size || (Land[Cell(a, b)] & 3) == 0 ? 0f : Land[Cell(a, b)];
+            float near = At(ix, iz) + (At(ix + 1, iz) - At(ix, iz)) * fx;
+            float far = At(ix, iz + 1) + (At(ix + 1, iz + 1) - At(ix, iz + 1)) * fx;
+            return (near + (far - near) * fz) * LandStep;
+        }
+
         /// <summary>The painted ground of the cell under this point; 0 where none.</summary>
         public byte GroundCell(float x, float z)
         {
@@ -224,11 +236,19 @@ namespace Wildbrush.World
             return Sample(Layer.Cliff, wx, wz) / 255f;
         }
 
-        /// <summary>On the steep face of a cliff, where nothing grows.</summary>
+        /// <summary>
+        /// On the steep face of a cliff, where nothing grows: the painted band, or any steep slope of shaped land.
+        /// Only shaped land is asked for its slope, so worlds from before keep every tree and blade.
+        /// </summary>
         public bool OnWall(float x, float z)
         {
             float c = CliffAt(x, z);
-            return c > .3f && c < .72f;
+            if (c > .3f && c < .72f) return true;
+            if (LandAt(x, z) == 0f) return false;
+            const float r = .75f;
+            float gx = (Height(x + r, z) - Height(x - r, z)) / (2 * r), gz = (Height(x, z + r) - Height(x, z - r)) / (2 * r);
+            // Steeper than any hill is (hills are Land too): the Hills brush reaches about .9.
+            return gx * gx + gz * gz > 1.15f * 1.15f;
         }
 
         public float Height(float x, float z)
@@ -240,7 +260,9 @@ namespace Wildbrush.World
             {
                 // The beach rises gently from the water, then gives way to the land behind it.
                 float beach = WaterLevel - shore * .085f + (Noise.Value(x * .35f, z * .35f) - .5f) * .12f * Math.Min(1f, -shore * .4f);
-                h = beach + (h - beach) * Noise.Smooth(6f, 13f, -shore);
+                float inland = Noise.Smooth(6f, 13f, -shore);
+                // The beach gives way to land shaped by hand, so that raising and digging show at once.
+                h = beach + (h - beach) * inland + ShapedAt(x, z) * (1f - inland);
             }
             float cliff = CliffAt(x, z);
             if (cliff > .08f)

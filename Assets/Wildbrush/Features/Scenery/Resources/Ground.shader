@@ -24,7 +24,8 @@ Shader "Wildbrush/Ground"
                 o.n = n;
                 o.crest = shape.x;
                 o.w = TransformObjectToWorld(p.xyz);
-                o.cs = TransformWorldToHClip(o.w);
+                // Columns and blocks stand out of steep ground.
+                o.cs = TransformWorldToHClip(o.w + RockPush(o.w, n));
                 return o;
             }
 
@@ -49,24 +50,14 @@ Shader "Wildbrush/Ground"
                     c *= lerp(float3(1, 1, 1), float3(1.45, 1.1, .88), smoothstep(.5, -.9, AirX(v)));
                     c = RowMist(c, i.w, .6);
                 }
-                if (_HasCliff > .5)
+                // Cliffs: wherever the ground is steep, whatever made it so. Moss and turf hang over the brow.
+                float3 smooth = normalize(i.n);
+                float steep = smoothstep(.74, .58, smooth.y + (ns(i.w.xz * 1.7) - .5) * .12) * smoothstep(-2.5, -1.2, i.w.y);
+                if (steep > 0.)
                 {
-                    float steep = smoothstep(.82, .62, normalize(i.n).y) * smoothstep(.12, .3, CoastAt(i.w.xz).g);
-                    if (steep > 0.)
-                    {
-                        // Painted rock: warm and cool layers, dark seams, moss hanging over the top.
-                        float along = i.w.x * .8 + i.w.z * .6;
-                        float layer = i.w.y * 1.25 + fb(i.w.xz * .22) * 2.4;
-                        float3 rock = lerp(float3(.33, .25, .39), float3(.68, .49, .43), fb(float2(layer * .9, along * .09)));
-                        rock = lerp(rock, float3(.50, .42, .52), smoothstep(.45, .8, fb(float2(along * .5, i.w.y * .5 + 7.))));
-                        rock *= .90 + .16 * smoothstep(.0, .35, frac(layer + ns(float2(along * .6, i.w.y)) * 1.3)) - .22 * smoothstep(.62, .75, ns(float2(along * 1.7 + ns(i.w.xz * .9), i.w.y * .35)));
-                        rock *= .86 + .28 * fb(float2(along * 2.3, i.w.y * 3.1));
-                        float3 face = normalize(normalize(i.n) + (float3(ns(float2(along * .9, layer)), 0, ns(float2(layer, along * .9 + 3.))) - .5) * .8);
-                        float lit = dot(face, sun);
-                        rock *= lerp(float3(.62, .62, .92), float3(1.35, 1.08, .88), saturate(lit * 1.4 + .35));
-                        rock = lerp(rock, float3(.20, .34, .28), smoothstep(.45, .72, normalize(i.n).y + (ns(float2(along * 2., i.w.y * 2.)) - .5) * .4) * .7);
-                        c = lerp(c, RockFace(rock, i.w, normalize(i.n), steep), steep);
-                    }
+                    float3 face = RockFace(i.w, smooth);
+                    if (above > 0.) face = RowMist(face, i.w, .6);
+                    c = lerp(c, face, steep);
                 }
                 if (_HasSea > .5)
                 {

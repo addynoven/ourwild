@@ -32,12 +32,18 @@ namespace Wildbrush.World
 
         public void Dirty() => dirty = true;
 
+        private readonly System.Diagnostics.Stopwatch since = new System.Diagnostics.Stopwatch();
+        /// <summary>While a land stroke goes on the shore is worked out again at most 8 times a second.</summary>
+        public bool Lazy;
+
+        private bool Stale => dirty && (!Lazy || !since.IsRunning || since.ElapsedMilliseconds >= 125);
+
         /// <summary>Is there any sea in this world?</summary>
         public bool Any
         {
             get
             {
-                if (dirty) Update();
+                if (Stale) Update();
                 return any;
             }
         }
@@ -45,7 +51,7 @@ namespace Wildbrush.World
         /// <summary>Metres to the shore: positive at sea, negative on land. Without a sea, far inland.</summary>
         public float At(float x, float z)
         {
-            if (dirty) Update();
+            if (Stale) Update();
             if (!any) return -Far;
             float gx = x + WorldData.Half - .5f, gz = z + WorldData.Half - .5f;
             gx = gx < 0f ? 0f : gx > N - 1.001f ? N - 1.001f : gx;
@@ -89,13 +95,14 @@ namespace Wildbrush.World
         /// <summary>The distance at a cell's middle, for pictures of the whole field.</summary>
         public float Cell(int x, int z)
         {
-            if (dirty) Update();
+            if (Stale) Update();
             return any ? distance[z * N + x] : -Far;
         }
 
         private void Update()
         {
             dirty = false;
+            since.Restart();
             byte[] sea = world.Maps[(int)Layer.Sea];
             bool painted = false;
             foreach (byte v in sea)

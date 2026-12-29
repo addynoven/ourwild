@@ -33,12 +33,12 @@ namespace Wildbrush.Scenery
 
         /// <summary>A standing tree. <paramref name="birth"/> is when it starts to grow in.</summary>
         public void Tree(in Plant p, float birth) =>
-            Quad(p, p.Width, 0f, p.Height, false, new Vector4(p.Look % Textures.PineLooks, p.Yaw, birth, 0));
+            Quad(p, p.Width, 0f, p.Height, false, new Vector4(p.Look % Textures.TreeLooks, p.Yaw, birth, 0));
 
         /// <summary>Three tiers of boughs, seen only from above.</summary>
         public void TreeTop(in Plant p, float birth)
         {
-            var d = new Vector4(p.Look % Textures.PineLooks, p.Yaw, birth, 0);
+            var d = new Vector4(p.Look % Textures.TreeLooks, p.Yaw, birth, 0);
             Ring(p, p.Height * .40f, p.Width * .48f, d);
             Ring(p, p.Height * .62f, p.Width * .35f, d);
             Ring(p, p.Height * .83f, p.Width * .20f, d);

@@ -26,6 +26,7 @@ namespace Wildbrush.Explore
         private readonly List<Plant> trunks = new List<Plant>();
         private Vector2Int trunkCell = new Vector2Int(int.MinValue, 0);
         private Pilot pilot;
+        private CliffWalls walls;
         private Vector3 feet, flight;
         private float speedY, crouching, bob, stride, dip;
         private bool grounded = true;
@@ -262,6 +263,7 @@ namespace Wildbrush.Explore
                 p.x = tree.X + away.x * keep;
                 p.z = tree.Z + away.y * keep;
             }
+            (walls ??= new CliffWalls(world)).Push(ref p.x, ref p.z, p.y, BodyRadius);
             return p;
         }
     }

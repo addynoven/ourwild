@@ -32,6 +32,12 @@ namespace Wildbrush.Studio
         /// <summary>A held button keeps working, also while the pointer rests.</summary>
         private void ShapingMouse(Mouse mouse)
         {
+            // The stroke is over: draw the shore it moved once more, now exactly.
+            if (!brush.Stroking && !Shaping.SeaTouched.Empty)
+            {
+                Changed(Shaping.SeaTouched);
+                Shaping.SeaTouched = new Area();
+            }
             if (!mouse.leftButton.isPressed || !brush.Stroking || !aim.HasValue) return;
             Stroke(brush.Hold(Tool, aim.Value.x, aim.Value.z, Time.deltaTime), false);
             if (Shaping.Refused != null) Say(Shaping.Refused, 1.5f);

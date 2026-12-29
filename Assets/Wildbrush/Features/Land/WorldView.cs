@@ -23,9 +23,9 @@ namespace Wildbrush.Land
         private sealed class Patch
         {
             public GameObject Root;
-            public Mesh Ground, Trees, Tops, Plants, Rocks, Shade;
+            public Mesh Ground, Trees, Tops, Plants, Rocks, Shade, Crags;
             public Dictionary<long, float> Births = new Dictionary<long, float>();
-            public bool Built;
+            public bool Built, FarRock;
         }
 
         private sealed class Lawn
@@ -41,6 +41,12 @@ namespace Wildbrush.Land
         private readonly Patch[] patches = new Patch[Chunks * Chunks];
         private readonly Lawn[] lawns = new Lawn[GrassChunks * GrassChunks];
         private readonly HashSet<int> dirty = new HashSet<int>();
+        // Cliff rock has its own list: it looks further than the ground and is rebuilt after it, a patch a frame.
+        private readonly HashSet<int> craggy = new HashSet<int>();
+        private const float RockReach = 16f, RockNear = 56f, RockFar = 72f;
+        private const int FlatChecks = 8;
+        private float touched = -10f;
+        private int rockQuality = Quality.Step;
         private readonly List<GameObject> frame = new List<GameObject>();
         private readonly List<GameObject> cabins = new List<GameObject>();
         private readonly List<Transform> cabinDoors = new List<Transform>();
@@ -99,7 +105,9 @@ namespace Wildbrush.Land
             {
                 patches[i] ??= new Patch();
                 patches[i].Built = false;
+                if (patches[i].Crags != null) patches[i].Crags.Clear();
                 dirty.Add(i);
+                craggy.Add(i);
             }
             for (int i = 0; i < lawns.Length; i++)
             {
@@ -122,6 +130,8 @@ namespace Wildbrush.Land
             area.Add(moved);
             finds.Touch(area);
             Mark(area, spill, Chunk, Chunks, i => dirty.Add(i));
+            Mark(area, RockReach, Chunk, Chunks, i => craggy.Add(i));
+            touched = Time.time;
             Mark(area, spill, GrassChunk, GrassChunks, i => lawns[i].Stale = true);
             Shade(area);
             cabinsStale = true;
@@ -170,12 +180,52 @@ namespace Wildbrush.Land
                 frame.Clear();
                 Frame();
             }
-            Grass(focus, budget);
+            int lawned = Grass(focus, budget);
+            // While a stroke runs the rock waits until nothing else does.
+            Rocks(focus, budget == int.MaxValue, Time.time - touched > .4f || (dirty.Count == 0 && lawned == 0));
             finds.Tick(focus);
             specks.transform.position = new Vector3(camera.transform.position.x, 0, camera.transform.position.z);
             rays.transform.position = specks.transform.position;
             specks.SetActive(onGround && !indoors);
             rays.SetActive(onGround && !indoors);
+        }
+
+        private void Rocks(Vector3 focus, bool all, bool free)
+        {
+            var at = new Vector2(focus.x, focus.z);
+            bool other = rockQuality != Quality.Step;
+            rockQuality = Quality.Step;
+            for (int i = 0; i < patches.Length; i++)
+            {
+                if (!patches[i].Built) continue;
+                float d = (Middle(i, Chunk, Chunks) - at).magnitude;
+                if (other || (patches[i].FarRock ? d < RockNear : d > RockFar)) craggy.Add(i);
+            }
+            int flat = 0;
+            while (free && craggy.Count > 0)
+            {
+                int best = -1;
+                float near = float.MaxValue;
+                foreach (int i in craggy)
+                {
+                    float d = (Middle(i, Chunk, Chunks) - at).sqrMagnitude;
+                    if (d < near && patches[i].Built && !dirty.Contains(i))
+                    {
+                        near = d;
+                        best = i;
+                    }
+                }
+                if (best < 0) return;
+                craggy.Remove(best);
+                Patch patch = patches[best];
+                patch.FarRock = near > RockNear * RockNear;
+                float x0 = best % Chunks * Chunk - WorldData.Half, z0 = best / Chunks * Chunk - WorldData.Half;
+                if (CragView.Build(patch.Crags, world, x0, z0, Chunk, patch.FarRock))
+                {
+                    if (!all) return;
+                }
+                else if (++flat >= FlatChecks && !all) return;
+            }
         }
 
         /// <summary>Build everything now (first picture, tests of the look).</summary>
@@ -291,9 +341,10 @@ namespace Wildbrush.Land
             Kit.Show(at, "Plants", patch.Plants = new Mesh(), kit.Plant);
             Kit.Show(at, "Rocks", patch.Rocks = new Mesh(), kit.Stone);
             Kit.Show(at, "Shade", patch.Shade = new Mesh(), kit.Shade);
+            patch.Crags = CragView.Stage(at);
         }
 
-        private void Grass(Vector3 focus, int budget)
+        private int Grass(Vector3 focus, int budget)
         {
             var at = new Vector2(focus.x, focus.z);
             int built = 0;
@@ -322,6 +373,7 @@ namespace Wildbrush.Land
                 lawn.Stale = false;
                 lawn.Root.SetActive(true);
             }
+            return built;
         }
 
         /// <summary>The land beyond the brush, its woods and the mist: built once for a world.</summary>

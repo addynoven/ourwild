@@ -58,6 +58,8 @@ namespace Wildbrush.Land
         public virtual void Show(Stage stage, Shown shown, in Thing thing) { }
         /// <summary>Once a frame.</summary>
         public virtual void Live(Shown shown, in Thing thing, in Moment moment) { }
+        /// <summary>False for what is drawn with the woods and bushes and needs nothing of its own on stage.</summary>
+        public virtual bool Staged => true;
 
         private static readonly ThingLook[] all = Make();
 

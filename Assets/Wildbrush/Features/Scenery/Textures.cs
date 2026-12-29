@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
 using Wildbrush.Core;
+using Wildbrush.World;
 using Wildbrush.Scenery.Paint;
 using Canvas = Wildbrush.Scenery.Paint.Canvas;
 
@@ -12,6 +13,8 @@ namespace Wildbrush.Scenery
     public sealed class Textures
     {
         public const int PineLooks = 10;
+        /// <summary>The pines, and after them the birches.</summary>
+        public const int TreeLooks = PineLooks + Planting.BirchLooks;
         public const int GrassLooks = 4;
         public const int BushLooks = 3; // red, green, gold
         public const int FernLooks = 2;
@@ -43,10 +46,20 @@ namespace Wildbrush.Scenery
             };
             var recipes = new List<(Func<Canvas> draw, int w, int h, float cut)>();
             foreach (var p in pines) recipes.Add((() => Painters.Pine(p.seed, p.bare, p.wide), 512, 1024, .42f));
+            for (int i = 0; i < Planting.BirchLooks; i++)
+            {
+                int seed = 31 + i * 46;
+                recipes.Add((() => Painters.Birch(seed), 512, 1024, .42f));
+            }
             for (int i = 0; i < PineLooks; i++)
             {
                 int seed = i;
                 recipes.Add((() => Painters.PineTop(seed), 256, 256, .42f));
+            }
+            for (int i = 0; i < Planting.BirchLooks; i++)
+            {
+                int seed = 31 + i * 46;
+                recipes.Add((() => Painters.BirchTop(seed), 256, 256, .42f));
             }
             foreach (int seed in new[] { 3, 19, 41, 77 }) recipes.Add((() => Painters.Clump(seed), 512, 384, .45f));
             recipes.Add((() => Painters.Bush(5, new Vector3(52, 18, 48), new Vector3(196, 82, 74)), 512, 384, .45f));
@@ -90,12 +103,12 @@ namespace Wildbrush.Scenery
 
         private static Textures Assemble(Color32[][][] done)
         {
-            int firstSingle = PineLooks * 2 + PlantSlots;
+            int firstSingle = TreeLooks * 2 + PlantSlots;
             var t = new Textures
             {
-                Pines = Array(done, 0, PineLooks, 512, 1024),
-                Tops = Array(done, PineLooks, PineLooks, 256, 256),
-                Plants = Array(done, PineLooks * 2, PlantSlots, 512, 384),
+                Pines = Array(done, 0, TreeLooks, 512, 1024),
+                Tops = Array(done, TreeLooks, TreeLooks, 256, 256),
+                Plants = Array(done, TreeLooks * 2, PlantSlots, 512, 384),
                 Wood = Single(done[firstSingle], 1024, 128, TextureWrapMode.Repeat),
                 Window = Single(done[firstSingle + 1], 128, 128, TextureWrapMode.Clamp),
                 Soft = Single(done[firstSingle + 2], 128, 128, TextureWrapMode.Clamp),
