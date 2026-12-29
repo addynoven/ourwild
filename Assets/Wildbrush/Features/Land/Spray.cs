@@ -20,7 +20,7 @@ namespace Wildbrush.Land
         /// <summary>A tall splash has just struck: where, and how strong, 0 to 1. For the sound.</summary>
         public static event Action<Vector3, float> Struck;
 
-        private const int MostBursts = 300, MostRolls = 150, Drops = 30, RollDrops = 7, Sheets = 2, Across = 8;
+        private const int MostBursts = 300, MostRolls = 150, Drops = 30, RollDrops = 7, Across = 8;
         /// <summary>Metres of rock that one wave strikes as a whole: one tall splash, the rest low.</summary>
         private const float Row = 9f, Slice = .0005f, Level = WorldData.WaterLevel;
 
@@ -30,8 +30,6 @@ namespace Wildbrush.Land
             public Vector2[] Line;
             public float Tall, Seed, Off, Exposure;
             public int Place, Count, RowSeed, Heard;
-            /// <summary>Stands clear of a rock's drawn shape, so there is nothing to wet.</summary>
-            public bool Clear;
         }
 
         private struct Roll
@@ -97,7 +95,7 @@ namespace Wildbrush.Land
             if (world == null || material == null) return;
             if (Scenery.Quality.Step != step)
             {
-                // Quality 0: none; 1 and up: the tall ones; all of it at 3.
+                // Quality 0: none; 1: foam by the tall ones; 2 adds drops; all of it at 3.
                 step = Scenery.Quality.Step;
                 Changed();
             }
@@ -281,8 +279,9 @@ namespace Wildbrush.Land
             foreach (Crag c in placed)
             {
                 if (TopOf(c) - Level < .3f || coast.At(c.X, c.Z) < 1.5f) continue;
-                // Big rocks are drawn well beyond the room they take: the splash stands clear of the shape.
-                float drawn = c.Kind == CragKind.Stack ? c.High * .56f : c.Kind == CragKind.Great ? c.Wide * .55f : 0f;
+                // Big rocks are drawn beyond the room they take. Start a little inside the shape: what is
+                // inside the rock is hidden by it, so the foam always meets the stone.
+                float drawn = c.Kind == CragKind.Stack ? c.High * .34f : c.Kind == CragKind.Great ? c.Wide * .38f : 0f;
                 Around(new Vector2(c.X, c.Z), c.Wide * .42f, Key(c.X, c.Z, 1f), drawn, Mathf.Clamp(c.High * .4f, .8f, 2.4f));
                 yield return true;
             }
@@ -370,8 +369,7 @@ namespace Wildbrush.Land
                 // No splash outgrows the rock it breaks on.
                 float stands = Mathf.Max(Stands(at - n * .7f), Mathf.Max(Stands(at - n * 1.6f), Stands(at - n * 3f)));
                 b.Tall = size < 1f ? size : Mathf.Min(size + .3f * exposure, .25f + .25f * Mathf.Max(stands, 1f));
-                b.Clear = clear > 0f;
-                if (b.Clear) b.Tall = clear;
+                if (clear > 0f) b.Tall = clear;
                 // The sheet stands on the line where rock and water meet, followed both ways up to the first gap.
                 const int half = Across / 2;
                 float stride = Mathf.Min(1.3f * b.Tall, 1.5f) / half;
@@ -458,19 +456,9 @@ namespace Wildbrush.Land
                 var out_ = new Vector3(b.Out.x, b.Tall, b.Out.y);
                 var seed = new Vector4(b.Seed, b.Off, b.Place, b.Count);
                 var rest = new Vector4(b.RowSeed, b.Exposure, b.Middle.x, b.Middle.y);
-                // Kind 2: the wet patch and the water running back, under everything else.
-                // Kind 0: the sheets of water. Kind 1: the foam left churning on the sea round the foot.
-                for (int kind = step >= 2 ? -1 : 0; kind < (step >= 2 ? Sheets : 1); kind++)
-                {
-                    if (kind < 0 && b.Clear) continue;
-                    int start = points.Count;
-                    for (int y = 0; y <= 1; y++)
-                    for (int x = 0; x <= Across; x++)
-                        Sheet(new Vector3(b.Line[x].x, Level, b.Line[x].y), out_, x * 2f / Across - 1f, y, kind < 0 ? 2 : 0, Math.Max(0, kind), seed, rest);
-                    for (int x = 0; x < Across; x++)
-                        Quad(start + x, start + x + 1, start + x + Across + 1, start + x + Across + 2);
-                }
-                if (step >= 3)
+                // Only the foam left churning round the foot (kind 1) and the drops. The shader can also
+                // throw up sheets (kind 0) and wet the rock (kind 2); they are not built, because they
+                // stood wrong against the drawn rocks and nothing here can check them against the meshes.
                 {
                     int start = points.Count;
                     for (int y = 0; y <= 1; y++)

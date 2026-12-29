@@ -252,10 +252,10 @@ Shader "Wildbrush/Spray"
                     float2 net = SeaNet(p * .55 + bend * .3 + (ns(p * 6.) - .5) * .05 + seed, .55).rg * .5;
                     float patch_ = SeaNet(p * .31 - seed, .31).b;
                     // Thick against the rock, lace further out, torn to nothing at the end.
-                    float body = smoothstep(.05, -.05, y - .34 + age * .3 - (patch_ - .5) * .9);
+                    float body = smoothstep(.2, -.2, y - .34 + age * .3 - (patch_ - .5) * .9);
                     float lace = saturate((.075 * (1. - y) * (1. - age) - net.x) * .55 / px + .5) * step(.001, 1. - age);
                     float edge = smoothstep(1., .65, abs(x) + (patch_ - .5) * .6) * smoothstep(1., .7, y + (patch_ - .5) * .5);
-                    cover = max(body, lace) * edge * smoothstep(0., .25, t) * (1. - smoothstep(.45, 1., age)) * .8;
+                    cover = max(body, lace) * edge * smoothstep(0., .25, t) * (1. - smoothstep(.45, 1., age)) * .6;
                     c = lerp(shade, white, smoothstep(.35, .6, SeaNet(p * 1.6 + seed, 1.6).a));
                 }
                 else
