@@ -18,7 +18,7 @@ namespace Wildbrush.Scenery.Lighthouse
 
         private static readonly Color Lime = C(.80f, .76f, .70f), Dark = C(.34f, .22f, .20f), Old = C(.52f, .36f, .28f),
             Pale = C(.66f, .48f, .34f), Iron = C(.19f, .17f, .20f), Cream = C(.88f, .80f, .66f), Hemp = C(.72f, .60f, .44f),
-            Brass = C(.80f, .60f, .28f), Red = C(.62f, .20f, .18f), Blue = C(.20f, .34f, .46f), Green = C(.24f, .42f, .34f),
+            Brass = C(.70f, .50f, .34f), Red = C(.62f, .20f, .18f), Blue = C(.20f, .34f, .46f), Green = C(.24f, .42f, .34f),
             Flag = C(.50f, .46f, .50f);
 
         private static Color C(float r, float g, float b) => new Color(r, g, b);
@@ -132,17 +132,26 @@ namespace Wildbrush.Scenery.Lighthouse
         {
             foreach ((float a, float y, float w, float h) in new[]
             {
-                (112f, Plan.Ground + 1.55f, .34f, .26f), (232f, Plan.Ground + 3.6f, .5f, .3f), (20f, Plan.Ground + 5.4f, .3f, .4f),
-                (118f, Plan.Room + 2.55f, .42f, .24f), (40f, Plan.Room + .7f, .3f, .34f), (262f, Plan.Room + 1.5f, .36f, .3f)
+                (112f, Plan.Ground + 1.5f, .2f, .15f), (232f, Plan.Ground + 3.6f, .24f, .16f), (262f, Plan.Room + 1.5f, .18f, .15f)
             })
             {
                 float seed = a * .13f;
-                Color old = C(.62f, .50f, .44f);
-                m.Sheet(20, 2, (u, v) =>
+                (float a, float y) Point(float u, float v)
+                {
+                    float t = u * Mathf.PI * 2f, round = v * (1f + .1f * Mathf.Sin(t * 3f + seed) + .05f * Mathf.Sin(t * 5f + seed * 2f));
+                    return (a + Mathf.Cos(t) * w * round / Plan.In * Mathf.Rad2Deg, y + Mathf.Sin(t) * h * round);
+                }
+                m.Sheet(24, 4, (u, v) =>
                     {
-                        float t = u * Mathf.PI * 2f, ragged = v * (1f + .28f * Mathf.Sin(t * 3f + seed) + .16f * Mathf.Sin(t * 7f + seed * 2f));
-                        return P(a + Mathf.Cos(t) * w * ragged / Plan.In * Mathf.Rad2Deg, Plan.In - .024f, y + Mathf.Sin(t) * h * ragged);
-                    }, (u, v) => Shade(old, v > .9f ? .8f : 1f - .08f * v), Stone, 2f);
+                        (float at, float high) = Point(u, v);
+                        return P(at, Plan.In - .014f, high);
+                    },
+                    (u, v) =>
+                    {
+                        (float at, float high) = Point(u, v);
+                        // The rim has the wall's own colour, so there is no line round it.
+                        return Color.Lerp(Shade(Whitewash(at, high), .88f), Whitewash(at, high), Mathf.Clamp01((v - .35f) / .65f));
+                    }, Mottle, .7f);
             }
             foreach ((float a, float y) in new[] { (98f, Plan.Ground + 2.3f), (168f, Plan.Room + 2.7f), (305f, Plan.Ground + 6.9f) })
             {
@@ -155,8 +164,8 @@ namespace Wildbrush.Scenery.Lighthouse
                     high = down;
                 }
             }
-            Painting(m, 56f, Plan.Room + 1.62f, .5f, .38f, RoomPaint.Pictures);
-            Painting(m, 225f, Plan.Ground + 1.7f, .36f, .28f, RoomPaint.Pictures + 2);
+            Painting(m, 56f, Plan.Room + 1.62f, .5f, .38f, false);
+            Painting(m, 225f, Plan.Ground + 1.7f, .36f, .28f, true);
             // The barometer by the desk.
             Quaternion flat = Facing(108f) * Quaternion.Euler(-90f, 0, 0);
             Vector3 dial = P(108f, Plan.In - .04f, Plan.Room + 1.55f);
@@ -166,16 +175,43 @@ namespace Wildbrush.Scenery.Lighthouse
             m.Box(P(108f, Plan.In - .08f, Plan.Room + 1.57f), new Vector3(.012f, .085f, .008f), Iron, Mottle, .002f, Facing(108f) * Quaternion.Euler(0, 0, 35f));
         }
 
-        private static void Painting(RoomMesh m, float a, float y, float w, float h, int picture)
+        private static void Painting(RoomMesh m, float a, float y, float w, float h, bool mirrored)
         {
             Quaternion turn = Facing(a);
             Vector3 centre = P(a, Plan.In - .05f, y), right = turn * Vector3.right;
-            m.Picture(centre, right * w, Vector3.up * h, picture);
+            SmallBay(m, centre, right * (mirrored ? -w : w), Vector3.up * h, turn * Vector3.back);
             for (int side = -1; side <= 1; side += 2)
             {
                 m.Box(centre + Vector3.up * side * (h / 2 + .02f), new Vector3(w + .08f, .045f, .05f), Dark, Wood, .014f, turn);
                 m.Box(centre + right * side * (w / 2 + .02f), new Vector3(.045f, h + .04f, .05f), Dark, Wood, .014f, turn);
             }
+        }
+
+        /// <summary>
+        /// The bay at evening with a small ship, in flat strokes of colour. u runs across the picture and v up
+        /// it; each layer lies a hair before the one behind.
+        /// </summary>
+        private static void SmallBay(RoomMesh m, Vector3 centre, Vector3 across, Vector3 up, Vector3 before)
+        {
+            void Shape(int layer, int n, Func<float, float> u0, Func<float, float> u1, float v0, float v1, Color low, Color high) =>
+                m.Sheet(1, n, (u, v) => centre + across * (Mathf.Lerp(u0(v), u1(v), u) - .5f) + up * (Mathf.Lerp(v0, v1, v) - .5f) + before * (.002f * layer),
+                    (u, v) => Color.Lerp(low, high, v), Mottle, .6f);
+
+            void Block(int layer, float a, float b, float v0, float v1, Color color) => Shape(layer, 1, v => a, v => b, v0, v1, color, color);
+
+            Shape(0, 4, v => 0f, v => 1f, .42f, 1f, C(.90f, .62f, .56f), C(.46f, .42f, .62f)); // sky
+            Shape(0, 2, v => 0f, v => 1f, 0f, .42f, C(.10f, .16f, .30f), C(.36f, .40f, .56f)); // sea
+            Shape(1, 6, v => .56f + .14f * v, v => 1f - .05f * v, .42f, .56f, C(.14f, .24f, .30f), C(.22f, .30f, .40f)); // headland
+            Block(2, .80f, .835f, .54f, .76f, C(.92f, .86f, .80f)); // the tower on it
+            Block(3, .80f, .835f, .63f, .68f, C(.70f, .24f, .22f));
+            Block(3, .795f, .84f, .76f, .80f, C(1f, .80f, .42f));
+            Shape(4, 1, v => .20f - .06f * v, v => .42f + .06f * v, .28f, .37f, C(.22f, .12f, .16f), C(.46f, .18f, .18f)); // hull
+            Block(5, .308f, .318f, .37f, .72f, C(.20f, .14f, .18f));
+            Shape(5, 1, v => .33f, v => .46f - .13f * v, .41f, .70f, C(.94f, .86f, .72f), C(.98f, .92f, .80f)); // sails
+            Shape(5, 1, v => .20f + .095f * v, v => .295f, .40f, .62f, C(.84f, .70f, .62f), C(.94f, .84f, .72f));
+            Block(1, .16f, .46f, .24f, .255f, C(.56f, .52f, .66f)); // strokes of light on the water
+            Block(1, .52f, .74f, .17f, .182f, C(.50f, .46f, .62f));
+            Block(1, .70f, .92f, .34f, .352f, C(.70f, .56f, .62f));
         }
 
         private static float Lump(float a, float y) => .028f * (Noise01(Plan.Mod(a) * .11f, y * 2.3f) - .35f);

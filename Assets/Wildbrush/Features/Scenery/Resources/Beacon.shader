@@ -44,7 +44,7 @@ Shader "Wildbrush/Beacon"
                 if (_Beam < .5)
                 {
                     float3 glass = Fogged(float3(.62, .70, .74), i.w);
-                    return float4(lerp(glass, float3(1., .95, .74), _Beacon), 1);
+                    return float4(lerp(glass * (.4 + .6 * i.color.rgb), i.color.rgb, _Beacon), 1);
                 }
                 // uv.x runs out along the beam, uv.y across it: soft at both sides, fading with distance.
                 float across = 1. - abs(i.uv.y * 2. - 1.);
