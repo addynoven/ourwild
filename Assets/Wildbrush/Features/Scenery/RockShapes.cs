@@ -83,6 +83,23 @@ namespace Wildbrush.Scenery
     /// <summary>The shape each <see cref="World.Crag"/> stands for, set into a gathered mesh.</summary>
     public static class CragMeshes
     {
+        /// <summary>
+        /// A patch of cliffs. Far off, and on a slow machine, the plainer shapes; pebbles get fewer with each
+        /// quality step and are not seen far off; grass over the brow halves far off and goes at the lowest step.
+        /// </summary>
+        public static void Add(RockGather into, System.Collections.Generic.List<World.Crag> crags, bool far, int quality)
+        {
+            // Of every six pebbles, how many are kept at this step.
+            int kept = far ? 0 : quality >= 3 ? 6 : quality == 2 ? 3 : quality == 1 ? 2 : 0;
+            foreach (World.Crag c in crags)
+            {
+                int pick = (int)(c.Tone * 997f);
+                if (c.Kind == World.CragKind.Pebble && pick % 6 >= kept) continue;
+                if (c.Kind == World.CragKind.Tuft && (quality == 0 || (far && pick % 2 == 0))) continue;
+                Add(into, c, far || quality < 3);
+            }
+        }
+
         public static void Add(RockGather into, in World.Crag c, bool coarse)
         {
             float foot = c.Y - World.WorldData.WaterLevel;

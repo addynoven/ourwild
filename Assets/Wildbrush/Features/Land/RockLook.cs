@@ -28,18 +28,20 @@ namespace Wildbrush.Land
             return mesh;
         }
 
-        /// <summary>The rock that dresses the steep ground of this square.</summary>
-        public static void Build(Mesh mesh, WorldData world, float x0, float z0, float size)
+        /// <summary>The rock that dresses the steep ground of this square. False, cheaply, where nothing is steep.</summary>
+        public static bool Build(Mesh mesh, WorldData world, float x0, float z0, float size, bool far)
         {
+            if (!Cliffs.Rugged(world, x0, z0, size))
+            {
+                mesh.Clear();
+                return false;
+            }
             crags.Clear();
             Cliffs.Dress(world, x0, z0, size, crags);
             gather.Clear();
-            foreach (Crag c in crags)
-            {
-                if (Quality.Step == 0 && (c.Kind == CragKind.Pebble || c.Kind == CragKind.Tuft)) continue;
-                CragMeshes.Add(gather, c, Coarse);
-            }
+            CragMeshes.Add(gather, crags, far, Quality.Step);
             Fill(mesh);
+            return true;
         }
 
         internal static void Single(Stage stage, Shown shown, in Thing thing)

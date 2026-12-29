@@ -118,6 +118,49 @@ namespace Wildbrush.Tests
                 }
         }
 
+        [Test]
+        public void ShapedSteepLandIsAWallWhereNothingGrows()
+        {
+            var world = new WorldData(7);
+            Raise(world, -30, 30, 0, 30, 7);
+            int wall = 0;
+            for (float z = -2f; z <= 2f; z += .25f)
+                if (world.OnWall(0, z)) wall++;
+            Assert.That(wall, Is.GreaterThan(3));
+            Assert.That(world.OnWall(0, 15), Is.False);
+        }
+
+        [Test]
+        public void WithoutShapedLandOnlyThePaintedBandIsAWall()
+        {
+            var world = new WorldData(7);
+            for (int z = -10; z < 10; z++)
+            for (int x = -10; x < 10; x++)
+                world.Maps[(int)Layer.Cliff][WorldData.Cell(x + 192, z + 192)] = 255;
+            int steepYetGrown = 0;
+            for (float z = -20f; z <= 20f; z += .5f)
+            for (float x = -20f; x <= 20f; x += .5f)
+            {
+                float paint = world.CliffAt(x, z);
+                Assert.That(world.OnWall(x, z), Is.EqualTo(paint > .3f && paint < .72f));
+                if (!world.OnWall(x, z) && Mathf.Abs(world.Height(x + .75f, z) - world.Height(x - .75f, z)) > 1.3f) steepYetGrown++;
+            }
+            Assert.That(steepYetGrown, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void ABoatKeepsClearOfARockPlacedBeforeIt()
+        {
+            var world = new WorldData(7);
+            for (int i = 0; i < world.Maps[(int)Layer.Sea].Length; i++) world.Maps[(int)Layer.Sea][i] = 255;
+            world.Coast.Dirty();
+            Assert.That(Things.Boat(world, 0, 0, 0, out Thing free), Is.True);
+            var rock = new Thing { Kind = ThingKind.SeaStack, X = free.X, Z = free.Z, Size = 1f };
+            world.Things.Add(rock);
+            Assert.That(Things.Boat(world, rock.X, rock.Z, 0, out Thing boat), Is.True);
+            Assert.That(new Vector2(boat.X - rock.X, boat.Z - rock.Z).magnitude, Is.GreaterThan(Cliffs.Radius(rock)));
+        }
+
         private static string N(float v) => v.ToString("0.###", CultureInfo.InvariantCulture);
 
         /// <summary>Writes a scene for tools/look/cliffs.html: real heights, real placement, real shapes.</summary>
@@ -159,7 +202,21 @@ namespace Wildbrush.Tests
             foreach (Crag c in crags) CragGather(gather, c);
             double shaped = watch.Elapsed.TotalMilliseconds;
 
-            var text = new StringBuilder();
+            // A 96 m square as the game draws it: near, far, and at each quality step.
+            var counts = new StringBuilder("// triangles near, far:");
+            var measured = new List<Crag>();
+            Cliffs.Dress(world, -48, -48, 96, measured);
+            for (int quality = 3; quality >= 0; quality--)
+            {
+                counts.Append(" step ").Append(quality);
+                foreach (bool far in new[] { false, true })
+                {
+                    var at = new RockGather();
+                    CragMeshes.Add(at, measured, far, quality);
+                    counts.Append(' ').Append(at.Triangles.Count / 3);
+                }
+            }
+            var text = new StringBuilder(counts.Append('\n').ToString());
             text.Append($"// dress {N((float)dressed)} ms, shapes and gather {N((float)shaped)} ms, {crags.Count} rocks, {gather.Triangles.Count / 3} triangles\n");
             var v = new StringBuilder();
             for (int i = 0; i < gather.Points.Count; i++)

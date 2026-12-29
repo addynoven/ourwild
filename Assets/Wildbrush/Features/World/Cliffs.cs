@@ -8,12 +8,6 @@ namespace Wildbrush.World
 {
     // The cliffs and rocks' own file.
 
-    internal sealed class CliffBrush : Brush
-    {
-        public override ToolKind Kind => ToolKind.Cliff;
-        public override void Cell(Dab dab, int x, int z) => dab.Raise(Layer.Cliff, x, z, dab.Soft * 255f);
-    }
-
     /// <summary>What kind of rock shape; the first six in the order of Scenery's RockFamily.</summary>
     public enum CragKind
     {
@@ -368,6 +362,28 @@ namespace Wildbrush.World
 
         private static Site Begin(WorldData world) =>
             new Site { World = world, Ground = new Ground(world), Known = known.GetOrCreateValue(world) };
+
+        /// <summary>
+        /// Could anything in or around this square be steep? A look every three metres, far cheaper than dressing it.
+        /// </summary>
+        public static bool Rugged(WorldData world, float x0, float z0, float size)
+        {
+            const float step = 3f;
+            int across = (int)Math.Ceiling((size + 2 * Cell) / step) + 1;
+            var before = new float[across];
+            bool Falls(float a, float b) => Math.Abs(a - b) > .9f && Math.Max(a, b) > WorldData.WaterLevel;
+            for (int j = 0; j < across; j++)
+            {
+                float last = 0f;
+                for (int i = 0; i < across; i++)
+                {
+                    float h = world.Height(x0 - Cell + i * step, z0 - Cell + j * step);
+                    if ((i > 0 && Falls(h, last)) || (j > 0 && Falls(h, before[i]))) return true;
+                    before[i] = last = h;
+                }
+            }
+            return false;
+        }
 
         /// <summary>The rocks of every cell whose corner lies in this square.</summary>
         public static void Dress(WorldData world, float x0, float z0, float size, List<Crag> into)

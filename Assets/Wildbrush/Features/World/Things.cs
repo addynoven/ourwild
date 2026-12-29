@@ -132,6 +132,8 @@ namespace Wildbrush.World
                     foreach (Thing thing in world.Things)
                     {
                         if (OnDeck(thing, px, pz)) return false;
+                        float room = Cliffs.IsRock(thing.Kind) ? Cliffs.Radius(thing) : 0f;
+                        if ((px - thing.X) * (px - thing.X) + (pz - thing.Z) * (pz - thing.Z) < room * room) return false;
                         if (thing.Kind == ThingKind.Lighthouse && (px - thing.X) * (px - thing.X) + (pz - thing.Z) * (pz - thing.Z) < 5f * 5f) return false;
                     }
                 }
