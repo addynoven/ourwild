@@ -20,6 +20,9 @@ namespace Wildbrush.Land
         private int version = -1, ringAt;
         private bool cliffs;
         private WorldData world;
+        /// <summary>Painted ground as three weights; made when the first paint appears.</summary>
+        private Texture2D ground;
+        private Color32[] groundPixels;
 
         public CoastView()
         {
@@ -42,7 +45,9 @@ namespace Wildbrush.Land
                 shown[i] = -96;
             }
             Cliffs(0, 0, N - 1, N - 1);
-            Shore(out _, out _);
+            Shore(out Area sea, out _);
+            Open(sea);
+            Ground(0, 0, N - 1, N - 1);
             map.SetPixels32(pixels);
             map.Apply(false);
         }
@@ -56,6 +61,8 @@ namespace Wildbrush.Land
             int Index(float v) => Mathf.Clamp(Mathf.FloorToInt(v + WorldData.Half), 0, N - 1);
             bool dry = Cliffs(Index(area.MinX - 6), Index(area.MinZ - 6), Index(area.MaxX + 6), Index(area.MaxZ + 6));
             bool horizon = Shore(out moved, out bool shore);
+            if (shore) Open(moved);
+            Ground(Index(area.MinX - 1), Index(area.MinZ - 1), Index(area.MaxX + 1), Index(area.MaxZ + 1));
             if (dry || shore)
             {
                 map.SetPixels32(pixels);
@@ -125,6 +132,55 @@ namespace Wildbrush.Land
                 rim.Apply(false);
             }
             return horizon;
+        }
+
+        /// <summary>Openness to waves, near the shore, round where the shore moved.</summary>
+        private void Open(Area moved)
+        {
+            if (moved.Empty) return;
+            const float reach = 24f;
+            int Index(float v) => Mathf.Clamp(Mathf.FloorToInt(v + WorldData.Half), 0, N - 1);
+            Coast coast = world.Coast;
+            for (int z = Index(moved.MinZ - reach); z <= Index(moved.MaxZ + reach); z++)
+            for (int x = Index(moved.MinX - reach); x <= Index(moved.MaxX + reach); x++)
+            {
+                float wx = x + .5f - WorldData.Half, wz = z + .5f - WorldData.Half;
+                pixels[z * N + x].b = Mathf.Abs(coast.At(wx, wz)) < 16f ? (byte)(coast.Openness(wx, wz) * 255f + .5f) : (byte)0;
+            }
+        }
+
+        private void Ground(int x0, int z0, int x1, int z1)
+        {
+            byte[] painted = world.Maps[(int)Layer.Ground];
+            if (ground == null)
+            {
+                bool any = false;
+                foreach (byte v in painted)
+                    if (v != 0)
+                    {
+                        any = true;
+                        break;
+                    }
+                Shader.SetGlobalFloat("_HasPaint", any ? 1f : 0f);
+                if (!any) return;
+                ground = new Texture2D(N, N, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                groundPixels = new Color32[N * N];
+                Shader.SetGlobalTexture("_GroundMap", ground);
+                x0 = z0 = 0;
+                x1 = z1 = N - 1;
+            }
+            Shader.SetGlobalFloat("_HasPaint", 1f);
+            for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
+            {
+                byte cell = painted[z * N + x];
+                var strength = (byte)(GroundPaint.Strength(cell) * 255 / GroundPaint.Strongest);
+                GroundKind kind = GroundPaint.Kind(cell);
+                groundPixels[z * N + x] = new Color32(kind == GroundKind.Sand ? strength : (byte)0,
+                    kind == GroundKind.Grass ? strength : (byte)0, kind == GroundKind.Rock ? strength : (byte)0, 255);
+            }
+            ground.SetPixels32(groundPixels);
+            ground.Apply(false);
         }
 
         /// <summary>A ring spreading from where the water was touched.</summary>

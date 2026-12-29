@@ -24,6 +24,7 @@ namespace Wildbrush.Scenery
             data.renderPostProcessing = false;
             data.renderShadows = false;
             PaintedFilter.Attach(camera);
+            Quality.Set(Quality.Best);
             Fog(0f);
             Day(DayClock.Start);
         }

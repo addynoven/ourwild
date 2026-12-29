@@ -12,6 +12,9 @@ Shader "Wildbrush/Water"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Air.hlsl"
+            #include "Sea/Foam.hlsl"
+            #include "Sea/Caustics.hlsl"
+            #include "Sea/Ripples.hlsl"
 
             struct V { float4 cs : SV_POSITION; float3 w : TEXCOORD0; };
 
@@ -69,7 +72,8 @@ Shader "Wildbrush/Water"
                 // Seen close, the edge of the foam is the swash on the sand (Ground.shader); here only its haze.
                 float wash = smoothstep(.95, .2, abs(e - .5 - .35 * sin(_Now * .6 + ns(q * .08) * 7.))) * lerp(.3, 1., above);
                 float foam = max(wash * (.6 + .4 * lace), roll * lace * 1.2);
-                return lerp(c, float3(1., .97, .95), saturate(foam) * .92);
+                c = lerp(c, float3(1., .97, .95), saturate(foam) * .92);
+                return FoamOver(CausticsOver(c, w, shore), w, shore);
             }
 
             V Vert(float4 p : POSITION)
@@ -119,6 +123,7 @@ Shader "Wildbrush/Water"
                     if (sea > 0.) c = lerp(c, Sea(c, i.w, v, d, shore, above), sea);
                 }
                 if (_RippleCount > .5) c = lerp(c, float3(.90, .97, .98), Rings(i.w.xz) * .55);
+                c = RipplesOver(c, i.w);
                 // The near shallows share the sand's foreground shade, so the waterline has no hard edge.
                 if (sea > 0.) c = lerp(c, Foreground(c, i.w), sea * smoothstep(7., 0., Shore(i.w.xz)));
                 float3 done = Fogged(c, i.w);

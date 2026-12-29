@@ -7,6 +7,8 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
 float _Now, _FogStart, _FogDensity, _SunPatch, _NearShade;
+// How fine to draw, 0 (a slow machine) to 3 (all of it). Set by Scenery/Quality.cs.
+float _Quality;
 // The time of day: set from the one palette (World/Day.cs) by Atmosphere.
 float4 _SkyLo0, _SkyLo1, _SkyMi0, _SkyMi1, _SkyHi0, _SkyHi1, _Mist0, _Mist1, _Halo, _SunGlow, _LandTint, _LandLift;
 float4 _SunWay, _LightDir, _SunDisc, _MoonDisc;
@@ -14,7 +16,7 @@ float _Night, _Lamplight, _Haze;
 float4 _ShadeRect; // xy = corner, z = 1 / size
 TEXTURE2D(_ShadeMap);
 SAMPLER(sampler_ShadeMap);
-// r = metres to the sea's shore (World/Coast.cs), g = the cliff brush. Set by Land/WorldView.
+// r = metres to the sea's shore (World/Coast.cs), g = the cliff brush, b = openness to waves. Set by Land/WorldView.
 TEXTURE2D(_SeaMap);
 SAMPLER(sampler_SeaMap);
 // By direction round the world: how far the sea goes on out there.
@@ -28,6 +30,8 @@ float4 CoastAt(float2 world)
 
 // Metres out to sea; negative on land, and far inland when there is no sea.
 float Shore(float2 world) { return _HasSea > .5 ? (CoastAt(world).r - .5) * 32. : -16.; }
+#include "Sea/Shore.hlsl"
+#include "Sand.hlsl"
 
 // Integer hash: float hashes left one-pixel spikes. Same numbers as Core/Noise.cs.
 float Hash21(int2 p)
@@ -211,6 +215,7 @@ float3 GroundColor(float2 world)
     }
     c = lerp(c, float3(.66, .52, .28), shade.g * smoothstep(.35, .7, fb(p * .4 + 3.)) * .6);
     c = lerp(c, float3(.25, .22, .30), shade.b * .5);
+    c = PaintedGround(c, world);
     return lerp(c, c * float3(.42, .50, .72), shade.r);
 }
 

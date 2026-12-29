@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using Wildbrush.Scenery;
 using Wildbrush.Studio;
 
 namespace Wildbrush.App
@@ -12,9 +13,9 @@ namespace Wildbrush.App
     internal sealed class Pace : MonoBehaviour
     {
         private const float Window = 2.5f, Slow = 36f, Quick = 55f;
-        private static readonly (float scale, float grass)[] Steps =
+        private static readonly (float scale, float grass, int quality)[] Steps =
         {
-            (1f, 62f), (.85f, 62f), (.72f, 62f), (.6f, 62f), (.6f, 44f), (.5f, 34f), (.42f, 26f)
+            (1f, 62f, 3), (.85f, 62f, 3), (.72f, 62f, 2), (.6f, 62f, 1), (.6f, 44f, 1), (.5f, 34f, 0), (.42f, 26f, 0)
         };
 
         private StudioScreen studio;
@@ -59,6 +60,7 @@ namespace Wildbrush.App
             if (studio == null) studio = FindAnyObjectByType<StudioScreen>();
             if (studio != null) studio.View.GrassFar = Steps[step].grass;
             Shader.SetGlobalFloat("_WaterDetail", step < 3 ? 1f : 0f);
+            Quality.Set(Steps[step].quality);
             Debug.Log($"pace: step {step}, render scale {Steps[step].scale}, grass {Steps[step].grass}");
         }
     }

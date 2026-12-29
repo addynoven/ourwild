@@ -57,6 +57,35 @@ namespace Wildbrush.World
             return near + (far - near) * fz;
         }
 
+        /// <summary>The direction out to sea; false (and zero) without a sea or a shore near.</summary>
+        public bool Seaward(float x, float z, out float dx, out float dz)
+        {
+            const float e = 1.5f;
+            dx = At(x + e, z) - At(x - e, z);
+            dz = At(x, z + e) - At(x, z - e);
+            var length = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (length < 1e-4f)
+            {
+                dx = dz = 0f;
+                return false;
+            }
+            dx /= length;
+            dz /= length;
+            return true;
+        }
+
+        /// <summary>
+        /// How open a spot is to waves, 0 to 1: how much water lies out to sea from it, straight ahead
+        /// and to both sides. A narrow inlet or a pond gets little.
+        /// </summary>
+        public float Openness(float x, float z)
+        {
+            if (!Any || !Seaward(x, z, out float dx, out float dz)) return 0f;
+            const float far = 20f, side = .7071f;
+            float Water(float wx, float wz) => Math.Max(0f, Math.Min(1f, At(x + wx * far, z + wz * far) / 12f));
+            return (Water(dx, dz) + Water((dx - dz) * side, (dz + dx) * side) + Water((dx + dz) * side, (dz - dx) * side)) / 3f;
+        }
+
         /// <summary>The distance at a cell's middle, for pictures of the whole field.</summary>
         public float Cell(int x, int z)
         {

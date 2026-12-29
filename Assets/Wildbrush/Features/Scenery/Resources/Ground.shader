@@ -12,6 +12,9 @@ Shader "Wildbrush/Ground"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Air.hlsl"
+            #include "Sea/Caustics.hlsl"
+            #include "Sea/Swash.hlsl"
+            #include "Rock.hlsl"
 
             struct V { float4 cs : SV_POSITION; float3 w : TEXCOORD0; float3 n : TEXCOORD1; float crest : TEXCOORD2; };
 
@@ -62,7 +65,7 @@ Shader "Wildbrush/Ground"
                         float lit = dot(face, sun);
                         rock *= lerp(float3(.62, .62, .92), float3(1.35, 1.08, .88), saturate(lit * 1.4 + .35));
                         rock = lerp(rock, float3(.20, .34, .28), smoothstep(.45, .72, normalize(i.n).y + (ns(float2(along * 2., i.w.y * 2.)) - .5) * .4) * .7);
-                        c = lerp(c, rock, steep);
+                        c = lerp(c, RockFace(rock, i.w, normalize(i.n), steep), steep);
                     }
                 }
                 if (_HasSea > .5)
@@ -83,6 +86,7 @@ Shader "Wildbrush/Ground"
                         float behind = smoothstep(reach, reach - 1.1, inland) * smoothstep(.55, .75, fb(q * 4.3 - turn * .2)) * .7;
                         c = lerp(c, float3(1., .96, .94), saturate(edge + behind * film) * .9);
                     }
+                    c = SwashOver(CausticsOver(c, i.w, shore), i.w, shore);
                 }
                 return float4(Fogged(Foreground(c, i.w), i.w), 1);
             }

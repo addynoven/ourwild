@@ -14,6 +14,7 @@ Shader "Wildbrush/Solid"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Air.hlsl"
+            #include "Rock.hlsl"
 
             TEXTURE2D(_Wood);
             SAMPLER(sampler_Wood);
@@ -57,6 +58,7 @@ Shader "Wildbrush/Solid"
                     float g = fb(p * 1.7 + i.w.y * 2.3), h = fb(float2(p.x * 2. + p.y, i.w.y * 6.));
                     c = i.color.rgb * (.70 + .5 * h);
                     c = lerp(c, float3(.16, .30, .27), smoothstep(.35, .8, n.y + g * .7 - .35) * .75);
+                    c = RockStone(c, i.w, n);
                     float sn = smoothstep(.0, .6, dot(n, sun));
                     L = lerp(float3(.20, .24, .44), float3(.62, .74, .90), n.y * .5 + .5) + float3(1., .62, .40) * sn * .8;
                 }
