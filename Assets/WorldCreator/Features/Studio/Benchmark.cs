@@ -9,7 +9,7 @@ namespace WorldCreator.Studio
 {
     /// <summary>
     /// Started only by <c>-benchmark folder</c>: draws a town, orbits it, keeps drawing, writes the
-    /// frame times and one picture, then quits.
+    /// frame times and two pictures, then quits.
     /// </summary>
     internal sealed class Benchmark : MonoBehaviour
     {
@@ -33,6 +33,10 @@ namespace WorldCreator.Studio
             Application.runInBackground = true;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
+
+            yield return new WaitForSeconds(1f);
+            ScreenCapture.CaptureScreenshot(Path.Combine(folder, "empty.png"));
+            yield return new WaitForSeconds(0.5f);
 
             // Short strokes, one under the other, until the town is big enough.
             for (int n = 0; studio.HouseCount < Houses && n < 24; n++)
