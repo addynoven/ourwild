@@ -339,7 +339,6 @@ namespace Wildbrush.Tests
                 double each = clock.Elapsed.TotalMilliseconds / 40;
                 brush.End();
                 TestContext.Progress.WriteLine(tool + " " + each.ToString("0.00") + " ms a step");
-                File.AppendAllText("/tmp/wbland-speed.txt", tool + " " + each.ToString("0.00") + "\n");
                 Assert.Less(each, 25.0, tool.ToString());
             }
         }
@@ -366,7 +365,7 @@ namespace Wildbrush.Tests
             brush.Extend(68f, 40f);
             brush.End();
             const int side = 180, big = 4;
-            using (var file = File.Create("/tmp/wbland.ppm"))
+            using (var file = File.Create(Path.Combine("/tmp", "wildbrush-shapes.ppm")))
             {
                 byte[] head = System.Text.Encoding.ASCII.GetBytes($"P6 {side * big} {side * big * 2 / 3} 255\n");
                 file.Write(head, 0, head.Length);
