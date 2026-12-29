@@ -140,7 +140,7 @@ namespace Wildbrush.Studio
                     && at.y > CabinPlan.Base(world, cabin) - .6f && at.y > world.Height(at.x, at.z) + .03f) return "wood";
             }
             if (at.y < WorldData.WaterLevel + .08f && world.Height(at.x, at.z) < WorldData.WaterLevel) return "mud";
-            return world.Sample(Layer.Rocks, at.x, at.z) > .3f ? "gravel" : "leaves";
+            return world.Stony(at.x, at.z) ? "gravel" : "leaves";
         }
 
         /// <summary>How far the water is and which way, and how much wood stands around.</summary>
@@ -229,16 +229,30 @@ namespace Wildbrush.Studio
             if (now - painted < (began ? .15f : .55f)) return;
             painted = now;
             int up = random.Next(5);
-            switch (tool)
+            switch (tool.Kind)
             {
-                case Tool.Hills: Note(100 + up, () => Synth.Piano(5 + up), .22f); break;
-                case Tool.Water: Note(200 + up, () => Synth.Plop(Synth.Note(10 + up)), .3f); break;
-                case Tool.Forest: Note(300 + up, () => Synth.Chime(11 + up), .17f); break;
-                case Tool.Meadow: Note(400 + up, () => Synth.Chime(15 + up), .12f); break;
-                case Tool.Rocks: Note(500 + up, () => Synth.Plop(Synth.Note(5 + up)), .32f); break;
-                case Tool.Cabin: Note(600 + up, () => Synth.Bell(8 + up), .2f); break;
+                case ToolKind.Hills: Note(100 + up, () => Synth.Piano(5 + up), .22f); break;
+                case ToolKind.Water: Note(200 + up, () => Synth.Plop(Synth.Note(10 + up)), .3f); break;
+                case ToolKind.Grow: Brush(tool.Recipe, up); break;
+                case ToolKind.Cabin: Note(600 + up, () => Synth.Bell(8 + up), .2f); break;
                 default: Note(700, () => Synth.Plop(Synth.Note(2)), .18f); break;
             }
+        }
+
+        /// <summary>A growing brush's own note.</summary>
+        private void Brush(BrushRecipe recipe, int up)
+        {
+            int degree = recipe.Step + up;
+            Note(1000 * (1 + (int)recipe.Voice) + degree, () =>
+            {
+                switch (recipe.Voice)
+                {
+                    case NoteVoice.Piano: return Synth.Piano(degree);
+                    case NoteVoice.Chime: return Synth.Chime(degree);
+                    case NoteVoice.Bell: return Synth.Bell(degree);
+                    default: return Synth.Plop(Synth.Note(degree));
+                }
+            }, recipe.Volume);
         }
 
         private void Note(int key, System.Func<AudioClip> make, float volume)

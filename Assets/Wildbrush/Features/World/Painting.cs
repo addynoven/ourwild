@@ -4,17 +4,6 @@ using Wildbrush.Core;
 
 namespace Wildbrush.World
 {
-    public enum Tool
-    {
-        Hills,
-        Water,
-        Forest,
-        Meadow,
-        Rocks,
-        Cabin,
-        Erase
-    }
-
     /// <summary>A rectangle of the world that changed, in metres.</summary>
     public struct Area
     {
@@ -48,12 +37,12 @@ namespace Wildbrush.World
     {
         public const float MinRadius = 3f, MaxRadius = 30f;
         public const int HistoryLimit = 64;
-        private const int Tile = 32, Tiles = WorldData.Size / Tile;
+        private const int Tile = PaintLayer.Tile, Tiles = PaintLayer.Across;
         private const float CabinClear = 6f;
 
         private sealed class Step
         {
-            public readonly Dictionary<int, byte[]> Before = new Dictionary<int, byte[]>(); // tile key: layer, x, z
+            public readonly Dictionary<int, byte[]> Before = new Dictionary<int, byte[]>(); // tile key: map, x, z
             public List<Cabin> Cabins;
         }
 
@@ -62,6 +51,8 @@ namespace Wildbrush.World
         private readonly Stack<Step> undone = new Stack<Step>();
         private Step open;
         private Tool tool;
+        /// <summary>The growing brush's map number in this stroke, or -1.</summary>
+        private int growing = -1;
         private float radius, lastX, lastZ;
         /// <summary>For hills: how much this stroke has already raised each cell, so dwelling does not spike.</summary>
         private readonly Dictionary<int, float> raised = new Dictionary<int, float>();
@@ -82,13 +73,14 @@ namespace Wildbrush.World
             lastX = x;
             lastZ = z;
             if (tool == Tool.Cabin) return PlaceCabin(x, z);
+            if (tool.Kind == ToolKind.Grow && (growing = Map(tool.Recipe)) < 0) return new Area();
             return Dab(x, z);
         }
 
         public Area Extend(float x, float z)
         {
             var area = new Area();
-            if (open == null || tool == Tool.Cabin) return area;
+            if (open == null || tool == Tool.Cabin || tool.Kind == ToolKind.Grow && growing < 0) return area;
             float dx = x - lastX, dz = z - lastZ, length = (float)Math.Sqrt(dx * dx + dz * dz);
             float spacing = radius * .35f;
             int dabs = (int)(length / spacing);
@@ -139,9 +131,9 @@ namespace Wildbrush.World
             var area = new Area();
             foreach (int key in new List<int>(step.Before.Keys))
             {
-                Split(key, out int layer, out int tx, out int tz);
-                byte[] now = Copy(layer, tx, tz);
-                Paste(layer, tx, tz, step.Before[key]);
+                Split(key, out int map, out int tx, out int tz);
+                byte[] now = Copy(map, tx, tz);
+                Paste(map, tx, tz, step.Before[key]);
                 step.Before[key] = now;
                 area.Add(new Area
                 {
@@ -192,39 +184,33 @@ namespace Wildbrush.World
                 if (d >= 1f) continue;
                 float soft = 1f - Noise.Smooth(.45f, 1f, d);
                 int cell = WorldData.Cell(cx, cz);
-                switch (tool)
+                switch (tool.Kind)
                 {
-                    case Tool.Hills:
+                    case ToolKind.Hills:
                         // A rounded mound: a stroke raises each cell once, to the most any of its dabs asks.
                         float ask = (1f - d * d) * (1f - d * d) * Math.Min(12f, radius * .55f) * 4f;
                         raised.TryGetValue(cell, out float had);
                         if (ask <= had) break;
                         raised[cell] = ask;
-                        int was = World.Maps[(int)Layer.Raise][cell];
-                        Put(Layer.Raise, cx, cz, was + (int)(ask + .5f) - (int)(had + .5f));
+                        int was = Get((int)Layer.Raise, cx, cz);
+                        Put((int)Layer.Raise, cx, cz, was + (int)(ask + .5f) - (int)(had + .5f));
                         break;
-                    case Tool.Water:
-                        Raise(Layer.Water, cx, cz, soft * 255f);
+                    case ToolKind.Water:
+                        Raise((int)Layer.Water, cx, cz, soft * 255f);
                         break;
-                    case Tool.Forest:
-                        Raise(Layer.Forest, cx, cz, soft * 255f);
+                    case ToolKind.Grow:
+                        Raise(growing, cx, cz, soft * 255f);
                         break;
-                    case Tool.Meadow:
-                        Raise(Layer.Meadow, cx, cz, soft * 255f);
-                        break;
-                    case Tool.Rocks:
-                        Raise(Layer.Rocks, cx, cz, soft * 255f);
-                        break;
-                    case Tool.Erase:
-                        for (int layer = 1; layer < WorldData.Layers; layer++)
+                    case ToolKind.Erase:
+                        for (int map = (int)Layer.Water; map < WorldData.Layers + World.Painted.Count; map++)
                         {
-                            int v = World.Maps[layer][cell];
-                            if (v > 0) Put((Layer)layer, cx, cz, v - (int)Math.Ceiling(soft * (40f + v * .35f)));
+                            int v = Get(map, cx, cz);
+                            if (v > 0) Put(map, cx, cz, v - (int)Math.Ceiling(soft * (40f + v * .35f)));
                         }
-                        int high = World.Maps[0][cell];
+                        int high = Get((int)Layer.Raise, cx, cz);
                         float goal = smooth[(cz - z0) * (x1 - x0 + 1) + cx - x0] * (1f - soft * .25f);
                         float next = high + (goal - high) * soft;
-                        Put(Layer.Raise, cx, cz, next < high ? (int)next : (int)(next + .5f));
+                        Put((int)Layer.Raise, cx, cz, next < high ? (int)next : (int)(next + .5f));
                         break;
                 }
             }
@@ -265,40 +251,79 @@ namespace Wildbrush.World
             return result;
         }
 
-        private void Raise(Layer layer, int x, int z, float to)
+        /// <summary>
+        /// The map this brush paints into, or -1 if the world holds as many brushes as it can. A world
+        /// that already has the brush keeps its own recipe.
+        /// </summary>
+        private int Map(BrushRecipe recipe)
         {
-            if (to > World.Maps[(int)layer][WorldData.Cell(x, z)]) Put(layer, x, z, (int)(to + .5f));
+            int at = -1, used = 0;
+            for (int i = 0; i < World.Painted.Count; i++)
+            {
+                if (World.Painted[i].Id == recipe.Id) at = i;
+                if (!World.Painted[i].Empty) used++;
+            }
+            if (used >= WorldData.MostPainted && (at < 0 || World.Painted[at].Empty)) return -1;
+            if (at < 0)
+            {
+                at = World.Painted.Count;
+                World.Painted.Add(new PaintLayer(recipe));
+            }
+            return WorldData.Layers + at;
         }
 
-        private void Put(Layer layer, int x, int z, int value)
+        // Maps are numbered: raise, water, then the painted brushes.
+        private int Get(int map, int x, int z) => map < WorldData.Layers
+            ? World.Maps[map][WorldData.Cell(x, z)]
+            : World.Painted[map - WorldData.Layers].At(x, z);
+
+        private void Set(int map, int x, int z, byte v)
+        {
+            if (map < WorldData.Layers) World.Maps[map][WorldData.Cell(x, z)] = v;
+            else World.Painted[map - WorldData.Layers].Set(x, z, v);
+        }
+
+        private void Raise(int map, int x, int z, float to)
+        {
+            if (to > Get(map, x, z)) Put(map, x, z, (int)(to + .5f));
+        }
+
+        private void Put(int map, int x, int z, int value)
         {
             byte v = (byte)Math.Max(0, Math.Min(255, value));
-            int cell = WorldData.Cell(x, z);
-            if (World.Maps[(int)layer][cell] == v) return;
-            int key = ((int)layer * Tiles + z / Tile) * Tiles + x / Tile;
-            if (!open.Before.ContainsKey(key)) open.Before[key] = Copy((int)layer, x / Tile, z / Tile);
-            World.Maps[(int)layer][cell] = v;
+            if (Get(map, x, z) == v) return;
+            int key = (map * Tiles + z / Tile) * Tiles + x / Tile;
+            if (!open.Before.ContainsKey(key)) open.Before[key] = Copy(map, x / Tile, z / Tile);
+            Set(map, x, z, v);
         }
 
-        private static void Split(int key, out int layer, out int tx, out int tz)
+        private static void Split(int key, out int map, out int tx, out int tz)
         {
             tx = key % Tiles;
             tz = key / Tiles % Tiles;
-            layer = key / Tiles / Tiles;
+            map = key / Tiles / Tiles;
         }
 
-        private byte[] Copy(int layer, int tx, int tz)
+        /// <summary>A tile of a map; null for a painted brush's tile that has no paint.</summary>
+        private byte[] Copy(int map, int tx, int tz)
         {
+            if (map >= WorldData.Layers)
+                return (byte[])World.Painted[map - WorldData.Layers].Tiles[tz * Tiles + tx]?.Clone();
             var tile = new byte[Tile * Tile];
             for (int row = 0; row < Tile; row++)
-                Array.Copy(World.Maps[layer], WorldData.Cell(tx * Tile, tz * Tile + row), tile, row * Tile, Tile);
+                Array.Copy(World.Maps[map], WorldData.Cell(tx * Tile, tz * Tile + row), tile, row * Tile, Tile);
             return tile;
         }
 
-        private void Paste(int layer, int tx, int tz, byte[] tile)
+        private void Paste(int map, int tx, int tz, byte[] tile)
         {
+            if (map >= WorldData.Layers)
+            {
+                World.Painted[map - WorldData.Layers].Tiles[tz * Tiles + tx] = (byte[])tile?.Clone();
+                return;
+            }
             for (int row = 0; row < Tile; row++)
-                Array.Copy(tile, row * Tile, World.Maps[layer], WorldData.Cell(tx * Tile, tz * Tile + row), Tile);
+                Array.Copy(tile, row * Tile, World.Maps[map], WorldData.Cell(tx * Tile, tz * Tile + row), Tile);
         }
     }
 }

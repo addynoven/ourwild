@@ -72,12 +72,12 @@ namespace Wildbrush.App
             yield return Picture("2-painting");
             yield return Stroke(Key.Digit3, new Vector3(46, 0, -30), new Vector3(48, 0, 20), new Vector3(52, 0, 56), new Vector3(10, 0, 70));
             yield return Stroke(Key.Digit3, new Vector3(-48, 0, -10), new Vector3(-44, 0, -34));
-            Check(world.Sample(Layer.Forest, -48, 40) > 128, "forest is painted");
+            Check(world.Sample("forest", -48, 40) > 128, "forest is painted");
             yield return Stroke(Key.Digit4, new Vector3(-24, 0, -18), new Vector3(2, 0, -14), new Vector3(0, 0, 18), new Vector3(-20, 0, 24));
-            Check(world.Sample(Layer.Meadow, 0, 0) > 100, "meadow is painted");
+            Check(world.Sample("meadow", 0, 0) > 100, "meadow is painted");
             yield return Tap(Key.LeftBracket);
             yield return Stroke(Key.Digit5, new Vector3(-26, 0, 2), new Vector3(-24, 0, 6));
-            Check(world.Sample(Layer.Rocks, -25, 4) > 100, "rocks are painted");
+            Check(world.Sample("rocks", -25, 4) > 100, "rocks are painted");
             yield return Stroke(Key.Digit6, new Vector3(-8, 0, 12));
             yield return Stroke(Key.Digit6, new Vector3(-20, 0, -30));
             Check(world.Cabins.Count == 2, "one click, one cabin");
@@ -217,7 +217,7 @@ namespace Wildbrush.App
 
             WorldData before = studio.World.Clone();
             bool picked = true;
-            foreach (Tool tool in new[] { Tool.Hills, Tool.Water, Tool.Forest, Tool.Meadow, Tool.Rocks, Tool.Cabin, Tool.Erase })
+            foreach (Tool tool in Tool.Bar)
             {
                 pointer = studio.ToolSpot(tool);
                 Mouse(Vector2.zero, false, false);

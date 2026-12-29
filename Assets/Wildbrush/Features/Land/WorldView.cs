@@ -52,6 +52,9 @@ namespace Wildbrush.Land
         private readonly ShadeMesh blobs = new ShadeMesh();
         private readonly Texture2D shade;
         private readonly Color32[] shadePixels = new Color32[WorldData.Size * WorldData.Size];
+        // What the brushes make of the ground, gathered from their tiles before the shade is worked out.
+        private readonly byte[] woods = new byte[WorldData.Size * WorldData.Size], golden = new byte[WorldData.Size * WorldData.Size],
+            stony = new byte[WorldData.Size * WorldData.Size];
         private readonly GameObject specks, rays;
         private WorldData world;
         private bool cabinsStale;
@@ -383,23 +386,56 @@ namespace Wildbrush.Land
         {
             int Index(float v) => Mathf.Clamp(Mathf.FloorToInt(v + WorldData.Half), 0, WorldData.Size - 1);
             int x0 = Index(area.MinX - 5), x1 = Index(area.MaxX + 5), z0 = Index(area.MinZ - 5), z1 = Index(area.MaxZ + 5);
-            byte[] forest = world.Maps[(int)Layer.Forest], meadow = world.Maps[(int)Layer.Meadow], stone = world.Maps[(int)Layer.Rocks], water = world.Maps[(int)Layer.Water];
+            // The woods are blurred, so they are gathered a little beyond the area.
+            Ground(woods, GroundLook.Woods, x0 - 4, z0 - 4, x1 + 4, z1 + 4);
+            Ground(golden, GroundLook.Meadow, x0, z0, x1, z1);
+            Ground(stony, GroundLook.Stones, x0, z0, x1, z1);
+            byte[] water = world.Maps[(int)Layer.Water];
             for (int z = z0; z <= z1; z++)
             for (int x = x0; x <= x1; x++)
             {
                 int sum = 0;
                 for (int j = -4; j <= 4; j += 2)
                 for (int i = -4; i <= 4; i += 2)
-                    sum += forest[WorldData.Cell(Mathf.Clamp(x + i, 0, WorldData.Size - 1), Mathf.Clamp(z + j, 0, WorldData.Size - 1))];
+                    sum += woods[WorldData.Cell(Mathf.Clamp(x + i, 0, WorldData.Size - 1), Mathf.Clamp(z + j, 0, WorldData.Size - 1))];
                 int c = WorldData.Cell(x, z);
                 int wet = 0;
                 for (int j = -3; j <= 3; j += 3)
                 for (int i = -3; i <= 3; i += 3)
                     wet += water[WorldData.Cell(Mathf.Clamp(x + i, 0, WorldData.Size - 1), Mathf.Clamp(z + j, 0, WorldData.Size - 1))];
-                shadePixels[c] = new Color32((byte)(sum / 25), meadow[c], stone[c], (byte)(wet / 9));
+                shadePixels[c] = new Color32((byte)(sum / 25), golden[c], stony[c], (byte)(wet / 9));
             }
             shade.SetPixels32(shadePixels);
             shade.Apply(false);
+        }
+
+        /// <summary>The strongest of the brushes with this ground, for each cell of the rectangle.</summary>
+        private void Ground(byte[] into, GroundLook look, int x0, int z0, int x1, int z1)
+        {
+            x0 = Mathf.Max(x0, 0);
+            z0 = Mathf.Max(z0, 0);
+            x1 = Mathf.Min(x1, WorldData.Size - 1);
+            z1 = Mathf.Min(z1, WorldData.Size - 1);
+            for (int z = z0; z <= z1; z++) System.Array.Clear(into, WorldData.Cell(x0, z), x1 - x0 + 1);
+            foreach (PaintLayer layer in world.Painted)
+            {
+                BrushRecipe recipe = layer.Recipe;
+                if (recipe == null || recipe.Ground != look) continue;
+                for (int tz = z0 / PaintLayer.Tile; tz <= z1 / PaintLayer.Tile; tz++)
+                for (int tx = x0 / PaintLayer.Tile; tx <= x1 / PaintLayer.Tile; tx++)
+                {
+                    byte[] tile = layer.Tiles[tz * PaintLayer.Across + tx];
+                    if (tile == null) continue;
+                    int left = tx * PaintLayer.Tile, top = tz * PaintLayer.Tile;
+                    for (int z = Mathf.Max(z0, top); z <= Mathf.Min(z1, top + PaintLayer.Tile - 1); z++)
+                    for (int x = Mathf.Max(x0, left); x <= Mathf.Min(x1, left + PaintLayer.Tile - 1); x++)
+                    {
+                        int value = (int)(tile[(z - top) * PaintLayer.Tile + x - left] * recipe.Cover + .5f);
+                        int cell = WorldData.Cell(x, z);
+                        if (value > into[cell]) into[cell] = (byte)value;
+                    }
+                }
+            }
         }
 
         private static Mesh Specks()

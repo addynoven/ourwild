@@ -102,13 +102,13 @@ namespace Wildbrush.Wildlife
             return false;
         }
 
-        private float Painted(Layer layer, float x, float z) => world.Sample(layer, x, z) / 255f;
+        private float Drawn(Kind kind, float x, float z) => world.Attraction((Draws)(1 << (int)kind), x, z);
 
         private float WoodsNear(float x, float z, float far)
         {
             float most = 0f;
             for (int i = 0; i < 8; i++)
-                most = Mathf.Max(most, Painted(Layer.Forest, x + Mathf.Sin(i * .785f) * far, z + Mathf.Cos(i * .785f) * far));
+                most = Mathf.Max(most, world.Cover(x + Mathf.Sin(i * .785f) * far, z + Mathf.Cos(i * .785f) * far));
             return most;
         }
 
@@ -120,17 +120,17 @@ namespace Wildbrush.Wildlife
             if (kind == Kind.Duck) return height < WorldData.WaterLevel - .25f;
             if (height < WorldData.WaterLevel + .12f) return false;
             if (kind != Kind.Butterfly && kind != Kind.Firefly && NearCabin(x, z, 3f)) return false;
-            float forest = Painted(Layer.Forest, x, z), meadow = Painted(Layer.Meadow, x, z);
+            float cover = world.Cover(x, z), drawn = Drawn(kind, x, z);
             switch (kind)
             {
                 // Deer graze in clearings: open ground with the woods close by, or meadow.
-                case Kind.Deer: return forest < .2f && (meadow > .4f || WoodsNear(x, z, 12f) > .5f);
-                case Kind.Rabbit: return forest < .35f && (meadow > .35f || WoodsNear(x, z, 7f) > .5f);
-                case Kind.Fox: return forest < .5f && WoodsNear(x, z, 10f) > .5f;
-                case Kind.Songbird: return forest < .3f && (meadow > .25f || WoodsNear(x, z, 8f) > .5f);
-                case Kind.Butterfly: return meadow > .35f && forest < .4f;
-                case Kind.Firefly: return forest > .4f || Painted(Layer.Water, x, z) > .03f || WoodsNear(x, z, 5f) > .5f;
-                default: return forest > .4f; // squirrels and the owl keep to the trees
+                case Kind.Deer: return cover < .2f && (drawn > .4f || WoodsNear(x, z, 12f) > .5f);
+                case Kind.Rabbit: return cover < .35f && (drawn > .35f || WoodsNear(x, z, 7f) > .5f);
+                case Kind.Fox: return cover < .5f && (drawn > .5f || WoodsNear(x, z, 10f) > .5f);
+                case Kind.Songbird: return cover < .3f && (drawn > .25f || WoodsNear(x, z, 8f) > .5f);
+                case Kind.Butterfly: return drawn > .35f && cover < .4f;
+                case Kind.Firefly: return drawn > .4f || world.Sample(Layer.Water, x, z) / 255f > .03f || WoodsNear(x, z, 5f) > .5f;
+                default: return drawn > .4f; // squirrels and the owl keep to the trees
             }
         }
 
@@ -169,7 +169,7 @@ namespace Wildbrush.Wildlife
         {
             if (a.Kind == Kind.Duck) return Ground(a.At.x, a.At.z) < WorldData.WaterLevel;
             if (a.Kind == Kind.Butterfly || a.Kind == Kind.Firefly || a.Mood == Mood.Flying) return true;
-            if (a.Kind == Kind.Squirrel || a.Kind == Kind.Owl) return Painted(Layer.Forest, a.Home.x, a.Home.z) > .05f;
+            if (a.Kind == Kind.Squirrel || a.Kind == Kind.Owl) return Drawn(a.Kind, a.Home.x, a.Home.z) > .05f;
             return Ground(a.At.x, a.At.z) > WorldData.WaterLevel - .1f;
         }
 

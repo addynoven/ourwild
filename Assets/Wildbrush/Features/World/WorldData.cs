@@ -4,13 +4,11 @@ using Wildbrush.Core;
 
 namespace Wildbrush.World
 {
+    /// <summary>The two maps every world has. What brushes grow is in <see cref="WorldData.Painted"/>.</summary>
     public enum Layer
     {
         Raise,
-        Water,
-        Forest,
-        Meadow,
-        Rocks
+        Water
     }
 
     public struct Cabin
@@ -35,10 +33,13 @@ namespace Wildbrush.World
         public const float Half = Size / 2f;   // the grid runs from -Half to +Half
         public const float WalkRadius = 165f;  // about two minutes on foot across
         public const float WaterLevel = -.78f, Bed = -1.7f;
-        public const int Layers = 5;
+        public const int Layers = 2;
+        public const int MostPainted = 16;
 
-        /// <summary>Raise is in quarter metres; the others 0 to 255.</summary>
+        /// <summary>Raise is in quarter metres; water 0 to 255.</summary>
         public readonly byte[][] Maps = new byte[Layers][];
+        /// <summary>Where the brushes that grow things were, in the order they were first used.</summary>
+        public readonly List<PaintLayer> Painted = new List<PaintLayer>();
         public readonly List<Cabin> Cabins = new List<Cabin>();
         public int Seed;
         /// <summary>Not part of the painting: undo leaves it alone and <see cref="SameAs"/> ignores it.</summary>
@@ -68,6 +69,55 @@ namespace Wildbrush.World
             return near + (far - near) * fz;
         }
 
+        public PaintLayer Find(string id)
+        {
+            foreach (PaintLayer layer in Painted)
+                if (layer.Id == id)
+                    return layer;
+            return null;
+        }
+
+        /// <summary>One brush's paint at a point, 0 to 255.</summary>
+        public float Sample(string id, float x, float z) => Find(id)?.Sample(x, z) ?? 0f;
+
+        /// <summary>The strongest paint here among the brushes that give cover, 0 to 1.</summary>
+        public float Cover(float x, float z)
+        {
+            float most = 0f;
+            foreach (PaintLayer layer in Painted)
+                if (layer.Recipe != null && layer.Recipe.Woods)
+                    most = Math.Max(most, layer.Sample(x, z) / 255f);
+            return most;
+        }
+
+        /// <summary>The strongest paint here among the brushes that bring this animal, 0 to 1.</summary>
+        public float Attraction(Draws animal, float x, float z)
+        {
+            float most = 0f;
+            foreach (PaintLayer layer in Painted)
+                if (layer.Recipe != null && (layer.Recipe.Attracts & animal) != 0)
+                    most = Math.Max(most, layer.Sample(x, z) / 255f);
+            return most;
+        }
+
+        /// <summary>Is stony ground painted here, however faintly?</summary>
+        public bool Stony(float x, float z)
+        {
+            foreach (PaintLayer layer in Painted)
+                if (layer.Recipe != null && layer.Recipe.Ground == GroundLook.Stones && layer.Sample(x, z) > .3f)
+                    return true;
+            return false;
+        }
+
+        /// <summary>Take away everything painted and built.</summary>
+        public void Clear()
+        {
+            foreach (byte[] map in Maps) Array.Clear(map, 0, map.Length);
+            // The layers stay, so that undo still finds them.
+            foreach (PaintLayer layer in Painted) Array.Clear(layer.Tiles, 0, layer.Tiles.Length);
+            Cabins.Clear();
+        }
+
         /// <summary>The meadow before anyone painted on it: gentle, never below the water.</summary>
         public float Base(float x, float z)
         {
@@ -95,6 +145,7 @@ namespace Wildbrush.World
         {
             var copy = new WorldData(Seed);
             for (int i = 0; i < Layers; i++) Array.Copy(Maps[i], copy.Maps[i], Maps[i].Length);
+            foreach (PaintLayer layer in Painted) copy.Painted.Add(layer.Clone());
             copy.Cabins.AddRange(Cabins);
             copy.Left = Left;
             copy.Hour = Hour;
@@ -110,6 +161,13 @@ namespace Wildbrush.World
                     return false;
             for (int i = 0; i < Layers; i++)
                 if (!((ReadOnlySpan<byte>)Maps[i]).SequenceEqual(other.Maps[i]))
+                    return false;
+            // A layer that was painted and wiped again is as good as none.
+            foreach (PaintLayer layer in Painted)
+                if (!layer.SamePaint(other.Find(layer.Id)))
+                    return false;
+            foreach (PaintLayer layer in other.Painted)
+                if (Find(layer.Id) == null && !layer.Empty)
                     return false;
             return true;
         }

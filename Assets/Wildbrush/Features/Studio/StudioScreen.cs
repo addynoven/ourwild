@@ -155,9 +155,7 @@ namespace Wildbrush.Studio
         /// <summary>Back to untouched land (the film paints it again).</summary>
         public void Wipe()
         {
-            var empty = new WorldData(World.Seed);
-            for (int i = 0; i < WorldData.Layers; i++) Array.Copy(empty.Maps[i], World.Maps[i], World.Maps[i].Length);
-            World.Cabins.Clear();
+            World.Clear();
             World.Left = null;
             Herd.Animals.Clear();
             Walker = null;
@@ -291,12 +289,10 @@ namespace Wildbrush.Studio
                 if (keys.yKey.wasPressedThisFrame) Changed(brush.Redo());
                 return;
             }
-            if (keys.digit1Key.wasPressedThisFrame) Tool = Tool.Hills;
-            if (keys.digit2Key.wasPressedThisFrame) Tool = Tool.Water;
-            if (keys.digit3Key.wasPressedThisFrame) Tool = Tool.Forest;
-            if (keys.digit4Key.wasPressedThisFrame) Tool = Tool.Meadow;
-            if (keys.digit5Key.wasPressedThisFrame) Tool = Tool.Rocks;
-            if (keys.digit6Key.wasPressedThisFrame) Tool = Tool.Cabin;
+            // The number keys follow the toolbar from the left; the last tool, erase, is E.
+            for (int i = 0; i < Tool.Bar.Count - 1; i++)
+                if (keys[Key.Digit1 + i].wasPressedThisFrame)
+                    Tool = Tool.Bar[i];
             if (keys.eKey.wasPressedThisFrame) Tool = Tool.Erase;
             if (keys.leftBracketKey.wasPressedThisFrame) Radius = Mathf.Max(Painting.MinRadius, Radius / 1.25f);
             if (keys.rightBracketKey.wasPressedThisFrame) Radius = Mathf.Min(Painting.MaxRadius, Radius * 1.25f);

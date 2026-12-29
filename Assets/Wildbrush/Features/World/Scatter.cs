@@ -6,17 +6,19 @@ namespace Wildbrush.World
 {
     /// <summary>
     /// What grows where. Every plant has a fixed spot on a grid of its kind and is decided by a hash
-    /// of the seed and that spot, so painting elsewhere never moves or changes it.
+    /// of the seed and that spot, so painting elsewhere never moves or changes it. The painted brushes'
+    /// recipes say how likely each spot is to grow.
     /// </summary>
     public static class Scatter
     {
-        private const float TreeGap = 3.3f, FarTreeGap = 5.2f, BushGap = 2.6f, FernGap = 1.7f, FlowerGap = 1.15f,
-            GrassGap = .62f, RockGap = 2.8f;
+        private const float FarTreeGap = 5.2f;
         private const float WoodsFrom = WorldData.WalkRadius + 8f;
         public const float WoodsTo = WorldData.WalkRadius + 115f;
 
-        private const int LooksOfPine = 10, LooksOfGrass = 4, LooksOfFern = 2;
         private const int RedBush = 0, GreenBush = 1, GoldBush = 2;
+        /// <summary>Trees and flowers need more than a trace of paint.</summary>
+        private const float Trace = .05f;
+        private const float WaterProbe = 2f;
 
         private struct Spot
         {
@@ -45,7 +47,132 @@ namespace Wildbrush.World
             public float Range(float a, float b) => a + (b - a) * Next();
         }
 
-        /// <summary>Spots of one kind whose grid cell starts inside the square.</summary>
+        /// <summary>One brush's say about one grid of spots.</summary>
+        private readonly struct Part
+        {
+            public readonly PaintLayer Layer;
+            public readonly Growth Growth;
+
+            public Part(PaintLayer layer, Growth growth)
+            {
+                Layer = layer;
+                Growth = growth;
+            }
+        }
+
+        /// <summary>
+        /// The spots of one kind at one spacing. Brushes that ask for the same spacing share them, so
+        /// that their chances add up instead of standing two plants on one place.
+        /// </summary>
+        private sealed class Grid
+        {
+            public int Number;
+            public float Gap;
+            /// <summary>The kind's own grid, where things also grow unpainted.</summary>
+            public bool Own;
+            public readonly List<Part> Parts = new List<Part>();
+        }
+
+        /// <summary>What the brushes together make of one spot.</summary>
+        private struct Mix
+        {
+            public float Chance, Strongest, Gold;
+            // Kept as a product and a rest: rounding the first product by itself would move heights by a hair.
+            public float Tall, TallBy, TallRest;
+            /// <summary>The growth with the largest say: it gives the size, the looks and the limits.</summary>
+            public Growth Lead;
+        }
+
+        /// <summary>The grids of a kind that matter in this square: the kind's own first.</summary>
+        private static List<Grid> Grids(WorldData world, GrowKind kind, float x0, float z0, float size)
+        {
+            KindRules rules = KindRules.Of(kind);
+            var own = new Grid { Number = rules.Grid, Gap = rules.Spacing, Own = true };
+            var grids = new List<Grid> { own };
+            float reach = KindRules.Of(GrowKind.Pine).Spacing * 2f;
+            foreach (PaintLayer layer in world.Painted)
+            {
+                if (layer.Recipe == null) continue;
+                foreach (Growth growth in layer.Recipe.Grows)
+                {
+                    if (growth.Kind != kind) continue;
+                    float spare = reach + growth.Spacing;
+                    if (!layer.Touches(x0 - spare, z0 - spare, x0 + size + spare, z0 + size + spare)) continue;
+                    int centimetres = (int)Math.Round(growth.Spacing * 100f);
+                    int number = centimetres == (int)Math.Round(rules.Spacing * 100f) ? rules.Grid : rules.Grid | centimetres << 4;
+                    Grid grid = grids.Find(g => g.Number == number);
+                    if (grid == null) grids.Add(grid = new Grid { Number = number, Gap = centimetres / 100f });
+                    grid.Parts.Add(new Part(layer, growth));
+                }
+            }
+            // The order the brushes were first used in must not show.
+            foreach (Grid grid in grids) grid.Parts.Sort((a, b) => string.CompareOrdinal(a.Layer.Id, b.Layer.Id));
+            if (grids.Count > 1) grids.Sort((a, b) => a.Number.CompareTo(b.Number));
+            return grids;
+        }
+
+        private static Mix Weigh(WorldData world, Grid grid, float x, float z, float least, float drift)
+        {
+            var mix = new Mix();
+            float say = float.MinValue;
+            foreach (Part part in grid.Parts)
+            {
+                float strength = part.Layer.Sample(x, z) / 255f;
+                if (strength <= least) continue;
+                Growth g = part.Growth;
+                if (!Fits(world, g, x, z)) continue;
+                float chance = strength * (g.Density + g.Clump * drift);
+                mix.Chance += chance;
+                mix.Gold += strength * g.Gold;
+                if (g.Taller != 0f && mix.TallBy == 0f)
+                {
+                    mix.Tall = strength;
+                    mix.TallBy = g.Taller;
+                }
+                else mix.TallRest += strength * g.Taller;
+                mix.Strongest = Math.Max(mix.Strongest, strength);
+                if (chance > say)
+                {
+                    say = chance;
+                    mix.Lead = g;
+                }
+            }
+            return mix;
+        }
+
+        /// <summary>The limits a recipe may set beyond dry ground and room beside cabins.</summary>
+        private static bool Fits(WorldData world, Growth g, float x, float z)
+        {
+            if (g.HeightMax < Growth.Never && world.Height(x, z) > WorldData.WaterLevel + g.HeightMax) return false;
+            if (g.SlopeMin > 0f || g.SlopeMax < Growth.Never)
+            {
+                float dx = world.Height(x + .5f, z) - world.Height(x - .5f, z), dz = world.Height(x, z + .5f) - world.Height(x, z - .5f);
+                float slope = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (slope < g.SlopeMin || slope > g.SlopeMax) return false;
+            }
+            if (g.WaterMin > 0f && WaterWithin(world, x, z, g.WaterMin)) return false;
+            if (g.WaterMax < Growth.Never && !WaterWithin(world, x, z, g.WaterMax)) return false;
+            if (g.CabinMax < Growth.Never && Clear(world, x, z, g.CabinMax)) return false;
+            return true;
+        }
+
+        private static bool WaterWithin(WorldData world, float x, float z, float far)
+        {
+            if (world.Underwater(x, z)) return true;
+            for (float r = Math.Min(WaterProbe, far);; r = Math.Min(far, r + WaterProbe))
+            {
+                for (int i = 0; i < 8; i++)
+                {
+                    double a = i * Math.PI / 4;
+                    if (world.Underwater(x + (float)Math.Sin(a) * r, z + (float)Math.Cos(a) * r)) return true;
+                }
+                if (r >= far) return false;
+            }
+        }
+
+        private static int Pick(int[] looks, float r) => looks[Math.Min(looks.Length - 1, (int)(r * looks.Length))];
+
+        /// <summary>Spots of one grid whose cell starts inside the square.</summary>
         private static IEnumerable<Spot> Spots(int seed, int kind, float gap, float x0, float z0, float size)
         {
             int fromX = (int)Math.Ceiling(x0 / gap), toX = (int)Math.Ceiling((x0 + size) / gap);
@@ -82,20 +209,26 @@ namespace Wildbrush.World
         /// <summary>Painted pines.</summary>
         public static void Trees(WorldData world, float x0, float z0, float size, List<Plant> into)
         {
-            foreach (Spot spot in Spots(world.Seed, 1, TreeGap, x0, z0, size))
+            foreach (Grid grid in Grids(world, GrowKind.Pine, x0, z0, size))
             {
-                Spot s = spot;
-                if (s.X * s.X + s.Z * s.Z >= WoodsFrom * WoodsFrom) continue;
-                float forest = world.Sample(Layer.Forest, s.X, s.Z) / 255f;
-                if (forest <= .05f || s.Next() > forest * .92f) continue;
-                if (!Dry(world, s.X, s.Z, .3f, out float y) || !Clear(world, s.X, s.Z, 2.5f)) continue;
-                into.Add(Pine(ref s, y));
+                if (grid.Parts.Count == 0) continue;
+                foreach (Spot spot in Spots(world.Seed, grid.Number, grid.Gap, x0, z0, size))
+                {
+                    Spot s = spot;
+                    if (s.X * s.X + s.Z * s.Z >= WoodsFrom * WoodsFrom) continue;
+                    Mix mix = Weigh(world, grid, s.X, s.Z, Trace, Drift(world, grid, s.X, s.Z));
+                    Growth g = mix.Lead;
+                    if (g == null || s.Next() > mix.Chance) continue;
+                    if (!Dry(world, s.X, s.Z, g.HeightMin, out float y) || !Clear(world, s.X, s.Z, g.CabinMin)) continue;
+                    into.Add(Pine(ref s, y, g));
+                }
             }
         }
 
         /// <summary>The woods around the walking ground, which frame the meadow and are never painted.</summary>
         public static void FarTrees(WorldData world, float x0, float z0, float size, List<Plant> into)
         {
+            var usual = new Growth(GrowKind.Pine, 0f);
             foreach (Spot spot in Spots(world.Seed, 8, FarTreeGap, x0, z0, size))
             {
                 Spot s = spot;
@@ -103,15 +236,15 @@ namespace Wildbrush.World
                 if (r < WoodsFrom || r > WoodsTo) continue;
                 float patch = Noise.Value(s.X * .045f + world.Seed % 31, s.Z * .045f);
                 if (s.Next() > .15f + patch * 1.15f * Noise.Smooth(WoodsFrom, WoodsFrom + 25, r)) continue;
-                if (!Dry(world, s.X, s.Z, .3f, out float y)) continue;
-                into.Add(Pine(ref s, y));
+                if (!Dry(world, s.X, s.Z, usual.HeightMin, out float y)) continue;
+                into.Add(Pine(ref s, y, usual));
             }
         }
 
-        private static Plant Pine(ref Spot s, float ground)
+        private static Plant Pine(ref Spot s, float ground, Growth g)
         {
-            float h = s.Range(9f, 20f) * (s.Next() < .18f ? .55f : 1f);
-            int look = (int)(s.Next() * LooksOfPine);
+            float h = s.Range(g.SizeMin, g.SizeMax) * (s.Next() < .18f ? .55f : 1f);
+            int look = Pick(g.Looks, s.Next());
             Plant p = Make(PlantKind.Pine, look, s, ground - .3f, h * .417f * s.Range(.9f, 1.15f), h);
             p.R = s.Range(.85f, 1.1f);
             p.G = s.Range(.9f, 1.12f);
@@ -119,60 +252,96 @@ namespace Wildbrush.World
             return p;
         }
 
+        /// <summary>Flowers and such gather in drifts.</summary>
+        private static float Drift(WorldData world, Grid grid, float x, float z)
+        {
+            foreach (Part part in grid.Parts)
+                if (part.Growth.Clump > 0f)
+                    return Noise.Smooth(.45f, .65f, Noise.Value(x * .22f + world.Seed % 53, z * .22f));
+            return 0f;
+        }
+
         /// <summary>Bushes, ferns and flowers.</summary>
         public static void Plants(WorldData world, float x0, float z0, float size, List<Plant> into)
         {
-            foreach (Spot spot in Spots(world.Seed, 2, BushGap, x0, z0, size))
+            Bushes(world, x0, z0, size, into);
+            Ferns(world, x0, z0, size, into);
+            Flowers(world, x0, z0, size, into);
+        }
+
+        private static void Bushes(WorldData world, float x0, float z0, float size, List<Plant> into)
+        {
+            KindRules rules = KindRules.Of(GrowKind.Bush);
+            var usual = new Growth(GrowKind.Bush, 0f);
+            foreach (Grid grid in Grids(world, GrowKind.Bush, x0, z0, size))
+            foreach (Spot spot in Spots(world.Seed, grid.Number, grid.Gap, x0, z0, size))
             {
                 Spot s = spot;
-                float forest = world.Sample(Layer.Forest, s.X, s.Z) / 255f, meadow = world.Sample(Layer.Meadow, s.X, s.Z) / 255f;
-                float chance = forest * .16f + meadow * .10f + .006f;
-                if (s.Next() > chance) continue;
-                if (!Dry(world, s.X, s.Z, .25f, out float y) || !Clear(world, s.X, s.Z, 1.2f)) continue;
+                Mix mix = Weigh(world, grid, s.X, s.Z, 0f, Drift(world, grid, s.X, s.Z));
+                Growth g = mix.Lead ?? usual;
+                if (s.Next() > mix.Chance + (grid.Own ? rules.Wild : 0f)) continue;
+                if (!Dry(world, s.X, s.Z, g.HeightMin, out float y) || !Clear(world, s.X, s.Z, g.CabinMin)) continue;
                 float kind = s.Next();
-                int look = kind < .16f ? RedBush : kind < .2f + meadow * .45f ? GoldBush : GreenBush;
-                float w = s.Range(1.2f, 2.9f);
+                int look = kind < .16f ? RedBush : kind < .2f + mix.Gold ? GoldBush : GreenBush;
+                if (Array.IndexOf(g.Looks, look) < 0) look = Pick(g.Looks, kind);
+                float w = s.Range(g.SizeMin, g.SizeMax);
                 into.Add(Make(PlantKind.Bush, look, s, y - .08f, w, w * .68f));
             }
-            foreach (Spot spot in Spots(world.Seed, 3, FernGap, x0, z0, size))
+        }
+
+        private static void Ferns(WorldData world, float x0, float z0, float size, List<Plant> into)
+        {
+            KindRules rules = KindRules.Of(GrowKind.Fern);
+            var usual = new Growth(GrowKind.Fern, 0f);
+            foreach (Grid grid in Grids(world, GrowKind.Fern, x0, z0, size))
+            foreach (Spot spot in Spots(world.Seed, grid.Number, grid.Gap, x0, z0, size))
             {
                 Spot s = spot;
-                float forest = world.Sample(Layer.Forest, s.X, s.Z) / 255f, meadow = world.Sample(Layer.Meadow, s.X, s.Z) / 255f;
-                if (s.Next() > forest * .34f + meadow * .06f + .008f) continue;
-                if (!Dry(world, s.X, s.Z, .12f, out float y) || !Clear(world, s.X, s.Z, .5f)) continue;
-                float h = s.Range(.5f, 1.05f);
-                Plant p = Make(PlantKind.Fern, (int)(s.Next() * LooksOfFern), s, y - .06f, h * 1.8f, h);
+                Mix mix = Weigh(world, grid, s.X, s.Z, 0f, Drift(world, grid, s.X, s.Z));
+                Growth g = mix.Lead ?? usual;
+                if (s.Next() > mix.Chance + (grid.Own ? rules.Wild : 0f)) continue;
+                if (!Dry(world, s.X, s.Z, g.HeightMin, out float y) || !Clear(world, s.X, s.Z, g.CabinMin)) continue;
+                float h = s.Range(g.SizeMin, g.SizeMax);
+                Plant p = Make(PlantKind.Fern, Pick(g.Looks, s.Next()), s, y - .06f, h * 1.8f, h);
                 p.R = s.Range(.75f, 1.1f);
                 p.G = s.Range(.8f, 1.1f);
                 p.B = s.Range(.85f, 1.1f);
                 into.Add(p);
             }
-            foreach (Spot spot in Spots(world.Seed, 4, FlowerGap, x0, z0, size))
+        }
+
+        private static void Flowers(WorldData world, float x0, float z0, float size, List<Plant> into)
+        {
+            foreach (Grid grid in Grids(world, GrowKind.Flower, x0, z0, size))
             {
-                Spot s = spot;
-                float meadow = world.Sample(Layer.Meadow, s.X, s.Z) / 255f;
-                if (meadow <= .05f) continue;
-                // Flowers gather in drifts.
-                float drift = Noise.Smooth(.45f, .65f, Noise.Value(s.X * .22f + world.Seed % 53, s.Z * .22f));
-                if (s.Next() > meadow * (.12f + drift * .75f)) continue;
-                if (!Dry(world, s.X, s.Z, .12f, out float y) || !Clear(world, s.X, s.Z, .2f)) continue;
-                float h = s.Range(.45f, .8f);
-                into.Add(Make(PlantKind.Flower, 0, s, y - .06f, h * 1.15f, h));
+                if (grid.Parts.Count == 0) continue;
+                foreach (Spot spot in Spots(world.Seed, grid.Number, grid.Gap, x0, z0, size))
+                {
+                    Spot s = spot;
+                    Mix mix = Weigh(world, grid, s.X, s.Z, Trace, Drift(world, grid, s.X, s.Z));
+                    Growth g = mix.Lead;
+                    if (g == null || s.Next() > mix.Chance) continue;
+                    if (!Dry(world, s.X, s.Z, g.HeightMin, out float y) || !Clear(world, s.X, s.Z, g.CabinMin)) continue;
+                    float h = s.Range(g.SizeMin, g.SizeMax);
+                    into.Add(Make(PlantKind.Flower, g.Looks[0], s, y - .06f, h * 1.15f, h));
+                }
             }
         }
 
-        /// <summary>Grass clumps, everywhere it is dry.</summary>
+        /// <summary>Grass clumps, everywhere it is dry; brushes thicken, thin or lengthen it.</summary>
         public static void Grass(WorldData world, float x0, float z0, float size, List<Plant> into)
         {
-            foreach (Spot spot in Spots(world.Seed, 5, GrassGap, x0, z0, size))
+            KindRules rules = KindRules.Of(GrowKind.Grass);
+            foreach (Grid grid in Grids(world, GrowKind.Grass, x0, z0, size))
+            foreach (Spot spot in Spots(world.Seed, grid.Number, grid.Gap, x0, z0, size))
             {
                 Spot s = spot;
                 float patch = .5f + .5f * (float)(Math.Sin(s.X * .5 + Math.Cos(s.Z * .6) * 2) * Math.Cos(s.Z * .45 + s.X * .1));
-                float meadow = world.Sample(Layer.Meadow, s.X, s.Z) / 255f, forest = world.Sample(Layer.Forest, s.X, s.Z) / 255f;
-                if (s.Next() > .3f + patch * .7f + meadow * .4f - forest * .35f) continue;
-                if (!Dry(world, s.X, s.Z, .08f, out float y) || !Clear(world, s.X, s.Z, .3f)) continue;
-                float h = (.2f + .5f * patch + meadow * .18f) * s.Range(.65f, 1.25f);
-                Plant p = Make(PlantKind.Grass, (int)(s.Next() * LooksOfGrass), s, y - .06f, s.Range(.9f, 1.6f), h);
+                Mix mix = Weigh(world, grid, s.X, s.Z, 0f, 0f);
+                if (s.Next() > .3f + patch * .7f + mix.Chance) continue;
+                if (!Dry(world, s.X, s.Z, rules.AboveWater, out float y) || !Clear(world, s.X, s.Z, rules.FromCabin)) continue;
+                float h = (.2f + .5f * patch + mix.Tall * mix.TallBy + mix.TallRest) * s.Range(.65f, 1.25f);
+                Plant p = Make(PlantKind.Grass, (int)(s.Next() * rules.Looks), s, y - .06f, s.Range(.9f, 1.6f), h);
                 p.Yaw = s.Range(-.5f, .5f);
                 into.Add(p);
             }
@@ -180,18 +349,23 @@ namespace Wildbrush.World
 
         public static void Rocks(WorldData world, float x0, float z0, float size, List<Rock> into)
         {
-            foreach (Spot spot in Spots(world.Seed, 6, RockGap, x0, z0, size))
+            var usual = new Growth(GrowKind.Rock, 0f);
+            foreach (Grid grid in Grids(world, GrowKind.Rock, x0, z0, size))
+            foreach (Spot spot in Spots(world.Seed, grid.Number, grid.Gap, x0, z0, size))
             {
                 Spot s = spot;
-                float painted = world.Sample(Layer.Rocks, s.X, s.Z) / 255f;
+                Mix mix = Weigh(world, grid, s.X, s.Z, 0f, Drift(world, grid, s.X, s.Z));
+                Growth g = mix.Lead ?? usual;
                 // A few stones also lie along the water.
-                float water = world.Sample(Layer.Water, s.X, s.Z) / 255f;
-                float chance = painted * .55f + (water > .08f && water < .6f ? .12f : 0f);
+                float water = grid.Own ? world.Sample(Layer.Water, s.X, s.Z) / 255f : 0f;
+                float chance = mix.Chance + (water > .08f && water < .6f ? .12f : 0f);
                 if (chance <= 0f || s.Next() > chance) continue;
-                if (!Clear(world, s.X, s.Z, 1.5f)) continue;
-                float big = painted > .3f && s.Next() < .18f ? s.Range(1.6f, 3f) : s.Range(.4f, 1.2f);
+                if (!Clear(world, s.X, s.Z, g.CabinMin)) continue;
+                float big = mix.Strongest > .3f && s.Next() < .18f ? s.Range(g.BigMin, g.BigMax) : s.Range(g.SizeMin, g.SizeMax);
                 float tall = big * s.Range(.55f, .75f);
-                float y = Math.Max(world.Height(s.X, s.Z), WorldData.WaterLevel);
+                float ground = world.Height(s.X, s.Z);
+                if (g.HeightMin > usual.HeightMin && ground <= WorldData.WaterLevel + g.HeightMin) continue;
+                float y = Math.Max(ground, WorldData.WaterLevel);
                 into.Add(new Rock { X = s.X, Y = y + tall * .12f, Z = s.Z, Sx = big, Sy = tall, Sz = big * .8f, R = .44f, G = .40f, B = .50f, Turn = s.Range(0, 6.28f) });
             }
         }
