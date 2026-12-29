@@ -194,11 +194,27 @@ namespace Wildbrush.World
                 float lx = dx * cos - dz * sin, lz = dx * sin + dz * cos;
                 if (Math.Abs(lx) < 3.6f + margin && lz > -5.2f - margin && lz < 2.6f + margin) return false;
             }
+            foreach (Thing t in world.Things)
+            {
+                if (t.Kind == ThingKind.Boat) continue;
+                if (t.Kind == ThingKind.Pier)
+                {
+                    Things.Local(t, x, z, out float along, out float aside);
+                    if (along > -1.5f - margin && along < t.Length && Math.Abs(aside) < Things.DeckHalf + margin) return false;
+                }
+                else if ((x - t.X) * (x - t.X) + (z - t.Z) * (z - t.Z) < (Things.RockRadius - 1.5f + margin) * (Things.RockRadius - 1.5f + margin))
+                    return false;
+            }
             return true;
         }
 
-        private static bool Dry(WorldData world, float x, float z, float above, out float height)
+        /// <summary>Sand reaches this many metres inland from the sea; only dune grass grows on the upper part.</summary>
+        private const float Sand = 8f, BareSand = 4.5f, Dunes = 11.5f;
+
+        private static bool Dry(WorldData world, float x, float z, float above, out float height, float sand = Sand)
         {
+            height = 0f;
+            if (-world.Shore(x, z) < sand || world.OnWall(x, z)) return false;
             height = world.Height(x, z);
             return height > WorldData.WaterLevel + above;
         }
@@ -236,7 +252,7 @@ namespace Wildbrush.World
                 if (r < WoodsFrom || r > WoodsTo) continue;
                 float patch = Noise.Value(s.X * .045f + world.Seed % 31, s.Z * .045f);
                 if (s.Next() > .15f + patch * 1.15f * Noise.Smooth(WoodsFrom, WoodsFrom + 25, r)) continue;
-                if (!Dry(world, s.X, s.Z, usual.HeightMin, out float y)) continue;
+                if (world.Shore(s.X, s.Z) > -10f || !Dry(world, s.X, s.Z, usual.HeightMin, out float y)) continue;
                 into.Add(Pine(ref s, y, usual));
             }
         }
@@ -338,11 +354,22 @@ namespace Wildbrush.World
                 Spot s = spot;
                 float patch = .5f + .5f * (float)(Math.Sin(s.X * .5 + Math.Cos(s.Z * .6) * 2) * Math.Cos(s.Z * .45 + s.X * .1));
                 Mix mix = Weigh(world, grid, s.X, s.Z, 0f, 0f);
-                if (s.Next() > .3f + patch * .7f + mix.Chance) continue;
-                if (!Dry(world, s.X, s.Z, rules.AboveWater, out float y) || !Clear(world, s.X, s.Z, rules.FromCabin)) continue;
+                float inland = -world.Shore(s.X, s.Z);
+                bool dune = inland < Dunes + patch * 3f;
+                // Dune grass stands in tufts with sand between them.
+                if (s.Next() > (dune ? Noise.Smooth(.5f, .8f, Noise.Value(s.X * .4f, s.Z * .4f)) * .9f + mix.Chance * .5f : .3f + patch * .7f + mix.Chance)) continue;
+                if (!Dry(world, s.X, s.Z, rules.AboveWater, out float y, BareSand) || !Clear(world, s.X, s.Z, rules.FromCabin)) continue;
                 float h = (.2f + .5f * patch + mix.Tall * mix.TallBy + mix.TallRest) * s.Range(.65f, 1.25f);
+                if (dune) h = s.Range(.3f, .75f);
                 Plant p = Make(PlantKind.Grass, (int)(s.Next() * rules.Looks), s, y - .06f, s.Range(.9f, 1.6f), h);
                 p.Yaw = s.Range(-.5f, .5f);
+                if (dune)
+                {
+                    // Pale gold, the colour of grass that stands in salt wind.
+                    p.R = 2.3f;
+                    p.G = 1.45f;
+                    p.B = .8f;
+                }
                 into.Add(p);
             }
         }
@@ -360,7 +387,7 @@ namespace Wildbrush.World
                 float water = grid.Own ? world.Sample(Layer.Water, s.X, s.Z) / 255f : 0f;
                 float chance = mix.Chance + (water > .08f && water < .6f ? .12f : 0f);
                 if (chance <= 0f || s.Next() > chance) continue;
-                if (!Clear(world, s.X, s.Z, g.CabinMin)) continue;
+                if (!Clear(world, s.X, s.Z, g.CabinMin) || world.OnWall(s.X, s.Z)) continue;
                 float big = mix.Strongest > .3f && s.Next() < .18f ? s.Range(g.BigMin, g.BigMax) : s.Range(g.SizeMin, g.SizeMax);
                 float tall = big * s.Range(.55f, .75f);
                 float ground = world.Height(s.X, s.Z);

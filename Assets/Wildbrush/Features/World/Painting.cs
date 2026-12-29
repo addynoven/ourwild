@@ -44,6 +44,7 @@ namespace Wildbrush.World
         {
             public readonly Dictionary<int, byte[]> Before = new Dictionary<int, byte[]>(); // tile key: map, x, z
             public List<Cabin> Cabins;
+            public List<Thing> Things;
         }
 
         public readonly WorldData World;
@@ -63,6 +64,9 @@ namespace Wildbrush.World
         public bool CanUndo => done.Count > 0;
         public bool CanRedo => undone.Count > 0;
 
+        /// <summary>The turn the player has given the next thing placed, in degrees.</summary>
+        public float Turn;
+
         public Area Begin(Tool with, float brush, float x, float z)
         {
             End();
@@ -73,6 +77,7 @@ namespace Wildbrush.World
             lastX = x;
             lastZ = z;
             if (tool == Tool.Cabin) return PlaceCabin(x, z);
+            if (tool.Kind == ToolKind.Thing) return Place(x, z);
             if (tool.Kind == ToolKind.Grow && (growing = Map(tool.Recipe)) < 0) return new Area();
             return Dab(x, z);
         }
@@ -80,7 +85,7 @@ namespace Wildbrush.World
         public Area Extend(float x, float z)
         {
             var area = new Area();
-            if (open == null || tool == Tool.Cabin || tool.Kind == ToolKind.Grow && growing < 0) return area;
+            if (open == null || tool == Tool.Cabin || tool.Kind == ToolKind.Thing || tool.Kind == ToolKind.Grow && growing < 0) return area;
             float dx = x - lastX, dz = z - lastZ, length = (float)Math.Sqrt(dx * dx + dz * dz);
             float spacing = radius * .35f;
             int dabs = (int)(length / spacing);
@@ -98,7 +103,7 @@ namespace Wildbrush.World
         public void End()
         {
             if (open == null) return;
-            if (open.Before.Count > 0 || open.Cabins != null)
+            if (open.Before.Count > 0 || open.Cabins != null || open.Things != null)
             {
                 done.AddLast(open);
                 if (done.Count > HistoryLimit) done.RemoveFirst();
@@ -141,6 +146,15 @@ namespace Wildbrush.World
                     MaxX = (tx + 1) * Tile - WorldData.Half, MaxZ = (tz + 1) * Tile - WorldData.Half
                 });
             }
+            if (step.Things != null)
+            {
+                var things = new List<Thing>(World.Things);
+                foreach (Thing t in things) area.Add(About(t));
+                World.Things.Clear();
+                World.Things.AddRange(step.Things);
+                foreach (Thing t in step.Things) area.Add(About(t));
+                step.Things = things;
+            }
             if (step.Cabins == null) return area;
             var cabins = new List<Cabin>(World.Cabins);
             foreach (Cabin c in cabins) area.Add(Area.Around(c.X, c.Z, CabinClear));
@@ -167,6 +181,27 @@ namespace Wildbrush.World
             float yaw = (float)(Hash.Seeded(World.Seed).Add("cabin").Add(x).Add(z).Unit * 70 - 35);
             World.Cabins.Add(new Cabin { X = x, Z = z, Yaw = yaw });
             return Area.Around(x, z, CabinClear);
+        }
+
+        /// <summary>The ground a thing stands on.</summary>
+        private static Area About(in Thing thing) =>
+            Area.Around(thing.X, thing.Z, thing.Kind == ThingKind.Pier ? thing.Length + 2f : Things.RockRadius + 1f);
+
+        /// <summary>One click, one thing, where its kind can stand.</summary>
+        private Area Place(float x, float z)
+        {
+            Thing made;
+            bool fits;
+            switch (tool.Thing)
+            {
+                case ThingKind.Pier: fits = Things.Pier(World, x, z, Turn, out made); break;
+                case ThingKind.Boat: fits = Things.Boat(World, x, z, Turn, out made); break;
+                default: fits = Things.Lighthouse(World, x, z, Turn, out made); break;
+            }
+            if (!fits) return new Area();
+            open.Things = new List<Thing>(World.Things);
+            World.Things.Add(made);
+            return About(made);
         }
 
         private Area Dab(float x, float z)
@@ -198,6 +233,12 @@ namespace Wildbrush.World
                     case ToolKind.Water:
                         Raise((int)Layer.Water, cx, cz, soft * 255f);
                         break;
+                    case ToolKind.Sea:
+                        Raise((int)Layer.Sea, cx, cz, soft * 255f);
+                        break;
+                    case ToolKind.Cliff:
+                        Raise((int)Layer.Cliff, cx, cz, soft * 255f);
+                        break;
                     case ToolKind.Grow:
                         Raise(growing, cx, cz, soft * 255f);
                         break;
@@ -217,6 +258,18 @@ namespace Wildbrush.World
             var area = Area.Around(x, z, radius + 1f);
             if (tool == Tool.Erase)
             {
+                for (int i = World.Things.Count - 1; i >= 0; i--)
+                {
+                    Thing t = World.Things[i];
+                    Things.Way(t.Yaw, out float wx, out float wz);
+                    // The nearest point of the thing to the brush: a pier can be taken anywhere along it.
+                    float along = Math.Max(0f, Math.Min(t.Length, (x - t.X) * wx + (z - t.Z) * wz));
+                    float px = t.X + wx * along - x, pz = t.Z + wz * along - z;
+                    if (px * px + pz * pz > radius * radius) continue;
+                    if (open.Things == null) open.Things = new List<Thing>(World.Things);
+                    World.Things.RemoveAt(i);
+                    area.Add(About(t));
+                }
                 for (int i = World.Cabins.Count - 1; i >= 0; i--)
                 {
                     Cabin c = World.Cabins[i];
@@ -279,7 +332,11 @@ namespace Wildbrush.World
 
         private void Set(int map, int x, int z, byte v)
         {
-            if (map < WorldData.Layers) World.Maps[map][WorldData.Cell(x, z)] = v;
+            if (map < WorldData.Layers)
+            {
+                World.Maps[map][WorldData.Cell(x, z)] = v;
+                if (map == (int)Layer.Sea) World.Coast.Dirty();
+            }
             else World.Painted[map - WorldData.Layers].Set(x, z, v);
         }
 
@@ -322,6 +379,7 @@ namespace Wildbrush.World
                 World.Painted[map - WorldData.Layers].Tiles[tz * Tiles + tx] = (byte[])tile?.Clone();
                 return;
             }
+            if (map == (int)Layer.Sea) World.Coast.Dirty();
             for (int row = 0; row < Tile; row++)
                 Array.Copy(tile, row * Tile, World.Maps[map], WorldData.Cell(tx * Tile, tz * Tile + row), Tile);
         }

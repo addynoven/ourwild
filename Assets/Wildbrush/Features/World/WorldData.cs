@@ -4,11 +4,13 @@ using Wildbrush.Core;
 
 namespace Wildbrush.World
 {
-    /// <summary>The two maps every world has. What brushes grow is in <see cref="WorldData.Painted"/>.</summary>
+    /// <summary>The maps every world has. What brushes grow is in <see cref="WorldData.Painted"/>.</summary>
     public enum Layer
     {
         Raise,
-        Water
+        Water,
+        Sea,
+        Cliff
     }
 
     public struct Cabin
@@ -21,6 +23,8 @@ namespace Wildbrush.World
     {
         public float X, Y, Z, Yaw, Pitch;
         public bool Flying;
+        /// <summary>One more than the number of the thing one sat rowing in; 0 on foot.</summary>
+        public int Boat;
     }
 
     /// <summary>
@@ -33,14 +37,18 @@ namespace Wildbrush.World
         public const float Half = Size / 2f;   // the grid runs from -Half to +Half
         public const float WalkRadius = 165f;  // about two minutes on foot across
         public const float WaterLevel = -.78f, Bed = -1.7f;
-        public const int Layers = 2;
+        public const int Layers = 4;
+        public const float CliffHeight = 6f;
         public const int MostPainted = 16;
 
-        /// <summary>Raise is in quarter metres; water 0 to 255.</summary>
+        /// <summary>Raise is in quarter metres; water, sea and cliff 0 to 255.</summary>
         public readonly byte[][] Maps = new byte[Layers][];
         /// <summary>Where the brushes that grow things were, in the order they were first used.</summary>
         public readonly List<PaintLayer> Painted = new List<PaintLayer>();
         public readonly List<Cabin> Cabins = new List<Cabin>();
+        public readonly List<Thing> Things = new List<Thing>();
+        /// <summary>How far each spot is from the sea's shore.</summary>
+        public readonly Coast Coast;
         public int Seed;
         /// <summary>Not part of the painting: undo leaves it alone and <see cref="SameAs"/> ignores it.</summary>
         public Departure? Left;
@@ -51,6 +59,7 @@ namespace Wildbrush.World
         public WorldData(int seed)
         {
             Seed = seed;
+            Coast = new Coast(this);
             for (int i = 0; i < Layers; i++) Maps[i] = new byte[Size * Size];
         }
 
@@ -116,6 +125,8 @@ namespace Wildbrush.World
             // The layers stay, so that undo still finds them.
             foreach (PaintLayer layer in Painted) Array.Clear(layer.Tiles, 0, layer.Tiles.Length);
             Cabins.Clear();
+            Things.Clear();
+            Coast.Dirty();
         }
 
         /// <summary>The meadow before anyone painted on it: gentle, never below the water.</summary>
@@ -129,14 +140,51 @@ namespace Wildbrush.World
             return h;
         }
 
+        /// <summary>Metres inland to sea: positive out at sea, far below zero when there is none.</summary>
+        public float Shore(float x, float z) => Coast.At(x, z);
+
+        /// <summary>How deep the sea is this far from its shore: a shallow shelf, then deeper.</summary>
+        public static float SeaDepth(float out_) => .04f + .9f * Noise.Smooth(0f, 6f, out_) + 2.7f * Noise.Smooth(5f, 24f, out_);
+
+        /// <summary>The cliff brush's say at a point, 0 to 1, with a ragged edge.</summary>
+        public float CliffAt(float x, float z)
+        {
+            float wx = x + (Noise.Value(x * .3f, z * .3f) - .5f) * 3f + (Noise.Value(x * .11f + 7f, z * .11f) - .5f) * 4f;
+            float wz = z + (Noise.Value(z * .3f + 40f, x * .3f) - .5f) * 3f + (Noise.Value(z * .11f + 2f, x * .11f) - .5f) * 4f;
+            return Sample(Layer.Cliff, wx, wz) / 255f;
+        }
+
+        /// <summary>On the steep face of a cliff, where nothing grows.</summary>
+        public bool OnWall(float x, float z)
+        {
+            float c = CliffAt(x, z);
+            return c > .3f && c < .72f;
+        }
+
         public float Height(float x, float z)
         {
             float h = Base(x, z) + Sample(Layer.Raise, x, z) * .25f;
+            float shore = Coast.At(x, z);
+            if (shore >= 0f) h = WaterLevel - SeaDepth(shore);
+            else if (shore > -13f)
+            {
+                // The beach rises gently from the water, then gives way to the land behind it.
+                float beach = WaterLevel - shore * .085f + (Noise.Value(x * .35f, z * .35f) - .5f) * .12f * Math.Min(1f, -shore * .4f);
+                h = beach + (h - beach) * Noise.Smooth(6f, 13f, -shore);
+            }
+            float cliff = CliffAt(x, z);
+            if (cliff > .25f)
+            {
+                float top = Math.Max(h, WaterLevel) + CliffHeight + Noise.Value(x * .12f, z * .12f) * 1.4f;
+                float ledge = Noise.Smooth(.27f, .42f, cliff) * .16f;
+                h += (top - h) * (ledge + (1f - ledge) * Noise.Smooth(.42f, .6f, cliff));
+            }
             // The banks wander a little, so a straight drag does not leave a ruled edge.
             float wx = x + (Noise.Value(x * .16f, z * .16f) - .5f) * 4.5f, wz = z + (Noise.Value(z * .16f + 40f, x * .16f) - .5f) * 4.5f;
             float water = Sample(Layer.Water, wx, wz) / 255f;
             if (water <= 0f) return h;
-            return h + (Bed - h) * Noise.Smooth(.12f, .75f, water);
+            float carved = h + (Bed - h) * Noise.Smooth(.12f, .75f, water);
+            return shore > 0f ? Math.Min(h, carved) : carved;
         }
 
         public bool Underwater(float x, float z) => Height(x, z) < WaterLevel;
@@ -147,6 +195,7 @@ namespace Wildbrush.World
             for (int i = 0; i < Layers; i++) Array.Copy(Maps[i], copy.Maps[i], Maps[i].Length);
             foreach (PaintLayer layer in Painted) copy.Painted.Add(layer.Clone());
             copy.Cabins.AddRange(Cabins);
+            copy.Things.AddRange(Things);
             copy.Left = Left;
             copy.Hour = Hour;
             copy.Stopped = Stopped;
@@ -158,6 +207,10 @@ namespace Wildbrush.World
             if (Seed != other.Seed || Cabins.Count != other.Cabins.Count) return false;
             for (int i = 0; i < Cabins.Count; i++)
                 if (!Cabins[i].Equals(other.Cabins[i]))
+                    return false;
+            if (Things.Count != other.Things.Count) return false;
+            for (int i = 0; i < Things.Count; i++)
+                if (!Things[i].Equals(other.Things[i]))
                     return false;
             for (int i = 0; i < Layers; i++)
                 if (!((ReadOnlySpan<byte>)Maps[i]).SequenceEqual(other.Maps[i]))

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -9,8 +10,10 @@ namespace Wildbrush.World
     public static class WorldStore
     {
         private const int Magic = 0x57494c44; // "WILD"
-        // 2 added where the walker left, 3 the time of day, 4 brushes as recipes, kept tile by tile
-        private const int Version = 4;
+        // 2 added where the walker left, 3 the time of day, 4 brushes as recipes, kept tile by tile,
+        // 5 the sea, cliffs and placed things
+        private const int Version = 5;
+        private const int MostThings = 256;
         private const int LongestRecipe = BrushFile.LongestText * 4; // bytes
         private const int MostCabins = 4096;
 
@@ -47,6 +50,16 @@ namespace Wildbrush.World
                 }
                 to.Write(world.Hour);
                 to.Write(world.Stopped);
+                to.Write(world.Things.Count);
+                foreach (Thing t in world.Things)
+                {
+                    to.Write((byte)t.Kind);
+                    to.Write(t.X);
+                    to.Write(t.Z);
+                    to.Write(t.Yaw);
+                    to.Write(t.Length);
+                }
+                to.Write(world.Left.HasValue ? world.Left.Value.Boat : 0);
             }
             // Only a whole file replaces the old one.
             // Not File.Replace: the browser's file system does not have it.
@@ -75,7 +88,9 @@ namespace Wildbrush.World
                     if (magic != Magic || version < 1 || version > Version || from.ReadInt32() != WorldData.Size)
                         throw new InvalidDataException("Not a world of this version: " + path);
                     var world = new WorldData(from.ReadInt32());
-                    foreach (byte[] map in world.Maps) Bytes(from, map.Length, path).CopyTo(map, 0);
+                    // Before the sea there were two maps, height and rivers.
+                    for (int i = 0; i < (version >= 5 ? WorldData.Layers : 2); i++)
+                        Bytes(from, world.Maps[i].Length, path).CopyTo(world.Maps[i], 0);
                     if (version >= 4) ReadPainted(from, world, path);
                     else
                         // Before recipes, the three brushes had a whole map each, in this order.
@@ -97,6 +112,7 @@ namespace Wildbrush.World
                         world.Hour = hour >= 0f && hour < 24f ? hour : DayClock.Start;
                         world.Stopped = from.ReadBoolean();
                     }
+                    if (version >= 5) ReadThings(from, world, path);
                     return world;
                 }
                 // Mono reports a broken or cut off stream as a plain IOException.
@@ -104,6 +120,32 @@ namespace Wildbrush.World
                 {
                     throw new InvalidDataException("World file is broken: " + path, e);
                 }
+            }
+        }
+
+        private static void ReadThings(BinaryReader from, WorldData world, string path)
+        {
+            int things = from.ReadInt32();
+            if (things < 0 || things > MostThings) throw new InvalidDataException("Bad thing count: " + path);
+            for (int i = 0; i < things; i++)
+            {
+                int kind = from.ReadByte();
+                if (kind > (int)ThingKind.Lighthouse) throw new InvalidDataException("Unknown thing: " + path);
+                var t = new Thing
+                {
+                    Kind = (ThingKind)kind, X = from.ReadSingle(), Z = from.ReadSingle(), Yaw = from.ReadSingle(), Length = from.ReadSingle()
+                };
+                if (!(Math.Abs(t.X) <= WorldData.Half && Math.Abs(t.Z) <= WorldData.Half && t.Length >= 0f && t.Length <= Things.LongestPier + 1f
+                      && Math.Abs(t.Yaw) < 100000f))
+                    throw new InvalidDataException("A thing is out of the world: " + path);
+                world.Things.Add(t);
+            }
+            int rowing = from.ReadInt32();
+            if (world.Left.HasValue && rowing > 0 && rowing <= world.Things.Count && world.Things[rowing - 1].Kind == ThingKind.Boat)
+            {
+                Departure left = world.Left.Value;
+                left.Boat = rowing;
+                world.Left = left;
             }
         }
 
