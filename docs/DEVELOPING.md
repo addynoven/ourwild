@@ -22,6 +22,23 @@ Assets/Wildbrush/
 Every plant is a hash of the seed and its spot, so the same strokes and seed give the same world,
 and painting in one place changes nothing elsewhere.
 
+## Brushes are recipes
+
+Forest, flowers and rocks are data (`Features/World/BrushRecipe.cs`); hills, water, cabin and erase are tools.
+A world file carries the recipe of every brush painted in it. A recipe can also be a small JSON file,
+read by `BrushFile.Read`, which names each mistake. `BrushFile.Write` shows one of the built-in ones.
+
+| Field | Meaning |
+|---|---|
+| `version`, `id`, `name`, `maker`, `icon` | version is 1; icon is `tree`, `flower` or `stones` |
+| `ground` | `look`: none, woods, meadow, stones; `cover` 0 to 1 |
+| `note` | `voice`: piano, chime, plop, bell; `step` in the scale; `volume` |
+| `woods`, `attracts` | gives cover to shy animals; which animals come |
+| `grows` | list: `kind` (pine, bush, fern, flower, grass, rock), `density`, and optionally `spacing`, `looks`, `clump`, `size`, `height`, `slope`, `water`, `cabin` (`[least, most]`), `gold`, `big`, `taller` |
+
+`Tests/EditMode/FrozenWorldTests.cs` holds sample worlds from before the recipes: every height, plant and rock
+must stay where it was.
+
 ## Building and checking
 
 Build: menu `Wildbrush > Build Web` (to `Builds/web`, serve it with any web server) or `Wildbrush > Build Linux`
