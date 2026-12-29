@@ -1,91 +1,113 @@
-# Wildbrush
+<p align="center">
+  <a href="docs/media/gameplay.mp4"><img src="docs/media/banner.jpg" alt="Wildbrush. Paint a forest. Then walk into it. A log cabin with lit windows in a misty pine forest at sunset."></a>
+</p>
 
-Paint a forest world from above, then step into it. No score, no timers, no enemies.
-Engine: Unity 6000.7.1f1 (URP). The look to match is `Reference/approved-look.jpg`.
+<p align="center">
+  <b>A quiet game about painting a forest and then living in it for a while.</b><br>
+  No score. No timer. No enemies.
+</p>
 
-Play: `Builds/alive/Wildbrush.x86_64` (double-click). The world is saved on this PC by itself and comes
-back the next time.
+<p align="center">
+  <a href="docs/media/gameplay.mp4"><b>▶ Watch the gameplay video</b> (71 s, with sound)</a> ·
+  <a href="#play-it">Play it</a> ·
+  <a href="#controls">Controls</a>
+</p>
+
+<p align="center">
+  <img src="docs/media/trailer.webp" width="800" alt="Painting hills, a river, trees and a cabin from above, then walking through the meadow, flying over the river and sitting by the fire">
+</p>
+
+## Paint it
+
+You start with an empty, misty valley. Drag to raise hills, pull a river through them, brush in a
+forest, scatter flowers and rocks, and put a cabin where you would want to live.
+
+![The valley from above, with a river, a forest and the brush ring](docs/media/painting.jpg)
+
+## Step inside
+
+Press **Space** and you are standing in it. Walk through the grass, leap high into the air, or fly
+along the river. Go back up, paint some more, and return to the very same spot.
+
+| | |
+|---|---|
+| ![A meadow with a cabin and a grazing deer](docs/media/meadow.jpg) | ![Flying over the river](docs/media/river.jpg) |
+
+## Come in, the fire is on
+
+Every cabin you paint can be entered. Sit in the armchair, add a log to the fire, switch off the lamp,
+climb to the loft and sleep until morning.
+
+![Inside the cabin: fireplace, armchair, bookshelf and a table with a lamp](docs/media/cabin.jpg)
+
+## Stay for a whole day
+
+One hour in the game lasts five minutes. The mist, the light, the animals and the sounds all follow
+the clock.
+
+| Dawn | Day | Evening | Night |
+|:---:|:---:|:---:|:---:|
+| ![Dawn](docs/media/dawn.jpg) | ![Day](docs/media/day.jpg) | ![Evening](docs/media/evening.jpg) | ![Night](docs/media/night.jpg) |
+
+**You are not alone out there.** Deer and rabbits graze in the clearings, ducks drift on the water, a
+fox passes by, birds sing from the trees, and fireflies come out at night. They live where your
+painting suits them, and they are shy.
+
+**Best with headphones.** Wind, water, birdsong, a crackling fire, and a few slow notes of music with
+long silences in between.
+
+## Play it
+
+Wildbrush is an early version, made and tested on Linux. For now you build it yourself:
+
+1. Install [Unity](https://unity.com/download) **6000.7.1f1** with Linux build support.
+2. Clone this repository and open the folder in Unity.
+3. Choose **Wildbrush > Build Linux** in the menu, then start `Builds/alive/Wildbrush.x86_64`.
+
+Your world saves itself.
+
+## Controls
 
 | Painting | |
 |---|---|
-| drag | paint with the chosen tool |
-| 1 – 6 | hills, river or lake, forest, meadow and flowers, rocks, cabin (one click, one cabin) |
-| E | smooth or erase |
-| `[` `]` | brush size |
-| right-drag / wheel | turn / zoom |
-| middle-drag or WASD | slide |
-| Ctrl+Z / Ctrl+Y | undo / redo |
-| R | new seed |
-| Space or Enter | step in: the first time where the ring is, later back where you left (same spot, same view, in the air if you were flying) |
-| Shift+Space or Shift+Enter | step in where the ring is |
-| H | hide the help line |
+| Drag | Paint |
+| 1 – 6 | Hills, water, forest, flowers, rocks, cabin |
+| E | Smooth or erase |
+| `[` `]` | Brush size |
+| Right-drag, wheel | Turn, zoom |
+| Middle-drag or WASD | Slide |
+| Ctrl+Z, Ctrl+Y | Undo, redo |
+| **Space** | Step in, or go back to where you were |
+| Shift+Space | Step in at the brush |
 
-| Walking | |
+| Exploring | |
 |---|---|
-| WASD or arrows, mouse | walk, look |
-| Shift | run |
-| Space / Shift+Space | jump / high jump |
-| Space again in the air, or F | fly: Space rises, C or Ctrl sinks, F lands |
-| Tab | back to painting |
+| WASD, mouse | Walk, look |
+| Shift | Run |
+| Space, Shift+Space | Jump, very high jump |
+| Space in the air, or F | Fly: Space up, C down, F to stop |
+| E | Doors, chairs, bed, lamps, fire |
+| Tab | Back to painting |
 
 | Any time | |
 |---|---|
-| T | on to the next part of the day (dawn, day, evening, night); hold it to stop the clock or let it run |
-| M, `-` `=` | sound off and on, quieter and louder |
+| T | Next part of the day; hold to stop the clock |
+| M, `-`, `=` | Sound on or off, quieter, louder |
+| H | Hide the help line |
 
-## The day
+## Tell me what you think
 
-One hour in the world lasts five minutes, so a whole day takes two hours. A new world starts at
-17:00. The clock stands while the game is closed. In the loft bed, E lies down and E again sleeps
-until 7.
+Would you play this? What would you paint first? [Open an issue](https://github.com/addynoven/wildbrush/issues)
+and say so. If you like it, a ⭐ helps other people find it.
 
-## The forest and the cabin
+It has a sibling, too: [World Creator](https://github.com/addynoven/world-creator), where you build a city instead.
 
-Every cabin opens. The door swings open when you come near (E shuts or opens it), and inside is one
-warm room with a loft. E also sits you in the armchair or on the bed (any move key gets up), turns a
-lamp off and on, and adds a log to the fire.
+## For developers
 
-Animals live where the painting suits them: deer and rabbits in clearings and meadow, ducks on the
-water, birds, a fox, squirrels and an owl near the woods, butterflies and fireflies. They are shy and
-move off when you come close.
-
-## Code
-
-```
-Assets/Wildbrush/
-  App/                start-up and the scripted play-through
-  Core/               hash, noise, what gets placed (no Unity)
-  Features/World/     the world as data, brush, undo, save, where things grow (no Unity)
-  Features/Scenery/   textures painted in code, meshes, shaders, sky, painted filter
-  Features/Showcase/  the fixed test scene for the look
-  Features/Land/      the painted world turned into what is on screen
-  Features/Studio/    painting screen, camera, brush ring, toolbar
-  Features/Sound/     music, wind, steps, birds and volume (shared with our town game)
-  Features/Explore/   walking and flying, walls and doors, things to use
-  Features/Wildlife/  the animals: where they live, what they do, their gaits
-  Tests/EditMode/
-```
-
-Every plant is a hash of the seed and its spot, so the same strokes and seed give the same world,
-and painting in one place changes nothing elsewhere.
-
-## Building and checking
-
-Build: menu `Wildbrush > Build Linux`. The scene is empty on purpose; everything is made in code.
-
-The player takes these arguments:
-
-- `-look [-shot file.png]`: the fixed test scene, optionally saved as a picture.
-- `-tour folder`: plays itself from an empty meadow, checks each control, and writes pictures and
-  frame rates to the folder.
-- `-world file`: use another save file.
-- `-time 21.5`: start with the clock standing at this hour.
-- `-stills folder`: scripted pictures of a sample world, and frame rates.
-- `-film out.mp4`: records the game film with its sound (needs `/usr/bin/ffmpeg`), in its own world.
-
-Recordings and their authors are listed in `CREDITS.md`.
+Everything you see is made in code: textures, trees, animals, the cabin and the sky. How it is built,
+and the options for tests and recording: [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
 ## Licence
 
 Free for everyone to use, change and share, also in things you sell: [MIT](LICENSE).
-The sound recordings are CC0; see [CREDITS.md](CREDITS.md).
+The sound recordings are CC0, with thanks to their makers: [CREDITS.md](CREDITS.md).
