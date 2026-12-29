@@ -1,7 +1,7 @@
 // Cabin wood (_Stone = 0) and mossy boulders (_Stone = 1), lit as in the sketch.
 Shader "Wildbrush/Solid"
 {
-    Properties { _Wood ("Wood", 2D) = "white" {} _Stone ("Stone", Float) = 0 _Door ("Door", Float) = 0 _House ("Part of a cabin's shell", Float) = 0 }
+    Properties { _Wood ("Wood", 2D) = "white" {} _Stone ("Stone", Float) = 0 _Door ("Door", Float) = 0 _House ("Part of a cabin's shell", Float) = 0 _Near ("Takes the near shade", Float) = 0 }
     SubShader
     {
         Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" }
@@ -18,7 +18,7 @@ Shader "Wildbrush/Solid"
 
             TEXTURE2D(_Wood);
             SAMPLER(sampler_Wood);
-            float _Stone, _Door, _House;
+            float _Stone, _Door, _House, _Near;
             float4 _Lamps[16];
             float _LampCount;
 
@@ -79,7 +79,9 @@ Shader "Wildbrush/Solid"
                     float d = length(l);
                     lamp += float3(1., .55, .22) * (.35 + .65 * max(dot(n, l / d), 0.)) * 1.15 / (1. + d * d * .9);
                 }
-                return float4(Hazed(Lit(c * L) + c * lamp * (1. + .5 * _Lamplight), i.w), 1);
+                float3 done = c * L;
+                if (_Near > .5) done = Foreground(done, i.w);
+                return float4(Hazed(Lit(done) + c * lamp * (1. + .5 * _Lamplight), i.w), 1);
             }
             ENDHLSL
         }

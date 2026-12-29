@@ -11,10 +11,10 @@ namespace Wildbrush.Scenery
     public static class BeachModels
     {
         /// <summary>The palette of the scene: cream, rose, grey violet, and the one orange starfish.</summary>
-        public static readonly Color Cream = new Color(.94f, .89f, .80f, 1f);
-        public static readonly Color Rose = new Color(.85f, .62f, .64f, 1f);
-        public static readonly Color GreyViolet = new Color(.56f, .53f, .63f, 1f);
-        public static readonly Color Orange = new Color(.92f, .52f, .22f, 1f);
+        public static readonly Color Cream = new Color(.66f, .53f, .39f, 1f);
+        public static readonly Color Rose = new Color(.62f, .42f, .42f, 1f);
+        public static readonly Color GreyViolet = new Color(.40f, .36f, .47f, 1f);
+        public static readonly Color Orange = new Color(.64f, .36f, .20f, 1f);
         /// <summary>Darker marks: the mouth of a whelk, the dots of a starfish.</summary>
         private static readonly Color Dark = new Color(.24f, .20f, .26f, 1f), Freckle = new Color(.70f, .34f, .14f, 1f);
 
@@ -28,8 +28,12 @@ namespace Wildbrush.Scenery
             private readonly Quaternion turn;
             private readonly float size;
 
-            public Place(Vector3 at, float turnDegrees, float size)
+            /// <summary>Drawn with the wood material, so its colours are left as they are.</summary>
+            public readonly bool Wood;
+
+            public Place(Vector3 at, float turnDegrees, float size, bool wood = false)
             {
+                Wood = wood;
                 this.at = at;
                 turn = Quaternion.Euler(0, turnDegrees, 0);
                 this.size = size;
@@ -63,6 +67,7 @@ namespace Wildbrush.Scenery
         public static void Add(SolidMesh m, FindKind kind, int variant, Vector3 at, float turn, float size, float tint)
         {
             variant = Mathf.Clamp(variant, 0, 2);
+            if (kind != FindKind.Driftwood) size *= BeachFinds.Shown;
             Color color = Colour(kind, variant, tint);
             switch (kind)
             {
@@ -70,7 +75,7 @@ namespace Wildbrush.Scenery
                 case FindKind.Snail: Spire(m, new Place(at, turn, size), variant, color); break;
                 case FindKind.Starfish: Starfish(m, new Place(at, turn, size), variant, color); break;
                 case FindKind.Pebble: Pebble(m, new Place(at, turn, size), variant, color); break;
-                case FindKind.Driftwood: Driftwood(m, new Place(at, turn, 1f), variant, size, color); break;
+                case FindKind.Driftwood: Driftwood(m, new Place(at, turn, 1f, true), variant, size, color); break;
                 default: Weed(m, new Place(at, turn, size), variant, color); break;
             }
         }
@@ -89,7 +94,11 @@ namespace Wildbrush.Scenery
                 n = n.sqrMagnitude > 1e-12f ? n.normalized : Vector3.up;
                 if (inward) n = -n;
                 float u = i / (float)(w - 1), v = j / (float)(h - 1);
-                m.Add(place.Point(p[i, j]), place.Dir(n), paint(u, v), new Vector2(u, v));
+                // The paint material brightens what it is given, as it does wood: take that out first. Driftwood's
+                // colours already have it taken out.
+                Color c = paint(u, v);
+                if (!place.Wood) c = Scale(c, 1f / WoodBrightness);
+                m.Add(place.Point(p[i, j]), place.Dir(n), c, new Vector2(u, v));
             }
             for (int i = 0; i < w - 1; i++)
             for (int j = 0; j < h - 1; j++)

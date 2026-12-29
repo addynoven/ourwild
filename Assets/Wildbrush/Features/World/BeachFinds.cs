@@ -44,10 +44,12 @@ namespace Wildbrush.World
         private const float Strand = 1.5f, StrandChance = .85f, StrandReach = .18f;
         /// <summary>Metres a find is set above the ground, so that the coarser ground mesh does not swallow it.</summary>
         public const float Lift = .03f;
+        /// <summary>Shells, stones and the like are drawn this much smaller than their size; driftwood is not.</summary>
+        public const float Shown = .6f;
 
         /// <summary>How far above the ground its top stands, by the shapes of Scenery/BeachModels.cs.</summary>
         public static float Top(FindKind kind, float size) =>
-            Lift + size * (kind == FindKind.Shell ? .2f : kind == FindKind.Snail ? .5f : kind == FindKind.Starfish ? .07f
+            Lift + size * (kind == FindKind.Driftwood ? 1f : Shown) * (kind == FindKind.Shell ? .2f : kind == FindKind.Snail ? .5f : kind == FindKind.Starfish ? .07f
                 : kind == FindKind.Pebble ? .5f : kind == FindKind.Driftwood ? .06f : .1f);
 
         /// <summary>Where a find may lie: on the shallows, on the dry sand or along the wave line.</summary>

@@ -156,8 +156,8 @@ namespace Wildbrush.Land
             }
             patch.Root = new GameObject("Finds");
             patch.Root.transform.SetParent(parent, false);
-            if (paint.Vertices > 0) Show(patch, "Paint", paint.Build(), kit.Paintwork);
-            if (wood.Vertices > 0) Show(patch, "Wood", wood.Build(), kit.Timber);
+            if (paint.Vertices > 0) Show(patch, "Paint", paint.Build(), kit.Finds);
+            if (wood.Vertices > 0) Show(patch, "Wood", wood.Build(), kit.Driftwood);
             if (tris.Count > 0)
             {
                 var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
@@ -183,7 +183,8 @@ namespace Wildbrush.Land
         private void Blob(List<Vector3> points, List<Vector2> uvs, List<int> tris, Find find)
         {
             bool driftwood = find.Kind == FindKind.Driftwood;
-            float along = Mathf.Max(.04f, find.Size * (driftwood ? .5f : .55f)), across = driftwood ? .08f : Mathf.Max(.04f, find.Size * .45f);
+            float wide = driftwood ? find.Size : find.Size * BeachFinds.Shown;
+            float along = Mathf.Max(.04f, wide * (driftwood ? .5f : .55f)), across = driftwood ? .08f : Mathf.Max(.04f, wide * .45f);
             float turn = find.Turn * Mathf.Deg2Rad;
             var fwd = new Vector3(Mathf.Sin(turn), 0f, Mathf.Cos(turn));
             var side = new Vector3(fwd.z, 0f, -fwd.x);

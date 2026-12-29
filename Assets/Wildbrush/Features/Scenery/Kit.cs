@@ -15,6 +15,8 @@ namespace Wildbrush.Scenery
         public CabinModel Cabin;
         /// <summary>For the pier, boat and lighthouse.</summary>
         public Material Timber, Paintwork, LampGlass, Beam;
+        /// <summary>The beach's finds: paint and wood that sink into the near shade as the sand does.</summary>
+        public Material Finds, Driftwood;
         public Mesh Boat, Oar, Tower, Lamp, Beams, LighthouseRock;
 
         private readonly Vector4[] lamps = new Vector4[16];
@@ -68,6 +70,10 @@ namespace Wildbrush.Scenery
             kit.Timber.SetFloat("_House", 0);
             kit.Paintwork = new Material(kit.Timber);
             kit.Paintwork.SetTexture("_Wood", Texture2D.whiteTexture);
+            kit.Finds = new Material(kit.Paintwork);
+            kit.Finds.SetFloat("_Near", 1);
+            kit.Driftwood = new Material(kit.Timber);
+            kit.Driftwood.SetFloat("_Near", 1);
             kit.LampGlass = Make("Beacon");
             kit.Beam = Make("Beacon");
             kit.Beam.SetFloat("_Beam", 1);
