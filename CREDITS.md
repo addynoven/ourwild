@@ -16,6 +16,11 @@ Recordings, all CC0 (public domain). They are in `Assets/Wildbrush/Features/Soun
 | `door_open.ogg`, `door_close.ogg`, `creak1.ogg` to `creak3.ogg` | 50 RPG sound effects | Kenney | https://opengameart.org/content/50-rpg-sound-effects | CC0 |
 | `wind_balcony.ogg` (8 s mono cut of `wind woosh loop.ogg`, quieter, faded at both ends) | Wind whoosh loop | SketchMan3 | https://opengameart.org/content/wind-whoosh-loop | CC0 |
 | `sand01.ogg`, `sand02.ogg` (single steps, `Fantozzi-SandL1` and `Fantozzi-SandR2`, mono, quieter) | Fantozzi's Footsteps (Grass/Sand & Stone) | Fantozzi (uploaded by Raassh) | https://opengameart.org/content/fantozzis-footsteps-grasssand-stone | CC0 |
+| `switch_big.ogg` (`metal_close_01`, mono, quieter, cut short) | 100 CC0 metal and wood SFX | rubberduck | https://opengameart.org/content/100-cc0-metal-and-wood-sfx | CC0 |
+| `waves_rock_1.ogg` to `waves_rock_3.ogg` (4 s cuts of `sea_loop.ogg` from 1 s, 5.5 s and 9 s, faded, quieter; they are wave sounds on a beach, not on rock) | beach ocean waves | jasinski (posted by qubodup) | https://opengameart.org/content/beach-ocean-waves | CC0 |
+| `stairs_wood.ogg` (`wood02.ogg`, quieter, cut short) | Different steps on wood, stone, leaves, gravel and mud | TinyWorlds | https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud | CC0 |
+| `dig_soft.ogg` (`mud02.ogg`, quieter, cut short) | Different steps on wood, stone, leaves, gravel and mud | TinyWorlds | https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud | CC0 |
+| `stone_put.ogg` (`stone01.ogg`, quieter, cut short) | Different steps on wood, stone, leaves, gravel and mud | TinyWorlds | https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud | CC0 |
 
 Wind, piano, pads, chimes, bells and plops are made in code (`Features/Sound/Synth.cs`), wing beats
 and the owl in `Features/Studio/StudioSounds.cs`. The mixer in `Features/Sound` is shared with our
