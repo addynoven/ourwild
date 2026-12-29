@@ -28,7 +28,7 @@ namespace Wildbrush.Editor
         public static void BuildLinux()
         {
             SetUp();
-            string folder = Path.GetFullPath("Builds");
+            string folder = Path.GetFullPath("Builds/alive"); // the other builds may be in use
             Directory.CreateDirectory(folder);
             BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {

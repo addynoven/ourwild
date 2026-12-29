@@ -18,6 +18,13 @@ namespace Wildbrush.World
         public float X, Z, Yaw; // yaw in degrees
     }
 
+    /// <summary>Where and how the walker was when they last went back to painting.</summary>
+    public struct Departure
+    {
+        public float X, Y, Z, Yaw, Pitch;
+        public bool Flying;
+    }
+
     /// <summary>
     /// The painted world: a grid of one metre cells, a list of cabins and a seed. No Unity types, so
     /// it can be tested and saved.
@@ -34,6 +41,8 @@ namespace Wildbrush.World
         public readonly byte[][] Maps = new byte[Layers][];
         public readonly List<Cabin> Cabins = new List<Cabin>();
         public int Seed;
+        /// <summary>Not part of the painting: undo leaves it alone and <see cref="SameAs"/> ignores it.</summary>
+        public Departure? Left;
 
         public WorldData(int seed)
         {
@@ -84,6 +93,7 @@ namespace Wildbrush.World
             var copy = new WorldData(Seed);
             for (int i = 0; i < Layers; i++) Array.Copy(Maps[i], copy.Maps[i], Maps[i].Length);
             copy.Cabins.AddRange(Cabins);
+            copy.Left = Left;
             return copy;
         }
 

@@ -6,6 +6,13 @@ using Wildbrush.World;
 
 namespace Wildbrush.Explore
 {
+    /// <summary>What is held and pressed this step.</summary>
+    public struct Controls
+    {
+        public Vector2 Stick, Look;
+        public bool Space, SpacePressed, Shift, Sink, Fly;
+    }
+
     /// <summary>
     /// First person in the painted world. No physics: the ground is the world's own height, and only
     /// trunks and cabin walls are in the way.
@@ -39,6 +46,54 @@ namespace Wildbrush.Explore
             Eye = feet + Vector3.up * EyeHeight;
         }
 
+        /// <summary>
+        /// Back where the walker left, looking the same way. If something was painted there since, the
+        /// nearest free place, on the ground as it is now.
+        /// </summary>
+        public Explorer(WorldData world, Departure left)
+        {
+            this.world = world;
+            Yaw = left.Yaw;
+            Pitch = left.Pitch;
+            feet = Return(left);
+            if (left.Flying)
+            {
+                pilot.Flying = true;
+                pilot.LeftGround = true;
+                grounded = false;
+            }
+            Eye = feet + Vector3.up * EyeHeight;
+        }
+
+        /// <summary>What to remember so the walker can come back to this.</summary>
+        public Departure Leaving => new Departure { X = feet.x, Y = feet.y, Z = feet.z, Yaw = Yaw, Pitch = Pitch, Flying = pilot.Flying };
+
+        private Vector3 Return(Departure left)
+        {
+            var wanted = new Vector3(left.X, left.Y, left.Z);
+            if (Free(wanted, left, out Vector3 there)) return there;
+            for (float far = .5f; far <= 60f; far += .5f)
+            {
+                int around = Mathf.CeilToInt(far * 8f);
+                for (int i = 0; i < around; i++)
+                {
+                    float a = i * Mathf.PI * 2f / around;
+                    if (Free(wanted + new Vector3(Mathf.Sin(a) * far, 0f, Mathf.Cos(a) * far), left, out there)) return there;
+                }
+            }
+            return Standing(wanted);
+        }
+
+        private bool Free(Vector3 at, Departure left, out Vector3 there)
+        {
+            float ground = world.Height(at.x, at.z);
+            there = new Vector3(at.x, left.Flying ? Mathf.Max(left.Y, ground) : ground, at.z);
+            // Water painted over the spot: not somewhere to be put down, unless one was wading there.
+            if (!left.Flying && ground < WorldData.WaterLevel - Wade && ground < left.Y - .3f) return false;
+            Vector3 pushed = Blocked(there);
+            return (pushed - there).sqrMagnitude < 1e-6f;
+        }
+
         /// <summary>Where someone put down at this point stands: inside the world, not in a wall or trunk.</summary>
         private Vector3 Standing(Vector3 at)
         {
@@ -50,26 +105,30 @@ namespace Wildbrush.Explore
 
         public void Tick(Keyboard keys, Mouse mouse, float dt)
         {
-            dt = Mathf.Min(dt, 1f / 30f);
-            if (mouse != null)
-            {
-                Vector2 look = mouse.delta.ReadValue();
-                Yaw += look.x * .12f;
-                Pitch = Mathf.Clamp(Pitch - look.y * .10f, -80f, 80f);
-            }
-            var stick = Vector2.zero;
-            bool space = false, pressed = false, shift = false, sink = false, fly = false;
+            var controls = new Controls();
+            if (mouse != null) controls.Look = mouse.delta.ReadValue();
             if (keys != null)
             {
-                stick = new Vector2(
+                controls.Stick = new Vector2(
                     Axis(keys.dKey.isPressed || keys.rightArrowKey.isPressed, keys.aKey.isPressed || keys.leftArrowKey.isPressed),
                     Axis(keys.wKey.isPressed || keys.upArrowKey.isPressed, keys.sKey.isPressed || keys.downArrowKey.isPressed));
-                space = keys.spaceKey.isPressed;
-                pressed = keys.spaceKey.wasPressedThisFrame;
-                shift = keys.shiftKey.isPressed;
-                sink = keys.cKey.isPressed || keys.leftCtrlKey.isPressed;
-                fly = keys.fKey.wasPressedThisFrame;
+                controls.Space = keys.spaceKey.isPressed;
+                controls.SpacePressed = keys.spaceKey.wasPressedThisFrame;
+                controls.Shift = keys.shiftKey.isPressed;
+                controls.Sink = keys.cKey.isPressed || keys.leftCtrlKey.isPressed;
+                controls.Fly = keys.fKey.wasPressedThisFrame;
             }
+            Step(controls, dt);
+        }
+
+        /// <summary>One step of walking or flying with these controls held.</summary>
+        public void Step(in Controls controls, float dt)
+        {
+            dt = Mathf.Min(dt, 1f / 30f);
+            Yaw += controls.Look.x * .12f;
+            Pitch = Mathf.Clamp(Pitch - controls.Look.y * .10f, -80f, 80f);
+            Vector2 stick = controls.Stick;
+            bool space = controls.Space, pressed = controls.SpacePressed, shift = controls.Shift, sink = controls.Sink, fly = controls.Fly;
 
             bool wasFlying = pilot.Flying;
             Jump jump = Motion.Step(ref pilot, grounded, space, pressed, shift, fly, dt);

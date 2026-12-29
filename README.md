@@ -3,7 +3,7 @@
 Paint a forest world from above, then step into it. No score, no timers, no enemies.
 Engine: Unity 6000.7.1f1 (URP). The look to match is `Reference/approved-look.jpg`.
 
-Play: `Builds/Wildbrush.x86_64` (double-click). The world is saved on this PC by itself and comes
+Play: `Builds/alive/Wildbrush.x86_64` (double-click). The world is saved on this PC by itself and comes
 back the next time.
 
 | Painting | |
@@ -16,7 +16,8 @@ back the next time.
 | middle-drag or WASD | slide |
 | Ctrl+Z / Ctrl+Y | undo / redo |
 | R | new seed |
-| Space or Enter | step in where the ring is |
+| Space or Enter | step in: the first time where the ring is, later back where you left (same spot, same view, in the air if you were flying) |
+| Shift+Space or Shift+Enter | step in where the ring is |
 | H | hide the help line |
 
 | Walking | |

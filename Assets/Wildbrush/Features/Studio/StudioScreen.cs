@@ -13,7 +13,7 @@ namespace Wildbrush.Studio
     public sealed class StudioScreen : MonoBehaviour
     {
         private const float DownTime = 2f, UpTime = 1.4f;
-        private const float RebuildEvery = .08f, SaveAfter = 1.5f, WalkField = 60f;
+        private const float RememberEvery = 10f, RebuildEvery = .08f, SaveAfter = 1.5f, WalkField = 60f;
 
         public WorldData World { get; private set; }
         public WorldView View { get; private set; }
@@ -31,7 +31,7 @@ namespace Wildbrush.Studio
         private Camera view;
         private string savePath;
         private Area changed;
-        private float lastRebuild, saveAt = -1f, travel = -1f;
+        private float lastRebuild, rememberAt, saveAt = -1f, travel = -1f;
         private bool help = true, climbing;
         private Vector3 fromPosition;
         private Quaternion fromLook;
@@ -96,6 +96,7 @@ namespace Wildbrush.Studio
         private void OnApplicationQuit()
         {
             brush.End();
+            if (Walker != null && !climbing) World.Left = Walker.Leaving;
             Save();
         }
 
@@ -174,7 +175,7 @@ namespace Wildbrush.Studio
                 (keys.dKey.isPressed || keys.rightArrowKey.isPressed ? 1 : 0) - (keys.aKey.isPressed || keys.leftArrowKey.isPressed ? 1 : 0),
                 (keys.wKey.isPressed || keys.upArrowKey.isPressed ? 1 : 0) - (keys.sKey.isPressed || keys.downArrowKey.isPressed ? 1 : 0));
             if (slide != Vector2.zero) Orbit.Pan(slide * (500f * Time.unscaledDeltaTime));
-            if (keys.spaceKey.wasPressedThisFrame || keys.enterKey.wasPressedThisFrame) StepIn();
+            if (keys.spaceKey.wasPressedThisFrame || keys.enterKey.wasPressedThisFrame) StepIn(keys.shiftKey.isPressed);
         }
 
         private void ReadMouse(Mouse mouse)
@@ -240,12 +241,16 @@ namespace Wildbrush.Studio
             }
         }
 
-        /// <summary>Glide down to the ring and stand there, facing the way the view faced.</summary>
-        public void StepIn()
+        /// <summary>
+        /// Glide down: back to where one left, or (the first time, or with Shift) to the ring, facing
+        /// the way the view faced.
+        /// </summary>
+        public void StepIn(bool atRing = false)
         {
             brush.End();
-            Vector3 spot = aim ?? Orbit.Target;
-            Walker = new Explorer(World, spot, Orbit.Yaw);
+            Walker = !atRing && World.Left.HasValue
+                ? new Explorer(World, World.Left.Value)
+                : new Explorer(World, aim ?? Orbit.Target, Orbit.Yaw);
             ring.Hide();
             Depart(false);
             Cursor.lockState = CursorLockMode.Locked;
@@ -255,6 +260,8 @@ namespace Wildbrush.Studio
         public void StepOut()
         {
             if (Walker == null) return;
+            World.Left = Walker.Leaving;
+            saveAt = Time.unscaledTime;
             Orbit.Place(Walker.Yaw, 34f, 80f, Walker.Position);
             Depart(true);
             Cursor.lockState = CursorLockMode.None;
@@ -316,6 +323,13 @@ namespace Wildbrush.Studio
             float height = at.y - World.Height(at.x, at.z);
             Atmosphere.Fog(Mathf.SmoothStep(0f, .8f, (height - 3f) / 30f), 90f);
             if (Time.frameCount % 30 == 0) View.Light(Walker.Position);
+            // Remembered while walking too, so that even a game that is killed comes back near here.
+            if (Time.unscaledTime >= rememberAt)
+            {
+                rememberAt = Time.unscaledTime + RememberEvery;
+                World.Left = Walker.Leaving;
+                saveAt = Time.unscaledTime;
+            }
         }
 
         private void OnGUI()
@@ -327,7 +341,8 @@ namespace Wildbrush.Studio
                 text = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = size };
             string line = Walker != null
                 ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  Tab paints  ·  H hide"
-                : "drag paints  ·  [ ] size  ·  right-drag turns  ·  wheel zooms  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  Space or Enter steps in  ·  H hide";
+                : "drag paints  ·  [ ] size  ·  right-drag turns  ·  wheel zooms  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  "
+                    + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  H hide";
             var at = new Rect(0, Walker != null ? Screen.height - size * 2.4f : size * .6f, Screen.width, size * 2f);
             text.normal.textColor = new Color(.08f, .05f, .12f, .55f);
             GUI.Label(new Rect(at.x + 1, at.y + 1, at.width, at.height), line, text);

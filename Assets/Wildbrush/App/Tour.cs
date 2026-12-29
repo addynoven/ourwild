@@ -156,7 +156,7 @@ namespace Wildbrush.App
             yield return new WaitForSeconds(.5f);
             Point(new Vector3(9, 0, 6));
             yield return null;
-            yield return Tap(Key.Enter);
+            yield return Chord(Key.LeftShift, Key.Enter);
             yield return new WaitForSeconds(2.6f);
             yield return Turn(60f - studio.Walker.Yaw);
             yield return Picture("6-by-water");
@@ -179,7 +179,7 @@ namespace Wildbrush.App
             yield return Picture("8-full-forest");
             Point(new Vector3(0, 0, 0));
             yield return null;
-            yield return Tap(Key.Space);
+            yield return Chord(Key.LeftShift, Key.Space);
             yield return new WaitForSeconds(3f);
             yield return Picture("9-in-the-forest");
             yield return Frames("full forest on the ground, looking round", 6f,

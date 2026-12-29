@@ -7,7 +7,7 @@ namespace Wildbrush.World
     public static class WorldStore
     {
         private const int Magic = 0x57494c44; // "WILD"
-        private const int Version = 1;
+        private const int Version = 2; // 2 added where the walker left
         private const int MostCabins = 4096;
 
         public static void Save(WorldData world, string path)
@@ -29,6 +29,17 @@ namespace Wildbrush.World
                     to.Write(c.Z);
                     to.Write(c.Yaw);
                 }
+                to.Write(world.Left.HasValue);
+                if (world.Left.HasValue)
+                {
+                    Departure d = world.Left.Value;
+                    to.Write(d.X);
+                    to.Write(d.Y);
+                    to.Write(d.Z);
+                    to.Write(d.Yaw);
+                    to.Write(d.Pitch);
+                    to.Write(d.Flying);
+                }
             }
             // Only a whole file replaces the old one.
             if (File.Exists(path)) File.Replace(fresh, path, null);
@@ -45,7 +56,8 @@ namespace Wildbrush.World
             {
                 try
                 {
-                    if (from.ReadInt32() != Magic || from.ReadInt32() != Version || from.ReadInt32() != WorldData.Size)
+                    int magic = from.ReadInt32(), version = from.ReadInt32();
+                    if (magic != Magic || version < 1 || version > Version || from.ReadInt32() != WorldData.Size)
                         throw new InvalidDataException("Not a world of this version: " + path);
                     var world = new WorldData(from.ReadInt32());
                     foreach (byte[] map in world.Maps)
@@ -58,6 +70,12 @@ namespace Wildbrush.World
                     if (cabins < 0 || cabins > MostCabins) throw new InvalidDataException("Bad cabin count: " + path);
                     for (int i = 0; i < cabins; i++)
                         world.Cabins.Add(new Cabin { X = from.ReadSingle(), Z = from.ReadSingle(), Yaw = from.ReadSingle() });
+                    if (version >= 2 && from.ReadBoolean())
+                        world.Left = new Departure
+                        {
+                            X = from.ReadSingle(), Y = from.ReadSingle(), Z = from.ReadSingle(),
+                            Yaw = from.ReadSingle(), Pitch = from.ReadSingle(), Flying = from.ReadBoolean()
+                        };
                     return world;
                 }
                 // Mono reports a broken or cut off stream as a plain IOException.
