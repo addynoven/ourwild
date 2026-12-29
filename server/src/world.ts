@@ -3,11 +3,15 @@
 // this file must learn it before the new game is published.
 
 export const MAGIC = 0x57494c44; // "WILD"
-export const NEWEST = 4;
+export const NEWEST = 5;
 const SIZE = 384;
 const HALF = SIZE / 2;
 const CELLS = SIZE * SIZE;
-const LAYERS = 2;
+/** Height and rivers; since version 5 also the sea and the cliffs. */
+const maps = (version: number) => (version >= 5 ? 4 : 2);
+const MOST_THINGS = 256;
+const THING_KINDS = 3; // pier, boat, lighthouse
+const LONGEST_PIER = 20;
 const TILE_CELLS = 32 * 32;
 const TILES = (SIZE / 32) ** 2;
 const MOST_PAINTED = 16;
@@ -119,7 +123,7 @@ export function parse(data: Uint8Array): WorldSummary {
   if (version > NEWEST) throw new BadWorld("newer", "made with a newer version");
   if (version < 1 || from.int() !== SIZE) throw new BadWorld("broken", "not a world");
   from.int(); // seed
-  from.skip(LAYERS * CELLS);
+  from.skip(maps(version) * CELLS);
   let brushes = 0;
   if (version >= 4) {
     brushes = from.count(MOST_PAINTED);
@@ -153,6 +157,17 @@ export function parse(data: Uint8Array): WorldSummary {
   if (version >= 3) {
     from.float(0, 24);
     from.byte();
+  }
+  if (version >= 5) {
+    const things = from.count(MOST_THINGS);
+    for (let i = 0; i < things; i++) {
+      if (from.byte() >= THING_KINDS) throw new BadWorld("broken", "an unknown thing");
+      from.float(-HALF, HALF);
+      from.float(-HALF, HALF);
+      from.float(-99999, 99999);
+      from.float(0, LONGEST_PIER + 1);
+    }
+    from.int(); // the boat one sits in: the game ignores a number that names none
   }
   if (!from.done) throw new BadWorld("broken", "there is more after the end");
   return { version, brushes, cabins };

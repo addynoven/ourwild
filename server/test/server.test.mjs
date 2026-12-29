@@ -84,6 +84,36 @@ test("a world in the game's present format is taken", async () => {
   assert.equal((await (await call("GET", `/api/worlds/${id}`)).json()).version, 4);
 });
 
+test("a world with sea, cliffs and placed things is taken, and its things are checked", async () => {
+  // Written by the sea's own code: its ready-made bay, a cliff stroke and a walker in the boat.
+  const bytes = readFileSync(join(root, "test/worlds/sea.wild"));
+  const unpacked = gunzipSync(bytes);
+  assert.equal(unpacked.readInt32LE(4), 5);
+  const made = await share(bytes);
+  assert.equal(made.status, 201);
+  const { id } = await made.json();
+  assert.deepEqual(Buffer.from(await (await call("GET", `/api/worlds/${id}/file`)).arrayBuffer()), bytes);
+
+  // The file ends with the things (a kind and four numbers each) and the boat's number.
+  const count = unpacked.length - 4 - 3 * 17 - 4;
+  assert.equal(unpacked.readInt32LE(count), 3, "three things");
+  const changed = (change) => {
+    const copy = Buffer.from(unpacked);
+    change(copy);
+    return gzipSync(copy);
+  };
+  const bad = {
+    "too many things": changed((b) => b.writeInt32LE(257, count)),
+    "one more than there are": changed((b) => b.writeInt32LE(4, count)),
+    "unknown kind": changed((b) => b.writeUInt8(3, count + 4)),
+    "far away": changed((b) => b.writeFloatLE(1e6, count + 5)),
+    "no number": changed((b) => b.writeFloatLE(NaN, count + 9)),
+    "endless pier": changed((b) => b.writeFloatLE(500, count + 17)),
+  };
+  for (const [name, file] of Object.entries(bad))
+    assert.deepEqual(await error(await share(file)), [400, "broken"], name);
+});
+
 test("names are cleaned to short plain text", async () => {
   const name = encodeURIComponent("  <b>Fern</b>\u0007\u202e \n  hollow " + "x".repeat(60));
   const { id } = await (await share(undefined, `name=${name}`)).json();
