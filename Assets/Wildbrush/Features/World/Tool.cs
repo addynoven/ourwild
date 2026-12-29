@@ -23,7 +23,8 @@ namespace Wildbrush.World
         // Painting the ground.
         Sand,
         Grass,
-        BareRock
+        BareRock,
+        Natural
     }
 
     /// <summary>What is in the painter's hand: a fixed tool, or a brush that grows things by its recipe.</summary>
@@ -59,6 +60,7 @@ namespace Wildbrush.World
         public static readonly Tool Sand = new Tool(ToolKind.Sand);
         public static readonly Tool Grass = new Tool(ToolKind.Grass);
         public static readonly Tool BareRock = new Tool(ToolKind.BareRock);
+        public static readonly Tool Natural = new Tool(ToolKind.Natural);
         public static Tool Place(ThingKind thing) => new Tool(ToolKind.Thing, null, thing);
 
         public static Tool Grow(BrushRecipe recipe) => new Tool(ToolKind.Grow, recipe);
@@ -102,7 +104,7 @@ namespace Wildbrush.World
                 if (ready.Count > 0) groups.Add((name, ready));
             }
             Group("shape", Raise, Lower, Push, Smooth, Flatten, Roughen);
-            Group("ground", Sand, Grass, BareRock);
+            Group("ground", Sand, Grass, BareRock, Natural);
             Group("place", Place(ThingKind.Rock), Place(ThingKind.Boulder), Place(ThingKind.SeaStack), Place(ThingKind.Tree),
                 Place(ThingKind.Bush), Place(ThingKind.Plant), Place(ThingKind.Shell), Place(ThingKind.Driftwood));
             return groups.ToArray();

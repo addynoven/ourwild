@@ -180,7 +180,7 @@ namespace Wildbrush.Studio
             foreach (Thing t in world.Things)
                 if (at.y > Things.DeckHeight - .08f && Things.OnDeck(t, at.x, at.z)) return "wood";
             if (at.y < WorldData.WaterLevel + .08f && world.Height(at.x, at.z) < WorldData.WaterLevel) return "mud";
-            return world.Stony(at.x, at.z) ? "gravel" : "leaves";
+            return Shaping.StepSound(world, at.x, at.z) ?? (world.Stony(at.x, at.z) ? "gravel" : "leaves");
         }
 
         /// <summary>How far the water is and which way, and how much wood stands around.</summary>

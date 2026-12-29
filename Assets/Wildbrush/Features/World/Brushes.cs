@@ -72,9 +72,9 @@ namespace Wildbrush.World
             foreach (Brush brush in new Brush[]
             {
                 new HillsBrush(), new WaterBrush(), new GrowBrush(), new CabinBrush(), new EraseBrush(), new SeaBrush(),
-                new CliffBrush(), new ThingBrush(),
+                new PlateauBrush(), new ThingBrush(),
                 new RaiseBrush(), new LowerBrush(), new PushBrush(), new SmoothBrush(), new FlattenBrush(), new RoughenBrush(),
-                new SandBrush(), new GrassBrush(), new BareRockBrush()
+                new SandBrush(), new GrassBrush(), new BareRockBrush(), new NaturalBrush()
             })
                 found.Add(brush.Kind, brush);
             return found;

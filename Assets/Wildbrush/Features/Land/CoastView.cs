@@ -6,6 +6,7 @@ namespace Wildbrush.Land
     /// <summary>
     /// Tells the shaders where the sea and the cliffs are: a picture of the distance to the shore, a
     /// strip of how far the sea goes on in each direction, and the rings where the water is touched.
+    /// Also makes what the water is drawn with: its grid, the net picture and the ripples.
     /// </summary>
     public sealed class CoastView
     {
@@ -20,6 +21,7 @@ namespace Wildbrush.Land
         private int version = -1, ringAt;
         private bool cliffs;
         private WorldData world;
+        private readonly RippleField ripples;
         /// <summary>Painted ground as three weights; made when the first paint appears.</summary>
         private Texture2D ground;
         private Color32[] groundPixels;
@@ -31,12 +33,15 @@ namespace Wildbrush.Land
             Shader.SetGlobalTexture("_SeaMap", map);
             Shader.SetGlobalTexture("_SeaRim", rim);
             Shader.SetGlobalFloat("_RippleCount", 0f);
-            Shader.SetGlobalFloat("_WaterDetail", 1f);
+            Shader.SetGlobalFloat("_Quality", Scenery.Quality.Step);
+            Shader.SetGlobalTexture("_SeaNet", Net());
+            ripples = RippleField.Make();
         }
 
         public void Load(WorldData next)
         {
             world = next;
+            ripples.Show(next);
             version = -1;
             cliffs = false;
             for (int i = 0; i < pixels.Length; i++)
@@ -61,6 +66,9 @@ namespace Wildbrush.Land
             int Index(float v) => Mathf.Clamp(Mathf.FloorToInt(v + WorldData.Half), 0, N - 1);
             bool dry = Cliffs(Index(area.MinX - 6), Index(area.MinZ - 6), Index(area.MaxX + 6), Index(area.MaxZ + 6));
             bool horizon = Shore(out moved, out bool shore);
+            // Something put into the sea or taken out of it stirs the water.
+            float wide = Mathf.Max(area.MaxX - area.MinX, area.MaxZ - area.MinZ);
+            if (wide < 8f) ripples.Splash((area.MinX + area.MaxX) * .5f, (area.MinZ + area.MaxZ) * .5f, .7f, .03f);
             if (shore) Open(moved);
             Ground(Index(area.MinX - 1), Index(area.MinZ - 1), Index(area.MaxX + 1), Index(area.MaxZ + 1));
             if (dry || shore)
@@ -190,6 +198,124 @@ namespace Wildbrush.Land
             ringAt = (ringAt + 1) % MostRings;
             Shader.SetGlobalVectorArray("_Ripples", rings);
             Shader.SetGlobalFloat("_RippleCount", MostRings);
+            ripples.Splash(x, z, .25f + .25f * strength, .025f * strength);
+        }
+
+        // The sea's grid, in cells: a square of one size round the eye, then rings that grow to the
+        // horizon. Water.shader places it (the same numbers as SEA_CORE there).
+        private const int Inner = 56, Half = Inner + 36;
+
+        /// <summary>
+        /// The sea's surface: fine near the eye, coarse far out. The corners carry cell numbers, which
+        /// Water.shader turns into places round the camera; uv marks it as this grid.
+        /// </summary>
+        public static Mesh SeaMesh(float level)
+        {
+            const int side = 2 * Half + 1;
+            var vertices = new Vector3[side * side];
+            var marks = new Vector2[side * side];
+            var triangles = new int[4 * Half * Half * 6];
+            for (int z = 0, i = 0; z < side; z++)
+            for (int x = 0; x < side; x++, i++)
+            {
+                vertices[i] = new Vector3(x - Half, level, z - Half);
+                marks[i] = new Vector2(1f, 0f);
+            }
+            for (int z = 0, o = 0; z < side - 1; z++)
+            for (int x = 0; x < side - 1; x++)
+            {
+                int a = z * side + x, b = a + 1, c = a + side, d = c + 1;
+                triangles[o++] = a; triangles[o++] = c; triangles[o++] = b;
+                triangles[o++] = b; triangles[o++] = c; triangles[o++] = d;
+            }
+            var mesh = new Mesh { name = "Sea", vertices = vertices, uv = marks, triangles = triangles };
+            // It goes wherever the eye goes, so it is never out of sight.
+            mesh.bounds = new Bounds(new Vector3(0f, level, 0f), new Vector3(2000f, 20f, 2000f));
+            return mesh;
+        }
+
+        private const int NetSize = 256, Cells = 8;
+        private static Texture2D net;
+
+        /// <summary>
+        /// A tileable picture for the light net and the foam's lace: r, g = the way to the nearest edge
+        /// of two webs of cells, b, a = two smooth noises.
+        /// </summary>
+        private static Texture2D Net()
+        {
+            if (net != null) return net;
+            net = new Texture2D(NetSize, NetSize, TextureFormat.RGBA32, true, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear };
+            var colors = new Color32[NetSize * NetSize];
+            Vector2[] one = Sites(5), two = Sites(23);
+            for (int y = 0, i = 0; y < NetSize; y++)
+            for (int x = 0; x < NetSize; x++, i++)
+            {
+                float u = (x + .5f) / NetSize, v = (y + .5f) / NetSize;
+                // Bowed, so no edge of the web is straight.
+                float bend = Smooth(u, v, 6, 31) - .5f, bow = Smooth(u, v, 6, 47) - .5f;
+                float qx = (u * Cells) + bend * .9f, qy = (v * Cells) + bow * .9f;
+                colors[i] = new Color32(Byte(Edge(one, qx, qy) * 2f), Byte(Edge(two, qx, qy) * 2f),
+                    Byte(Smooth(u, v, 8, 3) * .7f + Smooth(u, v, 24, 11) * .3f), Byte(Smooth(u, v, 12, 59) * .7f + Smooth(u, v, 40, 71) * .3f));
+            }
+            net.SetPixels32(colors);
+            net.Apply(true, true);
+            return net;
+        }
+
+        private static byte Byte(float v) => (byte)Mathf.Clamp(Mathf.RoundToInt(v * 255f), 0, 255);
+
+        private static Vector2[] Sites(int salt)
+        {
+            var sites = new Vector2[Cells * Cells];
+            for (int i = 0; i < sites.Length; i++)
+                sites[i] = new Vector2(.12f + .76f * Dice(i, salt), .12f + .76f * Dice(i, salt + 1));
+            return sites;
+        }
+
+        private static float Dice(int x, int y) => Core.Noise.Value(x, y);
+
+        /// <summary>Smooth noise that repeats after <paramref name="cells"/> cells each way.</summary>
+        private static float Smooth(float u, float v, int cells, int salt)
+        {
+            float x = u * cells, y = v * cells;
+            int ix = (int)x, iy = (int)y;
+            float fx = x - ix, fy = y - iy;
+            fx = fx * fx * (3f - 2f * fx);
+            fy = fy * fy * (3f - 2f * fy);
+            float Cell(int a, int b) => Dice(a % cells + salt * 101, b % cells + salt);
+            return Mathf.Lerp(Mathf.Lerp(Cell(ix, iy), Cell(ix + 1, iy), fx), Mathf.Lerp(Cell(ix, iy + 1), Cell(ix + 1, iy + 1), fx), fy);
+        }
+
+        /// <summary>The way, in cells, from a point to the nearest edge between two cells of a web.</summary>
+        private static float Edge(Vector2[] sites, float x, float y)
+        {
+            int cx = Mathf.FloorToInt(x), cy = Mathf.FloorToInt(y), homeX = 0, homeY = 0;
+            float best = 9f, nearX = 0f, nearY = 0f;
+            Vector2 Site(int a, int b) => sites[((b % Cells + Cells) % Cells) * Cells + (a % Cells + Cells) % Cells];
+            for (int j = -1; j <= 1; j++)
+            for (int i = -1; i <= 1; i++)
+            {
+                Vector2 s = Site(cx + i, cy + j);
+                float rx = cx + i + s.x - x, ry = cy + j + s.y - y, d = rx * rx + ry * ry;
+                if (d >= best) continue;
+                best = d;
+                nearX = rx;
+                nearY = ry;
+                homeX = cx + i;
+                homeY = cy + j;
+            }
+            float edge = 9f;
+            for (int j = -2; j <= 2; j++)
+            for (int i = -2; i <= 2; i++)
+            {
+                if (i == 0 && j == 0) continue;
+                Vector2 s = Site(homeX + i, homeY + j);
+                float rx = homeX + i + s.x - x, ry = homeY + j + s.y - y;
+                float dx = rx - nearX, dy = ry - nearY, length = Mathf.Sqrt(dx * dx + dy * dy);
+                if (length < 1e-4f) continue;
+                edge = Mathf.Min(edge, ((nearX + rx) * dx + (nearY + ry) * dy) * .5f / length);
+            }
+            return edge;
         }
     }
 }

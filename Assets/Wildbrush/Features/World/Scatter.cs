@@ -206,6 +206,9 @@ namespace Wildbrush.World
         private static bool Dry(WorldData world, float x, float z, float above, out float height, float sand = Sand)
         {
             height = 0f;
+            // Painted ground has its say: nothing on sand and bare rock, meadow down to the water.
+            if (!Shaping.Grows(world, x, z)) return false;
+            if (Shaping.Meadow(world, x, z)) sand = Math.Min(sand, 1f);
             if (-world.Shore(x, z) < sand || world.OnWall(x, z)) return false;
             height = world.Height(x, z);
             return height > WorldData.WaterLevel + above;
@@ -347,7 +350,7 @@ namespace Wildbrush.World
                 float patch = .5f + .5f * (float)(Math.Sin(s.X * .5 + Math.Cos(s.Z * .6) * 2) * Math.Cos(s.Z * .45 + s.X * .1));
                 Mix mix = Weigh(world, grid, s.X, s.Z, 0f, 0f);
                 float inland = -world.Shore(s.X, s.Z);
-                bool dune = inland < Dunes + patch * 3f && mix.Chance < .25f;
+                bool dune = inland < Dunes + patch * 3f && mix.Chance < .25f && !Shaping.Meadow(world, s.X, s.Z);
                 // Dune grass stands in tufts with sand between them.
                 if (s.Next() > (dune ? Noise.Smooth(.36f, .66f, Noise.Value(s.X * .4f, s.Z * .4f)) * .95f + mix.Chance : .3f + patch * .7f + mix.Chance)) continue;
                 if (!Dry(world, s.X, s.Z, rules.AboveWater, out float y, BareSand) || !Clear(world, s.X, s.Z, rules.FromCabin)) continue;
