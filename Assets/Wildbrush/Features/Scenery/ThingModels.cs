@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 using Wildbrush.Core;
+using Wildbrush.Scenery.Lighthouse;
+using Plan = Wildbrush.World.LighthousePlan;
 using Wildbrush.World;
 
 namespace Wildbrush.Scenery
@@ -195,10 +197,10 @@ namespace Wildbrush.Scenery
 
         public static readonly Vector3 Oarlock = new Vector3(.68f, .52f, -.1f);
 
-        /// <summary>Lighthouse in its own space: y = 0 is the waterline or the ground under it.</summary>
-        public const float LampHeight = 14.4f;
+        /// <summary>Lighthouse in its own space: y = 0 is the waterline or the ground under it. This is its lamp.</summary>
+        public const float LampHeight = Plan.LampY;
 
-        private static void Ring(SolidMesh m, float y0, float r0, float y1, float r1, Color color, int sides = 24)
+        private static void Ring(SolidMesh m, float y0, float r0, float y1, float r1, Color color, int sides = 48)
         {
             int start = m.Vertices;
             for (int i = 0; i <= sides; i++)
@@ -217,45 +219,158 @@ namespace Wildbrush.Scenery
             }
         }
 
-        /// <summary>Striped tower, gallery and cap: paint, not wood.</summary>
+        /// <summary>The point this far out at this angle from the door.</summary>
+        private static Vector3 P(float angle, float out_, float y)
+        {
+            var at = Plan.At(angle, out_);
+            return new Vector3(at.x, y, at.z);
+        }
+
+        private static Quaternion Facing(float angle) => Quaternion.Euler(0, 180f - angle, 0);
+
+        /// <summary>A curved sheet from (a0, a1), its points and normal given by angle and 0 to 1.</summary>
+        private static void Band(SolidMesh m, float a0, float a1, float r0, float y0, float r1, float y1, Color color, Vector3? flat = null)
+        {
+            int n = Mathf.Max(1, Mathf.CeilToInt((a1 - a0) / 6f)), start = m.Vertices;
+            for (int i = 0; i <= n; i++)
+            {
+                float a = Mathf.Lerp(a0, a1, i / (float)n);
+                Vector3 out_ = P(a, 1f, 0f);
+                Vector3 normal = flat ?? (out_ * (y1 - y0) + Vector3.up * (r0 - r1)).normalized;
+                m.Add(P(a, r0, y0), normal, color, new Vector2(a / 90f, y0 * .4f));
+                m.Add(P(a, r1, y1), normal, color, new Vector2(a / 90f, y1 * .4f));
+            }
+            for (int i = 0; i < n; i++)
+            {
+                int a = start + i * 2;
+                m.Triangle(a, a + 1, a + 2);
+                m.Triangle(a + 2, a + 1, a + 3);
+            }
+        }
+
+        /// <summary>The striped wall with its doorway and windows, the balcony and the cap: paint, not wood.</summary>
         public static Mesh Tower()
         {
             var m = new SolidMesh();
-            const float foot = .6f, top = 13.1f;
             // Paint is drawn brighter than it is mixed (the shader multiplies by the wood picture's 1.75).
-            Color white = C(.55f, .52f, .50f), red = C(.47f, .15f, .15f);
+            Color white = C(.55f, .52f, .50f), red = C(.47f, .15f, .15f), dark = C(.17f, .14f, .21f), cap = C(.38f, .12f, .14f),
+                brass = C(.50f, .36f, .18f);
+            const float foot = Plan.Ground, top = Plan.Top - .28f;
+            const int bands = 5;
+
+            var heights = new List<float>();
+            for (int i = 0; i <= bands; i++) heights.Add(Mathf.Lerp(foot, top, i / (float)bands));
+            var angles = new List<float>();
+            for (int a = 0; a <= 360; a += 6) angles.Add(a);
+            foreach (LighthouseOpening o in LighthouseOpening.All)
+            {
+                float half = o.HalfAt(Plan.Out(o.Y0) - .1f);
+                foreach (float y in new[] { o.Y0, o.Y1 })
+                    if (y > foot && y < top) heights.Add(y);
+                angles.Add(Plan.Mod(o.Angle - half));
+                angles.Add(Plan.Mod(o.Angle + half));
+            }
+            heights.Sort();
+            angles.Sort();
+            for (int j = 0; j + 1 < heights.Count; j++)
+            {
+                float y0 = heights[j], y1 = heights[j + 1], mid = (y0 + y1) / 2;
+                Color paint = (int)((mid - foot) / (top - foot) * bands) % 2 == 0 ? white : red;
+                for (int i = 0; i + 1 < angles.Count; i++)
+                {
+                    float a0 = angles[i], a1 = angles[i + 1];
+                    if (a1 - a0 < .01f) continue;
+                    bool hole = false;
+                    foreach (LighthouseOpening o in LighthouseOpening.All)
+                        hole |= mid > o.Y0 && mid < o.Y1 && Mathf.Abs(Mathf.DeltaAngle((a0 + a1) / 2, o.Angle)) < o.HalfAt(Plan.Out(o.Y0) - .1f);
+                    if (!hole) Band(m, a0, a1, Plan.Out(y0), y0, Plan.Out(y1), y1, paint);
+                }
+            }
+
+            // Stone surrounds round the doorway and the windows.
+            var stone = C(.36f, .33f, .36f);
+            foreach (LighthouseOpening o in LighthouseOpening.All)
+            {
+                float r = Plan.Out(o.Y0) - .02f, half = o.HalfAt(r), tall = o.Y1 - o.Y0;
+                for (int side = -1; side <= 1; side += 2)
+                    Box(m, P(o.Angle + side * half, r, o.Y0 + tall / 2), new Vector3(.11f, tall + .1f, .24f), Facing(o.Angle + side * half), stone);
+                Box(m, P(o.Angle, r, o.Y1 + .07f), new Vector3(o.Width + .3f, .14f, .26f), Facing(o.Angle), stone);
+                if (!o.Door) Box(m, P(o.Angle, r + .03f, o.Y0 - .05f), new Vector3(o.Width + .26f, .1f, .28f), Facing(o.Angle), stone);
+            }
+
+            // The balcony: its boards, the edge, brackets under it and the railing.
+            float deck = Plan.BalconyOut;
+            Band(m, 0, 360, Plan.In, Plan.Top, deck, Plan.Top, C(.30f, .22f, .24f), Vector3.up);
+            Band(m, 0, 360, Plan.Out(top), Plan.Top - .2f, deck, Plan.Top - .2f, dark, Vector3.down);
+            Band(m, 0, 360, deck, Plan.Top - .2f, deck, Plan.Top + .02f, dark);
+            Ring(m, top, Plan.Out(top) + .08f, Plan.Top - .2f, Plan.Out(top) + .22f, dark);
+            for (int i = 0; i < 16; i++)
+            {
+                float a = i * 22.5f + 11f;
+                Log(m, P(a, Plan.Out(top) - .05f, top - .5f), P(a, deck - .18f, Plan.Top - .22f), .07f, dark, -1f, 6);
+            }
+            const int posts = 28;
+            float rail = deck - .08f;
+            for (int i = 0; i < posts; i++)
+            {
+                float a = i * 360f / posts, b = (i + 1) * 360f / posts;
+                Log(m, P(a, rail, Plan.Top), P(a, rail, Plan.RailTop), .032f, dark, -1f, 6);
+                Log(m, P(a, rail, Plan.RailTop), P(b, rail, Plan.RailTop), .045f, dark, -1f, 6);
+                Log(m, P(a, rail, Plan.Top + .55f), P(b, rail, Plan.Top + .55f), .02f, dark, -1f, 5);
+            }
+
+            // Under the lens's feet the lamp room's floor, open over the stair.
+            Band(m, 0, 360, 0f, Plan.Top - .22f, Plan.StairIn, Plan.Top - .22f, dark, Vector3.down);
+            Band(m, Plan.TopHoleTo, Plan.TopHoleFrom + 360f, Plan.StairIn, Plan.Top - .22f, Plan.In, Plan.Top - .22f, dark, Vector3.down);
+
+            // The lamp room's frame: uprights, two rails, and the lintel over the door.
+            float glass = (Plan.In + Plan.Glass) / 2;
+            float doorHalf = Plan.DoorHalf / glass * Mathf.Rad2Deg;
+            for (int i = 0; i < 16; i++)
+            {
+                float a = i * 22.5f + 7.5f;
+                if (Mathf.Abs(Mathf.DeltaAngle(a, Plan.TopDoorAngle)) < doorHalf + 3f) continue;
+                Log(m, P(a, glass, Plan.Top), P(a, glass, Plan.CapY), .04f, dark, -1f, 6);
+            }
+            for (int side = -1; side <= 1; side += 2)
+                Log(m, P(Plan.TopDoorAngle + side * doorHalf, glass, Plan.Top), P(Plan.TopDoorAngle + side * doorHalf, glass, Plan.CapY), .07f, dark, -1f, 8);
+            float from = Plan.TopDoorAngle + doorHalf, to = Plan.TopDoorAngle - doorHalf + 360f;
+            foreach (float y in new[] { Plan.Top + .06f, Plan.Top + .75f })
+                for (float a = from; a < to - .1f; a += (to - from) / 24f)
+                    Log(m, P(a, glass, y), P(a + (to - from) / 24f, glass, y), y > Plan.Top + .5f ? .022f : .06f, dark, -1f, 6);
+            Band(m, 0, 360, glass, Plan.TopDoorTop, glass, Plan.TopDoorTop + .07f, dark);
+            Ring(m, Plan.CapY - .18f, Plan.Glass + .05f, Plan.CapY, Plan.Glass + .1f, dark);
+
+            // The cap, its eaves and the weather vane.
+            Band(m, 0, 360, Plan.Glass - .1f, Plan.CapY, Plan.CapOut, Plan.CapY, dark, Vector3.down);
+            Ring(m, Plan.CapY, Plan.CapOut, Plan.CapY + .14f, Plan.CapOut - .02f, dark);
+            float rise = Plan.CapTop - Plan.CapY - .14f;
+            Ring(m, Plan.CapY + .14f, Plan.CapOut - .02f, Plan.CapY + .14f + rise * .45f, 1.75f, cap);
+            Ring(m, Plan.CapY + .14f + rise * .45f, 1.75f, Plan.CapY + .14f + rise * .8f, .85f, cap);
+            Ring(m, Plan.CapY + .14f + rise * .8f, .85f, Plan.CapTop, .02f, cap);
+            Log(m, new Vector3(0, Plan.CapTop - .15f, 0), new Vector3(0, Plan.CapTop + .7f, 0), .07f, dark);
+            Log(m, new Vector3(-.3f, Plan.CapTop + .55f, 0), new Vector3(.45f, Plan.CapTop + .55f, 0), .025f, dark, -1f, 5);
+
+            // The brass of the lens.
+            foreach (float y in new[] { Plan.Top + .9f, Plan.Top + 1.45f, Plan.Top + 2f })
+            {
+                float r = y == Plan.Top + 1.45f ? Plan.LensRadius + .02f : .4f;
+                Ring(m, y - .035f, r, y + .035f, r, brass, 32);
+                Ring(m, y + .035f, r, y + .035f, r - .06f, brass, 32);
+            }
             for (int i = 0; i < 6; i++)
-            {
-                float a = i / 6f, b = (i + 1) / 6f;
-                Ring(m, Mathf.Lerp(foot, top, a), Mathf.Lerp(2.1f, 1.35f, a), Mathf.Lerp(foot, top, b), Mathf.Lerp(2.1f, 1.35f, b), i % 2 == 0 ? white : red);
-            }
-            var dark = C(.17f, .14f, .21f);
-            Ring(m, top, 1.35f, top, 1.95f, dark);
-            Ring(m, top, 1.95f, top + .42f, 1.95f, dark);
-            Ring(m, top + .42f, 1.95f, top + .42f, 1f, dark);
-            for (int k = 0; k < 8; k++)
-            {
-                float a = k * Mathf.PI / 4f;
-                var p = new Vector3(Mathf.Cos(a) * 1.08f, 0, Mathf.Sin(a) * 1.08f);
-                Log(m, p + Vector3.up * (top + .42f), p + Vector3.up * (LampHeight + .9f), .055f, dark, -1f, 5);
-            }
-            var cap = C(.38f, .12f, .14f);
-            Ring(m, LampHeight + .9f, 1.6f, LampHeight + 2.3f, .02f, cap);
-            Ring(m, LampHeight + .9f, .9f, LampHeight + .9f, 1.6f, cap);
-            Log(m, new Vector3(0, LampHeight + 2.2f, 0), new Vector3(0, LampHeight + 2.9f, 0), .08f, cap);
-            // A door at the foot.
-            Box(m, new Vector3(0, foot + 1f, -2.04f), new Vector3(.95f, 1.9f, .14f), Quaternion.Euler(-3.4f, 0, 0), dark);
+                Log(m, P(i * 60f + 30f, .42f, Plan.Top + .9f), P(i * 60f + 30f, .42f, Plan.Top + 2f), .016f, brass, -1f, 5);
             return m.Build();
         }
 
-        /// <summary>The boulders a lighthouse stands on.</summary>
+        /// <summary>The boulders a lighthouse stands on, the stone foot of the tower and the steps up to its door.</summary>
         public static Mesh LighthouseRock(int seed)
         {
             var m = new SolidMesh();
             var r = new Lcg(seed);
-            for (int i = 0; i < 34; i++)
+            for (int i = 0; i < 38; i++)
             {
-                float a = r.Range(0, 6.283f), q = Mathf.Pow(r.Next(), .6f) * 5.6f;
+                float a = r.Range(0, 6.283f), q = 1.5f + Mathf.Pow(r.Next(), .6f) * 4.1f;
                 float tall = (1.5f - q * .17f) * r.Range(.8f, 1.35f);
                 var rock = new Rock
                 {
@@ -263,7 +378,113 @@ namespace Wildbrush.Scenery
                     Sx = r.Range(1.1f, 2.2f), Sy = tall + .35f, Sz = r.Range(1.1f, 2.1f),
                     R = r.Range(.40f, .56f), G = r.Range(.35f, .46f), B = r.Range(.46f, .52f), Turn = r.Range(0, 6.28f)
                 };
+                // Nothing pokes up into the rooms, and the way in from the water stays clear.
+                if (q < 4f) rock.Sy = Mathf.Min(rock.Sy, Plan.Ground - .3f - rock.Y);
+                if (rock.Z < 0f && Mathf.Abs(rock.X) - rock.Sx < .9f) rock.Sy = Mathf.Min(rock.Sy, .12f - rock.Y);
                 m.Boulder(rock, 2);
+            }
+            var foot = C(.45f, .41f, .47f);
+            Band(m, 0, 360, Plan.Out(0f) + .18f, -1.6f, Plan.Out(0f) + .08f, Plan.Ground - .12f, foot);
+            Band(m, 0, 360, Plan.Out(0f) + .08f, Plan.Ground - .12f, Plan.Out(Plan.Ground) - .05f, Plan.Ground - .02f, foot);
+            // The landing and the steps, stone on stone.
+            for (int i = 0; i < Plan.Steps.Length - 1; i++)
+            {
+                var s = Plan.Steps[i];
+                float z1 = i == 0 ? -2.75f : s.z1;
+                for (int k = 0; k < 3; k++)
+                    Box(m, new Vector3((k - 1) * s.half * .66f, (s.top - 1.2f) / 2f - .008f * (k % 2), (s.z0 + z1) / 2f),
+                        new Vector3(s.half * .66f - .025f, s.top + 1.2f, z1 - s.z0 - .02f), Quaternion.identity,
+                        C(r.Range(.46f, .58f), r.Range(.42f, .50f), r.Range(.48f, .55f)));
+            }
+            return m.Build();
+        }
+
+        /// <summary>The jetty the boat comes to, of old planks on posts.</summary>
+        public static Mesh Jetty()
+        {
+            var m = new SolidMesh();
+            var r = new Lcg(77);
+            var s = Plan.Steps[Plan.Steps.Length - 1];
+            for (float z = s.z0 + .2f; z < s.z1; z += .34f)
+                Box(m, new Vector3(r.Range(-.04f, .04f), s.top - .04f + r.Range(-.008f, .008f), z), new Vector3(s.half * 2f + r.Range(-.08f, .1f), .07f, .3f),
+                    Quaternion.Euler(0, r.Range(-2f, 2f), 0), Color.Lerp(C(.46f, .34f, .36f), C(.70f, .50f, .44f), r.Next()));
+            var wood = C(.36f, .27f, .33f);
+            foreach (float side in new[] { -1f, 1f })
+            {
+                Box(m, new Vector3(side * (s.half - .15f), s.top - .14f, (s.z0 + s.z1) / 2f), new Vector3(.12f, .12f, s.z1 - s.z0), Quaternion.identity, wood);
+                for (float z = s.z0 + .25f; z < s.z1; z += 1.45f)
+                    Log(m, new Vector3(side * (s.half + .06f), -1.8f, z), new Vector3(side * (s.half + .05f), s.top + (z < s.z0 + .5f ? .55f : .06f), z), .09f, wood, .08f);
+            }
+            return m.Build();
+        }
+
+        /// <summary>A plank door in its own space: the hinge at the origin, the leaf along +x, its face to -z.</summary>
+        public static Mesh LighthouseDoor(float width, float height, bool glazed)
+        {
+            var m = new SolidMesh();
+            Color wood = C(.30f, .22f, .28f), iron = C(.13f, .11f, .16f), brass = C(.55f, .40f, .20f);
+            float plank = width / 5f;
+            for (int i = 0; i < 5; i++)
+            {
+                float x = plank * (i + .5f);
+                Color c = wood * (1f + .09f * ((i * 7) % 3 - 1));
+                c.a = 1f;
+                if (!glazed)
+                    Box(m, new Vector3(x, height / 2, 0), new Vector3(plank - .012f, height, .08f), Quaternion.identity, c);
+                else
+                    Box(m, new Vector3(x, height * .22f, 0), new Vector3(plank - .012f, height * .44f, .07f), Quaternion.identity, c);
+            }
+            if (glazed)
+            {
+                foreach (float x in new[] { .05f, width / 2, width - .05f })
+                    Box(m, new Vector3(x, height * .72f, 0), new Vector3(.08f, height * .56f, .07f), Quaternion.identity, wood);
+                foreach (float y in new[] { .44f, .72f, .98f })
+                    Box(m, new Vector3(width / 2, height * y, 0), new Vector3(width, .08f, .08f), Quaternion.identity, wood);
+            }
+            foreach (float y in new[] { .16f, .82f })
+                Box(m, new Vector3(width * .4f, height * (glazed ? y * .45f + .02f : y), -.048f), new Vector3(width * .8f, .07f, .016f), Quaternion.identity, iron);
+            foreach (float z in new[] { -.075f, .075f })
+                Box(m, new Vector3(width - .14f, height * .5f, z), new Vector3(.05f, .14f, .05f), Quaternion.identity, brass);
+            return m.Build();
+        }
+
+        /// <summary>The panes seen from outside; from within one looks straight through them.</summary>
+        public static Mesh LighthousePanes()
+        {
+            var m = new SolidMesh();
+            foreach (LighthouseOpening o in LighthouseOpening.All)
+            {
+                if (o.Door) continue;
+                float r = Plan.Out(o.Y0) - .14f, half = o.HalfAt(r) + 1f;
+                int start = m.Vertices;
+                for (int i = 0; i <= 2; i++)
+                for (int j = 0; j <= 1; j++)
+                {
+                    float a = o.Angle + (i - 1) * half;
+                    m.Add(P(a, r, Mathf.Lerp(o.Y0, o.Y1, j)), P(a, 1f, 0f), Color.white, new Vector2(i * .5f, j));
+                }
+                for (int i = 0; i < 2; i++)
+                {
+                    int a = start + i * 2;
+                    m.Triangle(a, a + 1, a + 2);
+                    m.Triangle(a + 2, a + 1, a + 3);
+                }
+            }
+            return m.Build();
+        }
+
+        /// <summary>The great lens: rings of glass one over the other.</summary>
+        public static Mesh Lamp()
+        {
+            var m = new SolidMesh();
+            Color glass = C(1f, .95f, .75f);
+            const int rings = 11;
+            float y0 = Plan.Top + .93f, y1 = Plan.Top + 1.97f, step = (y1 - y0) / rings;
+            for (int i = 0; i < rings; i++)
+            {
+                float y = y0 + i * step, wide = Mathf.Lerp(.34f, Plan.LensRadius - .03f, Mathf.Sin((i + .5f) / rings * Mathf.PI));
+                Ring(m, y, wide - .07f, y + step * .5f, wide, glass, 32);
+                Ring(m, y + step * .5f, wide, y + step, wide - .07f, glass, 32);
             }
             return m.Build();
         }
@@ -277,14 +498,6 @@ namespace Wildbrush.Scenery
             mesh.SetTriangles(indices, 0);
             mesh.RecalculateBounds();
             return mesh;
-        }
-
-        /// <summary>The lamp room's glass.</summary>
-        public static Mesh Lamp()
-        {
-            var m = new SolidMesh();
-            Ring(m, LampHeight - .85f, 1f, LampHeight + .9f, 1f, C(1f, .95f, .75f), 20);
-            return m.Build();
         }
 
         /// <summary>Two beams, one each way, each two crossed sheets widening outwards.</summary>
