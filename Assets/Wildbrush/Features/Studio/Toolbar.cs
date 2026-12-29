@@ -159,6 +159,23 @@ namespace Wildbrush.Studio
             GUI.color = Color.white;
         }
 
+        /// <summary>A fill that leaves open the given cuts (segments), each wide as <paramref name="width"/>.</summary>
+        private static Canvas.Fill Gaps(float width, params (Vector2 a, Vector2 b)[] cuts) => (x, y) =>
+        {
+            var p = new Vector2(x, y);
+            foreach ((Vector2 a, Vector2 b) in cuts)
+                if (Across(p, a, b) < width) return new Color(1f, 1f, 1f, 0f);
+            return Color.white;
+        };
+
+        /// <summary>The distance from a point to a segment.</summary>
+        private static float Across(Vector2 p, Vector2 a, Vector2 b)
+        {
+            Vector2 ab = b - a, ap = p - a;
+            float t = Mathf.Clamp01(Vector2.Dot(ap, ab) / Mathf.Max(1e-6f, ab.sqrMagnitude));
+            return Vector2.Distance(p, a + ab * t);
+        }
+
         private static Texture2D Texture(Canvas canvas)
         {
             var texture = new Texture2D(canvas.Width, canvas.Height, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
@@ -269,7 +286,9 @@ namespace Wildbrush.Studio
                     break;
                 // Painting the ground: a dune, tufts, bare stone.
                 case "sand":
-                    c.Polygon(new[] { V(4, 56), V(20, 36), V(34, 46), V(46, 30), V(60, 56) }, w);
+                    c.Polygon(new[] { V(4, 56), V(12, 46), V(24, 38), V(36, 36), V(48, 40), V(56, 48), V(60, 56) }, w);
+                    foreach (Vector2 grain in new[] { V(18, 22), V(30, 14), V(44, 20), V(54, 28), V(34, 26) })
+                        c.Ellipse(grain.x, grain.y, 3f, 3f, 0, w);
                     break;
                 case "grass":
                     c.Line(V(32, 56), V(18, 22), 5, w);
@@ -278,7 +297,15 @@ namespace Wildbrush.Studio
                     c.Rect(6, 54, 52, 6, w);
                     break;
                 case "barerock":
-                    c.Polygon(new[] { V(6, 58), V(10, 34), V(24, 22), V(40, 20), V(56, 34), V(58, 58) }, w);
+                    // Two cracks cut through the stone: the fill leaves them open.
+                    c.Polygon(new[] { V(6, 58), V(10, 34), V(24, 22), V(40, 20), V(56, 34), V(58, 58) },
+                        Gaps(3f, (V(28, 20), V(33, 40)), (V(33, 40), V(26, 58)), (V(44, 24), V(42, 44)), (V(42, 44), V(52, 56))));
+                    break;
+                // Natural: a small leaf over a wavy line.
+                case "natural":
+                    c.Polygon(new[] { V(40, 10), V(56, 14), V(52, 30), V(36, 28) }, w);
+                    c.Stroke(new[] { V(4, 42), V(14, 36), V(24, 42), V(34, 36), V(44, 42), V(54, 36), V(60, 40) }, 5f, w);
+                    c.Stroke(new[] { V(4, 54), V(14, 48), V(24, 54), V(34, 48), V(44, 54), V(54, 48), V(60, 52) }, 5f, w);
                     break;
                 // Things to place.
                 case "rock":
@@ -311,7 +338,8 @@ namespace Wildbrush.Studio
                         float a = Mathf.Lerp(Mathf.PI * .06f, Mathf.PI * .94f, k / 16f);
                         fan.Add(V(32 + Mathf.Cos(a) * 28, 58 - Mathf.Sin(a) * 28));
                     }
-                    c.Polygon(fan, (x, y) => new Color(1f, 1f, 1f, Mathf.Sin(Mathf.Atan2(58 - y, x - 32) * 9f) > -.1f ? 1f : .2f));
+                    // The ribs are gaps: narrow open lines fanning out from the hinge.
+                    c.Polygon(fan, (x, y) => new Color(1f, 1f, 1f, Mathf.Sin(Mathf.Atan2(58 - y, x - 32) * 9f) < -.75f ? 0f : 1f));
                     break;
                 case "driftwood":
                     c.Line(V(6, 46), V(56, 20), 9, w);
