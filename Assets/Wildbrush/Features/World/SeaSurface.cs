@@ -23,13 +23,48 @@ namespace Wildbrush.World
             if (!coast.Any) return 0f;
             float shore = Math.Max(-Held, Math.Min(Held, coast.At(x, z)));
             if (shore < -1f) return 0f;
-            float open = coast.Openness(x, z);
-            float exposure = open + (1f - open) * Noise.Smooth(10f, 15f, shore);
+            float exposure = Exposure(coast, x, z);
             float phase = Clock(x, z, time), k = (float)Math.Floor(phase);
             float h = Swell(x, z, shore, exposure, time);
             if (shore < Held) h += Crest(x, z, shore, exposure, k, phase - k) * Noise.Smooth(-.4f, 1f, shore);
             return h;
         }
+
+        /// <summary>The length of one wave, seconds.</summary>
+        public const float WaveSeconds = Period;
+
+        /// <summary>0 to 1, how much the waves reach a spot: SeaExposure in Swash.hlsl.</summary>
+        public static float Exposure(Coast coast, float x, float z)
+        {
+            float open = coast.Openness(x, z);
+            return open + (1f - open) * Noise.Smooth(10f, 15f, Math.Max(-Held, Math.Min(Held, coast.At(x, z))));
+        }
+
+        /// <summary>
+        /// The wave that last struck something standing <paramref name="off"/> metres out from the still
+        /// waterline, at the moment its crest (as drawn) got there: its number, how many seconds ago,
+        /// and how strong it was. SprayHit in Scenery/Resources/Sea/Spray.shader is the same.
+        /// </summary>
+        public static void Strike(float x, float z, float off, float exposure, float time, out int wave, out float age, out float power)
+        {
+            float phase = Clock(x, z, time) + off / Pace;
+            // Each wave's line meanders, so it gets there a little early or late: less than a tenth of
+            // a wave either way, so only the neighbours of the one due need asking.
+            float n = (float)Math.Floor(phase);
+            float late = Late(x, z, off, n);
+            if (phase < n + late) late = Late(x, z, off, --n);
+            else if (phase >= n + 1f + Late(x, z, off, n + 1f)) late = Late(x, z, off, ++n);
+            wave = (int)n;
+            age = (phase - n - late) * Period;
+            power = Power(x, z, exposure, n);
+        }
+
+        private static float Late(float x, float z, float off, float n) =>
+            (Noise.Value(x / 6f + n * 13.1f, z / 6f + n * 5.7f) - .5f) * 1.8f * Noise.Smooth(0f, 3.5f, off) / Pace;
+
+        private static float Power(float x, float z, float exposure, float n) =>
+            Math.Min(Strength(n) * exposure, 1.15f) * Noise.Smooth(.1f, .6f, exposure)
+                * (.5f + .5f * Noise.Smooth(.36f, .60f, Noise.Value(x / 13f + n * 3.7f, z / 13f + n * 9.2f)));
 
         /// <summary>Heavy (odd) and light waves take turns.</summary>
         private static float Strength(float k)
@@ -68,8 +103,7 @@ namespace Wildbrush.World
             float next = k + 1f;
             float at = Front(since - 1f, Run(next, x, z, exposure));
             at += (Noise.Value(x / 6f + next * 13.1f, z / 6f + next * 5.7f) - .5f) * 1.8f * Noise.Smooth(0f, 3.5f, at);
-            float power = Math.Min(Strength(next) * exposure, 1.15f) * Noise.Smooth(.1f, .6f, exposure)
-                * (.5f + .5f * Noise.Smooth(.36f, .60f, Noise.Value(x / 13f + next * 3.7f, z / 13f + next * 9.2f)));
+            float power = Power(x, z, exposure, next);
             float far = Math.Max(6f, Math.Min(.92f * Pace, 17f * power));
             // Rises out at sea, stands, and falls away at the waterline.
             float env = Noise.Smooth(far, far * .6f, at) * Noise.Smooth(0f, 1.3f, at);

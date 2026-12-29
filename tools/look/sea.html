@@ -5,10 +5,12 @@
 <script type="module">
 // The water, after Shadeland (MIT): a small beach drawn with the game's own Sea/*.hlsl, so the page
 // and the game cannot drift apart. The page only turns their HLSL words into GLSL.
+//   spray=1 adds Sea/Spray.shader on the near rock and a wall of it (no depth test).
 //   tools/look/look.sh "sea.html?time=8&eye=2,2,-9&at=-6,0,6" /tmp/sea.jpg
 // Extra words: quality=0..3, drop=1 (rings round a few splashes), above=1 (the painting view).
 import { show } from './look.js';
-import { chunk, createTexture, generateMips } from 'file:///storage/programs/games/wildbrush-refs/shadeland/src/core/gl.js';
+import { airAt } from './air.js';
+import { chunk, createTexture, generateMips, Program, setState } from 'file:///storage/programs/games/wildbrush-refs/shadeland/src/core/gl.js';
 
 const ask = new URLSearchParams(location.search);
 const hour = Number(ask.get('hour') ?? 17);
@@ -89,31 +91,7 @@ HTMLCanvasElement.prototype.getContext = function (...words) {
   return gl;
 };
 
-show({
-  chunks: ['core/chunks.js'],
-  textures: true,
-  eye: [2.5, 1.9, -9],
-  at: [-5, 0, 6],
-  uniforms: {
-    _NearShade: ask.has('above') ? 0 : 1,
-    ...(ask.has('above') ? { _FogStart: 70, _FogDensity: .006 } : {}),
-    _Quality: Number(ask.get('quality') ?? 3),
-    _SunDisc: [Math.sin(sun) * .95, .3, Math.cos(sun) * .95, hour < 19 && hour > 6 ? 1 : 0],
-    _MoonDisc: [-.35, .45, .82, night],
-    _RippleWin: [-3, 4, 1 / 24, ask.has('drop') ? 1 : 0],
-    get _SeaNet() { return extra._SeaNet; },
-    get _RippleMap() { return extra._RippleMap; },
-  },
-  frag: `
-#include <air>
-uniform vec3 _Forward, _Right, _Up;
-uniform vec2 _Lens;
-uniform float _Quality;
-uniform vec4 _SunDisc, _MoonDisc;
-uniform sampler2D _SeaNet, _RippleMap;
-in vec2 vUv;
-out vec4 o;
-
+const PRELUDE = `
 #define float2 vec2
 #define float3 vec3
 #define float4 vec4
@@ -140,6 +118,37 @@ vec2 Seaward(vec2 p) {
 }
 #include <sea>
 
+`;
+
+const triple = (name, fallback) => (ask.has(name) ? ask.get(name).split(',').map(Number) : fallback);
+const from = triple('eye', [2.5, 1.9, -9]), to = triple('at', [-5, 0, 6]);
+
+await show({
+  chunks: ['core/chunks.js'],
+  textures: true,
+  eye: from,
+  at: to,
+  uniforms: {
+    _NearShade: ask.has('above') ? 0 : 1,
+    ...(ask.has('above') ? { _FogStart: 70, _FogDensity: .006 } : {}),
+    _Quality: Number(ask.get('quality') ?? 3),
+    _SunDisc: [Math.sin(sun) * .95, .3, Math.cos(sun) * .95, hour < 19 && hour > 6 ? 1 : 0],
+    _MoonDisc: [-.35, .45, .82, night],
+    _RippleWin: [-3, 4, 1 / 24, ask.has('drop') ? 1 : 0],
+    get _SeaNet() { return extra._SeaNet; },
+    get _RippleMap() { return extra._RippleMap; },
+  },
+  frag: `
+#include <air>
+uniform vec3 _Forward, _Right, _Up;
+uniform vec2 _Lens;
+uniform float _Quality;
+uniform vec4 _SunDisc, _MoonDisc;
+uniform sampler2D _SeaNet, _RippleMap;
+in vec2 vUv;
+out vec4 o;
+
+${PRELUDE}
 float ground(vec2 p) {
   float s = Shore(p);
   return s < 0. ? LEVEL - s * .085 + (ns(p * .35) - .5) * .06 * min(1., -s * .4) : LEVEL - SeaBedDepth(s);
@@ -210,4 +219,110 @@ void main() {
   o = vec4(c, 1.);
 }`,
 });
+// No waiting in here: the picture is taken as soon as the page rests.
+if (ask.has('spray')) try { spray(); } catch (error) { console.error('LOOK-ERROR ' + error.message); }
+
+// Sea/Spray.shader's own two programs, over the picture: the mesh is a small copy of Land/Spray.cs.
+function spray() {
+  const request = new XMLHttpRequest();
+  request.open('GET', '../../Assets/Wildbrush/Features/Scenery/Resources/Sea/Spray.shader', false);
+  request.send();
+  const body = request.responseText.split('#include "Swash.hlsl"')[1].split('ENDHLSL')[0]
+    .replace(/\s*:\s*(POSITION|NORMAL|TEXCOORD\d|SV_POSITION|SV_Target)/g, '')
+    .replace(/float4 _SprayLamp;.*$/m, 'uniform vec4 _SprayLamp;').replace('float _Beacon;', 'uniform float _Beacon;')
+    .replace(/UNITY_MATRIX_V\[2\]\.xyz/g, '_Forward');
+  const [vertexPart, fragmentPart] = body.split('// How high the untorn water');
+  const head = `#include <air>
+uniform vec3 _Forward, _Right, _Up;
+uniform vec2 _Lens;
+uniform float _Quality;
+uniform vec4 _SunDisc, _MoonDisc;
+uniform sampler2D _SeaNet, _RippleMap;
+${PRELUDE}
+vec4 TransformWorldToHClip(vec3 p) { vec3 v = p - _Eye; float z = dot(v, _Forward); return vec4(dot(v, _Right) / _Lens.x, dot(v, _Up) / _Lens.y, z - .2, z); }`;
+  // UNITY_MATRIX_V's third row points back at the eye.
+  const vertex = vertexPart.replace('-_Forward', '_Forward');
+  const vs = `${head}
+${vertex}
+in vec3 aP, aN; in vec4 aCorner, aSeed, aRest;
+out vec3 vW; out vec4 vQ, vLook;
+void main() { A a; a.p = vec4(aP, 1.); a.n = aN; a.corner = aCorner; a.seed = aSeed; a.rest = aRest; V o = Vert(a); gl_Position = o.cs; vW = o.w; vQ = o.q; vLook = o.look; }`;
+  const fs = `${head}
+uniform vec4 _SprayLamp;
+uniform float _Beacon;
+struct V { vec4 cs; vec3 w; vec4 q; vec4 look; };
+// How high the untorn water${fragmentPart}
+in vec3 vW; in vec4 vQ, vLook;
+out vec4 color;
+void main() { V i; i.cs = vec4(0.); i.w = vW; i.q = vQ; i.look = vLook; color = Frag(i); }`;
+
+  const canvas = document.querySelector('canvas'), gl = canvas.getContext('webgl2');
+  const data = [], index = [];
+  let count = 0;
+  const vert = (p, n, c, s, r) => (data.push(...p, ...n, ...c, ...s, ...r), count++);
+  const quad = (a, b, c, d) => index.push(a, c, b, b, c, d);
+  const Across = 8;
+  const burst = (middle, radius, tall, seed) => {
+    const out = [-1, 0], foot = [middle[0] - radius, middle[1]];
+    const line = Array.from({ length: Across + 1 }, (_, i) => {
+      const a = Math.PI + (i / Across - .5) * Math.min(2.4, 1.3 * tall / radius);
+      return [middle[0] + Math.cos(a) * radius, middle[1] + Math.sin(a) * radius];
+    });
+    const n = [out[0], tall, out[1]];
+    const off = foot[0] < -1 ? -foot[0] - 1 : 0;
+    const s = [seed, off, 0, 1], r = [7, .92, foot[0], foot[1]];
+    for (const [kind, number] of [[2, 0], [0, 0], [0, 1]]) {
+      const start = count;
+      for (let y = 0; y <= 1; y++) for (let x = 0; x <= Across; x++) vert([line[x][0], -.78, line[x][1]], n, [x * 2 / Across - 1, y, kind, number], s, r);
+      for (let x = 0; x < Across; x++) quad(start + x, start + x + 1, start + x + Across + 1, start + x + Across + 2);
+    }
+    const flat = count;
+    for (let y = 0; y <= 1; y++) for (let x = 0; x <= Across; x++) vert([line[x][0], -.78, line[x][1]], n, [x * 2 / Across - 1, y, 1, 0], s, r);
+    for (let x = 0; x < Across; x++) quad(flat + x, flat + x + 1, flat + x + Across + 1, flat + x + Across + 2);
+    for (let i = 0; i < 30; i++) {
+      const start = count;
+      for (let k = 0; k < 4; k++) vert([foot[0], -.78, foot[1]], n, [(k & 1) * 2 - 1, (k >> 1) * 2 - 1, 3, i], s, r);
+      quad(start, start + 1, start + 2, start + 3);
+    }
+  };
+  burst([-6.5, 3], .85, 1.8, .37);
+  burst([-4, 9], .5, .9, .71);
+  for (let r = 0; r < 14; r++) {
+    for (let i = 0; i < 7; i++) {
+      const start = count;
+      for (let k = 0; k < 4; k++) vert([-1, -.78, r * 2.4 - 4], [-1, 0, 0], [(k & 1) * 2 - 1, (k >> 1) * 2 - 1, 4, i], [(r * .137) % 1, 0, 0, 1], [0, .92, -1, r * 2.4 - 4]);
+      quad(start, start + 1, start + 2, start + 3);
+    }
+  }
+
+  const program = new Program(gl, 'spray', vs, fs, { _SeaNet: extra._SeaNet, _RippleMap: extra._RippleMap, _fallback: extra._SeaNet });
+  const forward = to.map((v, i) => v - from[i]), length = Math.hypot(...forward);
+  forward.forEach((v, i) => (forward[i] = v / length));
+  const flat = Math.hypot(forward[2], forward[0]) || 1;
+  const right = [forward[2] / flat, 0, -forward[0] / flat];
+  const up = [forward[1] * right[2] - forward[2] * right[1], forward[2] * right[0] - forward[0] * right[2], forward[0] * right[1] - forward[1] * right[0]];
+  const array = gl.createVertexArray();
+  gl.bindVertexArray(array);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(index), gl.STATIC_DRAW);
+  setState(gl, { depth: false, write: false });
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.disable(gl.CULL_FACE);
+  program.use().set({
+    ...airAt(hour), _Now: Number(ask.get('time') ?? 3), _Eye: from, _Forward: forward, _Right: right, _Up: up,
+    _Lens: [Math.tan(28 * Math.PI / 180) * canvas.width / canvas.height, Math.tan(28 * Math.PI / 180)],
+    _Quality: Number(ask.get('quality') ?? 3), _NearShade: 1, _SeaNet: extra._SeaNet, _SprayLamp: [0, 0, 0, 0], _Beacon: 0,
+  });
+  let at = 0;
+  for (const [name, size] of [['aP', 3], ['aN', 3], ['aCorner', 4], ['aSeed', 4], ['aRest', 4]]) {
+    const place = gl.getAttribLocation(program.handle ?? program.program, name);
+    if (place >= 0) { gl.enableVertexAttribArray(place); gl.vertexAttribPointer(place, size, gl.FLOAT, false, 72, at); }
+    at += size * 4;
+  }
+  gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_INT, 0);
+  gl.finish(); // or the picture may be taken without this pass
+}
 </script>

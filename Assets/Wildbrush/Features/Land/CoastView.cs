@@ -22,6 +22,7 @@ namespace Wildbrush.Land
         private bool cliffs;
         private WorldData world;
         private readonly RippleField ripples;
+        private readonly Spray spray;
         /// <summary>Painted ground as three weights; made when the first paint appears.</summary>
         private Texture2D ground;
         private Color32[] groundPixels;
@@ -36,12 +37,14 @@ namespace Wildbrush.Land
             Shader.SetGlobalFloat("_Quality", Scenery.Quality.Step);
             Shader.SetGlobalTexture("_SeaNet", Net());
             ripples = RippleField.Make();
+            spray = Spray.Make();
         }
 
         public void Load(WorldData next)
         {
             world = next;
             ripples.Show(next);
+            spray.Show(next);
             version = -1;
             cliffs = false;
             for (int i = 0; i < pixels.Length; i++)
@@ -70,6 +73,7 @@ namespace Wildbrush.Land
             float wide = Mathf.Max(area.MaxX - area.MinX, area.MaxZ - area.MinZ);
             if (wide < 8f) ripples.Splash((area.MinX + area.MaxX) * .5f, (area.MinZ + area.MaxZ) * .5f, .7f, .03f);
             if (shore) Open(moved);
+            spray.Changed();
             Ground(Index(area.MinX - 1), Index(area.MinZ - 1), Index(area.MaxX + 1), Index(area.MaxZ + 1));
             if (dry || shore)
             {
