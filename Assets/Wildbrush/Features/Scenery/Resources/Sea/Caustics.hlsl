@@ -44,7 +44,10 @@ float3 CausticsAt(float2 p, float depth, float d)
         float hair = SeaNet(q.yx * 7.9 - warp * .8 - _Now * .006, 1.343).r;
         light += float3(.20, .20, .15) * near_ * (pow(1. - smoothstep(.0, .16, fine), 2.) * .55 + pow(1. - smoothstep(.0, .11, hair), 2.) * .22);
     }
-    return light * fade * lerp(1., .35, _Night);
+    // Away from the sun the net is half as bright, and greyer.
+    float2 from = p - _WorldSpaceCameraPos.xz;
+    float away = smoothstep(-.2, .6, AirX(normalize(float3(from.x, -.3, from.y))));
+    return light * lerp(float3(1., 1., 1.), float3(.44, .48, .56), away) * fade * lerp(1., .35, _Night);
 }
 
 float3 CausticsOver(float3 c, float3 w, float shore)
