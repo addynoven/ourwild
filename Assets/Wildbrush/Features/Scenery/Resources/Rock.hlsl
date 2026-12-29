@@ -131,15 +131,23 @@ float3 RockMarks(float3 c, float2 s, float2 toSun, float lit, float steep, float
         float chip = smoothstep(.46, .54, frac(t.y * 3.7)) * chips * there;
         float edge = min(.2, 2.5 * px / size + .05), rim = smoothstep(edge, edge * .4, t.x);
         float side = dot(t.zw, toSun);
-        tone += (t.y - .5) * chips * there;
+        tone += (t.y - .5) * chips * there * .45;
+        // Only some of the lower and upper edges catch the light, so no chip is ringed.
+        chip *= step(abs(t.z) * 1.3, abs(t.w)) * smoothstep(.52, .66, ns(s * float2(1.3, 2.9) + float(i) * 5.));
         rimUp = max(rimUp, smoothstep(.05, .2, side) * rim * chip);
         rimDown = max(rimDown, smoothstep(-.05, -.2, side) * rim * chip);
-        crack = max(crack, smoothstep(px * 1.6 / size + .012, px * .4 / size, t.x) * smoothstep(.54, .68, mid + fray * .35) * there * gather * (1. - .3 * float(i)));
         if (i == 1) seam = smoothstep(.2, .05, t.x);
         chips = max(chips * smoothstep(.62, .22, t.x), .8 * step(.8, t.y));
         q = float2(q.x * .6 + q.y * .8, q.y * .6 - q.x * .8);
         size *= .3;
     }
+    // Cracks run with the beds and up the columns, in broken stretches of uneven width: never round a cell.
+    float by = (s.y + (ns(s * float2(.8, 1.1)) - .5) * .4) / .6, cx = (s.x + (ns(s * float2(1.2, .7) + 9.) - .5) * .35) / .8;
+    float bi = floor(by), ci = floor(cx);
+    float bw = .002 + .022 * ns(float2(s.x * 2.3, bi * 3.7)), cw = .002 + .02 * ns(float2(s.y * 2.1, ci * 5.3));
+    float bedLine = smoothstep(bw + px, bw * .3, abs(by - bi - .5) * .6) * smoothstep(.52, .64, ns(float2(s.x * 1.5 + bi * 7.3, bi * 3.1)));
+    float colLine = smoothstep(cw + px, cw * .3, abs(cx - ci - .5) * .8) * smoothstep(.62, .74, ns(float2(s.y * 1.2 + ci * 5.1, ci * 2.7)));
+    crack = max(bedLine, colLine) * lerp(.55, 1., gather);
     float3 mark = c * (tone > 0. ? lerp(float3(1., 1., 1.), float3(1.26, 1.23, 1.22), saturate(tone * .7))
                                  : lerp(float3(1., 1., 1.), float3(.66, .68, .82), saturate(-tone * .7)));
     mark = lerp(mark, mark * 1.24 + float3(.03, .025, .035) * lit, rimUp * (.3 + .3 * lit));
