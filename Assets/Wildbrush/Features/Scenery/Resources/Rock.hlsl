@@ -42,6 +42,15 @@ float3 RockInk(float pal, int i)
     return float3(.18,.17,.33);
 }
 
+// Noon, told by the hour's green land tint (the light's own height never changes). Rose and ochre belong to a
+// low sun; at noon the lit rock turns from beige toward grey-violet.
+float RockHigh() { return smoothstep(.01, .05, _LandTint.g - _LandTint.r) * saturate(1. - _Night); }
+float RockLowSun() { return 1. - .6 * RockHigh(); }
+float3 RockNoon(float3 c, float key)
+{
+    return c * lerp(float3(1., 1., 1.), float3(.91, .89, .98), RockHigh() * smoothstep(.1, .5, key));
+}
+
 // Three planes of value with a warm and a cool run through each. v: how much light; warm: 0 to 1.
 float3 RockWash(float pal, float v, float warm)
 {
@@ -82,12 +91,130 @@ float3 RockWeather(float3 c, float3 w, float up, float lit, float2 dab)
     return lerp(c, c * float3(.55, .82, .9), smoothstep(0., -.9, height));
 }
 
+// Irregular cells, one to a unit: x distance to the border, y the cell's random, zw from its middle to here.
+float4 RockCells(float2 q)
+{
+    float2 i0 = floor(q), off = float2(0., 0.), own = float2(0., 0.);
+    float d1 = 9., d2 = 9.;
+    for (int y = -1; y <= 1; y++)
+        for (int x = -1; x <= 1; x++)
+        {
+            float2 i = i0 + float2(float(x), float(y));
+            float2 e = q - i - float2(Hash21(int2(i) + int2(131, 7)), Hash21(int2(i) + int2(17, 211)));
+            float d = dot(e, e);
+            if (d < d1) { d2 = d1; d1 = d; off = e; own = i; }
+            else if (d < d2) d2 = d;
+        }
+    return float4(sqrt(d2) - sqrt(d1), Hash21(int2(own) + int2(3, 149)), off);
+}
+
+// Stone seen from close by: chips on chips with cracks along their borders, seepage down the walls, lichen on a
+// few dry faces, olive weed and barnacles at the waterline. All of it fades with distance and the lowest
+// quality step draws none. s: metres on the face's plane (y up on walls); toSun: the sun on that plane;
+// height: above the water; px: metres a pixel spans; own: the face's random.
+float3 RockMarks(float3 c, float2 s, float2 toSun, float lit, float steep, float height, float px, float own)
+{
+    float seen = smoothstep(.022, .008, px) * step(.5, _Quality);
+    if (seen <= 0.) return c;
+    float wide = ns(s * .11 + 3.), mid = ns(s * .43 + 17.), fray = ns(s * 9.) - .5;
+    // Most of a quiet face stays calm; the marks gather in places.
+    float gather = smoothstep(.40, .62, wide * .55 + mid * .45);
+    float2 bend = float2(ns(s * 1.9), ns(s * 1.9 + 41.)) - .5;
+    float tone = 0., rimUp = 0., rimDown = 0., crack = 0., seam = 0.;
+    float size = .9, chips = lerp(.3, 1., gather);
+    float2 q = s;
+    for (int i = 0; i < 3; i++)
+    {
+        float there = smoothstep(5., 16., size / px) * step(float(i), _Quality);
+        if (there <= 0.) break;
+        float4 t = RockCells((q + bend * .5 * size) * float2(1., .7) / size + float(i) * 7.3);
+        float chip = smoothstep(.46, .54, frac(t.y * 3.7)) * chips * there;
+        float edge = min(.2, 2.5 * px / size + .05), rim = smoothstep(edge, edge * .4, t.x);
+        float side = dot(t.zw, toSun);
+        tone += (t.y - .5) * chips * there;
+        rimUp = max(rimUp, smoothstep(.05, .2, side) * rim * chip);
+        rimDown = max(rimDown, smoothstep(-.05, -.2, side) * rim * chip);
+        crack = max(crack, smoothstep(px * 1.6 / size + .012, px * .4 / size, t.x) * smoothstep(.54, .68, mid + fray * .35) * there * gather * (1. - .3 * float(i)));
+        if (i == 1) seam = smoothstep(.2, .05, t.x);
+        chips = max(chips * smoothstep(.62, .22, t.x), .8 * step(.8, t.y));
+        q = float2(q.x * .6 + q.y * .8, q.y * .6 - q.x * .8);
+        size *= .3;
+    }
+    float3 mark = c * (tone > 0. ? lerp(float3(1., 1., 1.), float3(1.26, 1.23, 1.22), saturate(tone * .7))
+                                 : lerp(float3(1., 1., 1.), float3(.66, .68, .82), saturate(-tone * .7)));
+    mark = lerp(mark, mark * 1.24 + float3(.03, .025, .035) * lit, rimUp * (.3 + .3 * lit));
+    mark *= 1. - float3(.28, .27, .17) * rimDown * .85;
+    mark = lerp(mark, mark * float3(.46, .46, .64), crack * .6);
+
+    // Seepage leaves a ledge here and there and runs down in a tongue that narrows and wavers.
+    if (steep > 0.)
+    {
+        float2 u = float2(s.x + (mid - .5) * .16 + fray * .03, -(s.y + (wide - .5) * .5)) / float2(.62, 1.74);
+        float2 i = floor(u);
+        float h = Hash21(int2(i) + int2(23, 5)), h2 = Hash21(int2(i) + int2(61, 37)), h3 = Hash21(int2(i) + int2(11, 89));
+        float2 e = (u - i - float2(.3 + .4 * h2, .04)) * float2(.62, 1.74);
+        float along = e.y / lerp(.35, 1.5, h3);
+        float thick = lerp(.02, .14, frac(h2 * 17.) * frac(h3 * 13.)) * sqrt(max(1. - along, 0.)) * (1. + fray);
+        float drip = step(h, .5) * smoothstep(thick + px, thick - px, abs(e.x)) * smoothstep(0., .03, e.y) * smoothstep(1., .55, along);
+        mark *= lerp(float3(1., 1., 1.), float3(.70, .70, .76), drip * steep * smoothstep(.1, .5, height) * .85);
+    }
+
+    // Lichen rosettes on a few dry faces.
+    float dry = smoothstep(.5, 1.1, height) * step(.55, frac(own * 7.31 + wide));
+    if (dry > 0.)
+    {
+        float4 big = RockCells(s / .34 + 29.);
+        float r = (.2 + .16 * frac(big.y * 40.)) * (1. + (ns(s * 23.) - .5) * .7 + fray * .4);
+        float at = length(big.zw) / r, soft = px / (.34 * r);
+        float there = smoothstep(1. + soft, 1. - soft, at) * smoothstep(.62, .66, frac(big.y * 5.3)) * smoothstep(.45, .6, mid) * smoothstep(6., 18., .34 / px);
+        float kind = frac(big.y * 23.);
+        float3 hue = kind < .5 ? float3(.56, .63, .55) : kind < .83 ? float3(.73, .73, .68) : float3(.70, .50, .33);
+        hue *= lerp(.45, 1.05, lit) * lerp(.85, 1.1, smoothstep(.45, .85, at));
+        mark = lerp(mark, hue, there * dry * .72);
+    }
+
+    // Olive weed about the waterline, barnacles crowding in its seams.
+    float tidal = smoothstep(.75, .2, height + (mid - .5) * .9) * smoothstep(-.9, -.4, height);
+    if (tidal > 0.)
+    {
+        float fuzz = ns(float2(s.x * 23., s.y * 9.));
+        mark = lerp(mark, mark * float3(.72, .82, .50), smoothstep(.48, .60, mid * .5 + fuzz * .5) * tidal * .75);
+        float band = smoothstep(-.25, .1, height) * smoothstep(.62, .3, height + (wide - .5) * .5) * max(seam, smoothstep(.55, .7, mid));
+        float shells = band * smoothstep(3., 7., .045 / px);
+        if (shells > 0.)
+        {
+            float4 shell = RockCells(s / .045);
+            float g = frac(shell.y * 31.), r = .22 + .3 * g * g, d = length(shell.zw) / r, soft = 1.2 * px / (.045 * r);
+            float live = shells * step(.45, shell.y);
+            float3 cone = float3(.66, .66, .66) * lerp(.5, 1.05, lit) * lerp(.8, 1.2, smoothstep(-.1, .1, dot(shell.zw, toSun)));
+            cone *= 1. - .45 * smoothstep(.4, .2, d);
+            mark = lerp(mark, cone, smoothstep(1. + soft, 1. - soft, d) * live * .9);
+        }
+    }
+    return lerp(c, mark, seen);
+}
+
+// Below 0 where a bite is missing from the outline. facing: how squarely the eye sees the stone here;
+// edge: metres to the facet's border; far: metres to the eye (pixel size is no guide on a grazing face). Flat faces stay flat: only their borders give way.
+float RockNotch(float3 w, float facing, float edge, float kind, float far)
+{
+    float near = smoothstep(14., 7., far) * step(.5, _Quality);
+    if (near <= 0. || (kind > 1.5 && kind < 2.5)) return 1.;
+    // The far side of the stone must not fill the bite. (facing is signed here.)
+    if (facing < 0.) return -1.;
+    if (kind > .5 && edge > .09) return 1.;
+    float2 at = w.xz + w.y * float2(.71, -.63);
+    float notch = smoothstep(.54, .72, ns(at * 6.5)) + .6 * smoothstep(.55, .75, ns(at.yx * 17. + 9.));
+    return facing - notch * near * .11;
+}
+
 // A loose or standing stone, from Crag.shader. n: smooth normal, f: the facet's, uv: metres along the face,
 // paint: distance to the facet's border (m), random per facet, outline number, openness of the creases.
 // kind: 0 water-worn, 1 cut, 2 grass, 3 wall. tone: the rock's own number; width in metres.
 float3 CragPaint(float3 w, float3 n, float3 f, float2 uv, float4 paint, float kind, float tone, float width)
 {
     float3 sun = _LightDir.xyz;
+    float px = length(fwidth(w)) * .7;
     float2 dab = RockDabs(uv * 1.1 + tone * 7.);
     float face = paint.y;
     if (kind > 1.5 && kind < 2.5 && RockHeight(w.y) + (dab.x - .5) * .2 > .35)
@@ -105,7 +232,7 @@ float3 CragPaint(float3 w, float3 n, float3 f, float2 uv, float4 paint, float ki
     float v = max(key, fill * .5) * 1.05 + .02 + (dab.x - .5) * .24 + (face - .5) * .42;
     v -= (1. - paint.w) * .36;
     v += n.y * .08;
-    float warm = smoothstep(.34, .78, key + (dab.y - .5) * .4);
+    float warm = smoothstep(.34, .78, key + (dab.y - .5) * .4) * RockLowSun();
     float3 c = RockWash(RockPalette(w), v, warm);
     c *= .93 + .14 * dab.y;
     if (_Quality > .5)
@@ -124,6 +251,12 @@ float3 CragPaint(float3 w, float3 n, float3 f, float2 uv, float4 paint, float ki
     c *= 1. - .18 * chip * smoothstep(0., -.3, n.y - f.y);
     // Blue-violet in what the sun does not reach.
     c *= lerp(float3(.86, .88, 1.07), float3(1.01, 1.0, 1.0), smoothstep(-.1, .35, key));
+    c = RockNoon(c, key);
+    float3 a = abs(f);
+    bool top = a.y > max(a.x, a.z), sideways = a.x > a.z;
+    float2 s = top ? w.xz : sideways ? w.zy : w.xy;
+    float2 toSun = top ? sun.xz : sideways ? sun.zy : sun.xy;
+    c = RockMarks(c, s, toSun, smoothstep(-.05, .35, key), top ? 0. : 1., RockHeight(w.y), px, face + tone);
     return RockWeather(c, w, lerp(f.y, n.y, .5), saturate(key), dab);
 }
 
@@ -184,6 +317,7 @@ float3 RockPush(float3 p, float3 n)
 float3 RockFace(float3 w, float3 n)
 {
     float3 sun = _LightDir.xyz;
+    float px = length(fwidth(w)) * .7;
     float2 slope = -n.xz / max(n.y, .12);
     float bed;
     float4 b = RockBlock(w, slope, bed);
@@ -200,7 +334,7 @@ float3 RockFace(float3 w, float3 n)
     float key = dot(f, sun), fill = dot(f, normalize(float3(.62, .45, -.62)));
     float v = max(key, fill * .55) + .04 + (dab.x - .5) * .3 + (b.w - .5) * .12 * (1. - calm);
     // Rose and ochre only where the low sun strikes.
-    float warm = smoothstep(.34, .78, key + (dab.y - .5) * .4);
+    float warm = smoothstep(.34, .78, key + (dab.y - .5) * .4) * RockLowSun();
     float pal = RockPalette(w);
     float3 c = RockWash(pal, v, warm);
     c *= .93 + .14 * dab.y;
@@ -221,6 +355,11 @@ float3 RockFace(float3 w, float3 n)
         c = lerp(c, c * float3(.90, .78, .72), smoothstep(.16, .05, strata) * smoothstep(.5, .7, dab.y) * .6);
     }
     c *= lerp(float3(.87, .89, 1.07), float3(1.01, 1.0, 1.0), smoothstep(-.15, .35, key));
+    c = RockNoon(c, key);
+    // The plane follows the column, not the pixel, so the marks do not swim on a curving wall.
+    float2 plane = abs(n.x) > abs(n.z) ? float2(w.z, w.y) : float2(w.x, w.y);
+    float2 toSun = abs(n.x) > abs(n.z) ? sun.zy : sun.xy;
+    c = RockMarks(c, plane, toSun, lit, 1., RockHeight(w.y), px, b.w);
     return RockWeather(c, w, n.y + lip * .25 - .08, saturate(key), dab);
 }
 

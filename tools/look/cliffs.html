@@ -21,6 +21,7 @@ try {
 #define float4 vec4
 #define int2 ivec2
 #define lerp mix
+#define clip(x) if ((x) < 0.) discard
 #define frac fract
 #define saturate(x) clamp(x, 0., 1.)
 uniform float _Quality;
@@ -106,6 +107,7 @@ void main() { vec2 s = vUv * 2. - 1.; o = vec4(SkyColor(normalize(_Forward + _Ri
     }
   mesh(program('land', `
 #include <air>
+#define fwidth(x) (x)
 #include <rock>
 ${CAMERA.replace('uniform vec3 _Eye, ', 'uniform vec3 ')}
 layout(location = 0) in vec3 p; layout(location = 1) in vec3 nn; layout(location = 2) in float shore;
@@ -137,6 +139,7 @@ in vec3 vW, vN; in vec2 vUv; in vec4 vPaint, vFacet, vOwn; out vec4 o;
 void main() {
   vec3 nn = normalize(vN), f = normalize(vFacet.xyz);
   if (vFacet.w > 1.5 && vFacet.w < 2.5 && dot(nn, _Eye - vW) < 0.) nn = -nn;
+  clip(RockNotch(vW, dot(nn, normalize(_Eye - vW)), vPaint.x, vFacet.w, distance(_Eye, vW)));
   vec3 c = CragPaint(vW, nn, f, vUv, vPaint, vFacet.w, vOwn.x, vOwn.z);
   o = vec4(Fogged(Foreground(c, vW), vW), 1.);
 }`), window.ROCKS.v, [3, 3, 2, 4, 4, 4], window.ROCKS.i);
