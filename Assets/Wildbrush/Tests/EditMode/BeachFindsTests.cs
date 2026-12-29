@@ -196,6 +196,21 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void TheBaysHighWaterLineIsStrewnBesideTheWalker()
+        {
+            WorldData world = Bay.Make();
+            // Where the picture of the line stands, and on the wave line itself.
+            foreach (float back in new[] { -2.5f, -5f })
+            {
+                float x = -30f;
+                while (x < 100f && world.Shore(x, -5f) < back) x += .25f;
+                List<Find> near = BeachFinds.Around(world, x, -5f, 8f);
+                Assert.GreaterOrEqual(near.Count, 12, "walker " + back + " m inland");
+                foreach (Find find in near) Assert.Greater(BeachFinds.Top(find.Kind, find.Size), .04f, find.Kind.ToString());
+            }
+        }
+
+        [Test]
         public void AroundFarAwayHasNothing()
         {
             Assert.AreEqual(0, BeachFinds.Around(Beach(), -150f, -150f, 5f).Count);

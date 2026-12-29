@@ -16,13 +16,15 @@ namespace Wildbrush.Land
     {
         public const float PatchSize = 24f, Keep = 40f, Drop = 52f;
         private const int Side = (int)(WorldData.Size / PatchSize) + 1;
-        private const float Spill = 2f;
+        private const float Spill = 2f, GrowTime = 1.2f;
 
         private sealed class Patch
         {
             public GameObject Root;
             public readonly List<Mesh> Meshes = new List<Mesh>();
             public bool Stale = true, Built;
+            /// <summary>Still growing in: how far it is, 0 to 1, and the height it grows from.</summary>
+            public float Grown = 1f, From;
         }
 
         private readonly Kit kit;
@@ -86,7 +88,22 @@ namespace Wildbrush.Land
                     best = i;
                 }
             }
-            if (best >= 0) Build(best);
+            if (best >= 0)
+            {
+                // A patch coming into reach grows in; one only painted again is there at once.
+                bool fresh = !patches[best].Built;
+                Build(best);
+                if (fresh) patches[best].Grown = 0f;
+            }
+            foreach (Patch patch in patches)
+            {
+                if (patch.Root == null || patch.Grown >= 1f && patch.Root.transform.localScale.y >= 1f) continue;
+                patch.Grown = Mathf.Min(1f, patch.Grown + Time.deltaTime / GrowTime);
+                float s = Mathf.Max(.01f, Mathf.SmoothStep(0f, 1f, patch.Grown));
+                // Up out of the sand: scaled in height about the patch's own ground.
+                patch.Root.transform.localScale = new Vector3(1f, s, 1f);
+                patch.Root.transform.localPosition = new Vector3(0f, patch.From * (1f - s), 0f);
+            }
         }
 
         /// <summary>Whether a find is kept at this quality step: see <see cref="BeachFinds.Keeps"/>.</summary>
@@ -124,12 +141,16 @@ namespace Wildbrush.Land
             var shade = new List<Vector3>();
             var uvs = new List<Vector2>();
             var tris = new List<int>();
+            float ground = 0f;
+            int count = 0;
             // A patch's finds are those in its own square; the circle reaches its corners and a little more.
             foreach (Find find in BeachFinds.Around(world, c.x, c.y, PatchSize * .71f + 1f))
             {
                 if (find.X < x0 || find.X >= x0 + PatchSize || find.Z < z0 || find.Z >= z0 + PatchSize) continue;
                 if (!Keeps(find, Quality.Step)) continue;
-                Vector3 at = new Vector3(find.X, world.Height(find.X, find.Z), find.Z);
+                Vector3 at = new Vector3(find.X, world.Height(find.X, find.Z) + BeachFinds.Lift, find.Z);
+                ground += at.y;
+                count++;
                 BeachModels.Add(find.Kind == FindKind.Driftwood ? wood : paint, find.Kind, find.Variant, at, find.Turn, find.Size, find.Tint);
                 Blob(shade, uvs, tris, find);
             }
@@ -148,6 +169,8 @@ namespace Wildbrush.Land
             }
             patch.Stale = false;
             patch.Built = true;
+            patch.From = count > 0 ? ground / count : 0f;
+            patch.Grown = 1f;
         }
 
         private void Show(Patch patch, string name, Mesh mesh, Material material)
