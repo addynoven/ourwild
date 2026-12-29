@@ -193,6 +193,16 @@ namespace Wildbrush.Studio
                     c.Polygon(new[] { V(32, 3), V(45, 22), V(38, 21), V(50, 38), V(41, 37), V(55, 52), V(9, 52), V(23, 37), V(14, 38), V(26, 21), V(19, 22) }, w);
                     c.Rect(29, 50, 6, 12, w);
                     break;
+                case "bush":
+                    c.Ellipse(20, 42, 16, 14, 0, w);
+                    c.Ellipse(44, 42, 16, 14, 0, w);
+                    c.Ellipse(32, 30, 17, 16, 0, w);
+                    c.Line(V(6, 57), V(58, 57), 4, w);
+                    break;
+                case "plant":
+                    for (int i = -2; i <= 2; i++)
+                        c.Curve(V(32, 58), V(32 + i * 6, 24), V(32 + i * 14, 16 + i * i * 6), 4, w);
+                    break;
                 case "flower":
                     for (int i = 0; i < 5; i++)
                     {

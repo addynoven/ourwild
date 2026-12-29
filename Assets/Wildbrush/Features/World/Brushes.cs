@@ -133,9 +133,18 @@ namespace Wildbrush.World
     internal sealed class ThingBrush : Brush
     {
         public override ToolKind Kind => ToolKind.Thing;
-        public override bool Drags => false;
+        /// <summary>Plants are strewn by dragging; everything else is one click, one thing.</summary>
+        public override bool Drags => true;
         public override float Ring(Tool tool, float radius) => ThingRules.Of(tool.Thing).Ring;
         public override Area Begin(Dab dab) => dab.Painting.Place(dab.X, dab.Z);
+        public override void Cell(Dab dab, int x, int z) { }
+
+        public override void After(Dab dab, ref Area area)
+        {
+            // The area a dab starts with is the brush's; only what was planted changes.
+            area = new Area();
+            if (Planting.Is(dab.Tool.Thing)) Planting.Drag(dab, dab.Tool.Thing, ref area);
+        }
     }
 
     internal sealed class EraseBrush : Brush

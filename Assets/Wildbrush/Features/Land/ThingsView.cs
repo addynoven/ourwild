@@ -28,7 +28,9 @@ namespace Wildbrush.Land
             for (int i = 0; i < world.Things.Count; i++)
             {
                 Thing t = world.Things[i];
-                var s = new Shown { At = i, Root = new GameObject(t.Kind.ToString()), Look = ThingLook.Of(t.Kind) };
+                ThingLook look = ThingLook.Of(t.Kind);
+                if (!look.Staged) continue;
+                var s = new Shown { At = i, Root = new GameObject(t.Kind.ToString()), Look = look };
                 s.Root.transform.SetParent(root, false);
                 shown.Add(s);
                 s.Look.Show(stage, s, t);

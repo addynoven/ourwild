@@ -111,6 +111,91 @@ namespace Wildbrush.Scenery.Paint
         }
 
         /// <summary>The same pine seen from above: rings of drooping boughs round the tip.</summary>
+        /// <summary>A birch in the pines' manner: a pale barked trunk, boughs that hang, small leaves.</summary>
+        public static Canvas Birch(int seed)
+        {
+            var x = new Canvas(640, 1536);
+            var r = new Lcg(seed);
+            const float cx = 320, top = 90, bot = 1530;
+            float lean = r.Range(-34, 34);
+            float Tx(float t) => cx + lean * Mathf.Sin(t * 2.4f) + 9 * Mathf.Sin(t * 8 + seed);
+            float Y(float t) => bot + (top - bot) * t;
+
+            void Trunk()
+            {
+                for (int i = 0; i < 260; i++)
+                {
+                    float t = i / 270f, w = 15 * Mathf.Pow(1 - t, .7f) + 2f;
+                    x.Rect(Tx(t) - w, Y(t) - 7, w * 2, 8, Mix(112, 112, 148, 150, 146, 172, r.Next()));
+                    float side = .5f + .12f * Mathf.Sin(i * .08f + seed);
+                    x.Rect(Tx(t) - w, Y(t) - 7, w * side, 8, Rgb(232, 196, 184, .8f));
+                }
+                for (int i = 0; i < 90; i++)
+                {
+                    float t = r.Range(0, .8f), w = 15 * Mathf.Pow(1 - t, .7f) + 2f, at = r.Range(-.9f, .5f) * w;
+                    x.Line(V(Tx(t) + at, Y(t)), V(Tx(t) + at + r.Range(.3f, .9f) * w, Y(t) + r.Range(-2, 2)), r.Range(2.5f, 5.5f), Rgb(38, 34, 62, .85f));
+                }
+            }
+
+            void Leaves(Vector2 at, float spread, int many, float lit)
+            {
+                for (int i = 0; i < many; i++)
+                {
+                    float a = r.Next() * Mathf.PI * 2, far = Mathf.Sqrt(r.Next()) * spread;
+                    float px = at.x + Mathf.Cos(a) * far, py = at.y + Mathf.Sin(a) * far * .8f;
+                    Color c = Mix(40, 70, 70, 128, 132, 82, r.Next());
+                    if (r.Next() < lit) c = Lerp255(c, Rgb(222, 170, 104), r.Range(.35f, .75f));
+                    c.a = .96f;
+                    x.Ellipse(px, py, r.Range(5, 9), r.Range(3, 6), r.Range(-.9f, .9f), c);
+                }
+            }
+
+            Trunk();
+            const int n = 30;
+            for (int i = 0; i < n; i++)
+            {
+                float t = .28f + .7f * (i + r.Next() * .8f) / n, d = i % 2 == 0 ? -1 : 1;
+                float q = (t - .28f) / .72f;
+                float l = (60 + 190 * Mathf.Sin(Mathf.PI * (.18f + .8f * q))) * r.Range(.6f, 1.1f);
+                var from = V(Tx(t), Y(t));
+                var end = V(Tx(t) + d * l, Y(t) - l * r.Range(.02f, .45f));
+                var bend = V(Tx(t) + d * l * .45f, Y(t) - l * .55f);
+                x.Curve(from, bend, end, r.Range(2.5f, 5f) * (1 - q * .5f), Rgb(52, 44, 72));
+                float lit = d < 0 ? .55f : .18f;
+                for (int k = 1; k <= 4; k++)
+                {
+                    float f = k / 4f, hang = r.Range(20, 95) * (1 - q * .5f);
+                    Vector2 p = (from * (1 - f) + bend * f) * (1 - f) + (bend * (1 - f) + end * f) * f;
+                    var tip = V(p.x + d * r.Range(4, 26), p.y + hang);
+                    x.Line(p, tip, 1.4f, Rgb(52, 44, 72, .7f));
+                    Leaves(p, 26, 22, lit);
+                    Leaves(tip, 20, 12, lit);
+                }
+            }
+            Leaves(V(Tx(1), Y(1) + 26), 44, 90, .4f);
+            return x;
+        }
+
+        public static Canvas BirchTop(int seed)
+        {
+            var x = new Canvas(512, 512);
+            var r = new Lcg(seed * 7 + 3);
+            for (int clump = 0; clump < 46; clump++)
+            {
+                float a = r.Next() * Mathf.PI * 2, far = Mathf.Sqrt(r.Next()) * 200;
+                float cx = 256 + Mathf.Cos(a) * far, cy = 256 + Mathf.Sin(a) * far;
+                for (int i = 0; i < 46; i++)
+                {
+                    float b = r.Next() * Mathf.PI * 2, near = Mathf.Sqrt(r.Next()) * 46;
+                    Color c = Mix(40, 70, 70, 128, 132, 82, r.Next());
+                    if (cx < 230 && r.Next() < .4f) c = Lerp255(c, Rgb(222, 170, 104), .5f);
+                    c.a = .96f;
+                    x.Ellipse(cx + Mathf.Cos(b) * near, cy + Mathf.Sin(b) * near, r.Range(6, 11), r.Range(4, 7), r.Range(-.9f, .9f), c);
+                }
+            }
+            return x;
+        }
+
         public static Canvas PineTop(int seed)
         {
             var x = new Canvas(512, 512);
