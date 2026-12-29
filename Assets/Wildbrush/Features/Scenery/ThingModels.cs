@@ -135,6 +135,23 @@ namespace Wildbrush.Scenery
                     m.Add(p, n, color, new Vector2(t * 1.6f, j / (float)around * 3f));
                 }
             }
+            // Close both ends.
+            foreach (int end in new[] { 0, along })
+            {
+                int row = start + end * (around + 1), middle = m.Vertices;
+                float t = end / (float)along;
+                var face = end == 0 ? Vector3.back : Vector3.forward;
+                m.Add(new Vector3(0, Sheer(t) * tall + lift, (t - .5f) * Long * wide), face, color, Vector2.zero);
+                int first = m.Vertices;
+                for (int j = 0; j <= around; j++)
+                {
+                    float a = j / (float)around * 2f - 1f, q = Mathf.Abs(a);
+                    float b = Mathf.Max(.015f, Beam(t)), top = Sheer(t), low = -.18f + .32f;
+                    m.Add(new Vector3(Mathf.Sign(a) * b * Mathf.Pow(q, .62f) * wide, (low + (top - low) * Mathf.Pow(q, 2.1f)) * tall + lift,
+                        (t - .5f) * Long * wide), face, color, new Vector2(j / (float)around, 0));
+                }
+                for (int j = 0; j < around; j++) m.Triangle(middle, first + j, first + j + 1);
+            }
             for (int i = 0; i < along; i++)
             for (int j = 0; j < around; j++)
             {
@@ -158,6 +175,9 @@ namespace Wildbrush.Scenery
                     var b = new Vector3(side * Beam(t2), Sheer(t2), (t2 - .5f) * Long);
                     Log(m, a, b, .045f, C(.82f, .70f, .56f), -1f, 6);
                 }
+            // Floor boards, above the water line, so that no water shows inside.
+            for (int i = -2; i <= 2; i++)
+                Box(m, new Vector3(i * .17f, .005f, 0), new Vector3(.16f, .03f, 2.3f - Mathf.Abs(i) * .22f), Quaternion.identity, C(.56f, .40f, .32f));
             foreach (float z in new[] { -.95f, -.05f, .9f })
                 Box(m, new Vector3(0, .25f, z), new Vector3(1.22f - Mathf.Abs(z) * .24f, .06f, .26f), Quaternion.identity, C(.72f, .52f, .40f));
             return m.Build();
@@ -274,7 +294,7 @@ namespace Wildbrush.Scenery
             var colors = new List<Color>();
             var uvs = new List<Vector2>();
             var indices = new List<int>();
-            var warm = new Color(1f, .84f, .58f, .5f);
+            var warm = new Color(1f, .84f, .58f, .65f);
             foreach (float way in new[] { -1f, 1f })
             foreach (Vector3 across in new[] { Vector3.up, Vector3.forward })
             {

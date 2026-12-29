@@ -39,7 +39,7 @@ namespace Wildbrush.Land
             for (int i = 0; i < pixels.Length; i++)
             {
                 pixels[i] = default;
-                shown[i] = -128;
+                shown[i] = -96;
             }
             Cliffs(0, 0, N - 1, N - 1);
             Shore(out _, out _);
@@ -98,7 +98,7 @@ namespace Wildbrush.Land
             for (int x = 0; x < N; x++, i++)
             {
                 float d = any ? coast.Cell(x, z) : -Coast.Far;
-                var quarters = (sbyte)Mathf.Clamp(Mathf.RoundToInt(d * 4f), -127, 127);
+                var quarters = (sbyte)Mathf.Clamp(Mathf.RoundToInt(d * 4f), -96, 96);
                 if (quarters == shown[i]) continue;
                 shown[i] = quarters;
                 pixels[i].r = (byte)Mathf.Clamp(Mathf.RoundToInt((d / 32f + .5f) * 255f), 0, 255);

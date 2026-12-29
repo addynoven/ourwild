@@ -120,11 +120,21 @@ namespace Wildbrush.World
             for (int i = 0; i < distance.Length; i++)
                 distance[i] = inSea[i] > 0f ? inSea[i] - .5f : .5f - onLand[i];
             Soften();
+            var raw = new float[Around];
             for (int a = 0; a < Around; a++)
             {
                 double turn = a * Math.PI * 2 / Around;
                 int x = (int)(Math.Sin(turn) * (Rim - 2f) + WorldData.Half), z = (int)(Math.Cos(turn) * (Rim - 2f) + WorldData.Half);
-                Horizon[a] = Noise.Smooth(-6f, 3f, distance[z * N + x]);
+                raw[a] = Noise.Smooth(-6f, 3f, distance[z * N + x]);
+            }
+            // The far woods taper towards the sea; a narrow gap must not leave a lone pillar of them.
+            const int spread = 9;
+            for (int a = 0; a < Around; a++)
+            {
+                float sum = 0f;
+                for (int k = -spread; k <= spread; k++)
+                    sum += raw[(a + k + Around) % Around] * (spread + 1 - Math.Abs(k));
+                Horizon[a] = sum / ((spread + 1) * (spread + 1));
             }
             Version++;
         }

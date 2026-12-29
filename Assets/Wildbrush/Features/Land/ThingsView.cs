@@ -95,7 +95,7 @@ namespace Wildbrush.Land
                 {
                     float seed = s.At * 2.1f;
                     s.Root.transform.SetPositionAndRotation(
-                        new Vector3(t.X, WorldData.WaterLevel - .02f + Mathf.Sin(now * 1.3f + seed) * .03f, t.Z),
+                        new Vector3(t.X, WorldData.WaterLevel + .07f + Mathf.Sin(now * 1.3f + seed) * .03f, t.Z),
                         Quaternion.Euler(Mathf.Sin(now * .9f + seed) * .9f, t.Yaw, Mathf.Sin(now * 1.1f + seed * 3f) * 1.6f));
                     bool held = rowing == s.At + 1;
                     float turn = stroke * Mathf.PI * 2f;

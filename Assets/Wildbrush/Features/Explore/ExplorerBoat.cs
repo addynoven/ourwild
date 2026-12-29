@@ -6,7 +6,7 @@ namespace Wildbrush.Explore
     /// <summary>Rowing: slow and heavy, in strokes. The boat cannot run aground or leave the world.</summary>
     public sealed partial class Explorer
     {
-        private const float SitHeight = 1.05f, TopSpeed = 2.4f, TurnSpeed = 34f, BoardReach = 2.8f;
+        private const float SitHeight = 1.25f, TopSpeed = 2.4f, TurnSpeed = 34f, BoardReach = 2.8f;
 
         private float rowSpeed, rowTurn, phase;
 
@@ -143,7 +143,7 @@ namespace Wildbrush.Explore
             feet = new Vector3(boat.X, WorldData.WaterLevel, boat.Z);
             float lean = Mathf.Sin(bob * 1.3f) * .03f;
             // One sits towards the stern, looking the way the boat goes.
-            Eye = feet + new Vector3(-ax * .35f, SitHeight + lean, -az * .35f);
+            Eye = feet + new Vector3(-ax * .6f, SitHeight + lean, -az * .6f);
             return true;
         }
     }

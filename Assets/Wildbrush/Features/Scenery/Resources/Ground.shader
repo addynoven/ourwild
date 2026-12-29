@@ -75,9 +75,9 @@ Shader "Wildbrush/Ground"
                         float inland = -shore + .9 * (fb(q * .6) - .5);
                         float turn = _Now * .6 + ns(q * .08) * 7.;
                         float reach = .9 + 1.3 * pow(.5 + .5 * sin(turn), 1.5);
-                        c = lerp(c, c * float3(.68, .66, .82), smoothstep(2.9, 1.6, inland) * .8);
+                        c = lerp(c, c * float3(.82, .78, .90), smoothstep(2.9, 1.6, inland) * .8);
                         float film = smoothstep(reach, reach - .5, inland);
-                        c = lerp(c, lerp(float3(.56, .72, .72), AirAt(AirX(normalize(i.w - _WorldSpaceCameraPos)), .1), .45), film * .55);
+                        c = lerp(c, lerp(float3(.66, .80, .76), AirAt(AirX(normalize(i.w - _WorldSpaceCameraPos)), .1), .45), film * .55);
                         float lace = smoothstep(.22, .6, fb(q * 3.1 + float2(0, sin(turn) * .7)));
                         float edge = smoothstep(.34, .04, abs(inland - reach)) * (.45 + .55 * lace);
                         float behind = smoothstep(reach, reach - 1.1, inland) * smoothstep(.55, .75, fb(q * 4.3 - turn * .2)) * .7;

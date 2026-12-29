@@ -115,6 +115,8 @@ Shader "Wildbrush/Water"
                     if (sea > 0.) c = lerp(c, Sea(c, i.w, v, d, shore, above), sea);
                 }
                 if (_RippleCount > .5) c = lerp(c, float3(.90, .97, .98), Rings(i.w.xz) * .55);
+                // The near shallows share the sand's foreground shade, so the waterline has no hard edge.
+                if (sea > 0.) c = lerp(c, Foreground(c, i.w), sea * .6 * smoothstep(4., 0., Shore(i.w.xz)));
                 float3 done = Fogged(c, i.w);
                 // A broken path of light under the moon, and a warmer one under the low sun.
                 float2 ahead = normalize(v.xz + float2(1e-5, 0));

@@ -9,7 +9,7 @@ namespace Wildbrush.World
     public static class Bay
     {
         public const string Name = "lighthouse-bay";
-        public const float Hour = 17.6f;
+        public const float Hour = 17.1f;
         public const float StandX = -1f, StandZ = -3f, StandYaw = 6f, StandPitch = -3f;
 
         /// <summary>Where the sea begins, going east, this far north.</summary>
@@ -44,12 +44,13 @@ namespace Wildbrush.World
             Stroke(brush, Tool.Forest, 11f, -34f, -34f, -30f, -6f, -30f, 22f, -28f, 40f, -40f, 62f, -62f, 82f);
             Stroke(brush, Tool.Forest, 13f, -50f, -20f, -46f, 14f, -48f, 44f, -66f, 66f);
             Stroke(brush, Tool.Meadow, 7f, -10f, -1f, -13f, 8f, -18f, 16f, -22f, 30f);
-            Stroke(brush, Tool.Meadow, 4f, -6f, 1f, -8f, 9f);
+            Stroke(brush, Tool.Meadow, 6f, -6f, 1f, -8f, 9f);
+            Stroke(brush, Tool.Meadow, 5f, -3.5f, -.5f, -6f, 5f, -4.5f, 12f);
 
             world.Cabins.Add(new Cabin { X = -13.5f, Z = 19f, Yaw = -26f });
             world.Things.Add(new Thing { Kind = ThingKind.Pier, X = -.2f, Z = 11.5f, Yaw = 64f, Length = 17f });
-            Things.Afloat(world, 6.4f, 7.6f, 48f, 5f, out float bx, out float bz);
-            world.Things.Add(new Thing { Kind = ThingKind.Boat, X = bx, Z = bz, Yaw = 48f });
+            Things.Afloat(world, 4.6f, 8f, 40f, 5f, out float bx, out float bz);
+            world.Things.Add(new Thing { Kind = ThingKind.Boat, X = bx, Z = bz, Yaw = 40f });
             world.Things.Add(new Thing { Kind = ThingKind.Lighthouse, X = 12f, Z = 56f, Yaw = 200f });
 
             world.Left = new Departure

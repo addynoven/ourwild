@@ -100,12 +100,12 @@ float3 Treeline(float3 c, float3 d, TEXTURE2D(map), float far, float height, flo
     // Its foot then sinks a little under the horizon, so it sits on the far woods and does not float.
     float rise = (d.y + .065 * Lifted()) * (1. + 2.2 * Lifted());
     float y = min(_WorldSpaceCameraPos.y, 10.) + (far + 5.6) * rise / flat;
-    float v = (y + 6.) / height;
+    // No far woods where the sea goes on to the horizon: they sink towards it.
+    float gone = _HasSea > .5 ? SAMPLE_TEXTURE2D_LOD(_SeaRim, sampler_Ridge0, float2(atan2(d.x, d.z) / 6.2831853, .5), 0).r : 0.;
+    float v = (y + 6.) / height + smoothstep(.0, .8, gone) * 1.05;
     if (v > 1. || rise <= fade.x) return c;
     float u = atan2(d.x, d.z) / 6.2831853 * 2. + shift;
     float a = SAMPLE_TEXTURE2D_LOD(map, sampler_Ridge0, float2(u, max(v, .004)), 0).a;
-    // No far woods where the sea goes on to the horizon.
-    if (_HasSea > .5) a *= 1. - smoothstep(.1, .8, SAMPLE_TEXTURE2D_LOD(_SeaRim, sampler_Ridge0, float2(atan2(d.x, d.z) / 6.2831853, .5), 0).r);
     float x = AirX(d);
     float3 air = AirAt(x, d.y);
     float3 tree = lerp(air * float3(.76, .66, .78), air * float3(.46, .68, .84), smoothstep(-.8, .7, x));
@@ -204,7 +204,7 @@ float3 GroundColor(float2 world)
         float3 sand = lerp(float3(.62, .48, .46), float3(.93, .73, .54), smoothstep(.25, .7, fb(p * float2(.35, .9) + 3.)));
         sand *= 1. + (ns(float2(p.x * .7 + ns(p * .2) * 3., p.y * 3.)) - .5) * .16 + (ns(p * 9.) - .5) * .10 * saturate(1.4 - fwidth(p.x) * 6.);
         c = lerp(sand, c, smoothstep(6.5, 10.5, inland));
-        c = lerp(float3(.40, .33, .40), c, smoothstep(-.2, 2.2, inland));
+        c = lerp(float3(.66, .52, .50), c, smoothstep(-.2, 2.2, inland));
         shade.r *= smoothstep(4., 8., inland);
     }
     c = lerp(c, float3(.66, .52, .28), shade.g * smoothstep(.35, .7, fb(p * .4 + 3.)) * .6);

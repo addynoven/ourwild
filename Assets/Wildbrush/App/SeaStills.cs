@@ -88,6 +88,8 @@ namespace Wildbrush.App
             Stroke(Tool.Cliff, 9f, -18, 66, -4, 74, 14, 78, 30, 84);
             Stroke(Tool.Cliff, 6f, -62, 2, -40, -4, -26, -6);
             studio.Orbit.Place(20f, 40f, 90f, new Vector3(14, 0, 8));
+            yield return new WaitForSeconds(.5f);
+            while (studio.View.Waiting > 0) yield return null;
             yield return Picture("1-above-painting");
             Check(world.Underwater(60, 0), "the sea digs");
             Check(!world.Underwater(0, 0) || world.Coast.At(0, 0) < 0, "the land stays land");
