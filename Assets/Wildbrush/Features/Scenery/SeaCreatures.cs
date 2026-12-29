@@ -47,7 +47,7 @@ namespace Wildbrush.Scenery
         public static Mesh GullWing(bool outer)
         {
             return outer
-                ? Creatures.Wing(.2f, .055f, C(.7f, .7f, .78f), C(.2f, .18f, .24f))
+                ? Creatures.Wing(.22f, .06f, C(.5f, .5f, .6f), C(.04f, .03f, .08f))
                 : Creatures.Wing(.2f, .085f, C(.86f, .86f, .9f), C(.6f, .6f, .68f));
         }
 

@@ -208,7 +208,7 @@ namespace Wildbrush.Wildlife
             Route = route;
             Speed = .4f + .2f * (float)random.NextDouble();
             Phase = (float)(random.NextDouble() * Math.PI * 2);
-            float size = .36f + .16f * (float)random.NextDouble();
+            float size = .46f + .16f * (float)random.NextDouble();
             route.Centre(out CentreX, out CentreZ);
             Fish = new Member[count];
             for (int i = 0; i < count; i++)
@@ -324,10 +324,18 @@ namespace Wildbrush.Wildlife
         // Scratch arrays, one slot per fish of the frame.
         private readonly float[] x, z, depth, heading, length, tail, swing, curve, seedOf, shownOf;
 
+        /// <summary>A school that lives by one of the homes swims within this far of it.</summary>
+        public const float ByHome = 12f;
+
+        private readonly List<School> homes = new List<School>();
+
+        /// <summary>Seen from above while painting: nobody for the fish to turn from.</summary>
+        public bool Undisturbed;
+
         /// <summary>How many schools the last <see cref="Frame"/> placed.</summary>
         public int LastGroups { get; private set; }
 
-        public FishSchools(Sea sea, int seed, int groups = DefaultGroups)
+        public FishSchools(Sea sea, int seed, int groups = DefaultGroups, IReadOnlyList<Point3> piers = null)
         {
             this.sea = sea ?? throw new ArgumentNullException(nameof(sea));
             this.seed = seed;
@@ -343,6 +351,11 @@ namespace Wildbrush.Wildlife
             curve = new float[capacity];
             seedOf = new float[capacity];
             shownOf = new float[capacity];
+            for (int i = 0; piers != null && i < piers.Count; i++)
+            {
+                School school = PlanHome(piers[i], i);
+                if (school != null) homes.Add(school);
+            }
         }
 
         /// <summary>
@@ -376,7 +389,7 @@ namespace Wildbrush.Wildlife
             LastGroups = picked.Count;
             if (n == 0) return 0;
 
-            for (int i = 0; i < n; i++) Shy(i, threats);
+            for (int i = 0; i < n && !Undisturbed; i++) Shy(i, threats);
             Spread(n);
             return Write(n, frame);
         }
@@ -393,17 +406,43 @@ namespace Wildbrush.Wildlife
                     School school = CellSchool(cx + i, cz + j);
                     if (school == null) continue;
                     float d = Hypot(school.CentreX - wx, school.CentreZ - wz);
-                    if (d > Near) continue;
-                    int at = 0;
-                    while (at < pickedDistance.Count && pickedDistance[at] <= d) at++;
-                    picked.Insert(at, school);
-                    pickedDistance.Insert(at, d);
+                    if (d <= Near) Pick(school, d);
                 }
+            // The school by a pier comes before others at a like distance: that is where one looks for fish.
+            foreach (School school in homes)
+            {
+                float d = Hypot(school.CentreX - wx, school.CentreZ - wz);
+                if (d <= Near) Pick(school, d * .25f);
+            }
             if (picked.Count > groups)
             {
                 picked.RemoveRange(groups, picked.Count - groups);
                 pickedDistance.RemoveRange(groups, pickedDistance.Count - groups);
             }
+        }
+
+        private void Pick(School school, float order)
+        {
+            int at = 0;
+            while (at < pickedDistance.Count && pickedDistance[at] <= order) at++;
+            picked.Insert(at, school);
+            pickedDistance.Insert(at, order);
+        }
+
+        /// <summary>A short loop close by a pier's far end, or null where the water there will not do.</summary>
+        private School PlanHome(Point3 home, int number)
+        {
+            var random = new Random(unchecked(seed * 83492791 ^ (number + 1) * 19349663));
+            for (int tries = 0; tries < 200; tries++)
+            {
+                float x = home.X + ((float)random.NextDouble() - .5f) * 16f, z = home.Z + ((float)random.NextDouble() - .5f) * 16f;
+                float bend = (float)(random.NextDouble() * Math.PI * 2), wide = 1.4f + (float)random.NextDouble(), long_ = 2.5f + 2.5f * (float)random.NextDouble();
+                Route route = Loop(x, z, bend, wide, long_, random.NextDouble() < .5 ? 1f : -1f);
+                if (route == null) continue;
+                var school = new School(route, Least + random.Next(Most - Least + 1), random);
+                if (Hypot(school.CentreX - home.X, school.CentreZ - home.Z) <= ByHome) return school;
+            }
+            return null;
         }
 
         /// <summary>Schools near the walker fade in; schools that have left fade out, still swimming, and then are dropped.</summary>
@@ -568,33 +607,36 @@ namespace Wildbrush.Wildlife
                 float x = (cx + (float)random.NextDouble()) * Cell, z = (cz + (float)random.NextDouble()) * Cell;
                 float bend = (float)(random.NextDouble() * Math.PI * 2), wide = 2 + 1.8f * (float)random.NextDouble(), long_ = 5 + 6 * (float)random.NextDouble();
                 float turn = random.NextDouble() < .5 ? 1f : -1f;
-                if (!sea.Swimmable(x, z)) continue;
-
-                float dx = (float)Math.Cos(bend), dz = (float)Math.Sin(bend);
-                var pts = new float[20];
-                for (int i = 0; i < 10; i++)
-                {
-                    float a = turn * i / 10f * (float)Math.PI * 2;
-                    float r = 1 + .22f * (float)Math.Sin(a * 2 + bend) + .12f * (float)Math.Sin(a * 3 + bend * 2);
-                    float u = (float)Math.Cos(a) * long_ * r, v = (float)Math.Sin(a) * wide * r;
-                    pts[2 * i] = x - dz * u + dx * v;
-                    pts[2 * i + 1] = z + dx * u + dz * v;
-                }
-                bool open = true;
-                for (int i = 0; i < 10 && open; i++)
-                {
-                    int j = (i + 1) % 10;
-                    open = sea.Swimmable(pts[2 * i], pts[2 * i + 1])
-                        && sea.Swimmable((pts[2 * i] + pts[2 * j]) / 2, (pts[2 * i + 1] + pts[2 * j + 1]) / 2);
-                }
-                if (!open) continue;
-
-                var route = new Route(pts);
-                if (!Clear(route)) continue;
+                Route route = Loop(x, z, bend, wide, long_, turn);
+                if (route == null) continue;
                 int count = Least + random.Next(Most - Least + 1);
                 return new School(route, count, random);
             }
             return null;
+        }
+
+        /// <summary>A rounded loop round x, z that stays in water a school may swim, or null.</summary>
+        private Route Loop(float x, float z, float bend, float wide, float long_, float turn)
+        {
+            if (!sea.Swimmable(x, z)) return null;
+            float dx = (float)Math.Cos(bend), dz = (float)Math.Sin(bend);
+            var pts = new float[20];
+            for (int i = 0; i < 10; i++)
+            {
+                float a = turn * i / 10f * (float)Math.PI * 2;
+                float r = 1 + .22f * (float)Math.Sin(a * 2 + bend) + .12f * (float)Math.Sin(a * 3 + bend * 2);
+                float u = (float)Math.Cos(a) * long_ * r, v = (float)Math.Sin(a) * wide * r;
+                pts[2 * i] = x - dz * u + dx * v;
+                pts[2 * i + 1] = z + dx * u + dz * v;
+            }
+            for (int i = 0; i < 10; i++)
+            {
+                int j = (i + 1) % 10;
+                if (!sea.Swimmable(pts[2 * i], pts[2 * i + 1])
+                    || !sea.Swimmable((pts[2 * i] + pts[2 * j]) / 2, (pts[2 * i + 1] + pts[2 * j + 1]) / 2)) return null;
+            }
+            var route = new Route(pts);
+            return Clear(route) ? route : null;
         }
 
         /// <summary>True when the whole loop lies in the water, checked at sixteen points per loop.</summary>
