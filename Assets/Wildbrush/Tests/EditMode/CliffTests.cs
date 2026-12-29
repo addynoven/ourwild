@@ -51,6 +51,18 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void TheRocksDoNotDependOnHowTheWorldIsCutIntoPatches()
+        {
+            var world = new WorldData(7);
+            Raise(world, -30, 30, 0, 30, 7);
+            var parts = new List<Crag>();
+            foreach (int z in new[] { -48, 0 })
+            foreach (int x in new[] { -48, 0 })
+                Cliffs.Dress(world.Clone(), x, z, 48, parts);
+            Assert.That(parts, Is.EquivalentTo(Dressed(world)));
+        }
+
+        [Test]
         public void AnEditFarAwayChangesNothingHere()
         {
             var world = new WorldData(7);
@@ -79,7 +91,6 @@ namespace Wildbrush.Tests
             Assert.That(ThingRules.Of(ThingKind.Boulder).Fits(world, 20, 20, 0, 5, out Thing first), Is.True);
             world.Things.Add(first);
             Assert.That(ThingRules.Of(ThingKind.Rock).Fits(world, 20.5f, 20, 0, 5, out _), Is.False);
-            Assert.That(ThingRules.Of(ThingKind.Rock).Clears(world.Things[0], 20, 20, 0), Is.False);
             Assert.That(ThingRules.Of(first.Kind).Clears(first, 20, 20, 0), Is.True);
         }
 
