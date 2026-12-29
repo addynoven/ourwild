@@ -107,6 +107,26 @@ namespace Wildbrush.Studio
             else studio.Frozen = false;
         }
 
+        /// <summary>From the page: a file the player chose, as base64. It is checked at once, and not replaced yet.</summary>
+        public void Offer(string file)
+        {
+            if (studio != null && !studio.Visiting) WorldFile.Offer(file);
+        }
+
+        /// <summary>From the page: the checked file becomes the player's own, and the world it replaces is kept aside.</summary>
+        public void Replace()
+        {
+            if (studio == null || studio.Visiting || !WorldFile.Waiting) return;
+            studio.PageHidden(); // save what is on screen first, then nothing is saved over the file
+            studio.Frozen = true;
+            if (WorldFile.Keep(own)) WebPage.Kept();
+            else
+            {
+                studio.Frozen = false;
+                WorldFile.Refuse(WorldFile.CouldNotKeep);
+            }
+        }
+
         /// <summary>From the page: 0 while one types into a box on the page, 1 when the keys are the game's.</summary>
         public void Keys(int game)
         {
