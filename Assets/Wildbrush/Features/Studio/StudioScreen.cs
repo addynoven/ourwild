@@ -538,7 +538,7 @@ namespace Wildbrush.Studio
             else Walker.Tick(keys, mouse, Time.deltaTime);
             if (keys != null && keys.eKey.wasPressedThisFrame) PressE();
             view.transform.SetPositionAndRotation(Walker.Eye, Quaternion.Euler(Walker.Pitch, Walker.Yaw, 0));
-            view.fieldOfView = WalkField;
+            view.fieldOfView = WalkField * Walker.Zoom;
             // Up in the air the fog draws back, so the forest below is still there.
             Vector3 at = Walker.Position;
             float height = at.y - Mathf.Max(World.Height(at.x, at.z), WorldData.WaterLevel);

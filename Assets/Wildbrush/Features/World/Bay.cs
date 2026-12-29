@@ -64,7 +64,7 @@ namespace Wildbrush.World
             world.Things.Add(new Thing { Kind = ThingKind.Pier, X = -.2f, Z = 11.5f, Yaw = 64f, Length = 17f });
             Things.Afloat(world, 4.6f, 8f, 40f, 5f, out float bx, out float bz);
             world.Things.Add(new Thing { Kind = ThingKind.Boat, X = bx, Z = bz, Yaw = 40f });
-            world.Things.Add(new Thing { Kind = ThingKind.Lighthouse, X = 12f, Z = 56f, Yaw = 200f });
+            world.Things.Add(new Thing { Kind = ThingKind.Lighthouse, X = 12f, Z = 56f, Yaw = 20f });
 
             world.Left = new Departure
             {

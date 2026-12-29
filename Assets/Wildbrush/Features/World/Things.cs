@@ -133,6 +133,11 @@ namespace Wildbrush.World
                     {
                         if (OnDeck(thing, px, pz)) return false;
                         if (thing.Kind == ThingKind.Lighthouse && (px - thing.X) * (px - thing.X) + (pz - thing.Z) * (pz - thing.Z) < 5f * 5f) return false;
+                        if (thing.Kind == ThingKind.Lighthouse)
+                        {
+                            var j = LighthousePlan.ToLocal(thing, px, pz);
+                            if (Math.Abs(j.x) < LighthousePlan.JettyHalf + .1f && j.z < 0f && j.z > LighthousePlan.JettyEnd) return false;
+                        }
                     }
                 }
             }
