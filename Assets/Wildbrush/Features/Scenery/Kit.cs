@@ -9,7 +9,7 @@ namespace Wildbrush.Scenery
     public sealed class Kit
     {
         public Textures Textures;
-        public Material Ground, Water, Tree, TreeTop, Plant, Wood, Stone, Window, Mist, Glow, Ray, Speck;
+        public Material Ground, Water, Tree, TreeTop, Plant, Wood, Stone, Window, Mist, Glow, Ray, Speck, Shade;
         public CabinModel Cabin;
 
         private readonly Vector4[] lamps = new Vector4[16];
@@ -21,6 +21,7 @@ namespace Wildbrush.Scenery
             var kit = new Kit { Textures = Scenery.Textures.Paint(), Cabin = CabinModel.Make() };
             Textures t = kit.Textures;
             kit.Ground = Make("Ground");
+            kit.Shade = Make("Shade");
             kit.Water = Make("Water");
             kit.Tree = Make("Tree");
             kit.Tree.SetTexture("_Pictures", t.Pines);

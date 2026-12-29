@@ -6,15 +6,16 @@ namespace Wildbrush.Studio
     /// <summary>Circles a point of the land; turning and zooming ease towards where you asked to be.</summary>
     public sealed class OrbitCamera
     {
-        public const float Field = 46f;
+        public const float Field = 55f;
         public readonly Camera Camera;
         public Vector3 Target;
-        private float yaw, pitch = 19f, distance = 58f;
-        private float shownYaw, shownPitch = 19f, shownDistance = 58f;
+        private float yaw, pitch = 35f, distance = 70f;
+        private float shownYaw, shownPitch = 35f, shownDistance = 70f;
         private Vector3 shownTarget;
 
         public float Distance => shownDistance;
         public float Yaw => shownYaw;
+        public float Pitch => shownPitch;
 
         public OrbitCamera(Camera camera) => Camera = camera;
 
@@ -53,8 +54,13 @@ namespace Wildbrush.Studio
 
         public void Pose(out Vector3 position, out Quaternion look)
         {
-            look = Quaternion.Euler(shownPitch, shownYaw, 0f);
-            position = shownTarget - look * Vector3.forward * shownDistance;
+            // The eye sits this high up round the point it circles; zooming out climbs higher.
+            float down = Mathf.Min(shownPitch + 14f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(80f, 220f, shownDistance)), 86f);
+            position = shownTarget - Quaternion.Euler(down, shownYaw, 0f) * Vector3.forward * shownDistance;
+            // The lens looks a little above that point, so the horizon and the sky glow stay in the
+            // top of the picture; looking steeply down it comes back to the point itself.
+            float lift = 15f * Mathf.InverseLerp(72f, 38f, down);
+            look = Quaternion.Euler(down - lift, shownYaw, 0f);
         }
     }
 }

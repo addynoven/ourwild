@@ -374,6 +374,13 @@ namespace Wildbrush.Scenery.Paint
                     x.Rect(px - 4, b - 10, 8, 260, white);
                 }
             }
+            // Solid from the foot of the trees down: a gap between trunks shows the sky through as a pale
+            // streak, and reads as a reflection once seen from higher up.
+            for (int px = 0; px < 2048; px += 2)
+            {
+                float b = 300 - 70 * Mathf.Sin(px / 2048f * 6.283f + seed) - 34 * Mathf.Sin(px / 2048f * 12.566f + 1);
+                x.Rect(px, b - 2, 2, Mathf.Max(0, 384 - b), white);
+            }
             x.Rect(0, 380, 2048, 132, white);
             return x;
         }

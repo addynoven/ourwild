@@ -54,20 +54,74 @@ float3 AirAt(float x, float y)
 
 float3 Air(float3 d) { return AirAt(AirX(d), d.y); }
 
+// 0 standing on the ground, 1 looking down on the world to paint it. Everything the view from
+// above does differently hangs on this, so the ground view stays as it is.
+float Above() { return saturate(1. - _NearShade); }
+
+TEXTURE2D(_Ridge0);
+TEXTURE2D(_Ridge1);
+TEXTURE2D(_Ridge2);
+SAMPLER(sampler_Ridge0); // repeats sideways, clamps up and down, as the pictures are set
+
+// How high the eye is, 0 to 1, as far as the backdrop cares.
+float Lifted() { return saturate((_WorldSpaceCameraPos.y - 6.) / 18.); }
+
+// A far treeline. Solid all the way down; it thins into the mist by the height of the view ray
+// alone, so it never ends in an edge, whatever height the eye is at.
+float3 Treeline(float3 c, float3 d, TEXTURE2D(map), float far, float height, float k, float shift, float2 fade)
+{
+    float flat = max(length(d.xz), .05);
+    // Seen from a height the far woods are small and low on the horizon, not a wall that runs out
+    // of the top of the picture.
+    // Its foot then sinks a little under the horizon, so it sits on the far woods and does not float.
+    float rise = (d.y + .065 * Lifted()) * (1. + 2.2 * Lifted());
+    float y = min(_WorldSpaceCameraPos.y, 10.) + (far + 5.6) * rise / flat;
+    float v = (y + 6.) / height;
+    if (v > 1. || rise <= fade.x) return c;
+    float u = atan2(d.x, d.z) / 6.2831853 * 2. + shift;
+    float a = SAMPLE_TEXTURE2D_LOD(map, sampler_Ridge0, float2(u, max(v, .004)), 0).a;
+    float x = AirX(d);
+    float3 air = AirAt(x, d.y);
+    float3 tree = lerp(air * float3(.80, .62, .74), air * float3(.30, .72, .92), smoothstep(-.5, .3, x));
+    // Only ever darken towards the tree colour: a line never paints pale shapes over the one behind.
+    return lerp(c, tree, smoothstep(.3, .55, a) * k * 2. * smoothstep(fade.x, fade.y, rise));
+}
+
+// The whole backdrop: air, streaked clouds, three treelines and the mist at their feet. The sky
+// draws it, and fog fades distant things into it, so nothing far off can stand out against it.
+float3 SkyColor(float3 d)
+{
+    float3 c = Air(d);
+    float2 p = float2(AirX(d), d.y);
+    if (p.y > .12)
+    {
+        float k = smoothstep(.52, .72, fb(float2(p.x * 2.2 + p.y * 1.5 + _Now * .004, p.y * 11.))) * smoothstep(.12, .3, p.y);
+        c = lerp(c, lerp(float3(1., .86, .76), float3(.55, .88, .92), smoothstep(-.6, .5, p.x)), k * .55);
+    }
+    c = Treeline(c, d, _Ridge2, 235., 130., .24, .43, float2(.01, .26));
+    c = Treeline(c, d, _Ridge1, 160., 78., .36, .18, float2(.0, .22));
+    c = Treeline(c, d, _Ridge0, 105., 44., .50, .73, float2(-.02, .18));
+    return lerp(c, lerp(Air(float3(d.x, .02, d.z)), float3(.62, .90, .92), .25), smoothstep(.05, -.04, d.y + .065 * Lifted()) * .8);
+}
+
 float3 Fogged(float3 c, float3 w)
 {
     float3 v = w - _WorldSpaceCameraPos;
     float d = length(v);
     v /= max(d, 1e-4);
     float f = 1. - exp(-pow(max(d - _FogStart, 0.) * _FogDensity, 1.15));
+    // The last of the land always dissolves, so the world never shows an edge.
+    f = max(f, smoothstep(225., 318., length(w.xz)));
     float far = d - (_FogStart - 7.);
     float l = exp(-max(w.y + .6, 0.) * .30) * smoothstep(10., 46., far) * .62;
     float x = AirX(v);
     float3 a = AirAt(x, max(v.y, 0.) * .7 + .02);
     float3 deep = lerp(a * float3(.80, .66, .80), a * float3(.38, .80, 1.), smoothstep(-.55, .35, x));
-    float3 k = lerp(deep, a, smoothstep(.55, 1., f));
+    deep = lerp(deep, a, Above() * .5);
+    float3 k = deep;
+    if (f > .62) k = lerp(deep, SkyColor(v), smoothstep(.62, 1., f));
     c = lerp(c, k, f);
-    return lerp(c, lerp(a, float3(.62, .90, .92), .25), l * (1. - f * .4));
+    return lerp(c, lerp(a, float3(.62, .90, .92), .25), l * (1. - f * .4) * (1. - smoothstep(.75, 1., f)));
 }
 
 // The foreground sinks into blue shade: the darkest thing in the picture is what is nearest.
@@ -86,6 +140,7 @@ float3 ShadeAt(float2 world)
 float3 GroundColor(float2 world)
 {
     float2 p = float2(world.x, -world.y);
+    float above = Above();
     float a = fb(p * .16), b = fb(p * .55 + 9.);
     float3 c = lerp(float3(.07, .20, .27), float3(.13, .33, .30), smoothstep(.3, .65, a));
     c = lerp(c, float3(.30, .38, .22), smoothstep(.45, .75, b) * .55);
@@ -97,10 +152,26 @@ float3 GroundColor(float2 world)
         ? smoothstep(.50, .66, fb(float2(q.x * .055 + 2., q.y * .36))) * sketchOnly
         : smoothstep(.52, .70, fb(float2(q.x * .075 + 2., q.y * .15))) * .7;
     c = lerp(c, float3(.80, .56, .34), su * .62);
+    if (above > 0.)
+    {
+        // From above: broad, close colours that run into each other, not patches.
+        float3 wash = lerp(float3(.10, .26, .29), float3(.17, .36, .29), smoothstep(.2, .8, fb(p * .021 + 5.)));
+        wash = lerp(wash, float3(.28, .39, .25), smoothstep(.25, .85, fb(p * .055)) * .45);
+        wash = lerp(wash, float3(.46, .40, .28), smoothstep(.35, .85, fb(p * .017 + 31.)) * .4);
+        c = lerp(c, wash, above);
+    }
     float3 shade = ShadeAt(world);
     c = lerp(c, float3(.66, .52, .28), shade.g * smoothstep(.35, .7, fb(p * .4 + 3.)) * .6);
     c = lerp(c, float3(.25, .22, .30), shade.b * .5);
     return lerp(c, c * float3(.42, .50, .72), shade.r);
+}
+
+// Mist lying in drifts, seen from above between the rows of trees.
+float3 RowMist(float3 c, float3 w, float amount)
+{
+    float drift = smoothstep(.48, .78, ns(w.xz * .045 + _Now * .012));
+    float3 mist = lerp(float3(.78, .62, .64), float3(.40, .66, .76), smoothstep(-.8, .5, AirX(normalize(w - _WorldSpaceCameraPos))));
+    return lerp(c, mist, drift * amount * .5 * Above());
 }
 
 // The ground as painted: patches, grain, and purple-brown banks near the water.
@@ -112,7 +183,19 @@ float3 GroundPaint(float3 w)
     float3 bank = lerp(float3(.24, .17, .26), float3(.46, .31, .33), fb(p * float2(1.3, 2.6)));
     float wet = SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, (w.xz - _ShadeRect.xy) * _ShadeRect.z, 0).a * (1. - _SunPatch);
     c = lerp(c, bank, max(smoothstep(-.15, -.62, w.y), smoothstep(.04, .5, wet) * smoothstep(.55, -.1, w.y + .35 * fb(p * .9))));
-    return c * (.82 + .36 * fb(p * float2(2.2, 5.)));
+    float above = Above();
+    c *= lerp(.82 + .36 * fb(p * float2(2.2, 5.)), 1., above);
+    if (above > 0.)
+    {
+        // Brush marks and blades big enough to be seen from the air; the finest fade out before
+        // they would shimmer.
+        float fine = saturate(1.4 - fwidth(p.x) * 4.);
+        float blades = ns(float2(p.x * 3.1 + ns(p * .8) * 2.5, p.y * .8));
+        float brush = ns(float2(p.x * .9 + ns(p * .22) * 3. + 17., p.y * .3));
+        c *= 1. + ((blades - .5) * .55 * fine + (brush - .5) * .32 - smoothstep(.62, .9, ns(p * .55)) * .18) * above;
+        c += smoothstep(.66, .92, blades) * fine * above * float3(.06, .10, .05);
+    }
+    return c;
 }
 
 #endif

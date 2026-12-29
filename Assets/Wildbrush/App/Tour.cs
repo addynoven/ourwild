@@ -66,6 +66,8 @@ namespace Wildbrush.App
             Check(world.Underwater(20, -4), "the river digs");
             yield return Tap(Key.RightBracket);
             yield return Stroke(Key.Digit3, new Vector3(-42, 0, 8), new Vector3(-48, 0, 44), new Vector3(-20, 0, 56), new Vector3(2, 0, 46));
+            studio.Orbit.Place(0f, 35f, 95f, new Vector3(-12, 0, 24));
+            yield return new WaitForSeconds(.4f);
             yield return Picture("2-painting");
             yield return Stroke(Key.Digit3, new Vector3(46, 0, -30), new Vector3(48, 0, 20), new Vector3(52, 0, 56), new Vector3(10, 0, 70));
             yield return Stroke(Key.Digit3, new Vector3(-48, 0, -10), new Vector3(-44, 0, -34));
@@ -86,11 +88,13 @@ namespace Wildbrush.App
             Check(world.SameAs(before), "Ctrl+Z gives back the earlier world");
             yield return Chord(Key.LeftCtrl, Key.Y);
             Check(!world.SameAs(before), "Ctrl+Y redoes it");
+            studio.Orbit.Place(0f, 35f, 95f, new Vector3(0, 0, 10));
             yield return new WaitForSeconds(2f);
             yield return Picture("3-from-above");
             yield return Frames("from above, turning", 6f, t => Mouse(new Vector2(Mathf.Sin(t) * 4f, 0), false, true));
             Mouse(Vector2.zero, false, false);
             yield return new WaitForSeconds(.5f);
+            yield return Controls();
 
             // Step in beside the first cabin, towards the sun.
             studio.Orbit.Place(0f, 34f, 80f, new Vector3(-9, 0, -4));
@@ -130,6 +134,16 @@ namespace Wildbrush.App
             yield return new WaitForSeconds(1.5f);
             Check(Mathf.Abs(studio.Walker.Position.y - high) < .8f, "hovering holds the height");
             yield return Picture("7-flying");
+
+            // The far woods from twenty up and from as high as flying goes.
+            float land = world.Height(studio.Walker.Position.x, studio.Walker.Position.z);
+            yield return Until(Key.Space, () => studio.Walker.Position.y > land + 20f);
+            yield return new WaitForSeconds(1f);
+            yield return Picture("10-twenty-up");
+            yield return Until(Key.Space, () => studio.Walker.Position.y > 68f);
+            yield return new WaitForSeconds(1f);
+            yield return Picture("11-as-high-as-it-goes");
+            yield return Until(Key.C, () => studio.Walker.Position.y < land + 6f);
             yield return Tap(Key.F);
             yield return new WaitForSeconds(3f);
             Check(!studio.Walker.Flying && studio.Walker.Grounded, "F ends flight and you come down");
@@ -156,10 +170,12 @@ namespace Wildbrush.App
 
             // The heaviest case: forest over all the walking ground.
             studio.Cover(Tool.Forest, 24f, 160f, 24f);
-            studio.Orbit.Place(0f, 30f, 105f, Vector3.zero);
+            studio.Orbit.Place(0f, 35f, 105f, Vector3.zero);
             yield return new WaitForSeconds(4f);
             yield return Frames("full forest from above", 5f, t => Mouse(new Vector2(Mathf.Sin(t) * 4f, 0), false, true));
             Mouse(Vector2.zero, false, false);
+            studio.Orbit.Place(0f, 35f, 105f, Vector3.zero); // the turning has left it facing elsewhere
+            yield return new WaitForSeconds(.5f);
             yield return Picture("8-full-forest");
             Point(new Vector3(0, 0, 0));
             yield return null;
@@ -171,6 +187,74 @@ namespace Wildbrush.App
             yield return Tap(Key.Tab);
             yield return new WaitForSeconds(2f);
             Finish();
+        }
+
+        /// <summary>Wheel, middle drag, the icons, a new seed and the help line.</summary>
+        private IEnumerator Controls()
+        {
+            studio.Orbit.Place(0f, 35f, 70f, Vector3.zero);
+            yield return new WaitForSeconds(.3f);
+            pointer = new Vector2(Screen.width * .5f, Screen.height * .5f);
+            float distance = studio.Orbit.Distance;
+            for (int i = 0; i < 3; i++) yield return Wheel(120f);
+            yield return new WaitForSeconds(.5f);
+            Check(studio.Orbit.Distance < distance - 5f, "wheel up zooms in");
+            distance = studio.Orbit.Distance;
+            for (int i = 0; i < 3; i++) yield return Wheel(-120f);
+            yield return new WaitForSeconds(.5f);
+            Check(studio.Orbit.Distance > distance + 5f, "wheel down zooms out");
+
+            Vector3 target = studio.Orbit.Target;
+            for (int i = 0; i < 10; i++)
+            {
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer, delta = new Vector2(12f, 6f) }.WithButton(MouseButton.Middle, true));
+                yield return null;
+            }
+            Mouse(Vector2.zero, false, false);
+            yield return new WaitForSeconds(.3f);
+            Check(Vector3.Distance(target, studio.Orbit.Target) > 3f, "middle drag slides");
+
+            WorldData before = studio.World.Clone();
+            bool picked = true;
+            foreach (Tool tool in new[] { Tool.Hills, Tool.Water, Tool.Forest, Tool.Meadow, Tool.Rocks, Tool.Cabin, Tool.Erase })
+            {
+                pointer = studio.ToolSpot(tool);
+                Mouse(Vector2.zero, false, false);
+                yield return null;
+                Mouse(Vector2.zero, true, false);
+                yield return null;
+                Mouse(Vector2.zero, false, false);
+                yield return null;
+                picked &= studio.Tool == tool;
+            }
+            Check(picked && studio.World.SameAs(before), "clicking each icon picks its tool and paints nothing");
+
+            bool help = studio.HelpShown;
+            yield return Tap(Key.H);
+            Check(studio.HelpShown != help, "H hides the help line");
+            yield return Tap(Key.H);
+            Check(studio.HelpShown == help, "H brings it back");
+
+            int seed = studio.World.Seed;
+            yield return Tap(Key.R);
+            Check(studio.World.Seed != seed, "R takes a new seed");
+            yield return new WaitForSeconds(2f);
+        }
+
+        private IEnumerator Wheel(float by)
+        {
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer, scroll = new Vector2(0, by) });
+            yield return null;
+            Mouse(Vector2.zero, false, false);
+            yield return null;
+        }
+
+        private IEnumerator Until(Key key, System.Func<bool> there)
+        {
+            InputSystem.QueueStateEvent(keys, new KeyboardState(key));
+            for (float t = 0; t < 20f && !there(); t += Time.deltaTime) yield return null;
+            InputSystem.QueueStateEvent(keys, new KeyboardState());
+            yield return null;
         }
 
         private void Finish()

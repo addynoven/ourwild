@@ -21,7 +21,7 @@ namespace Wildbrush.Land
         private sealed class Patch
         {
             public GameObject Root;
-            public Mesh Ground, Trees, Tops, Plants, Rocks;
+            public Mesh Ground, Trees, Tops, Plants, Rocks, Shade;
             public Dictionary<long, float> Births = new Dictionary<long, float>();
             public bool Built;
         }
@@ -45,6 +45,7 @@ namespace Wildbrush.Land
         private readonly List<Plant> plants = new List<Plant>();
         private readonly List<Rock> rocks = new List<Rock>();
         private readonly CardMesh cards = new CardMesh();
+        private readonly ShadeMesh blobs = new ShadeMesh();
         private readonly Texture2D shade;
         private readonly Color32[] shadePixels = new Color32[WorldData.Size * WorldData.Size];
         private readonly GameObject specks, rays;
@@ -178,6 +179,9 @@ namespace Wildbrush.Land
             cards.Clear();
             foreach (Plant p in plants) cards.TreeTop(p, births[p.Id]);
             cards.Apply(patch.Tops);
+            blobs.Clear();
+            foreach (Plant p in plants) blobs.Add(world, p.X, p.Z, p.Width * .42f);
+            blobs.Apply(patch.Shade);
 
             plants.Clear();
             Scatter.Plants(world, x0, z0, Chunk, plants);
@@ -218,6 +222,7 @@ namespace Wildbrush.Land
             Kit.Show(at, "Tops", patch.Tops = new Mesh(), kit.TreeTop);
             Kit.Show(at, "Plants", patch.Plants = new Mesh(), kit.Plant);
             Kit.Show(at, "Rocks", patch.Rocks = new Mesh(), kit.Stone);
+            Kit.Show(at, "Shade", patch.Shade = new Mesh(), kit.Shade);
         }
 
         private void Grass(Vector3 focus, int budget)
@@ -307,7 +312,7 @@ namespace Wildbrush.Land
         private void Cabins(Vector3 near)
         {
             cabinsStale = false;
-            foreach (GameObject go in cabins) Object.Destroy(go);
+            foreach (GameObject go in cabins) Discard(go); // smoke, glow and shade meshes go with them
             cabins.Clear();
             cabinSpots.Clear();
             var smoke = new List<Wisp>();
@@ -329,6 +334,11 @@ namespace Wildbrush.Land
             }
             if (world.Cabins.Count > 0)
             {
+                blobs.Clear();
+                foreach (Cabin c in world.Cabins) blobs.Add(world, c.X, c.Z, 4.8f);
+                var shaded = new Mesh();
+                blobs.Apply(shaded);
+                cabins.Add(Kit.Show(root, "Cabin shade", shaded, kit.Shade));
                 cabins.Add(Kit.Show(root, "Smoke", Meshes.Wisps(smoke), kit.Mist));
                 cabins.Add(Kit.Show(root, "Lamp glow", Meshes.Wisps(glow), kit.Glow));
             }

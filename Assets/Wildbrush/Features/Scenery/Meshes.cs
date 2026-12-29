@@ -12,11 +12,25 @@ namespace Wildbrush.Scenery
         {
             int nx = Mathf.CeilToInt(width / step), nz = Mathf.CeilToInt(depth / step);
             var points = new Vector3[(nx + 1) * (nz + 1)];
+            var normals = new Vector3[points.Length];
+            var shape = new Vector2[points.Length];
+            // Heights with a margin, so slopes and crests run on across patch seams.
+            const int m = 3;
+            float sx = width / nx, sz = depth / nz;
+            int wide = nx + 1 + 2 * m;
+            var high = new float[wide * (nz + 1 + 2 * m)];
+            for (int z = -m; z <= nz + m; z++)
+            for (int x = -m; x <= nx + m; x++)
+                high[(z + m) * wide + x + m] = land.Height(x0 + sx * x, z0 + sz * z);
             for (int z = 0, i = 0; z <= nz; z++)
             for (int x = 0; x <= nx; x++, i++)
             {
-                float wx = x0 + width * x / nx, wz = z0 + depth * z / nz;
-                points[i] = new Vector3(wx, land.Height(wx, wz), wz);
+                int at = (z + m) * wide + x + m;
+                float y = high[at];
+                points[i] = new Vector3(x0 + sx * x, y, z0 + sz * z);
+                normals[i] = new Vector3((high[at - 1] - high[at + 1]) / (2 * sx), 1f, (high[at - wide] - high[at + wide]) / (2 * sz)).normalized;
+                // How far this spot stands above the ground around it: positive on a crest.
+                shape[i] = new Vector2(y - .25f * (high[at - m] + high[at + m] + high[at - m * wide] + high[at + m * wide]), 0);
             }
             var indices = new int[nx * nz * 6];
             for (int z = 0, i = 0; z < nz; z++)
@@ -33,6 +47,8 @@ namespace Wildbrush.Scenery
             mesh.Clear();
             mesh.indexFormat = IndexFormat.UInt32;
             mesh.vertices = points;
+            mesh.normals = normals;
+            mesh.uv = shape;
             mesh.triangles = indices;
             mesh.RecalculateBounds();
         }

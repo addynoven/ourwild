@@ -18,6 +18,7 @@ namespace Wildbrush.Studio
         public WorldData World { get; private set; }
         public WorldView View { get; private set; }
         public OrbitCamera Orbit { get; private set; }
+        public bool HelpShown => help;
         public Explorer Walker { get; private set; }
         public Tool Tool { get; private set; } = Tool.Forest;
         public float Radius { get; private set; } = 10f;
@@ -223,6 +224,9 @@ namespace Wildbrush.Studio
             point = default;
             return false;
         }
+
+        /// <summary>Where a tool's icon is on screen, y from the bottom (used to click it in the tour).</summary>
+        public Vector2 ToolSpot(Tool tool) => Toolbar.Centre(tool);
 
         /// <summary>Lay one tool over many spots at once (used to measure a full forest).</summary>
         public void Cover(Tool tool, float radius, float within, float gap)

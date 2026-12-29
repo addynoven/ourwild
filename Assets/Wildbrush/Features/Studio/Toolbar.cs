@@ -31,6 +31,13 @@ namespace Wildbrush.Studio
             return new Rect((Screen.width - width) / 2 + i * (size + gap), Screen.height - size * 2.1f, size, size);
         }
 
+        /// <summary>The middle of a tool's icon, y from the bottom.</summary>
+        public static Vector2 Centre(Tool tool)
+        {
+            Rect at = Place(System.Array.IndexOf(Tools, tool));
+            return new Vector2(at.center.x, Screen.height - at.center.y);
+        }
+
         /// <summary>The tool under a pointer (y from the bottom), if any.</summary>
         public bool Over(Vector2 pointer, out Tool tool)
         {
