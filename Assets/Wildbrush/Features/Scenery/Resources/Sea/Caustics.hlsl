@@ -34,15 +34,15 @@ float3 CausticsAt(float2 p, float depth, float d)
     float a = SeaNet(q + float2(_Now * .006, 0.), .17).r;
     float b = SeaNet(q * 1.31 - float2(0., _Now * .008) + .37, .223).g;
     // Two webs crossing: ribbons that swell where they meet, with a soft wash round them.
-    float strand = pow(1. - smoothstep(.0, .26, a), 2.) * .8 + pow(1. - smoothstep(.0, .20, b), 2.) * .45;
-    float veil = (1. - smoothstep(.1, .7, a)) * .14;
-    float3 light = float3(.34, .32, .21) * (strand + veil);
+    float strand = pow(1. - smoothstep(.0, .18, a), 2.) * .7 + pow(1. - smoothstep(.0, .14, b), 2.) * .38;
+    float veil = (1. - smoothstep(.1, .7, a)) * .09;
+    float3 light = float3(.25, .25, .19) * (strand + veil);
     float near_ = smoothstep(11., 4., d);
     if (_Quality > 2.5 && near_ > 0.)
     {
         float fine = SeaNet(q * 3.3 + warp2 * .35 + _Now * .004, .561).g;
         float hair = SeaNet(q.yx * 7.9 - warp * .8 - _Now * .006, 1.343).r;
-        light += float3(.28, .27, .19) * near_ * (pow(1. - smoothstep(.0, .16, fine), 2.) * .55 + pow(1. - smoothstep(.0, .11, hair), 2.) * .22);
+        light += float3(.20, .20, .15) * near_ * (pow(1. - smoothstep(.0, .16, fine), 2.) * .55 + pow(1. - smoothstep(.0, .11, hair), 2.) * .22);
     }
     return light * fade * lerp(1., .35, _Night);
 }
