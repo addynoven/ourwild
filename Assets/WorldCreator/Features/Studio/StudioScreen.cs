@@ -1,0 +1,156 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+using WorldCreator.Clay;
+using WorldCreator.Core;
+using WorldCreator.Scenery;
+using WorldCreator.Town;
+
+namespace WorldCreator.Studio
+{
+    /// <summary>Wires pointer to clay to town to picture.</summary>
+    public sealed class StudioScreen : MonoBehaviour
+    {
+        /// <summary>While dragging, rebuild at most this often.</summary>
+        private const float RebuildEvery = 0.08f;
+
+        public ClayField Clay { get; private set; }
+        public OrbitCamera Orbit { get; private set; }
+        public TownView View { get; private set; }
+        public int Seed { get; private set; } = 9;
+        public bool Erasing { get; private set; }
+        public bool HelpShown { get; private set; } = true;
+        public int PartCount { get; private set; }
+        public int HouseCount { get; private set; }
+        public float LastRebuildMs { get; private set; }
+
+        private bool stale;
+        private float lastRebuild;
+        private int axis;
+        private float planeAt;
+        private GUIStyle help;
+
+        public static StudioScreen Open() => new GameObject("Studio").AddComponent<StudioScreen>();
+
+        private void Awake()
+        {
+            var camera = Camera.main;
+            if (camera == null)
+            {
+                camera = new GameObject("Camera") { tag = "MainCamera" }.AddComponent<Camera>();
+                camera.gameObject.AddComponent<AudioListener>();
+            }
+            Atmosphere.Build(camera);
+            Clay = new ClayField();
+            View = new TownView();
+            Orbit = new OrbitCamera(camera);
+        }
+
+        private void Start() => Benchmark.StartIfAsked(this);
+
+        private void Update()
+        {
+            Keyboard keys = Keyboard.current;
+            Mouse mouse = Mouse.current;
+            if (keys != null) ReadKeys(keys);
+            if (mouse != null) ReadMouse(mouse);
+            Orbit.Tick(Time.unscaledDeltaTime);
+            if (stale && (!Clay.IsStroking || Time.unscaledTime - lastRebuild >= RebuildEvery)) Rebuild();
+            View.Tick();
+        }
+
+        private void ReadKeys(Keyboard keys)
+        {
+            bool ctrl = keys.ctrlKey.isPressed;
+            if (ctrl && keys.zKey.wasPressedThisFrame) stale |= Clay.Undo();
+            if (ctrl && keys.yKey.wasPressedThisFrame) stale |= Clay.Redo();
+            if (ctrl) return;
+            if (keys.eKey.wasPressedThisFrame) Erasing = !Erasing;
+            if (keys.hKey.wasPressedThisFrame) HelpShown = !HelpShown;
+            if (keys.rKey.wasPressedThisFrame)
+            {
+                Seed = Random.Range(0, 16384);
+                stale = true;
+            }
+        }
+
+        private void ReadMouse(Mouse mouse)
+        {
+            Vector2 at = mouse.position.ReadValue();
+            Vector2 moved = mouse.delta.ReadValue();
+            if (mouse.rightButton.isPressed) Orbit.Turn(moved);
+            if (mouse.middleButton.isPressed) Orbit.Pan(moved);
+            float wheel = mouse.scroll.ReadValue().y;
+            if (wheel != 0f) Orbit.Zoom(Mathf.Sign(wheel));
+
+            if (mouse.leftButton.wasPressedThisFrame && !mouse.rightButton.isPressed) Press(at);
+            else if (mouse.leftButton.isPressed && Clay.IsStroking) Drag(at);
+            if (!mouse.leftButton.isPressed && Clay.IsStroking) Release();
+        }
+
+        /// <summary>The sheet drawn on is the world plane most square-on to the view, through the orbit centre.</summary>
+        private void Press(Vector2 screen)
+        {
+            Vector3 look = Orbit.Camera.transform.forward;
+            axis = Mathf.Abs(look.y) > 0.8f ? 1 : Mathf.Abs(look.x) > Mathf.Abs(look.z) ? 0 : 2;
+            planeAt = Orbit.Target[axis];
+            if (!OnSheet(screen, out Point3 p)) return;
+            Clay.Begin(new Stroke(Erasing ? StrokeMode.Erase : StrokeMode.Draw, axis, Config.BrushRadius, p));
+            stale = true;
+        }
+
+        private void Drag(Vector2 screen)
+        {
+            if (OnSheet(screen, out Point3 p)) stale |= Clay.Extend(p);
+        }
+
+        private void Release()
+        {
+            Clay.End();
+            stale = true;
+        }
+
+        private bool OnSheet(Vector2 screen, out Point3 point)
+        {
+            Vector3 normal = Vector3.zero;
+            normal[axis] = 1f;
+            var sheet = new Plane(normal, normal * planeAt);
+            Ray ray = Orbit.Camera.ScreenPointToRay(screen);
+            point = default;
+            if (!sheet.Raycast(ray, out float distance) || distance > 400f) return false;
+            Vector3 hit = ray.GetPoint(distance);
+            point = new Point3(hit.x, hit.y, hit.z).With(axis, planeAt);
+            return true;
+        }
+
+        public void Rebuild()
+        {
+            float started = Time.realtimeSinceStartup;
+            var parts = TownGenerator.Generate(Clay, Seed);
+            View.Show(parts);
+            PartCount = parts.Count;
+            HouseCount = 0;
+            foreach (Part part in parts)
+                if (part.Kind == PartKind.Wall)
+                    HouseCount++;
+            LastRebuildMs = (Time.realtimeSinceStartup - started) * 1000f;
+            lastRebuild = Time.unscaledTime;
+            stale = false;
+        }
+
+        private void OnGUI()
+        {
+            if (!HelpShown) return;
+            int size = Mathf.Max(12, Screen.height / 68);
+            if (help == null || help.fontSize != size)
+                help = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = size };
+            string text = (Erasing ? "erasing   ·   " : "") +
+                          "drag to draw   ·   right-drag turns   ·   wheel zooms   ·   E erase   ·   " +
+                          "Ctrl+Z / Ctrl+Y undo, redo   ·   R new seed   ·   H hide";
+            var line = new Rect(0, Screen.height - size * 2.6f, Screen.width, size * 2f);
+            help.normal.textColor = new Color(0.1f, 0.05f, 0.1f, 0.45f);
+            GUI.Label(new Rect(line.x + 1, line.y + 1, line.width, line.height), text, help);
+            help.normal.textColor = new Color(1f, 0.94f, 0.86f, 0.75f);
+            GUI.Label(line, text, help);
+        }
+    }
+}

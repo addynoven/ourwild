@@ -1,0 +1,12 @@
+{
+    "name": "WorldCreator.Studio",
+    "rootNamespace": "WorldCreator.Studio",
+    "references": [
+        "WorldCreator.Core",
+        "WorldCreator.Clay",
+        "WorldCreator.Town",
+        "WorldCreator.Scenery",
+        "Unity.InputSystem"
+    ],
+    "autoReferenced": true
+}

@@ -1,0 +1,7 @@
+{
+    "name": "WorldCreator.Editor",
+    "rootNamespace": "WorldCreator.Editor",
+    "references": [],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": true
+}
