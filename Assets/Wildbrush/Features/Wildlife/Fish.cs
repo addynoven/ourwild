@@ -53,10 +53,10 @@ namespace Wildbrush.Wildlife
         public float Depth(float x, float z) => Tide - floor(x, z);
 
         /// <summary>Where a school may swim: 0.5 to 2.5 m deep, and clear of anything in the water.</summary>
-        public bool Swimmable(float x, float z)
+        public bool Swimmable(float x, float z, float deepest = MaxDepth)
         {
             float depth = Depth(x, z);
-            return depth >= MinDepth && depth <= MaxDepth && (obstacle == null || !obstacle(x, z));
+            return depth >= MinDepth && depth <= deepest && (obstacle == null || !obstacle(x, z));
         }
     }
 
@@ -208,7 +208,7 @@ namespace Wildbrush.Wildlife
             Route = route;
             Speed = .4f + .2f * (float)random.NextDouble();
             Phase = (float)(random.NextDouble() * Math.PI * 2);
-            float size = .46f + .16f * (float)random.NextDouble();
+            float size = .285f + .07f * (float)random.NextDouble(); // fish of 25 to 40 cm
             route.Centre(out CentreX, out CentreZ);
             Fish = new Member[count];
             for (int i = 0; i < count; i++)
@@ -290,7 +290,7 @@ namespace Wildbrush.Wildlife
         public const float ShyRange = 12f;
 
         /// <summary>How far a fish that is fully scared moves away, metres.</summary>
-        public const float ShyPush = 2.5f;
+        public const float ShyPush = 1f;
 
         /// <summary>Fish nearer the land than this depth of water are not drawn.</summary>
         public const float Hidden = .3f;
@@ -325,7 +325,8 @@ namespace Wildbrush.Wildlife
         private readonly float[] x, z, depth, heading, length, tail, swing, curve, seedOf, shownOf;
 
         /// <summary>A school that lives by one of the homes swims within this far of it.</summary>
-        public const float ByHome = 12f;
+        public const float ByHome = 1.5f;
+        private const float DeepByPier = 4f;
 
         private readonly List<School> homes = new List<School>();
 
@@ -435,9 +436,10 @@ namespace Wildbrush.Wildlife
             var random = new Random(unchecked(seed * 83492791 ^ (number + 1) * 19349663));
             for (int tries = 0; tries < 200; tries++)
             {
-                float x = home.X + ((float)random.NextDouble() - .5f) * 16f, z = home.Z + ((float)random.NextDouble() - .5f) * 16f;
-                float bend = (float)(random.NextDouble() * Math.PI * 2), wide = 1.4f + (float)random.NextDouble(), long_ = 2.5f + 2.5f * (float)random.NextDouble();
-                Route route = Loop(x, z, bend, wide, long_, random.NextDouble() < .5 ? 1f : -1f);
+                float x = home.X + ((float)random.NextDouble() - .5f) * 2f, z = home.Z + ((float)random.NextDouble() - .5f) * 2f;
+                float bend = (float)(random.NextDouble() * Math.PI * 2), wide = .8f + .4f * (float)random.NextDouble(), long_ = 1.4f + .6f * (float)random.NextDouble();
+                // A pier ends over deep water; its fish swim near the top of it.
+                Route route = Loop(x, z, bend, wide, long_, random.NextDouble() < .5 ? 1f : -1f, DeepByPier);
                 if (route == null) continue;
                 var school = new School(route, Least + random.Next(Most - Least + 1), random);
                 if (Hypot(school.CentreX - home.X, school.CentreZ - home.Z) <= ByHome) return school;
@@ -616,9 +618,9 @@ namespace Wildbrush.Wildlife
         }
 
         /// <summary>A rounded loop round x, z that stays in water a school may swim, or null.</summary>
-        private Route Loop(float x, float z, float bend, float wide, float long_, float turn)
+        private Route Loop(float x, float z, float bend, float wide, float long_, float turn, float deepest = Sea.MaxDepth)
         {
-            if (!sea.Swimmable(x, z)) return null;
+            if (!sea.Swimmable(x, z, deepest)) return null;
             float dx = (float)Math.Cos(bend), dz = (float)Math.Sin(bend);
             var pts = new float[20];
             for (int i = 0; i < 10; i++)
@@ -632,20 +634,20 @@ namespace Wildbrush.Wildlife
             for (int i = 0; i < 10; i++)
             {
                 int j = (i + 1) % 10;
-                if (!sea.Swimmable(pts[2 * i], pts[2 * i + 1])
-                    || !sea.Swimmable((pts[2 * i] + pts[2 * j]) / 2, (pts[2 * i + 1] + pts[2 * j + 1]) / 2)) return null;
+                if (!sea.Swimmable(pts[2 * i], pts[2 * i + 1], deepest)
+                    || !sea.Swimmable((pts[2 * i] + pts[2 * j]) / 2, (pts[2 * i + 1] + pts[2 * j + 1]) / 2, deepest)) return null;
             }
             var route = new Route(pts);
-            return Clear(route) ? route : null;
+            return Clear(route, deepest) ? route : null;
         }
 
         /// <summary>True when the whole loop lies in the water, checked at sixteen points per loop.</summary>
-        private bool Clear(Route route)
+        private bool Clear(Route route, float deepest)
         {
             for (int i = 0; i < Route.Steps; i += 16)
             {
                 route.Point(i / (double)Route.Steps * route.Length, 0f, out float px, out float pz);
-                if (!sea.Swimmable(px, pz)) return false;
+                if (!sea.Swimmable(px, pz, deepest)) return false;
             }
             return true;
         }
