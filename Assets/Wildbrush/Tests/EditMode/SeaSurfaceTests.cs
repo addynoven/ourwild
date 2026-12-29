@@ -71,6 +71,42 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void EveryWaveStrikesAStandingThingOnceAWave()
+        {
+            const float off = 4f;
+            int last = int.MinValue, strikes = 0;
+            float start = 100f;
+            for (float t = start; t < start + 10f * SeaSurface.WaveSeconds; t += 1f / 30f)
+            {
+                SeaSurface.Strike(3f, 8f, off, 1f, t, out int wave, out float age, out float power);
+                Assert.That(age, Is.InRange(0f, SeaSurface.WaveSeconds * 1.2f), "since the last blow");
+                Assert.That(power, Is.InRange(0f, 1.15f));
+                if (last != int.MinValue && wave != last)
+                {
+                    Assert.That(wave, Is.EqualTo(last + 1));
+                    Assert.That(age, Is.LessThan(.6f), "it is counted from the blow");
+                    strikes++;
+                }
+                last = wave;
+            }
+            Assert.That(strikes, Is.InRange(8, 12), "about one in " + SeaSurface.WaveSeconds + " s");
+        }
+
+        [Test]
+        public void ASpotOpenToTheSeaGetsMoreThanALandlockedOne()
+        {
+            float open = 0f, shut = 0f;
+            for (float t = 0f; t < 120f; t += SeaSurface.WaveSeconds)
+            {
+                SeaSurface.Strike(3f, 8f, 1f, 1f, t, out _, out _, out float a);
+                SeaSurface.Strike(3f, 8f, 1f, .2f, t, out _, out _, out float b);
+                open += a;
+                shut += b;
+            }
+            Assert.That(open, Is.GreaterThan(shut * 4f));
+        }
+
+        [Test]
         public void TheSameWorldAndTimeGiveTheSameSurfaceWithoutJumps()
         {
             WorldData one = Coasted(), two = Coasted();
