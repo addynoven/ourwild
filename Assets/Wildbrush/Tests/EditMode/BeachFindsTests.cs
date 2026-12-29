@@ -118,8 +118,8 @@ namespace Wildbrush.Tests
                 Assert.LessOrEqual(find.Variant, 2);
                 Assert.GreaterOrEqual(find.Turn, 0f);
                 Assert.Less(find.Turn, 360f);
-                if (find.Kind == FindKind.Driftwood) Assert.That(find.Size, Is.InRange(.8f, 2.3f));
-                else Assert.That(find.Size, Is.InRange(.03f, .4f));
+                if (find.Kind == FindKind.Driftwood) Assert.That(find.Size, Is.InRange(1.2f, 3.5f * 1.6f));
+                else Assert.That(find.Size, Is.InRange(.05f, .5f * 1.6f));
             }
         }
 
@@ -167,7 +167,7 @@ namespace Wildbrush.Tests
                 if (zone != BeachFinds.Zone.Wave && zone != BeachFinds.Zone.Dry) continue;
                 Assert.IsTrue(ThingRules.Of(ThingKind.Driftwood).Fits(world, find.X, find.Z, 0f, 5, out made));
                 Assert.AreEqual(ThingKind.Driftwood, made.Kind);
-                Assert.That(made.Length, Is.InRange(1.2f, 2.5f));
+                Assert.That(made.Length, Is.InRange(1.8f, 3.75f));
                 break;
             }
         }

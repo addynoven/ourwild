@@ -33,43 +33,37 @@ namespace Wildbrush.World
         public const float MaxDepth = .4f;
         /// <summary>Metres above the water level where the last wave leaves its line, and how far either side it reaches.</summary>
         public const float WaveLine = .44f, WaveReach = .2f;
-        /// <summary>Metres: the side of one square of the search.</summary>
-        public const float Square = 1.5f;
+        /// <summary>Metres: the side of one square of the group search, and how far from its centre a group's finds lie.</summary>
+        public const float GroupSquare = 9f, GroupReach = 1.4f;
         /// <summary>Metres from a cabin, and from the lighthouse rock, that no find lies within.</summary>
         public const float CabinClear = 4f;
 
-        private const float WaveChance = .16f, DryChance = .035f, ShallowChance = .02f;
         private const float SlopeWave = .5f, SlopeDry = .25f;
 
         /// <summary>Where a find may lie: on the shallows, on the dry sand or along the wave line.</summary>
         public enum Zone { None, Shallow, Dry, Wave }
 
-        /// <summary>Every find of the walkable ground, in order of the squares.</summary>
+        /// <summary>Every find of the walkable ground: groups of finds along the wave line, dry sand and shallows.</summary>
         public static List<Find> All(WorldData world)
         {
             var found = new List<Find>();
-            int count = Squares;
-            for (int i = 0; i < count; i++)
-            for (int k = 0; k < count; k++)
-                if (Spot(world, i, k, out Find find)) found.Add(find);
+            for (int gi = 0; gi < GroupSquares; gi++)
+            for (int gk = 0; gk < GroupSquares; gk++)
+                Group(world, gi, gk, found, -1f, 0f, 0f);
             return found;
         }
 
         /// <summary>The finds within <paramref name="radius"/> metres of (x, z): the same as <see cref="All"/> there, in the same order,
-        /// but only the squares that reach the circle are looked at.</summary>
+        /// but only the groups that can reach the circle are looked at.</summary>
         public static List<Find> Around(WorldData world, float x, float z, float radius)
         {
             var found = new List<Find>();
-            int count = Squares;
-            int i0 = Clamp(Math.Floor((x - radius + WorldData.WalkRadius) / Square), count), i1 = Clamp(Math.Floor((x + radius + WorldData.WalkRadius) / Square), count);
-            int k0 = Clamp(Math.Floor((z - radius + WorldData.WalkRadius) / Square), count), k1 = Clamp(Math.Floor((z + radius + WorldData.WalkRadius) / Square), count);
-            for (int i = i0; i <= i1; i++)
-            for (int k = k0; k <= k1; k++)
-            {
-                if (!Spot(world, i, k, out Find find)) continue;
-                float dx = find.X - x, dz = find.Z - z;
-                if (dx * dx + dz * dz <= radius * radius) found.Add(find);
-            }
+            float reach = radius + GroupReach + GroupSquare;
+            int i0 = Clamp(Math.Floor((x - reach + WorldData.WalkRadius) / GroupSquare), GroupSquares), i1 = Clamp(Math.Floor((x + reach + WorldData.WalkRadius) / GroupSquare), GroupSquares);
+            int k0 = Clamp(Math.Floor((z - reach + WorldData.WalkRadius) / GroupSquare), GroupSquares), k1 = Clamp(Math.Floor((z + reach + WorldData.WalkRadius) / GroupSquare), GroupSquares);
+            for (int gi = i0; gi <= i1; gi++)
+            for (int gk = k0; gk <= k1; gk++)
+                Group(world, gi, gk, found, radius, x, z);
             return found;
         }
 
@@ -85,40 +79,70 @@ namespace Wildbrush.World
             }
         }
 
-        private static int Squares => (int)Math.Ceiling(2 * WorldData.WalkRadius / Square);
+        private static int GroupSquares => (int)Math.Ceiling(2 * WorldData.WalkRadius / GroupSquare);
 
         private static int Clamp(double at, int count) => (int)Math.Max(0, Math.Min(count - 1, at));
 
-        /// <summary>The find of one square, if it has one; the square's point is jittered from the seed.</summary>
-        private static bool Spot(WorldData world, int i, int k, out Find find)
+        /// <summary>
+        /// One group square: a centre on the sand or in the shallows, and 3 to 7 finds round it, the first the largest.
+        /// The centre is decided by the ground's shape alone, so painting one spot changes only the find on it.
+        /// Adds the finds to <paramref name="found"/>; with a radius, only those within it.
+        /// </summary>
+        private static void Group(WorldData world, int gi, int gk, List<Find> found, float radius, float x, float z)
         {
-            find = default;
-            float x = -WorldData.WalkRadius + (i + Roll(world.Seed, i, k, 1)) * Square;
-            float z = -WorldData.WalkRadius + (k + Roll(world.Seed, i, k, 2)) * Square;
-            if (x * x + z * z >= WorldData.WalkRadius * WorldData.WalkRadius) return false;
-            return Candidate(world, x, z, i, k, out find);
+            float cx = -WorldData.WalkRadius + (gi + .25f + .5f * Roll(world.Seed, gi, gk, 20)) * GroupSquare;
+            float cz = -WorldData.WalkRadius + (gk + .25f + .5f * Roll(world.Seed, gi, gk, 21)) * GroupSquare;
+            if (cx * cx + cz * cz >= WorldData.WalkRadius * WorldData.WalkRadius) return;
+            Zone zone = GeometryZone(world, cx, cz);
+            if (zone == Zone.None || Roll(world.Seed, gi, gk, 22) >= GroupChance(zone)) return;
+            int count = 3 + (int)(5f * Roll(world.Seed, gi, gk, 23));
+            for (int m = 0; m < count; m++)
+            {
+                float angle = Roll(world.Seed, gi, gk * 16 + m, 24) * (float)Math.PI * 2f;
+                float reach = m == 0 ? 0f : GroupReach * (float)Math.Sqrt(Roll(world.Seed, gi, gk * 16 + m, 25));
+                float fx = cx + (float)Math.Cos(angle) * reach, fz = cz + (float)Math.Sin(angle) * reach;
+                if (radius >= 0f && (fx - x) * (fx - x) + (fz - z) * (fz - z) > radius * radius) continue;
+                if (!Member(world, zone, gi, gk * 16 + m, fx, fz, m == 0, out Find find)) continue;
+                found.Add(find);
+            }
         }
 
-        private static bool Candidate(WorldData world, float x, float z, int i, int k, out Find find)
+        /// <summary>One find of a group, if its own spot may hold one.</summary>
+        private static bool Member(WorldData world, Zone zone, int gi, int slot, float x, float z, bool largest, out Find find)
         {
             find = default;
-            Zone zone = ZoneAt(world, x, z, out float rise);
-            if (zone == Zone.None) return false;
-            float chance = zone == Zone.Wave ? WaveChance : zone == Zone.Dry ? DryChance : ShallowChance;
-            if (Roll(world.Seed, i, k, 3) >= chance) return false;
+            if (ZoneAt(world, x, z, out _) == Zone.None) return false;
             byte ground = world.GroundCell(x, z);
             int strength = GroundPaint.Strength(ground);
             GroundKind painted = strength > 0 ? GroundPaint.Kind(ground) : GroundKind.Auto;
-            FindKind kind = Pick(zone, painted, Roll(world.Seed, i, k, 4));
+            FindKind kind = Pick(zone, painted, Roll(world.Seed, gi, slot, 26));
+            float u = Roll(world.Seed, gi, slot, 27);
+            float size = SizeOf(kind, u) * (largest ? 1.6f : .6f + .4f * Roll(world.Seed, gi, slot, 28));
             find = new Find
             {
-                Kind = kind, X = x, Z = z,
-                Size = SizeOf(kind, Roll(world.Seed, i, k, 5)),
-                Turn = 360f * Roll(world.Seed, i, k, 6),
-                Tint = Roll(world.Seed, i, k, 7),
-                Variant = Math.Min(2, (int)(3f * Roll(world.Seed, i, k, 8)))
+                Kind = kind, X = x, Z = z, Size = size,
+                Turn = 360f * Roll(world.Seed, gi, slot, 29),
+                Tint = Roll(world.Seed, gi, slot, 30),
+                Variant = Math.Min(2, (int)(3f * Roll(world.Seed, gi, slot, 31)))
             };
             return true;
+        }
+
+        private static float GroupChance(Zone zone) => zone == Zone.Wave ? .6f : zone == Zone.Dry ? .3f : .25f;
+
+        /// <summary>The shape of the ground at a spot: a zone, ignoring paint, cabins and woods.</summary>
+        public static Zone GeometryZone(WorldData world, float x, float z)
+        {
+            float rise = world.Height(x, z) - WorldData.WaterLevel;
+            if (rise < -MaxDepth) return Zone.None;
+            float shore = world.Shore(x, z);
+            if (shore < -13f || shore > 3f) return Zone.None;
+            float slope = Slope(world, x, z);
+            if (rise < 0f) return slope < SlopeWave ? Zone.Shallow : Zone.None;
+            if (slope >= SlopeWave) return Zone.None;
+            if (Math.Abs(rise - WaveLine) < WaveReach) return Zone.Wave;
+            if (rise > .24f && rise < 1.6f && slope < SlopeDry) return Zone.Dry;
+            return Zone.None;
         }
 
         /// <summary>The zone of a spot, and how far above the water it stands. None where no find may lie.</summary>
@@ -190,11 +214,11 @@ namespace Wildbrush.World
         {
             switch (kind)
             {
-                case FindKind.Shell: return .03f + .13f * u * u;
-                case FindKind.Snail: return .05f + .07f * u;
-                case FindKind.Starfish: return .10f + .10f * u;
-                case FindKind.Pebble: return .04f + .2f * u * u;
-                case FindKind.Driftwood: return .8f + 1.5f * u;
+                case FindKind.Shell: return .075f + .25f * u * u;
+                case FindKind.Snail: return .125f + .175f * u;
+                case FindKind.Starfish: return .25f + .25f * u;
+                case FindKind.Pebble: return .1f + .25f * u * u;
+                case FindKind.Driftwood: return 1.2f + 2.25f * u;
                 default: return .12f + .25f * u;
             }
         }
@@ -208,13 +232,13 @@ namespace Wildbrush.World
             return true;
         }
 
-        /// <summary>Driftwood placed by hand: only on the wave line or the dry sand, about one to two and a half metres long.</summary>
+        /// <summary>Driftwood placed by hand: only on the wave line or the dry sand, about two to four metres long.</summary>
         public static bool PlaceDriftwood(WorldData world, float x, float z, float turn, int seed, out Thing made)
         {
             made = default;
             Zone zone = ZoneAt(world, x, z, out _);
             if (zone != Zone.Wave && zone != Zone.Dry) return false;
-            made = new Thing { Kind = ThingKind.Driftwood, X = x, Z = z, Yaw = turn, Length = 1.2f + 1.3f * Roll(seed, 0, 0, 9), Seed = seed };
+            made = new Thing { Kind = ThingKind.Driftwood, X = x, Z = z, Yaw = turn, Length = 1.8f + 1.95f * Roll(seed, 0, 0, 9), Seed = seed };
             return true;
         }
 

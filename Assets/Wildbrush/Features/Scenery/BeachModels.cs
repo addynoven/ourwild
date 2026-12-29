@@ -48,10 +48,10 @@ namespace Wildbrush.Scenery
             switch (kind)
             {
                 case FindKind.Shell: return Color.Lerp(Cream, Rose, variant == 1 ? .55f : .12f + .2f * tint);
-                case FindKind.Snail: return Color.Lerp(Cream, GreyViolet, .15f + .25f * tint);
+                case FindKind.Snail: return Color.Lerp(Cream, GreyViolet, .1f + .2f * tint);
                 case FindKind.Starfish: return Color.Lerp(Orange, Cream, .08f * tint);
-                case FindKind.Pebble: return Color.Lerp(GreyViolet, Cream, variant == 1 ? .15f : .5f + .3f * tint);
-                case FindKind.Driftwood: return Color.Lerp(GreyViolet, Cream, .35f + .2f * tint) / WoodBrightness;
+                case FindKind.Pebble: return Color.Lerp(GreyViolet, Cream, variant == 1 ? .4f : .7f + .2f * tint);
+                case FindKind.Driftwood: return Color.Lerp(GreyViolet, Cream, .6f + .2f * tint) / WoodBrightness;
                 default: return Color.Lerp(GreyViolet, Rose, .15f + .25f * tint);
             }
         }
