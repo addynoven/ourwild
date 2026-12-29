@@ -187,6 +187,8 @@ namespace Wildbrush.World
         public Dab Dab;
         private int number;
         public Guard Guard;
+        /// <summary>Slides run so far in this stroke.</summary>
+        public int Turns;
         /// <summary>The ground where the stroke began, as it was seen.</summary>
         public float Level;
         /// <summary>Picks this stroke's lumps and spurs; from the place, so every machine agrees.</summary>
@@ -218,6 +220,21 @@ namespace Wildbrush.World
             basis[c] = Dab.World.Base(x + .5f - WorldData.Half, z + .5f - WorldData.Half);
             began[c] = height[c] = basis[c] + Dab.World.Land[c] * WorldData.LandStep;
             slopes[c] = 0f;
+        }
+
+        private static readonly float[] rock = new float[N * N * Patterns];
+        private static readonly int[] patterned = new int[N * N];
+        public const int Patterns = 7;
+
+        /// <summary>This stroke's place for a cell's rock pattern; false while it has to be filled in.</summary>
+        public bool Pattern(int x, int z, out float[] into, out int at)
+        {
+            int c = WorldData.Cell(x, z);
+            into = rock;
+            at = c * Patterns;
+            if (patterned[c] == number) return true;
+            patterned[c] = number;
+            return false;
         }
 
         public float At(int x, int z)
@@ -351,6 +368,12 @@ namespace Wildbrush.World
             public float Top, Crown;
         }
 
+        /// <summary>How far from the middle of the brush ground can slide, in brush radii.</summary>
+        private const float Reach = 1.7f;
+
+        private static readonly float[] profile = new float[800], strata = new float[800];
+        private static float eased;
+
         /// <summary>Signed noise, -1 to 1.</summary>
         public static float Signed(float x, float z, int seed) => Noise.Value(x + seed * 17.31f, z + seed * 7.77f) * 2f - 1f;
 
@@ -397,15 +420,16 @@ namespace Wildbrush.World
         /// Sweep the block from each corner, raising (for a hole, lowering) what stands too steeply
         /// below ground that has moved in this stroke. Ground nobody moved stays as it is.
         /// </summary>
-        public static void Run(Ground ground, in Block block, in Pile pile)
+        public static void Run(Ground ground, in Pile pile)
         {
-            var profile = new float[800];
-            var strata = new float[800];
-            Ease(pile.Radius, profile, strata);
+            if (eased != pile.Radius) Ease(eased = pile.Radius, profile, strata);
+            var block = Block.Around(pile.X, pile.Z, pile.Radius * Reach, 2);
+            // Half the corners each dab, in turn: all four every second one.
+            int first = (ground.Turns++ & 1) * 2;
             float s = pile.Sign, crown = pile.Crown, summit = pile.Top - crown, bed = s > 0f ? 0f : .12f;
             float crease = Math.Max(.12f, 1.5f / pile.Radius);
             int x1 = block.X0 + block.W - 1, z1 = block.Z0 + block.H - 1;
-            for (int turn = 0; turn < 4; turn++)
+            for (int turn = first; turn < first + 2; turn++)
             {
                 int di = (turn & 1) != 0 ? 1 : -1, dj = (turn & 2) != 0 ? 1 : -1;
                 for (int n = 0; n < block.H; n++)
@@ -415,6 +439,9 @@ namespace Wildbrush.World
                     float own = s * ground.At(i, j), west = s * ground.At(i - 1, j), east = s * ground.At(i + 1, j);
                     float north = s * ground.At(i, j - 1), south = s * ground.At(i, j + 1);
                     float h = own, a = Math.Max(west, east), b = Math.Max(north, south), up = Math.Max(a, b);
+                    float fx = i + .5f - WorldData.Half - pile.X, fz = j + .5f - WorldData.Half - pile.Z;
+                    float away = (float)Math.Sqrt(fx * fx + fz * fz) / pile.Radius;
+                    if (away >= Reach) continue;
                     bool Fresh(int x, int z) => s * (ground.At(x, z) - ground.Began(x, z)) >= .005f;
                     if (up > h)
                     {
@@ -427,13 +454,10 @@ namespace Wildbrush.World
                         }
                         float at = Clamp((s * up - WorldData.WaterLevel + 10f) * 16f, 0f, 799f), level = Clamp(at + 50f * share - 25f, 0f, 799f);
                         float rest = bed + share * profile[(int)at] * strata[(int)level];
-                        if (crown > 0f && up > summit)
-                        {
-                            float fx = i + .5f - WorldData.Half - pile.X, fz = j + .5f - WorldData.Half - pile.Z;
-                            float away = (float)Math.Sqrt(fx * fx + fz * fz) / pile.Radius;
-                            if (away < 1.4f)
-                                rest *= Lerp((float)Math.Sqrt(Math.Max(0f, pile.Top - up) / crown + .03f), 1f, Noise.Smooth(1f, 1.4f, away));
-                        }
+                        if (crown > 0f && up > summit && away < 1.4f)
+                            rest *= Lerp((float)Math.Sqrt(Math.Max(0f, pile.Top - up) / crown + .03f), 1f, Noise.Smooth(1f, 1.4f, away));
+                        // Farther out it must be ever steeper to slide on, so the foot comes to an end.
+                        if (away > 1.1f) rest += (away - 1.1f) * (away - 1.1f) * 6f;
                         float steepX = a > h ? a - h : 0f, steepZ = b > h ? b - h : 0f;
                         if (steepX * steepX + steepZ * steepZ > rest * rest * 1.0001f)
                         {
@@ -658,8 +682,7 @@ namespace Wildbrush.World
                     thick = Math.Abs(now - ground.Began(x, z));
                 }
             }
-            Slump.Run(ground, Block.Around(dab.X, dab.Z, radius, 8),
-                new Slump.Pile { Sign = sign, X = dab.X, Z = dab.Z, Radius = radius, Top = top, Crown = .42f * thick });
+            Slump.Run(ground, new Slump.Pile { Sign = sign, X = dab.X, Z = dab.Z, Radius = radius, Top = top, Crown = .42f * thick });
         }
     }
 
@@ -707,8 +730,7 @@ namespace Wildbrush.World
                     ground.Set(block.X0 + i, block.Z0 + j, v);
                 }
             }
-            Slump.Run(ground, Block.Around(dab.X, dab.Z, radius, (int)Math.Ceiling(length) + 3),
-                new Slump.Pile { Sign = 1, X = dab.X, Z = dab.Z, Radius = radius, Top = Shaping.Highest });
+            Slump.Run(ground, new Slump.Pile { Sign = 1, X = dab.X, Z = dab.Z, Radius = radius, Top = Shaping.Highest });
         }
     }
 
@@ -739,7 +761,7 @@ namespace Wildbrush.World
     /// </summary>
     internal sealed class PlateauBrush : ShapingBrush
     {
-        private const float Cell = 3.5f;
+        private const float Cell = 3.5f; // metres across a block of rock
 
         public override ToolKind Kind => ToolKind.Cliff;
         protected override int Sea => Shaping.Shift ? 0 : 1;
@@ -790,20 +812,26 @@ namespace Wildbrush.World
                 float a = ground.At(cx, cz), wx = cx + .5f - WorldData.Half, wz = cz + .5f - WorldData.Half;
                 float fx = wx - x, fz = wz - z, far = (float)Math.Sqrt(fx * fx + fz * fz), away = far - radius * .8f;
                 if (far > radius + 4f || level + .6f + roll - 4.5f * Math.Max(0f, away - 4.4f) < a) continue;
-                float goal = level + .3f * Slump.Signed(wx / 6f, wz / 6f, 64);
-                if (roll > 0f) goal += roll * Clamp(2.4f * Slump.Signed(wx / 14f, wz / 14f, 71), -1f, 1f);
+                if (!ground.Pattern(cx, cz, out float[] p, out int at))
+                {
+                    Crag(wx * dense, wz * dense, out p[at], out p[at + 1]);
+                    Crag(wx * dense * 2.6f + 40f, wz * dense * 2.6f, out p[at + 2], out p[at + 3]);
+                    p[at + 4] = .3f * Slump.Signed(wx / 6f, wz / 6f, 64);
+                    if (roll > 0f) p[at + 4] += roll * Clamp(2.4f * Slump.Signed(wx / 14f, wz / 14f, 71), -1f, 1f);
+                    p[at + 5] = Noise.Smooth(.16f, .05f, Math.Abs(Slump.Signed(wx / 11f, wz / 11f, 72)));
+                    p[at + 6] = Noise.Smooth(-.05f, .1f, Slump.Signed(wx / 19f, wz / 19f, 73));
+                }
+                float goal = level + p[at + 4];
                 if (away > -3f)
                 {
-                    Crag(wx * dense, wz * dense, out float c0, out float c1);
-                    Crag(wx * dense * 2.6f + 40f, wz * dense * 2.6f, out float f0, out float f1);
+                    float c0 = p[at], c1 = p[at + 1], f0 = p[at + 2], f1 = p[at + 3];
                     // Rock blocks step in and out; each leaves a ledge of its own width part-way down.
                     float e = away + Math.Min(1.9f, .3f + radius * .25f) * c0 + jut * f0;
                     float ledge = broad * c1 * 1.8f;
                     if (roll > 0f)
                     {
                         float rim = Noise.Smooth(-3f, -1f, away);
-                        float notch = rim * Noise.Smooth(.16f, .05f, Math.Abs(Slump.Signed(wx / 11f, wz / 11f, 72)))
-                                          * Noise.Smooth(-.05f, .1f, Slump.Signed(wx / 19f, wz / 19f, 73));
+                        float notch = rim * p[at + 5] * p[at + 6];
                         goal -= roll * (.7f * rim * c1 + notch);
                         e += .9f * wild * notch;
                     }
