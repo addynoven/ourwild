@@ -8,6 +8,7 @@
         "Wildbrush.Land",
         "Wildbrush.Explore",
         "Wildbrush.Wildlife",
+        "Wildbrush.Sound",
         "Unity.InputSystem"
     ],
     "autoReferenced": true

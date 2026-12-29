@@ -31,6 +31,7 @@ namespace Wildbrush.Studio
         private readonly CabinLife life = new CabinLife();
         private Painting brush;
         private WildlifeView creatures;
+        private StudioSounds sounds;
         private BrushRing ring;
         private Toolbar toolbar;
         private Camera view;
@@ -48,10 +49,12 @@ namespace Wildbrush.Studio
         /// <summary>No words on screen (the film).</summary>
         public bool Quiet { get; set; }
 
-        public static StudioScreen Open(Kit kit, Camera camera, string savePath)
+        public static StudioScreen Open(Kit kit, Camera camera, string savePath, bool rememberVolume = true)
         {
             var studio = new GameObject("Studio").AddComponent<StudioScreen>();
             studio.Begin(kit, camera, savePath);
+            studio.sounds = new StudioSounds(studio.World, rememberVolume);
+            studio.Herd.Flushed += studio.Flew;
             return studio;
         }
 
@@ -72,6 +75,11 @@ namespace Wildbrush.Studio
             creatures.Show(false);
             Frame();
             View.Finish(Orbit.Target, view, false);
+        }
+
+        private void Flew(Vector3 from)
+        {
+            if (Walker != null) sounds.Flew(from, Walker.Position, Walker.Yaw);
         }
 
         private WorldData LoadOrNew()
@@ -133,6 +141,7 @@ namespace Wildbrush.Studio
             if (low) life.Tick(World, focus.x, focus.y, focus.z, Mathf.Min(Time.deltaTime, .05f));
             View.Live(life, focus, low);
             Hint(Time.unscaledDeltaTime);
+            sounds.Tick(Time.deltaTime, focus, low ? Walker.Yaw : Orbit.Yaw, Walker, life, 0f);
             creatures.Show(low);
             if (low)
             {
@@ -216,11 +225,17 @@ namespace Wildbrush.Studio
             if (mouse.leftButton.wasPressedThisFrame && !mouse.rightButton.isPressed)
             {
                 if (onBar) Tool = picked;
-                else if (aim.HasValue) Changed(brush.Begin(Tool, Radius, aim.Value.x, aim.Value.z));
+                else if (aim.HasValue) Stroke(brush.Begin(Tool, Radius, aim.Value.x, aim.Value.z), true);
             }
             else if (mouse.leftButton.isPressed && brush.Stroking && aim.HasValue)
-                Changed(brush.Extend(aim.Value.x, aim.Value.z));
+                Stroke(brush.Extend(aim.Value.x, aim.Value.z), false);
             if (!mouse.leftButton.isPressed && brush.Stroking) brush.End();
+        }
+
+        private void Stroke(Area area, bool began)
+        {
+            if (!area.Empty) sounds.Painted(Tool, began);
+            Changed(area);
         }
 
         /// <summary>Where the pointer's ray first meets the land or the water.</summary>
@@ -400,9 +415,9 @@ namespace Wildbrush.Studio
             if (text == null || text.fontSize != size)
                 text = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = size };
             string line = Walker != null
-                ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  Tab paints  ·  H hide"
+                ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  Tab paints  ·  M mute, - = volume  ·  H hide"
                 : "drag paints  ·  [ ] size  ·  right-drag turns  ·  wheel zooms  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  "
-                    + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  H hide";
+                    + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  M mute, - = volume  ·  H hide";
             var at = new Rect(0, Walker != null ? Screen.height - size * 2.4f : size * .6f, Screen.width, size * 2f);
             text.normal.textColor = new Color(.08f, .05f, .12f, .55f);
             GUI.Label(new Rect(at.x + 1, at.y + 1, at.width, at.height), line, text);

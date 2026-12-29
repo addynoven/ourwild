@@ -54,7 +54,7 @@ namespace Wildbrush.App
                 : Path.Combine(Application.persistentDataPath, "world.wild"));
             // The scripted play starts from an empty meadow every time, not from what its last run left.
             if (scripted != null) File.Delete(save);
-            StudioScreen studio = StudioScreen.Open(kit, camera, Path.GetFullPath(save));
+            StudioScreen studio = StudioScreen.Open(kit, camera, Path.GetFullPath(save), scripted == null);
             if (tour != null) Tour.Start(studio, camera, Path.GetFullPath(tour));
             else if (stills != null) Stills.Start(studio, camera, Path.GetFullPath(stills));
         }

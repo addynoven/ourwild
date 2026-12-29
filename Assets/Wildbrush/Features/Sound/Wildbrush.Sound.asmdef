@@ -1,0 +1,6 @@
+{
+    "name": "Wildbrush.Sound",
+    "rootNamespace": "Wildbrush.Sound",
+    "references": ["Unity.InputSystem"],
+    "autoReferenced": true
+}
