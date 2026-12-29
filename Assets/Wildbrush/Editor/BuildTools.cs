@@ -73,7 +73,10 @@ namespace Wildbrush.Editor
         public static void BuildLinux()
         {
             SetUp();
-            string folder = Path.GetFullPath("Builds/alive"); // the other builds may be in use
+            string[] args = System.Environment.GetCommandLineArgs();
+            int at = System.Array.IndexOf(args, "-linuxFolder");
+            // The other builds may be in use.
+            string folder = Path.GetFullPath(at >= 0 && at + 1 < args.Length ? args[at + 1] : "Builds/alive");
             Directory.CreateDirectory(folder);
             BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {

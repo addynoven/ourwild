@@ -56,6 +56,7 @@ namespace Wildbrush.App
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
                 pipeline.renderScale = Steps[step].scale;
             if (studio != null) studio.View.GrassFar = Steps[step].grass;
+            Shader.SetGlobalFloat("_WaterDetail", step < 3 ? 1f : 0f);
             Debug.Log($"pace: step {step}, render scale {Steps[step].scale}, grass {Steps[step].grass}");
         }
     }

@@ -11,7 +11,7 @@ namespace Wildbrush.App
     /// <summary>
     /// Starts the game. <c>-look [-shot file]</c> shows the fixed test scene of the approved picture;
     /// <c>-tour folder</c> plays the game by itself, with pictures and frame times; <c>-world file</c>
-    /// saves somewhere else; <c>-film out.mp4</c> records the game film; <c>-time hour</c> starts with the clock standing at that hour.
+    /// saves somewhere else; <c>-bay</c> visits Lighthouse Bay; <c>-film out.mp4</c> records the game film; <c>-time hour</c> starts with the clock standing at that hour.
     /// </summary>
     internal sealed class Bootstrap : MonoBehaviour
     {
@@ -72,19 +72,24 @@ namespace Wildbrush.App
             }
 
 #if UNITY_WEBGL && !UNITY_EDITOR
-            StudioScreen.Open(kit, camera, Path.Combine(Application.persistentDataPath, "world.wild"));
+            // play/?world=lighthouse-bay opens the ready-made bay as a visit.
+            bool bay = Application.absoluteURL.Contains("world=" + Wildbrush.World.Bay.Name);
+            StudioScreen.Open(kit, camera, Path.Combine(Application.persistentDataPath, "world.wild"), true,
+                bay ? Wildbrush.World.Bay.Make() : null);
             gameObject.AddComponent<Pace>();
             WebPage.Ready();
 #else
-            string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film");
+            string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film"), coast = Argument("-seastills");
             // A scripted run has a world file of its own, never the player's.
-            string scripted = tour ?? stills ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);
+            string scripted = tour ?? stills ?? coast ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);
             string save = Argument("-world") ?? (scripted != null
                 ? Path.Combine(scripted, "scripted.world")
                 : Path.Combine(Application.persistentDataPath, "world.wild"));
             // The scripted play starts from an empty meadow every time, not from what its last run left.
             if (scripted != null) File.Delete(save);
-            StudioScreen studio = StudioScreen.Open(kit, camera, Path.GetFullPath(save), scripted == null);
+            bool visit = Array.IndexOf(Environment.GetCommandLineArgs(), "-bay") >= 0;
+            StudioScreen studio = StudioScreen.Open(kit, camera, Path.GetFullPath(save), scripted == null,
+                visit ? Wildbrush.World.Bay.Make() : null);
             string hour = Argument("-time");
             if (hour != null && float.TryParse(hour, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float at))
             {
@@ -94,6 +99,7 @@ namespace Wildbrush.App
             if (film != null) Film.Begin(studio, camera, film);
             else if (tour != null) Tour.Start(studio, camera, Path.GetFullPath(tour));
             else if (stills != null) Stills.Start(studio, camera, Path.GetFullPath(stills));
+            else if (coast != null) SeaStills.Start(studio, Path.GetFullPath(coast));
 #endif
         }
 
