@@ -12,7 +12,7 @@ namespace Wildbrush.App
     /// The same pictures of every build: <c>-shots folder</c> paints a fixed coast and takes eleven of
     /// them, with <c>-bay</c> it takes the one of Lighthouse Bay. Silent; never touches a saved world.
     /// Keep names, seeds and spots as they are, or builds can no longer be compared.
-    /// With <c>-tower</c> it takes pictures of the lighthouse on that coast instead, inside and out.
+    /// With <c>-bay -tower</c> it takes pictures of the bay's toolbar and lighthouse instead, inside and out.
     /// </summary>
     internal sealed class Shots : MonoBehaviour
     {
@@ -44,7 +44,8 @@ namespace Wildbrush.App
             studio.Quiet = true;
             yield return Wait(2f);
             while (studio.Moving) yield return null;
-            if (studio.World.Things.Count > 0)
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-tower") >= 0) yield return Tower();
+            else if (studio.World.Things.Count > 0)
             {
                 studio.World.Stopped = true;
                 studio.World.Hour = 17f;
@@ -83,15 +84,33 @@ namespace Wildbrush.App
         private IEnumerator Tower()
         {
             WorldData world = studio.World;
+            world.Stopped = true;
+            world.Hour = 17f;
+            yield return Wait(1f);
+            yield return Picture("toolbar-0-closed");
+            for (int g = 0; g < Tool.Groups.Count; g++)
+            {
+                studio.Take(Tool.Groups[g].tools[0]);
+                yield return Picture("toolbar-" + (g + 1) + "-" + Tool.Groups[g].name);
+            }
+            studio.Take(Tool.Place(ThingKind.Lighthouse));
+            yield return Picture("toolbar-4-built");
+            studio.Take(Tool.Forest);
+
+            studio.StepIn(true);
+            yield return Wait(2.6f);
             Thing tower = default;
             foreach (Thing thing in world.Things)
                 if (thing.Kind == ThingKind.Lighthouse) tower = thing;
             float low = LighthousePlan.Base(world, tower);
 
+            var out_ = Local(330f, 24f, 0f);
+            var spot = LighthousePlan.ToWorld(tower, out_.x, out_.z);
+            float towards = Mathf.Atan2(tower.X - spot.x, tower.Z - spot.z) * Mathf.Rad2Deg;
             foreach ((string name, float hour) in new[] { ("tower-1-sea-evening", 19f), ("tower-2-sea-night", 23.5f) })
             {
                 world.Hour = hour;
-                studio.Walker.Put(new Vector3(36f, 2f, 36f), 63f, -14f, true);
+                studio.Walker.Put(new Vector3(spot.x, low + 2f, spot.z), towards, -14f, true);
                 yield return Picture(name);
             }
 
@@ -103,10 +122,7 @@ namespace Wildbrush.App
                 Local(round + 70f, LighthousePlan.Walkline, step + 2f));
             yield return Inside("tower-5-round-room", tower, low, Local(10f, 1f, room), Local(140f, 1.8f, room + .7f));
             yield return Inside("tower-6-lamp-room", tower, low, Local(90f, 1.8f, top), Local(270f, .4f, top + 1.4f));
-
-            var west = LighthousePlan.ToLocal(tower, tower.X - 2.9f, tower.Z);
-            var far = LighthousePlan.ToLocal(tower, tower.X - 30f, tower.Z - 10f);
-            yield return Inside("tower-7-balcony-view", tower, low, new Vector3(west.x, top, west.z), new Vector3(far.x, 4f, far.z));
+            yield return Inside("tower-7-balcony-bay", tower, low, Local(0f, 2.9f, top), Local(0f, 34f, 2f));
         }
 
         private static Vector3 Local(float angle, float out_, float y)
@@ -160,11 +176,6 @@ namespace Wildbrush.App
 
             studio.StepIn(true);
             yield return Wait(2.6f);
-            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-tower") >= 0)
-            {
-                yield return Tower();
-                yield break;
-            }
             Put(shore, -5f, 40f, -3f);
             yield return Picture("03-beach");
             Put(shore, -5f, 95f, 26f);

@@ -59,7 +59,6 @@ namespace Wildbrush.App
             // A visited world opens late, after the page has fetched it.
             if (studio == null) studio = FindAnyObjectByType<StudioScreen>();
             if (studio != null) studio.View.GrassFar = Steps[step].grass;
-            Shader.SetGlobalFloat("_WaterDetail", step < 3 ? 1f : 0f);
             Quality.Set(Steps[step].quality);
             Debug.Log($"pace: step {step}, render scale {Steps[step].scale}, grass {Steps[step].grass}");
         }
