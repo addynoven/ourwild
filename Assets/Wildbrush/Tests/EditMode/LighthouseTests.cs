@@ -161,14 +161,31 @@ namespace Wildbrush.Tests
             Assert.That(WalkTo(60f, 1.6f), Is.True);
             Assert.That(WalkTo(30f, Plan.Walkline), Is.True);
             Round(390f, Plan.Stair2From + 8f);
-            Assert.That(Local.y, Is.EqualTo(Plan.Room).Within(.2f));
+            // A walk ends a few degrees short, so still up the stair: on its slope, not at the room's height.
+            float turned = Plan.AngleOf(Local.x, Local.z) - Plan.Stair2From;
+            Assert.That(Local.y, Is.EqualTo(Plan.Stair2Y(turned)).Within(.05f), "standing on the stair");
             Assert.That(WalkTo(208f, .7f), Is.True);
+            Assert.That(Local.y, Is.EqualTo(Plan.Room).Within(.05f), "off the stair into the round room");
             Assert.That(WalkTo(60f, .7f), Is.True);
             Assert.That(WalkTo(48f, Plan.Walkline), Is.True);
             Round(Plan.Stair1From + Plan.Stair1Turn - 6f, 30f);
             Assert.That(Local.y, Is.EqualTo(Plan.Ground).Within(.05f));
             Assert.That(WalkTo(0, 1.2f), Is.True);
             Assert.That(Walk(0, -4f), Is.True, "and out");
+        }
+
+        [Test]
+        public void TheFootOfTheLampStairMeetsTheRoundRoom()
+        {
+            for (float turned = 0; turned <= 12f; turned++)
+            {
+                var at = Plan.At(Plan.Stair2From + turned, Plan.Walkline);
+                float step = Plan.Stair2Y(turned);
+                Assert.That(Plan.Support(at.x, at.z, step), Is.EqualTo(step).Within(.001f), $"{turned} up the stair");
+            }
+            Assert.That(Plan.Stair2Y(0), Is.EqualTo(Plan.Room));
+            var inner = Plan.At(208f, .7f);
+            Assert.That(Plan.Support(inner.x, inner.z, Plan.Stair2Y(12f)), Is.EqualTo(Plan.Room), "and down off its side");
         }
 
         [Test]
