@@ -24,7 +24,11 @@ namespace Wildbrush.Studio
         private readonly Random random = new Random(7);
         private readonly AudioSource forest, river, fire, crickets;
         private readonly AudioLowPassFilter forestTone, riverTone, fireTone;
-        private readonly AudioClip[] birds, creaks;
+        private readonly AudioSource sea;
+        private readonly AudioLowPassFilter seaTone;
+        private readonly AudioClip[] birds, creaks, gulls, oars;
+        private float seaFar = 100f, nextGull = 4f, lastStroke;
+        private Vector3 seaWay;
         private readonly AudioClip doorOpen, doorClose, wings, owl;
         private readonly Dictionary<int, AudioClip> notes = new Dictionary<int, AudioClip>();
         private readonly List<Plant> trees = new List<Plant>();
@@ -40,6 +44,9 @@ namespace Wildbrush.Studio
             mix = Soundscape.Open(remember, 11);
             forest = Loop("forest_loop", out forestTone);
             river = Loop("river_loop", out riverTone);
+            sea = Loop("sea_loop", out seaTone);
+            gulls = Clips("gull_1", "gull_2", "gull_3");
+            oars = Clips("oar_1", "oar_2");
             fire = Loop("fire_loop", out fireTone);
             crickets = Loop("crickets_loop", out _);
             birds = Clips("bird_1", "bird_2", "bird_3", "bird_4");
@@ -94,17 +101,48 @@ namespace Wildbrush.Studio
 
             float ease = 1f - Mathf.Exp(-2f * dt), outside = Mathf.Lerp(1f, .22f, indoors);
             float muffle = Mathf.Lerp(22000f, 750f, indoors);
-            forestTone.cutoffFrequency = riverTone.cutoffFrequency = muffle;
+            forestTone.cutoffFrequency = riverTone.cutoffFrequency = seaTone.cutoffFrequency = muffle;
             float height = Mathf.Clamp01((at.y - world.Height(at.x, at.z) - 6f) / 30f);
             forest.volume = Mathf.Lerp(forest.volume,
                 (.25f + .55f * woods) * outside * (down ? 1f - .6f * height : .5f) * (1f - .5f * night), ease);
             float near = Mathf.Clamp01(1f - waterFar / 34f);
             river.volume = Mathf.Lerp(river.volume, near * near * .75f * outside * (down ? 1f - .7f * height : .25f), ease);
             river.panStereo = Mathf.Lerp(river.panStereo, waterFar > 2f ? Side(waterWay, yaw) * .6f : 0f, ease);
+            // The waves are loudest where they break, softer out on the water and far inland.
+            float surf = Mathf.Clamp01(1f - seaFar / 55f);
+            sea.volume = Mathf.Lerp(sea.volume, surf * surf * .62f * outside * (down ? 1f - .6f * height : .3f), ease);
+            sea.panStereo = Mathf.Lerp(sea.panStereo, seaFar > 3f && seaFar < 60f ? Side(seaWay, yaw) * .5f : 0f, ease);
+            Gulls(dt, at, yaw, night, down);
+            Oars(walker);
             crickets.volume = Mathf.Lerp(crickets.volume, night * .45f * outside, ease);
 
             Cabins(dt, at, yaw, down, life);
             if (down) Voices(dt, at, yaw, night);
+        }
+
+        /// <summary>Seagulls, far off, by day.</summary>
+        private void Gulls(float dt, Vector3 at, float yaw, float night, bool down)
+        {
+            nextGull -= dt;
+            if (nextGull > 0f) return;
+            nextGull = Between(5f, 14f);
+            if (!down || seaFar > 60f || night > .5f) return;
+            mix.Play(gulls[random.Next(gulls.Length)], Between(.07f, .17f) * (1f - night), Between(.9f, 1.08f), Between(-.8f, .8f),
+                Soundscape.Layer.Nature, Mathf.Max(Between(.35f, .7f), indoors * .9f));
+        }
+
+        private void Oars(Explorer walker)
+        {
+            if (walker == null || walker.Rowing == 0 || walker.Pull < .3f)
+            {
+                lastStroke = 0f;
+                return;
+            }
+            // The blades dip once in each stroke.
+            float stroke = walker.Stroke;
+            if (lastStroke < .08f && stroke >= .08f)
+                mix.Play(oars[random.Next(oars.Length)], Between(.22f, .32f), Between(.82f, 1f), Between(-.25f, .25f), Soundscape.Layer.Nature);
+            lastStroke = stroke;
         }
 
         private void Walking(float dt, Vector3 at, Explorer walker)
@@ -118,7 +156,7 @@ namespace Wildbrush.Studio
             float moved = new Vector2(at.x - last.x, at.z - last.z).magnitude;
             last = at;
             if (moved > 2f) moved = 0f; // put down somewhere else
-            bool step = walker.Grounded && !walker.Seated && moved > .0005f;
+            bool step = walker.Grounded && !walker.Seated && walker.Rowing == 0 && moved > .0005f;
             if (step)
             {
                 string under = Underfoot(at);
@@ -139,6 +177,8 @@ namespace Wildbrush.Studio
                 if (Mathf.Abs(here.x) < 3.35f && here.z > -6.15f && here.z < 2.3f
                     && at.y > CabinPlan.Base(world, cabin) - .6f && at.y > world.Height(at.x, at.z) + .03f) return "wood";
             }
+            foreach (Thing t in world.Things)
+                if (at.y > Things.DeckHeight - .08f && Things.OnDeck(t, at.x, at.z)) return "wood";
             if (at.y < WorldData.WaterLevel + .08f && world.Height(at.x, at.z) < WorldData.WaterLevel) return "mud";
             return world.Stony(at.x, at.z) ? "gravel" : "leaves";
         }
@@ -146,13 +186,25 @@ namespace Wildbrush.Studio
         /// <summary>How far the water is and which way, and how much wood stands around.</summary>
         private void Listen(Vector3 at)
         {
+            seaFar = 100f;
+            if (world.Coast.Any)
+            {
+                float shore = world.Shore(at.x, at.z);
+                // Out on the water the surf is behind: farther from the shore is quieter, not silent.
+                seaFar = shore > 0f ? shore * .6f : -shore;
+                // Towards the water is where the distance to the shore grows.
+                seaWay = new Vector3(world.Shore(at.x + 3f, at.z) - world.Shore(at.x - 3f, at.z), 0,
+                    world.Shore(at.x, at.z + 3f) - world.Shore(at.x, at.z - 3f));
+                if (shore > 0f) seaWay = -seaWay;
+            }
             waterFar = 100f;
             for (float far = 0f; far <= 34f && waterFar > 99f; far += 2f)
                 for (int i = 0; i < 12; i++)
                 {
                     float a = i * Mathf.PI / 6f;
                     var way = new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * far;
-                    if (!world.Underwater(at.x + way.x, at.z + way.z)) continue;
+                    // The sea has a sound of its own.
+                    if (!world.Underwater(at.x + way.x, at.z + way.z) || world.Shore(at.x + way.x, at.z + way.z) > -2f) continue;
                     waterFar = far;
                     waterWay = way;
                     break;
@@ -234,6 +286,9 @@ namespace Wildbrush.Studio
                 case ToolKind.Hills: Note(100 + up, () => Synth.Piano(5 + up), .22f); break;
                 case ToolKind.Water: Note(200 + up, () => Synth.Plop(Synth.Note(10 + up)), .3f); break;
                 case ToolKind.Grow: Brush(tool.Recipe, up); break;
+                case ToolKind.Sea: Note(800 + up, () => Synth.Plop(Synth.Note(5 + up)), .3f); break;
+                case ToolKind.Cliff: Note(900 + up, () => Synth.Piano(2 + up), .22f); break;
+                case ToolKind.Thing: Note(950 + up, () => Synth.Bell(6 + up), .2f); break;
                 case ToolKind.Cabin: Note(600 + up, () => Synth.Bell(8 + up), .2f); break;
                 default: Note(700, () => Synth.Plop(Synth.Note(2)), .18f); break;
             }

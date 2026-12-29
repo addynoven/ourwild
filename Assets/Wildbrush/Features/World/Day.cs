@@ -17,6 +17,14 @@ namespace Wildbrush.World
 
         public bool Gliding => glided >= 0f;
 
+        /// <summary>How brightly a lighthouse burns at this hour: from evening through to dawn.</summary>
+        public static float Beacon(float hour)
+        {
+            hour = Wrap(hour);
+            float on = hour >= 12f ? (hour - 16.4f) / 1f : (7f - hour) / 1f;
+            return Math.Max(0f, Math.Min(1f, on));
+        }
+
         public static float Wrap(float hour)
         {
             hour %= 24f;

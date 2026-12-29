@@ -60,25 +60,30 @@ namespace Wildbrush.Studio
         private GUIStyle text;
         private string hint;
         private float hintShown;
+        /// <summary>A visit to a ready-made world: nothing is written until it is kept with K.</summary>
+        public bool Visiting { get; private set; }
+        private bool visitPainted, askedToKeep;
+        private float turn, nextRing, nextDuck;
         /// <summary>No words on screen (the film).</summary>
         public bool Quiet { get; set; }
 
-        public static StudioScreen Open(Kit kit, Camera camera, string savePath, bool rememberVolume = true)
+        public static StudioScreen Open(Kit kit, Camera camera, string savePath, bool rememberVolume = true, WorldData visit = null)
         {
             var studio = new GameObject("Studio").AddComponent<StudioScreen>();
-            studio.Begin(kit, camera, savePath);
+            studio.Visiting = visit != null;
+            studio.Begin(kit, camera, savePath, visit);
             studio.sounds = new StudioSounds(studio.World, rememberVolume);
             studio.Herd.Flushed += studio.Flew;
             return studio;
         }
 
-        private void Begin(Kit kit, Camera camera, string path)
+        private void Begin(Kit kit, Camera camera, string path, WorldData visit)
         {
             view = camera;
             view.nearClipPlane = .1f;
             view.farClipPlane = 1500f;
             savePath = path;
-            World = LoadOrNew();
+            World = visit ?? LoadOrNew();
             brush = new Painting(World);
             View = new WorldView(kit, World);
             Orbit = new OrbitCamera(camera);
@@ -90,6 +95,51 @@ namespace Wildbrush.Studio
             Frame();
             View.Finish(Orbit.Target, view, false);
             WebPage.OnHide(gameObject.name);
+            if (visit != null) Arrive();
+        }
+
+        /// <summary>A visit begins on the ground, where the picture of the place is taken.</summary>
+        private void Arrive()
+        {
+            Departure left = World.Left.Value;
+            Orbit.Place(left.Yaw, 34f, 80f, new Vector3(left.X, 0, left.Z));
+            Walker = new Explorer(World, left, life);
+            view.transform.SetPositionAndRotation(Walker.Eye, Quaternion.Euler(Walker.Pitch, Walker.Yaw, 0));
+            view.fieldOfView = WalkField;
+            Atmosphere.Fog(0f, 90f);
+            View.Finish(Walker.Position, view, true);
+            View.Light(Walker.Position);
+        }
+
+        /// <summary>K while visiting: this world becomes the player's. Their own is set aside, not lost.</summary>
+        private void Keep()
+        {
+            bool own = File.Exists(savePath);
+            if (own && !askedToKeep)
+            {
+                askedToKeep = true;
+                Say("your own world will be set aside  ·  K again keeps this one", 4f);
+                return;
+            }
+            try
+            {
+                if (own) File.Copy(savePath, savePath + ".before-visit", true);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Say("could not set your world aside, so nothing was changed", 4f);
+                return;
+            }
+            Visiting = false;
+            if (Walker != null) World.Left = Walker.Leaving;
+            Save();
+            Say("this world is yours now", 3f);
+        }
+
+        private void Say(string words, float seconds)
+        {
+            said = words;
+            sayUntil = Time.unscaledTime + seconds;
         }
 
         /// <summary>The clock runs while painting and walking; T moves it on, holding T stops it.</summary>
@@ -191,6 +241,7 @@ namespace Wildbrush.Studio
         private void Save()
         {
             saveAt = -1f;
+            if (Visiting) return;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(savePath));
@@ -223,6 +274,7 @@ namespace Wildbrush.Studio
             Keyboard keys = Keyboard.current;
             Mouse mouse = Mouse.current;
             if (keys != null && keys.hKey.wasPressedThisFrame) help = !help;
+            if (Visiting && keys != null && keys.kKey.wasPressedThisFrame) Keep();
             Time_(keys);
             if (Moving) Travel(keys);
             else if (sleeping >= 0f) Sleep();
@@ -240,6 +292,8 @@ namespace Wildbrush.Studio
             View.Tick(focus, view, low && !Moving, 6, low && Walker.Indoors);
             if (low) life.Tick(World, focus.x, focus.y, focus.z, Mathf.Min(Time.deltaTime, .05f));
             View.Live(life, focus, low);
+            View.Things(low ? Walker.Rowing : 0, low ? Walker.Stroke : 0f, low ? Walker.Pull : 0f);
+            Ripples();
             Hint(Time.unscaledDeltaTime);
             sounds.Tick(Time.deltaTime, focus, low ? Walker.Yaw : Orbit.Yaw, Walker, life, Atmosphere.Night);
             creatures.Show(low);
@@ -253,9 +307,49 @@ namespace Wildbrush.Studio
             if (saveAt >= 0f && Time.unscaledTime >= saveAt && !brush.Stroking) Save();
         }
 
+        /// <summary>Rings where the walker wades, the boat and its oars dip, and ducks paddle.</summary>
+        private void Ripples()
+        {
+            float now = Time.time;
+            if (Walker != null && now >= nextRing)
+            {
+                Vector3 at = Walker.Position;
+                if (Walker.Rowing > 0)
+                {
+                    Thing boat = World.Things[Walker.Rowing - 1];
+                    Things.Way(boat.Yaw, out float x, out float z);
+                    if (Mathf.Abs(Walker.BoatSpeed) > .25f)
+                    {
+                        // The wake behind, and where the two blades dip.
+                        View.Ripple(boat.X - x * 1.7f, boat.Z - z * 1.7f, Mathf.Clamp01(Mathf.Abs(Walker.BoatSpeed)));
+                        if (Walker.Stroke < .45f)
+                        {
+                            View.Ripple(boat.X + z * 2.2f, boat.Z - x * 2.2f, .6f);
+                            View.Ripple(boat.X - z * 2.2f, boat.Z + x * 2.2f, .6f);
+                        }
+                    }
+                    nextRing = now + .45f;
+                }
+                else if (Walker.Grounded && at.y < WorldData.WaterLevel - .02f && (at - lastWade).sqrMagnitude > .1f)
+                {
+                    View.Ripple(at.x, at.z, .8f);
+                    lastWade = at;
+                    nextRing = now + .35f;
+                }
+            }
+            if (Walker == null || now < nextDuck) return;
+            nextDuck = now + 1.1f;
+            foreach (Animal duck in Herd.Animals)
+                if (duck.Kind == Kind.Duck && duck.Mood != Mood.Flying)
+                    View.Ripple(duck.At.x, duck.At.z, .45f);
+        }
+
+        private Vector3 lastWade;
+
         private void Changed(Area area)
         {
             if (area.Empty) return;
+            if (Visiting) visitPainted = true;
             changed.Add(area);
             saveAt = Time.unscaledTime + SaveAfter;
         }
@@ -268,7 +362,11 @@ namespace Wildbrush.Studio
             else if (mouse != null) ReadMouse(mouse);
             Orbit.Tick(Time.deltaTime);
             Frame();
-            if (aim.HasValue) ring.Show(World, aim.Value, Tool == Tool.Cabin ? 3.5f : Radius, .0022f * Orbit.Distance);
+            if (aim.HasValue)
+            {
+                float size = Tool == Tool.Cabin ? 3.5f : Tool.Kind != ToolKind.Thing ? Radius : Tool.Thing == ThingKind.Lighthouse ? 5f : 2f;
+                ring.Show(World, aim.Value, size, .0022f * Orbit.Distance);
+            }
             else ring.Hide();
         }
 
@@ -292,7 +390,16 @@ namespace Wildbrush.Studio
             // The number keys follow the toolbar from the left; the last tool, erase, is E.
             for (int i = 0; i < Tool.Bar.Count - 1; i++)
                 if (keys[Key.Digit1 + i].wasPressedThisFrame)
-                    Tool = Tool.Bar[i];
+                    // The things key again goes round pier, boat and lighthouse.
+                    Tool = Tool.Kind == ToolKind.Thing && Tool.Bar[i].Kind == ToolKind.Thing
+                        ? Tool.Place((ThingKind)(((int)Tool.Thing + 1) % 3))
+                        : Tool.Bar[i];
+            if (Tool.Kind == ToolKind.Thing && keys.qKey.wasPressedThisFrame)
+            {
+                turn = (turn + (keys.shiftKey.isPressed ? -22.5f : 22.5f)) % 360f;
+                brush.Turn = turn;
+                Say(Tool.Thing.ToString().ToLowerInvariant() + " turned " + Mathf.RoundToInt(turn) + "°", 1.5f);
+            }
             if (keys.eKey.wasPressedThisFrame) Tool = Tool.Erase;
             if (keys.leftBracketKey.wasPressedThisFrame) Radius = Mathf.Max(Painting.MinRadius, Radius / 1.25f);
             if (keys.rightBracketKey.wasPressedThisFrame) Radius = Mathf.Min(Painting.MaxRadius, Radius * 1.25f);
@@ -325,7 +432,14 @@ namespace Wildbrush.Studio
             if (mouse.leftButton.wasPressedThisFrame && !mouse.rightButton.isPressed)
             {
                 if (onBar) Tool = picked;
-                else if (aim.HasValue) Stroke(brush.Begin(Tool, Radius, aim.Value.x, aim.Value.z), true);
+                else if (aim.HasValue)
+                {
+                    Area made = brush.Begin(Tool, Radius, aim.Value.x, aim.Value.z);
+                    if (made.Empty && Tool.Kind == ToolKind.Thing)
+                        Say(Tool.Thing == ThingKind.Pier ? "a pier needs a shore beside it"
+                            : Tool.Thing == ThingKind.Boat ? "a boat needs water" : "no room for a lighthouse here", 2.5f);
+                    Stroke(made, true);
+                }
             }
             else if (mouse.leftButton.isPressed && brush.Stroking && aim.HasValue)
                 Stroke(brush.Extend(aim.Value.x, aim.Value.z), false);
@@ -443,7 +557,7 @@ namespace Wildbrush.Studio
             // Drop early and level out at the end, so the last metres are a glide over the ground.
             Vector3 position = Vector3.Lerp(fromPosition, to, t);
             position.y = Mathf.Lerp(fromPosition.y, to.y, climbing ? t * t : 1f - (1f - t) * (1f - t));
-            position.y = Mathf.Max(position.y, World.Height(position.x, position.z) + 1f);
+            position.y = Mathf.Max(position.y, Mathf.Max(World.Height(position.x, position.z), WorldData.WaterLevel) + 1f);
             view.transform.SetPositionAndRotation(position, Quaternion.Slerp(fromLook, look, t));
             view.fieldOfView = Mathf.Lerp(fromField, field, t);
             Atmosphere.Fog(climbing ? t : 1f - t, Vector3.Distance(position, to) + (climbing ? Orbit.Distance * t : 0f));
@@ -462,12 +576,12 @@ namespace Wildbrush.Studio
             }
             if (Drive.HasValue) Walker.Step(Drive.Value, Time.deltaTime);
             else Walker.Tick(keys, mouse, Time.deltaTime);
-            if (keys != null && keys.eKey.wasPressedThisFrame && Walker.Act()) GoToSleep();
+            if (keys != null && keys.eKey.wasPressedThisFrame) PressE();
             view.transform.SetPositionAndRotation(Walker.Eye, Quaternion.Euler(Walker.Pitch, Walker.Yaw, 0));
             view.fieldOfView = WalkField;
             // Up in the air the fog draws back, so the forest below is still there.
             Vector3 at = Walker.Position;
-            float height = at.y - World.Height(at.x, at.z);
+            float height = at.y - Mathf.Max(World.Height(at.x, at.z), WorldData.WaterLevel);
             Atmosphere.Fog(Mathf.SmoothStep(0f, .8f, (height - 3f) / 30f), 90f);
             if (Time.frameCount % 30 == 0) View.Light(Walker.Position);
             // Remembered while walking too, so that even a game that is killed comes back near here.
@@ -477,6 +591,19 @@ namespace Wildbrush.Studio
                 World.Left = Walker.Leaving;
                 saveAt = Time.unscaledTime;
             }
+        }
+
+        /// <summary>E: in and out of a boat, else what the cabin offers.</summary>
+        public void PressE()
+        {
+            if (Walker == null) return;
+            if (Walker.Rowing > 0)
+            {
+                if (!Walker.Disembark()) Say("row to the shore or the pier to get out", 2.5f);
+                saveAt = Time.unscaledTime + SaveAfter;
+            }
+            else if (!Walker.Looking(out _).HasValue && Walker.BoatNear() > 0) Walker.Board(Walker.BoatNear());
+            else if (Walker.Act()) GoToSleep();
         }
 
         /// <summary>A small soft line about what E would do.</summary>
@@ -498,7 +625,21 @@ namespace Wildbrush.Studio
                     case Use.Fire: hint = "E  add a log"; break;
                 }
             }
-            hintShown = Mathf.MoveTowards(hintShown, spot.HasValue || abed ? 1f : 0f, delta * 3f);
+            bool boat = false;
+            if (Walker != null && !Moving && !spot.HasValue && !abed)
+            {
+                if (Walker.Rowing > 0)
+                {
+                    hint = "W S row  ·  A D turn  ·  E get out";
+                    boat = true;
+                }
+                else if (Walker.BoatNear() > 0)
+                {
+                    hint = "E  row";
+                    boat = true;
+                }
+            }
+            hintShown = Mathf.MoveTowards(hintShown, spot.HasValue || abed || boat ? 1f : 0f, delta * 3f);
         }
 
         private void OnGUI()
@@ -517,6 +658,15 @@ namespace Wildbrush.Studio
                 small.normal.textColor = new Color(1f, .93f, .82f, Mathf.Clamp01(sayUntil - Time.unscaledTime));
                 GUI.Label(new Rect(0, Screen.height * .12f, Screen.width, small.fontSize * 2f), said, small);
             }
+            if (Visiting && visitPainted && !Quiet)
+            {
+                var keep = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.Max(12, Screen.height / 62) };
+                var place = new Rect(0, Screen.height * .06f, Screen.width, keep.fontSize * 2f);
+                keep.normal.textColor = new Color(.08f, .05f, .12f, .6f);
+                GUI.Label(new Rect(place.x + 1, place.y + 1, place.width, place.height), "K keeps this world", keep);
+                keep.normal.textColor = new Color(1f, .93f, .82f, .9f);
+                GUI.Label(place, "K keeps this world", keep);
+            }
             if (hintShown > 0f && !Quiet)
             {
                 var style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.Max(12, Screen.height / 62) };
@@ -532,7 +682,7 @@ namespace Wildbrush.Studio
                 text = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = size };
             string line = Walker != null
                 ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  Tab paints  ·  T time (hold stops)  ·  M mute, - = volume  ·  H hide"
-                : "drag paints  ·  [ ] size  ·  right-drag turns  ·  wheel zooms  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  "
+                : "drag paints  ·  [ ] size  ·  right-drag turns  ·  wheel zooms  ·  Q turns a thing  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  "
                     + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  M mute, - = volume  ·  H hide";
             var at = new Rect(0, Walker != null ? Screen.height - size * 2.4f : size * .6f, Screen.width, size * 2f);
             text.normal.textColor = new Color(.08f, .05f, .12f, .55f);

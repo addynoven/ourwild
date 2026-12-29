@@ -12,11 +12,16 @@ namespace Wildbrush.Studio
         private static readonly IReadOnlyList<Tool> Tools = Tool.Bar;
         private readonly Texture2D[] icons = new Texture2D[Tools.Count];
         private readonly Texture2D plate;
+        private static readonly ThingKind[] Kinds = { ThingKind.Pier, ThingKind.Boat, ThingKind.Lighthouse };
+        private readonly Texture2D[] thingIcons = new Texture2D[3];
+        /// <summary>Whether the small choice of things is up: only while the things tool is in hand.</summary>
+        private bool choosing;
         private GUIStyle label;
 
         public Toolbar()
         {
             for (int i = 0; i < Tools.Count; i++) icons[i] = Icon(Tools[i]);
+            for (int i = 0; i < Kinds.Length; i++) thingIcons[i] = Icon(Tool.Place(Kinds[i]));
             var disc = new Canvas(64, 64);
             disc.Ellipse(32, 32, 31, 31, 0, Color.white);
             plate = Texture(disc);
@@ -35,15 +40,31 @@ namespace Wildbrush.Studio
         public static Vector2 Centre(Tool tool)
         {
             int i = 0;
-            while (i < Tools.Count - 1 && Tools[i] != tool) i++;
+            while (i < Tools.Count - 1 && !Tools[i].SameButton(tool)) i++;
             Rect at = Place(i);
             return new Vector2(at.center.x, Screen.height - at.center.y);
+        }
+
+        /// <summary>The small choice above the things button.</summary>
+        private static Rect Choice(int i)
+        {
+            int at = 0;
+            while (at < Tools.Count - 1 && Tools[at].Kind != ToolKind.Thing) at++;
+            Rect under = Place(at);
+            float size = Size * .9f, gap = size * .22f;
+            return new Rect(under.center.x - size * 1.5f - gap + i * (size + gap), under.y - size * 1.35f, size, size);
         }
 
         /// <summary>The tool under a pointer (y from the bottom), if any.</summary>
         public bool Over(Vector2 pointer, out Tool tool)
         {
             var at = new Vector2(pointer.x, Screen.height - pointer.y);
+            for (int i = 0; choosing && i < Kinds.Length; i++)
+                if (Choice(i).Contains(at))
+                {
+                    tool = Tool.Place(Kinds[i]);
+                    return true;
+                }
             for (int i = 0; i < Tools.Count; i++)
                 if (Place(i).Contains(at))
                 {
@@ -62,13 +83,24 @@ namespace Wildbrush.Studio
             for (int i = 0; i < Tools.Count; i++)
             {
                 Rect at = Place(i);
-                bool on = Tools[i] == chosen;
+                bool on = Tools[i].SameButton(chosen);
                 GUI.color = on ? new Color(1f, .93f, .82f, .92f) : new Color(.08f, .09f, .2f, .42f);
                 GUI.DrawTexture(at, plate);
                 GUI.color = on ? new Color(.2f, .16f, .3f, 1f) : new Color(1f, .94f, .86f, .85f);
-                GUI.DrawTexture(new Rect(at.x + at.width * .18f, at.y + at.height * .18f, at.width * .64f, at.height * .64f), icons[i]);
+                Texture2D icon = on && chosen.Kind == ToolKind.Thing ? thingIcons[System.Array.IndexOf(Kinds, chosen.Thing)] : icons[i];
+                GUI.DrawTexture(new Rect(at.x + at.width * .18f, at.y + at.height * .18f, at.width * .64f, at.height * .64f), icon);
                 GUI.color = new Color(1f, .94f, .86f, on ? .95f : .6f);
                 GUI.Label(new Rect(at.x, at.yMax, at.width, font * 1.6f), i < Tools.Count - 1 ? (i + 1).ToString() : "E", label);
+            }
+            choosing = chosen.Kind == ToolKind.Thing;
+            for (int i = 0; choosing && i < Kinds.Length; i++)
+            {
+                Rect at = Choice(i);
+                bool on = Kinds[i] == chosen.Thing;
+                GUI.color = on ? new Color(1f, .93f, .82f, .92f) : new Color(.08f, .09f, .2f, .42f);
+                GUI.DrawTexture(at, plate);
+                GUI.color = on ? new Color(.2f, .16f, .3f, 1f) : new Color(1f, .94f, .86f, .85f);
+                GUI.DrawTexture(new Rect(at.x + at.width * .16f, at.y + at.height * .16f, at.width * .68f, at.height * .68f), thingIcons[i]);
             }
             GUI.color = Color.white;
         }
@@ -88,7 +120,8 @@ namespace Wildbrush.Studio
             var c = new Canvas(64, 64);
             Color w = Color.white;
             Vector2 V(float x, float y) => new Vector2(x, y);
-            string icon = tool.Kind == ToolKind.Grow ? tool.Recipe.Icon : tool.Kind.ToString().ToLowerInvariant();
+            string icon = tool.Kind == ToolKind.Grow ? tool.Recipe.Icon
+                : (tool.Kind == ToolKind.Thing ? tool.Thing.ToString() : tool.Kind.ToString()).ToLowerInvariant();
             switch (icon)
             {
                 case "hills":
@@ -118,6 +151,34 @@ namespace Wildbrush.Studio
                 case "stones":
                     c.Polygon(new[] { V(4, 52), V(10, 32), V(24, 22), V(36, 32), V(40, 52) }, w);
                     c.Polygon(new[] { V(36, 52), V(42, 38), V(54, 36), V(61, 52) }, w);
+                    break;
+                case "sea":
+                    c.Ellipse(44, 18, 9, 9, 0, w);
+                    for (int row = 0; row < 2; row++)
+                    {
+                        float y = 36 + row * 15;
+                        c.Curve(V(4, y), V(17, y - 9), V(32, y), 5, w);
+                        c.Curve(V(32, y), V(47, y + 9), V(60, y), 5, w);
+                    }
+                    break;
+                case "cliff":
+                    c.Polygon(new[] { V(4, 56), V(10, 22), V(18, 14), V(40, 14), V(42, 30), V(48, 34), V(50, 56) }, w);
+                    c.Line(V(52, 58), V(62, 58), 4, w);
+                    break;
+                case "pier":
+                    c.Rect(4, 24, 56, 8, w);
+                    for (int i = 0; i < 4; i++) c.Rect(9 + i * 15, 30, 5, 28, w);
+                    break;
+                case "boat":
+                    c.Polygon(new[] { V(4, 30), V(60, 30), V(50, 48), V(14, 48) }, w);
+                    c.Line(V(20, 12), V(46, 42), 4, w);
+                    break;
+                case "lighthouse":
+                    c.Polygon(new[] { V(22, 58), V(26, 22), V(38, 22), V(42, 58) }, w);
+                    c.Rect(25, 12, 14, 8, w);
+                    c.Polygon(new[] { V(23, 12), V(32, 3), V(41, 12) }, w);
+                    c.Line(V(8, 10), V(18, 14), 3, w);
+                    c.Line(V(56, 10), V(46, 14), 3, w);
                     break;
                 case "cabin":
                     c.Polygon(new[] { V(4, 32), V(32, 8), V(60, 32), V(52, 32), V(52, 56), V(38, 56), V(38, 40), V(26, 40), V(26, 56), V(12, 56), V(12, 32) }, w);

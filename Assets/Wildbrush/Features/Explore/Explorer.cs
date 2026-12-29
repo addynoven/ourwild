@@ -57,6 +57,13 @@ namespace Wildbrush.Explore
             Life = life ?? new CabinLife();
             Yaw = left.Yaw;
             Pitch = left.Pitch;
+            // Back into the boat, if it is still there.
+            if (left.Boat > 0 && Board(left.Boat))
+            {
+                Yaw = left.Yaw;
+                Pitch = left.Pitch;
+                return;
+            }
             feet = Return(left);
             if (left.Flying)
             {
@@ -68,7 +75,7 @@ namespace Wildbrush.Explore
         }
 
         /// <summary>What to remember so the walker can come back to this.</summary>
-        public Departure Leaving => new Departure { X = feet.x, Y = feet.y, Z = feet.z, Yaw = Yaw, Pitch = Pitch, Flying = pilot.Flying };
+        public Departure Leaving => new Departure { X = feet.x, Y = feet.y, Z = feet.z, Yaw = Yaw, Pitch = Pitch, Flying = pilot.Flying, Boat = Rowing };
 
         private Vector3 Return(Departure left)
         {
@@ -90,6 +97,7 @@ namespace Wildbrush.Explore
         {
             float ground = world.Height(at.x, at.z);
             float held = Ground(at.x, at.z, left.Y + .05f);
+            if (!left.Flying && InTower(at.x, at.z, 0f)) { there = at; return false; }
             there = new Vector3(at.x, left.Flying ? Mathf.Max(left.Y, held) : held, at.z);
             // Water painted over the spot: not somewhere to be put down, unless one was wading there.
             if (!left.Flying && held <= ground && ground < WorldData.WaterLevel - Wade && ground < left.Y - .3f) return false;
@@ -108,6 +116,7 @@ namespace Wildbrush.Explore
             pilot = new Pilot { Flying = flying, LeftGround = flying };
             grounded = !flying;
             Seated = false;
+            Rowing = 0;
             Eye = Ducked(feet + Vector3.up * EyeHeight);
         }
 
@@ -115,7 +124,7 @@ namespace Wildbrush.Explore
         private Vector3 Standing(Vector3 at)
         {
             var flat = Vector2.ClampMagnitude(new Vector2(at.x, at.z), WorldData.WalkRadius - 4f);
-            for (float far = 0f; far <= 30f; far += .5f)
+            for (float far = 0f; far <= 90f; far += .5f)
             {
                 int around = Mathf.Max(1, Mathf.CeilToInt(far * 8f));
                 for (int i = 0; i < around; i++)
@@ -123,7 +132,8 @@ namespace Wildbrush.Explore
                     float a = i * Mathf.PI * 2f / around;
                     float x = flat.x + Mathf.Sin(a) * far, z = flat.y - Mathf.Cos(a) * far;
                     var spot = new Vector3(x, world.Height(x, z), z);
-                    if (OnOpenLand(spot) && (Trunks(spot) - spot).sqrMagnitude < 1e-6f) return spot;
+                    if (OnOpenLand(spot) && spot.y > WorldData.WaterLevel - Deepest && !InTower(x, z, .3f) && (Trunks(spot) - spot).sqrMagnitude < 1e-6f)
+                        return spot;
                 }
             }
             return new Vector3(flat.x, world.Height(flat.x, flat.y), flat.y);
@@ -155,6 +165,7 @@ namespace Wildbrush.Explore
             dt = Mathf.Min(dt, 1f / 30f);
             Yaw += controls.Look.x * .12f;
             Pitch = Mathf.Clamp(Pitch - controls.Look.y * .10f, -80f, 80f);
+            if (Row(controls, dt)) return;
             if (Sitting(controls, dt)) return;
             Vector2 stick = controls.Stick;
             bool space = controls.Space, pressed = controls.SpacePressed, shift = controls.Shift, sink = controls.Sink, fly = controls.Fly;
@@ -163,7 +174,7 @@ namespace Wildbrush.Explore
             Jump jump = Motion.Step(ref pilot, grounded, space, pressed, shift, fly, dt);
             Vector3 move = Quaternion.Euler(0, Yaw, 0) * new Vector3(stick.x, 0, stick.y).normalized;
             float deep = Mathf.InverseLerp(WorldData.WaterLevel, WorldData.WaterLevel - Wade, world.Height(feet.x, feet.z));
-            if (Indoors) deep = 0f;
+            if (Indoors || feet.y > WorldData.WaterLevel - .02f) deep = 0f;
             Vector3 velocity;
             if (pilot.Flying)
             {

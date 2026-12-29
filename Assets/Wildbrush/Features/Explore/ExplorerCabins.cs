@@ -50,9 +50,37 @@ namespace Wildbrush.Explore
         }
 
         /// <summary>What holds up someone at this spot whose feet are at this height: land, floor, stair or roof.</summary>
-        private float Ground(float x, float z, float height)
+        /// <summary>A grown walker wades no deeper than this into the sea.</summary>
+        private const float Deepest = 1.1f;
+
+        /// <summary>The land, a pier's deck or the rocks under a lighthouse.</summary>
+        private float Support(float x, float z, float height)
         {
             float best = world.Height(x, z);
+            foreach (Thing t in world.Things)
+            {
+                if (t.Kind == ThingKind.Pier)
+                {
+                    if (height >= Things.DeckHeight - .6f && Things.OnDeck(t, x, z)) best = Mathf.Max(best, Things.DeckHeight);
+                }
+                else if (t.Kind == ThingKind.Lighthouse && (x - t.X) * (x - t.X) + (z - t.Z) * (z - t.Z) < 4.6f * 4.6f)
+                    best = Mathf.Max(best, WorldData.WaterLevel + .3f);
+            }
+            return best;
+        }
+
+        private bool InTower(float x, float z, float margin)
+        {
+            float r = Things.TowerRadius + margin;
+            foreach (Thing t in world.Things)
+                if (t.Kind == ThingKind.Lighthouse && (x - t.X) * (x - t.X) + (z - t.Z) * (z - t.Z) < r * r)
+                    return true;
+            return false;
+        }
+
+        private float Ground(float x, float z, float height)
+        {
+            float best = Support(x, z, height);
             foreach ((Cabin cabin, float low) in Close(new Vector3(x, 0, z)))
             {
                 var at = CabinPlan.ToLocal(cabin, x, z);
@@ -101,6 +129,14 @@ namespace Wildbrush.Explore
             Vector3 next = p + by;
             next.y = Mathf.Max(p.y, Ground(next.x, next.z, p.y));
             if (!stuck && InCabin(next, false)) return false;
+            if (InTower(next.x, next.z, Girth) && !InTower(p.x, p.z, Girth)) return false;
+            if (!pilot.Flying)
+            {
+                // No walking up a cliff's face, nor out of one's depth.
+                if (next.y - p.y > .6f && world.CliffAt(next.x, next.z) > .25f) return false;
+                float to = Ground(next.x, next.z, p.y);
+                if (to < WorldData.WaterLevel - Deepest && to < Ground(p.x, p.z, p.y) - .005f && p.y < WorldData.WaterLevel + 1.5f) return false;
+            }
             p = next;
             return true;
         }
@@ -144,7 +180,7 @@ namespace Wildbrush.Explore
         public Spot? Looking(out Cabin of)
         {
             of = default;
-            if (Seated || Flying) return null;
+            if (Seated || Flying || Rowing > 0) return null;
             Spot? best = null;
             float nearest = float.MaxValue;
             Vector3 ahead = Quaternion.Euler(0, Yaw, 0) * Vector3.forward;
