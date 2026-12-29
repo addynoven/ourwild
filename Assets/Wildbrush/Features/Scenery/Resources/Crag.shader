@@ -36,6 +36,10 @@ Shader "Wildbrush/Crag"
                 float3 n = normalize(i.n), f = normalize(i.facet.xyz);
                 // Grass blades are seen from both sides.
                 if (i.facet.w > 1.5 && i.facet.w < 2.5 && dot(n, _WorldSpaceCameraPos - i.w) < 0.) n = -n;
+                // From close by the outline is chipped: where a stone turns away, small bites are missing.
+                float3 view = normalize(_WorldSpaceCameraPos - i.w);
+                float near = RockNotch(i.w, dot(n, view), i.paint.x, i.facet.w, distance(_WorldSpaceCameraPos, i.w));
+                clip(near);
                 float3 c = CragPaint(i.w, n, f, i.uv, i.paint, i.facet.w, i.own.x, i.own.z);
                 return float4(Fogged(Foreground(c, i.w), i.w), 1);
             }
