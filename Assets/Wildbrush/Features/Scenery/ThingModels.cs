@@ -254,7 +254,7 @@ namespace Wildbrush.Scenery
             var m = new SolidMesh();
             // Paint is drawn brighter than it is mixed (the shader multiplies by the wood picture's 1.75).
             Color white = C(.55f, .52f, .50f), red = C(.47f, .15f, .15f), dark = C(.17f, .14f, .21f), cap = C(.38f, .12f, .14f),
-                brass = C(.50f, .36f, .18f);
+                brass = C(.42f, .29f, .19f);
             const float foot = Plan.PaintFrom, top = Plan.Top - .28f;
             const int bands = 5;
 
@@ -491,18 +491,41 @@ namespace Wildbrush.Scenery
             return m.Build();
         }
 
+        /// <summary>As <see cref="Ring"/>, with a colour of its own for each edge.</summary>
+        private static void Sloped(SolidMesh m, float y0, float r0, Color c0, float y1, float r1, Color c1, int sides)
+        {
+            int start = m.Vertices;
+            for (int i = 0; i <= sides; i++)
+            {
+                float a = i * Mathf.PI * 2f / sides;
+                var out_ = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                Vector3 n = (out_ * (y1 - y0) + Vector3.up * (r0 - r1)).normalized;
+                m.Add(out_ * r0 + Vector3.up * y0, n, c0, Vector2.zero);
+                m.Add(out_ * r1 + Vector3.up * y1, n, c1, Vector2.zero);
+            }
+            for (int i = 0; i < sides; i++)
+            {
+                int a = start + i * 2;
+                m.Triangle(a, a + 1, a + 2);
+                m.Triangle(a + 2, a + 1, a + 3);
+            }
+        }
+
         /// <summary>The great lens: rings of glass one over the other.</summary>
         public static Mesh Lamp()
         {
             var m = new SolidMesh();
-            Color glass = C(1f, .95f, .75f);
             const int rings = 11;
             float y0 = Plan.Top + .93f, y1 = Plan.Top + 1.97f, step = (y1 - y0) / rings;
             for (int i = 0; i < rings; i++)
             {
-                float y = y0 + i * step, wide = Mathf.Lerp(.34f, Plan.LensRadius - .03f, Mathf.Sin((i + .5f) / rings * Mathf.PI));
-                Ring(m, y, wide - .07f, y + step * .5f, wide, glass, 32);
-                Ring(m, y + step * .5f, wide, y + step, wide - .07f, glass, 32);
+                float y = y0 + i * step, middle = Mathf.Sin((i + .5f) / rings * Mathf.PI), wide = Mathf.Lerp(.34f, Plan.LensRadius - .03f, middle);
+                // Dark in the groove between two rings, light on each ring's edge.
+                float height = middle * middle;
+                Color groove = Color.Lerp(C(.46f, .28f, .18f), C(.66f, .44f, .26f), height);
+                Color crest = Color.Lerp(C(.80f, .60f, .40f), C(1f, .96f, .82f), height);
+                Sloped(m, y, wide - .07f, groove, y + step * .5f, wide, crest, 32);
+                Sloped(m, y + step * .5f, wide, crest, y + step, wide - .07f, groove, 32);
             }
             return m.Build();
         }
