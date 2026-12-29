@@ -39,7 +39,7 @@ namespace Wildbrush.World
         public static WorldData Make()
         {
             var world = new WorldData(4711) { Hour = Hour };
-            byte[] sea = world.Maps[(int)Layer.Sea], raise = world.Maps[(int)Layer.Raise];
+            byte[] sea = world.Maps[(int)Layer.Sea];
             for (int cz = 0; cz < WorldData.Size; cz++)
             for (int cx = 0; cx < WorldData.Size; cx++)
             {
@@ -49,7 +49,7 @@ namespace Wildbrush.World
                 // A low dune to stand on, and rising ground behind the wood.
                 float dune = Math.Max(0f, 1f - ((x + 5f) * (x + 5f) + (z + 3f) * (z + 3f)) / 144f);
                 float back = Math.Max(0f, Math.Min(1f, (-x - 34f) / 40f));
-                raise[cell] = (byte)(dune * dune * 4.5f + back * 24f);
+                world.Land[cell] = (short)((int)(dune * dune * 4.5f + back * 24f) * 4); // whole quarter metres
             }
             world.Coast.Dirty();
 

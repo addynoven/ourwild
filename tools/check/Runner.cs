@@ -35,7 +35,9 @@ internal static class Runner
             { FrameworkPackageSettings.SynchronousEvents, true },
         };
         runner.Load(Assembly.LoadFrom(tests), settings);
-        ITestResult result = runner.Run(TestListener.NULL, TestFilter.Empty);
+        ITestResult result = runner.Run(TestListener.NULL, args.Length > 3
+            ? TestFilter.FromXml($"<filter><method>{args[3]}</method></filter>")
+            : TestFilter.Empty);
         Count(result, report);
 
         report.WriteLine($"check: {passed} tests passed, {failed} failed, {skipped} skipped, " +

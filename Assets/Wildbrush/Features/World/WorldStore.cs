@@ -11,9 +11,10 @@ namespace Wildbrush.World
     {
         private const int Magic = 0x57494c44; // "WILD"
         // 2 added where the walker left, 3 the time of day, 4 brushes as recipes, kept tile by tile,
-        // 5 the sea, cliffs and placed things
-        private const int Version = 5;
-        private const int MostThings = 256;
+        // 5 the sea, cliffs and placed things, 6 land in sixteenths up and down, painted ground, more
+        // kinds of things, each with a size and a seed
+        private const int Version = 6;
+        private const int MostThings = Things.Most;
         private const int LongestRecipe = BrushFile.LongestText * 4; // bytes
         private const int MostCabins = 4096;
 
@@ -28,6 +29,13 @@ namespace Wildbrush.World
                 to.Write(Version);
                 to.Write(WorldData.Size);
                 to.Write(world.Seed);
+                var land = new byte[world.Land.Length * 2];
+                for (int i = 0; i < world.Land.Length; i++)
+                {
+                    land[i * 2] = (byte)world.Land[i];
+                    land[i * 2 + 1] = (byte)(world.Land[i] >> 8);
+                }
+                to.Write(land);
                 foreach (byte[] map in world.Maps) to.Write(map);
                 WritePainted(to, world);
                 to.Write(world.Cabins.Count);
@@ -58,6 +66,8 @@ namespace Wildbrush.World
                     to.Write(t.Z);
                     to.Write(t.Yaw);
                     to.Write(t.Length);
+                    to.Write(t.Size);
+                    to.Write(t.Seed);
                 }
                 to.Write(world.Left.HasValue ? world.Left.Value.Boat : 0);
             }
@@ -97,9 +107,7 @@ namespace Wildbrush.World
                     if (magic != Magic || version < 1 || version > Version || from.ReadInt32() != WorldData.Size)
                         throw new InvalidDataException("Not a world of this version: " + path);
                     var world = new WorldData(from.ReadInt32());
-                    // Before the sea there were two maps, height and rivers.
-                    for (int i = 0; i < (version >= 5 ? WorldData.Layers : 2); i++)
-                        Bytes(from, world.Maps[i].Length, path).CopyTo(world.Maps[i], 0);
+                    ReadMaps(from, world, version, path);
                     if (version >= 4) ReadPainted(from, world, path);
                     else
                         // Before recipes, the three brushes had a whole map each, in this order.
@@ -121,7 +129,7 @@ namespace Wildbrush.World
                         world.Hour = hour >= 0f && hour < 24f ? hour : DayClock.Start;
                         world.Stopped = from.ReadBoolean();
                     }
-                    if (version >= 5) ReadThings(from, world, path);
+                    if (version >= 5) ReadThings(from, world, version, path);
                     return world;
                 }
                 // Mono reports a broken or cut off stream as a plain IOException.
@@ -132,20 +140,45 @@ namespace Wildbrush.World
             }
         }
 
-        private static void ReadThings(BinaryReader from, WorldData world, string path)
+        private static void ReadMaps(BinaryReader from, WorldData world, int version, string path)
+        {
+            const int cells = WorldData.Size * WorldData.Size;
+            if (version >= 6)
+            {
+                byte[] land = Bytes(from, cells * 2, path);
+                for (int i = 0; i < cells; i++) world.Land[i] = (short)(land[i * 2] | land[i * 2 + 1] << 8);
+                foreach (byte[] map in world.Maps) Bytes(from, cells, path).CopyTo(map, 0);
+                return;
+            }
+            // Before version 6 the land only rose, in quarter metres.
+            byte[] raise = Bytes(from, cells, path);
+            for (int i = 0; i < cells; i++) world.Land[i] = (short)(raise[i] * 4);
+            // Before the sea there were two maps, height and rivers.
+            Bytes(from, cells, path).CopyTo(world.Maps[(int)Layer.Water], 0);
+            if (version < 5) return;
+            Bytes(from, cells, path).CopyTo(world.Maps[(int)Layer.Sea], 0);
+            Bytes(from, cells, path).CopyTo(world.Maps[(int)Layer.Cliff], 0);
+        }
+
+        private static void ReadThings(BinaryReader from, WorldData world, int version, string path)
         {
             int things = from.ReadInt32();
             if (things < 0 || things > MostThings) throw new InvalidDataException("Bad thing count: " + path);
             for (int i = 0; i < things; i++)
             {
                 int kind = from.ReadByte();
-                if (kind > (int)ThingKind.Lighthouse) throw new InvalidDataException("Unknown thing: " + path);
+                if (kind >= (version >= 6 ? Things.Kinds : (int)ThingKind.Lighthouse + 1)) throw new InvalidDataException("Unknown thing: " + path);
                 var t = new Thing
                 {
                     Kind = (ThingKind)kind, X = from.ReadSingle(), Z = from.ReadSingle(), Yaw = from.ReadSingle(), Length = from.ReadSingle()
                 };
+                if (version >= 6)
+                {
+                    t.Size = from.ReadSingle();
+                    t.Seed = from.ReadInt32();
+                }
                 if (!(Math.Abs(t.X) <= WorldData.Half && Math.Abs(t.Z) <= WorldData.Half && t.Length >= 0f && t.Length <= Things.LongestPier + 1f
-                      && Math.Abs(t.Yaw) < 100000f))
+                      && Math.Abs(t.Yaw) < 100000f && t.Size >= Things.SmallestSize && t.Size <= Things.LargestSize))
                     throw new InvalidDataException("A thing is out of the world: " + path);
                 world.Things.Add(t);
             }

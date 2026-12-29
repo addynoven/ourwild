@@ -114,6 +114,34 @@ test("a world with sea, cliffs and placed things is taken, and its things are ch
     assert.deepEqual(await error(await share(file)), [400, "broken"], name);
 });
 
+test("a version 6 world from the game is taken, and its things are checked", async () => {
+  // Written by VersionSixTests.WriteTheServersSixSample: lowered land, painted ground, the eight new things.
+  const bytes = readFileSync(join(root, "test/worlds/six.wild"));
+  const unpacked = gunzipSync(bytes);
+  assert.equal(unpacked.readInt32LE(4), 6);
+  const made = await share(bytes);
+  assert.equal(made.status, 201);
+  const { id } = await made.json();
+  assert.equal((await (await call("GET", `/api/worlds/${id}`)).json()).version, 6);
+
+  // The file ends with the things (kind, four numbers, size, seed) and the boat's number.
+  const count = unpacked.length - 4 - 8 * 25 - 4;
+  assert.equal(unpacked.readInt32LE(count), 8, "eight things");
+  const changed = (change) => {
+    const copy = Buffer.from(unpacked);
+    change(copy);
+    return gzipSync(copy);
+  };
+  const bad = {
+    "unknown kind": changed((b) => b.writeUInt8(11, count + 4)),
+    "no size": changed((b) => b.writeFloatLE(0, count + 4 + 17)),
+    "huge": changed((b) => b.writeFloatLE(100, count + 4 + 17)),
+    "too many things": changed((b) => b.writeInt32LE(4097, count)),
+  };
+  for (const [name, file] of Object.entries(bad))
+    assert.deepEqual(await error(await share(file)), [400, "broken"], name);
+});
+
 test("names are cleaned to short plain text", async () => {
   const name = encodeURIComponent("  <b>Fern</b>\u0007\u202e \n  hollow " + "x".repeat(60));
   const { id } = await (await share(undefined, `name=${name}`)).json();

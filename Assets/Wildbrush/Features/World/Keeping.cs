@@ -16,6 +16,9 @@ namespace Wildbrush.World
         public static bool HasPainting(WorldData world)
         {
             if (world.Cabins.Count > 0 || world.Things.Count > 0) return true;
+            foreach (short v in world.Land)
+                if (v != 0)
+                    return true;
             foreach (byte[] map in world.Maps)
             foreach (byte b in map)
                 if (b != 0)

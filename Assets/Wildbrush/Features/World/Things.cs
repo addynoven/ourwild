@@ -6,7 +6,16 @@ namespace Wildbrush.World
     {
         Pier,
         Boat,
-        Lighthouse
+        Lighthouse,
+        // Saved as these numbers: add new kinds at the end only.
+        Rock,
+        Boulder,
+        SeaStack,
+        Tree,
+        Bush,
+        Plant,
+        Shell,
+        Driftwood
     }
 
     /// <summary>Something placed with one click. Yaw in degrees; a pier runs that way from its land end.</summary>
@@ -14,11 +23,20 @@ namespace Wildbrush.World
     {
         public ThingKind Kind;
         public float X, Z, Yaw, Length;
+        /// <summary>1 is the natural size.</summary>
+        public float Size { get => 1f + bigger; set => bigger = value - 1f; }
+        private float bigger; // so that a Thing made without a size is the natural one
+        /// <summary>Which one of its kind it looks like.</summary>
+        public int Seed;
     }
 
     /// <summary>Where each thing may stand and how it turns itself. No scene access.</summary>
     public static class Things
     {
+        public const int Kinds = (int)ThingKind.Driftwood + 1;
+        /// <summary>As many things as a world holds.</summary>
+        public const int Most = 4096;
+        public const float SmallestSize = .2f, LargestSize = 6f;
         public const float DeckHeight = WorldData.WaterLevel + .5f, DeckHalf = 1f;
         public const float LongestPier = 20f, ShortestPier = 6f;
         /// <summary>How deep water must be for a boat to float.</summary>

@@ -227,31 +227,46 @@ namespace Wildbrush.World
                         raised.TryGetValue(cell, out float had);
                         if (ask <= had) break;
                         raised[cell] = ask;
-                        int was = Get((int)Layer.Raise, cx, cz);
-                        Put((int)Layer.Raise, cx, cz, was + (int)(ask + .5f) - (int)(had + .5f));
+                        int was = Get(LandMap, cx, cz);
+                        int more = ((int)(ask + .5f) - (int)(had + .5f)) * 4; // ask is in quarter metres
+                        Put(LandMap, cx, cz, Math.Min(Math.Max(was, WorldData.HillsTop), was + more));
                         break;
                     case ToolKind.Water:
-                        Raise((int)Layer.Water, cx, cz, soft * 255f);
+                        Raise(Map(Layer.Water), cx, cz, soft * 255f);
                         break;
                     case ToolKind.Sea:
-                        Raise((int)Layer.Sea, cx, cz, soft * 255f);
+                        Raise(Map(Layer.Sea), cx, cz, soft * 255f);
                         break;
                     case ToolKind.Cliff:
-                        Raise((int)Layer.Cliff, cx, cz, soft * 255f);
+                        Raise(Map(Layer.Cliff), cx, cz, soft * 255f);
                         break;
                     case ToolKind.Grow:
                         Raise(growing, cx, cz, soft * 255f);
                         break;
                     case ToolKind.Erase:
-                        for (int map = (int)Layer.Water; map < WorldData.Layers + World.Painted.Count; map++)
+                        for (int map = Map(Layer.Water); map < FirstPainted + World.Painted.Count; map++)
                         {
+                            if (map == Map(Layer.Ground))
+                            {
+                                // What is painted stays what it is while it fades.
+                                var paint = (byte)Get(map, cx, cz);
+                                if (paint != 0)
+                                    Put(map, cx, cz, GroundPaint.Pack(GroundPaint.Kind(paint),
+                                        GroundPaint.Strength(paint) - (int)Math.Ceiling(soft * 30f)));
+                                continue;
+                            }
                             int v = Get(map, cx, cz);
                             if (v > 0) Put(map, cx, cz, v - (int)Math.Ceiling(soft * (40f + v * .35f)));
                         }
-                        int high = Get((int)Layer.Raise, cx, cz);
-                        float goal = smooth[(cz - z0) * (x1 - x0 + 1) + cx - x0] * (1f - soft * .25f);
+                        // In quarter metres where the land is in whole ones, as it was before version 6.
+                        int land = Get(LandMap, cx, cz), unit = (land & 3) == 0 ? 4 : 1;
+                        float high = land / (float)unit;
+                        float goal = smooth[(cz - z0) * (x1 - x0 + 1) + cx - x0] / unit * (1f - soft * .25f);
                         float next = high + (goal - high) * soft;
-                        Put((int)Layer.Raise, cx, cz, next < high ? (int)next : (int)(next + .5f));
+                        // Towards the ground it was is rounded down, away from it to the nearest.
+                        float size = Math.Abs(next);
+                        int left = Math.Sign(next) * (size < Math.Abs(high) ? (int)size : (int)(size + .5f));
+                        Put(LandMap, cx, cz, left * unit);
                         break;
                 }
             }
@@ -284,7 +299,7 @@ namespace Wildbrush.World
 
         private float[] Blurred(int x0, int z0, int x1, int z1)
         {
-            byte[] map = World.Maps[(int)Layer.Raise];
+            short[] map = World.Land;
             int w = x1 - x0 + 1;
             var result = new float[w * (z1 - z0 + 1)];
             for (int z = z0; z <= z1; z++)
@@ -322,23 +337,34 @@ namespace Wildbrush.World
                 at = World.Painted.Count;
                 World.Painted.Add(new PaintLayer(recipe));
             }
-            return WorldData.Layers + at;
+            return FirstPainted + at;
         }
 
-        // Maps are numbered: raise, water, then the painted brushes.
-        private int Get(int map, int x, int z) => map < WorldData.Layers
-            ? World.Maps[map][WorldData.Cell(x, z)]
-            : World.Painted[map - WorldData.Layers].At(x, z);
+        // Maps are numbered: the land, then the byte maps, then the painted brushes.
+        private const int LandMap = 0, FirstPainted = 1 + WorldData.Layers;
 
-        private void Set(int map, int x, int z, byte v)
+        private static int Map(Layer layer) => 1 + (int)layer;
+
+        private int Get(int map, int x, int z) =>
+            map == LandMap ? World.Land[WorldData.Cell(x, z)]
+            : map < FirstPainted ? World.Maps[map - 1][WorldData.Cell(x, z)]
+            : World.Painted[map - FirstPainted].At(x, z);
+
+        private void Set(int map, int x, int z, int v)
         {
-            if (map < WorldData.Layers)
+            if (map == LandMap) World.Land[WorldData.Cell(x, z)] = (short)v;
+            else if (map < FirstPainted)
             {
-                World.Maps[map][WorldData.Cell(x, z)] = v;
-                if (map == (int)Layer.Sea) World.Coast.Dirty();
-                else if (map == (int)Layer.Cliff) World.CliffChanged();
+                World.Maps[map - 1][WorldData.Cell(x, z)] = (byte)v;
+                Changed(map);
             }
-            else World.Painted[map - WorldData.Layers].Set(x, z, v);
+            else World.Painted[map - FirstPainted].Set(x, z, (byte)v);
+        }
+
+        private void Changed(int map)
+        {
+            if (map == Map(Layer.Sea)) World.Coast.Dirty();
+            else if (map == Map(Layer.Cliff)) World.CliffChanged();
         }
 
         private void Raise(int map, int x, int z, float to)
@@ -348,7 +374,9 @@ namespace Wildbrush.World
 
         private void Put(int map, int x, int z, int value)
         {
-            byte v = (byte)Math.Max(0, Math.Min(255, value));
+            int v = map == LandMap
+                ? Math.Max(short.MinValue, Math.Min(short.MaxValue, value))
+                : Math.Max(0, Math.Min(255, value));
             if (Get(map, x, z) == v) return;
             int key = (map * Tiles + z / Tile) * Tiles + x / Tile;
             if (!open.Before.ContainsKey(key)) open.Before[key] = Copy(map, x / Tile, z / Tile);
@@ -365,25 +393,28 @@ namespace Wildbrush.World
         /// <summary>A tile of a map; null for a painted brush's tile that has no paint.</summary>
         private byte[] Copy(int map, int tx, int tz)
         {
-            if (map >= WorldData.Layers)
-                return (byte[])World.Painted[map - WorldData.Layers].Tiles[tz * Tiles + tx]?.Clone();
-            var tile = new byte[Tile * Tile];
+            if (map >= FirstPainted)
+                return (byte[])World.Painted[map - FirstPainted].Tiles[tz * Tiles + tx]?.Clone();
+            int wide = map == LandMap ? 2 : 1;
+            Array from = map == LandMap ? (Array)World.Land : World.Maps[map - 1];
+            var tile = new byte[Tile * Tile * wide];
             for (int row = 0; row < Tile; row++)
-                Array.Copy(World.Maps[map], WorldData.Cell(tx * Tile, tz * Tile + row), tile, row * Tile, Tile);
+                Buffer.BlockCopy(from, WorldData.Cell(tx * Tile, tz * Tile + row) * wide, tile, row * Tile * wide, Tile * wide);
             return tile;
         }
 
         private void Paste(int map, int tx, int tz, byte[] tile)
         {
-            if (map >= WorldData.Layers)
+            if (map >= FirstPainted)
             {
-                World.Painted[map - WorldData.Layers].Tiles[tz * Tiles + tx] = (byte[])tile?.Clone();
+                World.Painted[map - FirstPainted].Tiles[tz * Tiles + tx] = (byte[])tile?.Clone();
                 return;
             }
-            if (map == (int)Layer.Sea) World.Coast.Dirty();
-            else if (map == (int)Layer.Cliff) World.CliffChanged();
+            if (map != LandMap) Changed(map);
+            int wide = map == LandMap ? 2 : 1;
+            Array to = map == LandMap ? (Array)World.Land : World.Maps[map - 1];
             for (int row = 0; row < Tile; row++)
-                Array.Copy(tile, row * Tile, World.Maps[map], WorldData.Cell(tx * Tile, tz * Tile + row), Tile);
+                Buffer.BlockCopy(tile, row * Tile * wide, to, WorldData.Cell(tx * Tile, tz * Tile + row) * wide, Tile * wide);
         }
     }
 }

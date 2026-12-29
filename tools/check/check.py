@@ -21,6 +21,8 @@ DOTNET = SDK + "/dotnet"
 
 web = "--web" in sys.argv
 tests = "--no-tests" not in sys.argv and not web
+# --only Name runs the tests with this method name, also ones marked [Explicit].
+only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
 started = time.time()
 
 
@@ -135,7 +137,7 @@ def run_tests(done, refs, nunit, work):
     profile = mono + "/lib/mono/unityjit-linux"
     env = dict(os.environ, MONO_PATH=profile + ":" + profile + "/Facades", MONO_GC_PARAMS="nursery-size=16m")
     report = os.path.join(work, "report.txt")
-    command = [mono + "/bin/mono", runner, done["Wildbrush.Tests"], DATA + "/Managed/UnityEngine", report]
+    command = [mono + "/bin/mono", runner, done["Wildbrush.Tests"], DATA + "/Managed/UnityEngine", report] + ([only] if only else [])
     # cwd is the repo root: the tests read and write paths like Assets/... and server/test/worlds.
     ran = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True)
     # Unity's Mono prints its own complaints about engine calls; only the report is worth showing.

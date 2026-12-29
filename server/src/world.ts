@@ -3,14 +3,18 @@
 // this file must learn it before the new game is published.
 
 export const MAGIC = 0x57494c44; // "WILD"
-export const NEWEST = 5;
+export const NEWEST = 6;
 const SIZE = 384;
 const HALF = SIZE / 2;
 const CELLS = SIZE * SIZE;
-/** Height and rivers; since version 5 also the sea and the cliffs. */
-const maps = (version: number) => (version >= 5 ? 4 : 2);
-const MOST_THINGS = 256;
-const THING_KINDS = 3; // pier, boat, lighthouse
+/** Bytes of maps per cell: height and rivers; version 5 adds sea and cliffs; version 6 has two bytes of
+ * height and a map of painted ground. */
+const maps = (version: number) => (version >= 6 ? 6 : version >= 5 ? 4 : 2);
+const mostThings = (version: number) => (version >= 6 ? 4096 : 256);
+/** Pier, boat, lighthouse; version 6 adds rocks, plants, shells and driftwood. */
+const thingKinds = (version: number) => (version >= 6 ? 11 : 3);
+const SMALLEST_SIZE = 0.2;
+const LARGEST_SIZE = 6;
 const LONGEST_PIER = 20;
 const TILE_CELLS = 32 * 32;
 const TILES = (SIZE / 32) ** 2;
@@ -18,7 +22,7 @@ const MOST_PAINTED = 16;
 const LONGEST_RECIPE = 8192 * 4;
 const MOST_CABINS = 4096;
 /** A little more than the largest world the format allows: 16 full brushes and 4096 cabins. */
-export const MOST_UNPACKED = 3 * 1024 * 1024;
+export const MOST_UNPACKED = 4 * 1024 * 1024;
 
 export type WorldProblem = "broken" | "newer" | "too-big";
 
@@ -159,13 +163,17 @@ export function parse(data: Uint8Array): WorldSummary {
     from.byte();
   }
   if (version >= 5) {
-    const things = from.count(MOST_THINGS);
+    const things = from.count(mostThings(version));
     for (let i = 0; i < things; i++) {
-      if (from.byte() >= THING_KINDS) throw new BadWorld("broken", "an unknown thing");
+      if (from.byte() >= thingKinds(version)) throw new BadWorld("broken", "an unknown thing");
       from.float(-HALF, HALF);
       from.float(-HALF, HALF);
       from.float(-99999, 99999);
       from.float(0, LONGEST_PIER + 1);
+      if (version >= 6) {
+        from.float(Math.fround(SMALLEST_SIZE), LARGEST_SIZE);
+        from.int(); // seed
+      }
     }
     from.int(); // the boat one sits in: the game ignores a number that names none
   }

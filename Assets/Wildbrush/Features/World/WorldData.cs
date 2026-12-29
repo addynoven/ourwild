@@ -7,10 +7,34 @@ namespace Wildbrush.World
     /// <summary>The maps every world has. What brushes grow is in <see cref="WorldData.Painted"/>.</summary>
     public enum Layer
     {
-        Raise,
         Water,
         Sea,
-        Cliff
+        Cliff,
+        /// <summary>Painted ground, see <see cref="GroundPaint"/>.</summary>
+        Ground
+    }
+
+    public enum GroundKind
+    {
+        Auto,
+        Sand,
+        Grass,
+        Rock
+    }
+
+    /// <summary>One cell of painted ground: what, and how strongly, in one byte. 0 is untouched.</summary>
+    public static class GroundPaint
+    {
+        public const int Strongest = 63;
+
+        public static byte Pack(GroundKind kind, int strength)
+        {
+            strength = Math.Max(0, Math.Min(Strongest, strength));
+            return kind == GroundKind.Auto || strength == 0 ? (byte)0 : (byte)(((int)kind << 6) | strength);
+        }
+
+        public static GroundKind Kind(byte cell) => (GroundKind)(cell >> 6);
+        public static int Strength(byte cell) => cell & Strongest;
     }
 
     public struct Cabin
@@ -41,7 +65,12 @@ namespace Wildbrush.World
         public const float CliffHeight = 6f;
         public const int MostPainted = 16;
 
-        /// <summary>Raise is in quarter metres; water, sea and cliff 0 to 255.</summary>
+        /// <summary>Land raised or lowered, in sixteenths of a metre. The hills brush stops at
+        /// <see cref="HillsTop"/>; the other brushes may go as far down as up.</summary>
+        public readonly short[] Land = new short[Size * Size];
+        public const float LandStep = 1f / 16f;
+        public const int HillsTop = 255 * 4;
+        /// <summary>Water, sea and cliff 0 to 255; ground as <see cref="GroundPaint"/> packs it.</summary>
         public readonly byte[][] Maps = new byte[Layers][];
         /// <summary>Where the brushes that grow things were, in the order they were first used.</summary>
         public readonly List<PaintLayer> Painted = new List<PaintLayer>();
@@ -76,6 +105,25 @@ namespace Wildbrush.World
             float near = At(ix, iz) + (At(ix + 1, iz) - At(ix, iz)) * fx;
             float far = At(ix, iz + 1) + (At(ix + 1, iz + 1) - At(ix, iz + 1)) * fx;
             return near + (far - near) * fz;
+        }
+
+        /// <summary>How far the land here was raised or lowered, in metres.</summary>
+        public float LandAt(float x, float z)
+        {
+            float gx = x + Half - .5f, gz = z + Half - .5f;
+            int ix = (int)Math.Floor(gx), iz = (int)Math.Floor(gz);
+            float fx = gx - ix, fz = gz - iz;
+            float At(int a, int b) => a < 0 || b < 0 || a >= Size || b >= Size ? 0f : Land[Cell(a, b)];
+            float near = At(ix, iz) + (At(ix + 1, iz) - At(ix, iz)) * fx;
+            float far = At(ix, iz + 1) + (At(ix + 1, iz + 1) - At(ix, iz + 1)) * fx;
+            return (near + (far - near) * fz) * LandStep;
+        }
+
+        /// <summary>The painted ground of the cell under this point; 0 where none.</summary>
+        public byte GroundCell(float x, float z)
+        {
+            int ix = (int)Math.Floor(x + Half), iz = (int)Math.Floor(z + Half);
+            return ix < 0 || iz < 0 || ix >= Size || iz >= Size ? (byte)0 : Maps[(int)Layer.Ground][Cell(ix, iz)];
         }
 
         public PaintLayer Find(string id)
@@ -122,6 +170,7 @@ namespace Wildbrush.World
         public void Clear()
         {
             foreach (byte[] map in Maps) Array.Clear(map, 0, map.Length);
+            Array.Clear(Land, 0, Land.Length);
             // The layers stay, so that undo still finds them.
             foreach (PaintLayer layer in Painted) Array.Clear(layer.Tiles, 0, layer.Tiles.Length);
             Cabins.Clear();
@@ -184,7 +233,7 @@ namespace Wildbrush.World
 
         public float Height(float x, float z)
         {
-            float h = Base(x, z) + Sample(Layer.Raise, x, z) * .25f;
+            float h = Base(x, z) + LandAt(x, z);
             float shore = Coast.At(x, z);
             if (shore >= 0f) h = WaterLevel - SeaDepth(shore);
             else if (shore > -13f)
@@ -217,6 +266,7 @@ namespace Wildbrush.World
         {
             var copy = new WorldData(Seed);
             for (int i = 0; i < Layers; i++) Array.Copy(Maps[i], copy.Maps[i], Maps[i].Length);
+            Array.Copy(Land, copy.Land, Land.Length);
             foreach (PaintLayer layer in Painted) copy.Painted.Add(layer.Clone());
             copy.Cabins.AddRange(Cabins);
             copy.Things.AddRange(Things);
@@ -236,6 +286,7 @@ namespace Wildbrush.World
             for (int i = 0; i < Things.Count; i++)
                 if (!Things[i].Equals(other.Things[i]))
                     return false;
+            if (!((ReadOnlySpan<short>)Land).SequenceEqual(other.Land)) return false;
             for (int i = 0; i < Layers; i++)
                 if (!((ReadOnlySpan<byte>)Maps[i]).SequenceEqual(other.Maps[i]))
                     return false;
