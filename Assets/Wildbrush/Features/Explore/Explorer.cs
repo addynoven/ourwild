@@ -17,10 +17,10 @@ namespace Wildbrush.Explore
     /// First person in the painted world. No physics: the ground is the world's own height, and only
     /// trunks and cabin walls are in the way.
     /// </summary>
-    public sealed class Explorer
+    public sealed partial class Explorer
     {
         public const float EyeHeight = 1.65f;
-        private const float BodyRadius = .3f, Crouch = .14f, Wade = .35f, Ceiling = 70f, CabinTall = 5.8f;
+        private const float BodyRadius = .3f, Crouch = .14f, Wade = .35f, Ceiling = 70f;
 
         private readonly WorldData world;
         private readonly List<Plant> trunks = new List<Plant>();
@@ -37,22 +37,24 @@ namespace Wildbrush.Explore
         public bool Flying => pilot.Flying;
         public Vector3 Eye { get; private set; }
 
-        public Explorer(WorldData world, Vector3 spot, float yaw)
+        public Explorer(WorldData world, Vector3 spot, float yaw, CabinLife life = null)
         {
             this.world = world;
+            Life = life ?? new CabinLife();
             feet = Standing(spot);
             Yaw = yaw;
             Pitch = -2f;
-            Eye = feet + Vector3.up * EyeHeight;
+            Eye = Ducked(feet + Vector3.up * EyeHeight);
         }
 
         /// <summary>
         /// Back where the walker left, looking the same way. If something was painted there since, the
         /// nearest free place, on the ground as it is now.
         /// </summary>
-        public Explorer(WorldData world, Departure left)
+        public Explorer(WorldData world, Departure left, CabinLife life = null)
         {
             this.world = world;
+            Life = life ?? new CabinLife();
             Yaw = left.Yaw;
             Pitch = left.Pitch;
             feet = Return(left);
@@ -62,7 +64,7 @@ namespace Wildbrush.Explore
                 pilot.LeftGround = true;
                 grounded = false;
             }
-            Eye = feet + Vector3.up * EyeHeight;
+            Eye = Ducked(feet + Vector3.up * EyeHeight);
         }
 
         /// <summary>What to remember so the walker can come back to this.</summary>
@@ -87,11 +89,12 @@ namespace Wildbrush.Explore
         private bool Free(Vector3 at, Departure left, out Vector3 there)
         {
             float ground = world.Height(at.x, at.z);
-            there = new Vector3(at.x, left.Flying ? Mathf.Max(left.Y, ground) : ground, at.z);
+            float held = Ground(at.x, at.z, left.Y + .05f);
+            there = new Vector3(at.x, left.Flying ? Mathf.Max(left.Y, held) : held, at.z);
             // Water painted over the spot: not somewhere to be put down, unless one was wading there.
-            if (!left.Flying && ground < WorldData.WaterLevel - Wade && ground < left.Y - .3f) return false;
-            Vector3 pushed = Blocked(there);
-            return (pushed - there).sqrMagnitude < 1e-6f;
+            if (!left.Flying && held <= ground && ground < WorldData.WaterLevel - Wade && ground < left.Y - .3f) return false;
+            if (new Vector2(at.x, at.z).magnitude > WorldData.WalkRadius) return false;
+            return !InCabin(there, true) && (Trunks(there) - there).sqrMagnitude < 1e-6f;
         }
 
         /// <summary>Set down exactly here (scripted pictures and the film).</summary>
@@ -104,16 +107,26 @@ namespace Wildbrush.Explore
             speedY = 0f;
             pilot = new Pilot { Flying = flying, LeftGround = flying };
             grounded = !flying;
-            Eye = feet + Vector3.up * EyeHeight;
+            Seated = false;
+            Eye = Ducked(feet + Vector3.up * EyeHeight);
         }
 
-        /// <summary>Where someone put down at this point stands: inside the world, not in a wall or trunk.</summary>
+        /// <summary>Where someone put down at this point stands: inside the world, not in a cabin or trunk.</summary>
         private Vector3 Standing(Vector3 at)
         {
             var flat = Vector2.ClampMagnitude(new Vector2(at.x, at.z), WorldData.WalkRadius - 4f);
-            Vector3 spot = Blocked(new Vector3(flat.x, world.Height(flat.x, flat.y), flat.y));
-            spot.y = world.Height(spot.x, spot.z);
-            return spot;
+            for (float far = 0f; far <= 30f; far += .5f)
+            {
+                int around = Mathf.Max(1, Mathf.CeilToInt(far * 8f));
+                for (int i = 0; i < around; i++)
+                {
+                    float a = i * Mathf.PI * 2f / around;
+                    float x = flat.x + Mathf.Sin(a) * far, z = flat.y - Mathf.Cos(a) * far;
+                    var spot = new Vector3(x, world.Height(x, z), z);
+                    if (OnOpenLand(spot) && (Trunks(spot) - spot).sqrMagnitude < 1e-6f) return spot;
+                }
+            }
+            return new Vector3(flat.x, world.Height(flat.x, flat.y), flat.y);
         }
 
         public void Tick(Keyboard keys, Mouse mouse, float dt)
@@ -140,6 +153,7 @@ namespace Wildbrush.Explore
             dt = Mathf.Min(dt, 1f / 30f);
             Yaw += controls.Look.x * .12f;
             Pitch = Mathf.Clamp(Pitch - controls.Look.y * .10f, -80f, 80f);
+            if (Sitting(controls, dt)) return;
             Vector2 stick = controls.Stick;
             bool space = controls.Space, pressed = controls.SpacePressed, shift = controls.Shift, sink = controls.Sink, fly = controls.Fly;
 
@@ -147,6 +161,7 @@ namespace Wildbrush.Explore
             Jump jump = Motion.Step(ref pilot, grounded, space, pressed, shift, fly, dt);
             Vector3 move = Quaternion.Euler(0, Yaw, 0) * new Vector3(stick.x, 0, stick.y).normalized;
             float deep = Mathf.InverseLerp(WorldData.WaterLevel, WorldData.WaterLevel - Wade, world.Height(feet.x, feet.z));
+            if (Indoors) deep = 0f;
             Vector3 velocity;
             if (pilot.Flying)
             {
@@ -175,17 +190,26 @@ namespace Wildbrush.Explore
                 velocity = new Vector3(along.x, speedY, along.z);
             }
 
-            Vector3 next = Blocked(feet + velocity * dt);
-            float ground = world.Height(next.x, next.z);
+            Vector3 next = Trunks(Slide(feet, velocity * dt));
+            float rise = velocity.y * dt;
+            var raised = new Vector3(next.x, next.y + rise, next.z);
             bool wasGrounded = grounded;
+            float ground = Ground(next.x, next.z, next.y);
+            // A head against the loft or the roof stops there.
+            if (rise > 0f && InCabin(raised, false) && !InCabin(next, false))
+            {
+                speedY = 0f;
+                flight.y = Mathf.Min(flight.y, 0f);
+            }
+            else next = raised;
             if (next.y <= ground + 1e-3f)
             {
                 next.y = ground;
                 grounded = true;
                 if (pilot.Flying) flight.y = Mathf.Max(flight.y, 0f);
             }
-            // Walking downhill stays on the ground instead of skipping off it.
-            else if (wasGrounded && !pilot.Flying && speedY <= 0f && next.y - ground < .35f)
+            // Walking downhill or down stairs stays on the ground instead of skipping off it.
+            else if (wasGrounded && !pilot.Flying && speedY <= 0f && next.y - ground < .45f)
             {
                 next.y = ground;
                 grounded = true;
@@ -199,13 +223,13 @@ namespace Wildbrush.Explore
             float step = grounded && walked > .001f ? Mathf.Abs(Mathf.Sin(stride)) * .045f : 0f;
             float hover = pilot.Flying ? Mathf.Sin(bob * 2.2f) * .06f : 0f;
             dip = Mathf.MoveTowards(dip, crouching > 0f ? .35f : 0f, dt * 3f);
-            Eye = feet + Vector3.up * (EyeHeight + step + hover - dip);
+            Eye = Ducked(feet + Vector3.up * (EyeHeight + step + hover - dip));
         }
 
         private static float Axis(bool plus, bool minus) => (plus ? 1f : 0f) - (minus ? 1f : 0f);
 
-        /// <summary>Push a body out of any trunk or cabin it would be inside.</summary>
-        private Vector3 Blocked(Vector3 p)
+        /// <summary>Push a body out of any trunk it would be inside.</summary>
+        private Vector3 Trunks(Vector3 p)
         {
             var cell = new Vector2Int(Mathf.FloorToInt(p.x / 8f), Mathf.FloorToInt(p.z / 8f));
             if (cell != trunkCell)
@@ -223,19 +247,6 @@ namespace Wildbrush.Explore
                 away = distance > .001f ? away / distance : Vector2.right;
                 p.x = tree.X + away.x * keep;
                 p.z = tree.Z + away.y * keep;
-            }
-            foreach (Cabin cabin in world.Cabins)
-            {
-                if (p.y > world.Height(cabin.X, cabin.Z) + CabinTall) continue;
-                Quaternion turn = Quaternion.Euler(0, cabin.Yaw, 0);
-                var centre = new Vector3(cabin.X, p.y, cabin.Z);
-                Vector3 local = Quaternion.Inverse(turn) * (p - centre);
-                const float halfX = 3.2f + BodyRadius, halfZ = 2.3f + BodyRadius;
-                float inX = halfX - Mathf.Abs(local.x), inZ = halfZ - Mathf.Abs(local.z);
-                if (inX <= 0f || inZ <= 0f) continue;
-                if (inX < inZ) local.x = Mathf.Sign(local.x) * halfX;
-                else local.z = Mathf.Sign(local.z) * halfZ;
-                p = centre + turn * local;
             }
             return p;
         }

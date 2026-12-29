@@ -170,7 +170,7 @@ namespace Wildbrush.World
                 float patch = .5f + .5f * (float)(Math.Sin(s.X * .5 + Math.Cos(s.Z * .6) * 2) * Math.Cos(s.Z * .45 + s.X * .1));
                 float meadow = world.Sample(Layer.Meadow, s.X, s.Z) / 255f, forest = world.Sample(Layer.Forest, s.X, s.Z) / 255f;
                 if (s.Next() > .3f + patch * .7f + meadow * .4f - forest * .35f) continue;
-                if (!Dry(world, s.X, s.Z, .08f, out float y) || !Clear(world, s.X, s.Z, -.4f)) continue;
+                if (!Dry(world, s.X, s.Z, .08f, out float y) || !Clear(world, s.X, s.Z, .3f)) continue;
                 float h = (.2f + .5f * patch + meadow * .18f) * s.Range(.65f, 1.25f);
                 Plant p = Make(PlantKind.Grass, (int)(s.Next() * LooksOfGrass), s, y - .06f, s.Range(.9f, 1.6f), h);
                 p.Yaw = s.Range(-.5f, .5f);

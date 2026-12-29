@@ -16,7 +16,10 @@ namespace Wildbrush.Scenery
             new Vector3(-2.0f, 2.3f, -4.0f), new Vector3(2.2f, 1.7f, -3.6f), new Vector3(-3.2f, 1.7f, -3.4f)
         };
 
-        public Mesh Wood, Stones, Windows;
+        public Mesh Wood, Stones, Windows, Door;
+
+        /// <summary>Where the door hangs, in the cabin's own space; its mesh is built round this.</summary>
+        public static readonly Vector3 Hinge = new Vector3(-.56f, 0f, -2.2f);
 
         public static CabinModel Make() => new Builder().Build();
 
@@ -37,7 +40,7 @@ namespace Wildbrush.Scenery
 
         private sealed class Builder
         {
-            private readonly SolidMesh wood = new SolidMesh();
+            private SolidMesh wood = new SolidMesh();
             private readonly SolidMesh stones = new SolidMesh();
             private readonly SolidMesh windows = new SolidMesh();
             private Lcg r = new Lcg(300);
@@ -121,6 +124,18 @@ namespace Wildbrush.Scenery
                 }
             }
 
+            /// <summary>A log along x with gaps left in it, for the door and the windows.</summary>
+            private void Cut(float length, float radius, Color color, float y, float z, params (float from, float to)[] gaps)
+            {
+                float start = -length / 2;
+                foreach ((float from, float to) in gaps)
+                {
+                    Log(from - start, radius, color, (from + start) / 2, y, z, 0, 0f);
+                    start = to;
+                }
+                Log(length / 2 - start, radius, color, (length / 2 + start) / 2, y, z, 0, 0f);
+            }
+
             private void Plank(float w, float h, float d, Color color, float x, float y, float z, float rx = 0, float ry = 0, float rz = 0)
             {
                 Matrix4x4 at = Place(x, y, z, rx, ry, rz);
@@ -177,7 +192,10 @@ namespace Wildbrush.Scenery
                 for (int i = 0; i < 10; i++)
                 {
                     float y = .3f + i * .29f;
-                    Log(6.7f + r.Range(-.15f, .25f), .165f, AnyWood(), 0, y, 2.1f, 0);
+                    float length = 6.7f + r.Range(-.15f, .25f);
+                    if (y > 1.1f && y < 2.15f) Cut(length, .165f, AnyWood(), y, 2.1f, (-2.49f, -1.41f), (-.66f, .66f), (1.41f, 2.49f));
+                    else if (y < 2.32f) Cut(length, .165f, AnyWood(), y, 2.1f, (-.66f, .66f));
+                    else Log(length, .165f, AnyWood(), 0, y, 2.1f, 0);
                     Log(4.9f + r.Range(-.1f, .2f), .165f, AnyWood(), -3, y + .14f, 0, side);
                     Log(4.9f + r.Range(-.1f, .2f), .165f, AnyWood(), 3, y + .14f, 0, side);
                     Log(6.7f, .165f, AnyWood(), 0, y, -2.1f, 0);
@@ -185,7 +203,9 @@ namespace Wildbrush.Scenery
                 for (int i = 0; i < 8; i++)
                 {
                     float w = 5.9f * (1 - i / 8.4f);
-                    Log(w, .16f, AnyWood(), 0, 3.2f + i * .29f, 2.1f, 0);
+                    float high = 3.2f + i * .29f;
+                    if (high > 3.75f && high < 4.75f) Cut(w, .16f, AnyWood(), high, 2.1f, (-.44f, .44f));
+                    else Log(w, .16f, AnyWood(), 0, high, 2.1f, 0);
                     Log(w, .16f, AnyWood(), 0, 3.2f + i * .29f, -2.1f, 0);
                 }
 
@@ -236,10 +256,24 @@ namespace Wildbrush.Scenery
                 Plank(1.9f, .13f, .42f, C(.40f, .31f, .34f), 0, -.2f, 4.75f);
                 // Foundation, so that a cabin on a slope does not hang in the air.
                 Plank(6.4f, 1.4f, 4.4f, C(.30f, .26f, .32f), 0, -.6f, 0);
+                // More steps below, for a cabin whose front hangs over falling ground.
+                for (int i = 0; i < 3; i++)
+                    Plank(1.9f, .13f, .42f, C(.40f, .31f, .34f), 0, -.38f - i * .18f, 5.15f + i * .4f);
 
                 // Door and windows.
+                // The door hangs on its own, round its hinge (sketch coordinates: the front is +z).
+                SolidMesh house = wood;
+                wood = new SolidMesh();
                 for (int i = 0; i < 4; i++)
-                    Plank(.27f, 2.05f, .09f, Mix(C(.24f, .34f, .40f), C(.30f, .42f, .44f), r.Next()), -.42f + i * .28f, 1.2f, 2.29f);
+                    Plank(.275f, 2.07f, .09f, Mix(C(.24f, .34f, .40f), C(.30f, .42f, .44f), r.Next()), .14f + i * .28f, 1.2f, 0f);
+                for (int face = -1; face <= 1; face += 2)
+                {
+                    Plank(1.04f, .09f, .04f, C(.34f, .26f, .30f), .56f, .55f, face * .06f);
+                    Plank(1.04f, .09f, .04f, C(.34f, .26f, .30f), .56f, 1.85f, face * .06f);
+                    Plank(.06f, .14f, .07f, C(.20f, .17f, .20f), .98f, 1.15f, face * .08f);
+                }
+                Mesh door = wood.Build();
+                wood = house;
                 Plank(1.4f, .14f, .16f, C(.36f, .26f, .28f), 0, 2.3f, 2.32f);
                 for (int q = -1; q <= 1; q += 2) Plank(.14f, 2.2f, .16f, C(.36f, .26f, .28f), q * .65f, 1.2f, 2.32f);
                 Window(-1.95f, 1.6f, 2.3f, 1.0f, .95f);
@@ -258,7 +292,7 @@ namespace Wildbrush.Scenery
                         Sx = .21f, Sy = .19f, Sz = .34f, R = c.r, G = c.g, B = c.b
                     }, 2);
                 }
-                return new CabinModel { Wood = wood.Build(), Stones = stones.Build(), Windows = windows.Build() };
+                return new CabinModel { Wood = wood.Build(), Stones = stones.Build(), Windows = windows.Build(), Door = door };
             }
         }
     }

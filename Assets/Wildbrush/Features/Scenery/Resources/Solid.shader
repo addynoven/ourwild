@@ -1,7 +1,7 @@
 // Cabin wood (_Stone = 0) and mossy boulders (_Stone = 1), lit as in the sketch.
 Shader "Wildbrush/Solid"
 {
-    Properties { _Wood ("Wood", 2D) = "white" {} _Stone ("Stone", Float) = 0 }
+    Properties { _Wood ("Wood", 2D) = "white" {} _Stone ("Stone", Float) = 0 _Door ("Door", Float) = 0 _House ("Part of a cabin's shell", Float) = 0 }
     SubShader
     {
         Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" }
@@ -17,12 +17,12 @@ Shader "Wildbrush/Solid"
 
             TEXTURE2D(_Wood);
             SAMPLER(sampler_Wood);
-            float _Stone;
+            float _Stone, _Door, _House;
             float4 _Lamps[16];
             float _LampCount;
 
             struct A { float4 p : POSITION; float3 n : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; };
-            struct V { float4 cs : SV_POSITION; float3 w : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float4 color : COLOR; };
+            struct V { float4 cs : SV_POSITION; float3 w : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float4 color : COLOR; float3 p : TEXCOORD3; float3 np : TEXCOORD4; };
 
             V Vert(A a)
             {
@@ -32,11 +32,21 @@ Shader "Wildbrush/Solid"
                 o.n = TransformObjectToWorldNormal(a.n);
                 o.uv = a.uv;
                 o.color = a.color;
+                o.p = a.p.xyz;
+                o.np = a.n;
                 return o;
             }
 
             float4 Frag(V i, bool front : SV_IsFrontFace) : SV_Target
             {
+                // Seen from inside a cabin, its outer timbers must not show between the room's own.
+                if (_House > .5)
+                {
+                    float3 eye = TransformWorldToObject(_WorldSpaceCameraPos);
+                    bool indoors = abs(eye.x) < 2.95 && abs(eye.z) < 2.1 && eye.y < 2.72 + 3.05 * (1. - abs(eye.x) / 3.75) && eye.y > -.5;
+                    bool within = abs(i.p.x) < 2.93 && abs(i.p.z) < 2.03 && i.p.y < 2.72 + 3.05 * (1. - abs(i.p.x) / 3.75);
+                    clip(indoors && within ? -1 : 1);
+                }
                 float3 n = normalize(i.n);
                 if (dot(n, _WorldSpaceCameraPos - i.w) < 0 && _Stone < .5) n = -n;
                 float2 p = float2(i.w.x, -i.w.z);
@@ -58,6 +68,8 @@ Shader "Wildbrush/Solid"
                     L = lerp(float3(.20, .24, .42), float3(.52, .62, .80), n.y * .5 + .5) + float3(1., .62, .38) * sn * .95;
                     c *= .84 + .32 * fb(float2(i.w.x, i.w.y) * 3. + p.y * 2.);
                 }
+                // The inner face of the door is lit by the room.
+                if (_Door > .5 && i.np.z > .5) L = float3(.62, .39, .28);
                 for (int k = 0; k < (int)_LampCount; k++)
                 {
                     float3 l = _Lamps[k].xyz - i.w;

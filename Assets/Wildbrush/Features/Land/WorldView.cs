@@ -17,6 +17,7 @@ namespace Wildbrush.Land
         private const float Outer = 330f, AlreadyThere = -10f;
         private const float GrassFar = 62f;
         private const int Sectors = 8;
+        private const float RoomNear = 26f, RoomFar = 34f;
 
         private sealed class Patch
         {
@@ -41,6 +42,8 @@ namespace Wildbrush.Land
         private readonly HashSet<int> dirty = new HashSet<int>();
         private readonly List<GameObject> frame = new List<GameObject>();
         private readonly List<GameObject> cabins = new List<GameObject>();
+        private readonly List<Transform> cabinDoors = new List<Transform>();
+        private readonly Dictionary<int, RoomView> rooms = new Dictionary<int, RoomView>();
         private readonly List<(Vector3 at, Quaternion turn)> cabinSpots = new List<(Vector3, Quaternion)>();
         private readonly List<Plant> plants = new List<Plant>();
         private readonly List<Rock> rocks = new List<Rock>();
@@ -120,7 +123,7 @@ namespace Wildbrush.Land
         /// Once a frame: rebuild a few stale patches, nearest first, and keep the grass around
         /// <paramref name="focus"/>.
         /// </summary>
-        public void Tick(Vector3 focus, Camera camera, bool onGround, int budget = 6)
+        public void Tick(Vector3 focus, Camera camera, bool onGround, int budget = 6, bool indoors = false)
         {
             for (int n = 0; n < budget && dirty.Count > 0; n++)
             {
@@ -142,11 +145,41 @@ namespace Wildbrush.Land
             Grass(focus, budget);
             specks.transform.position = new Vector3(camera.transform.position.x, 0, camera.transform.position.z);
             rays.transform.position = specks.transform.position;
-            specks.SetActive(onGround);
-            rays.SetActive(onGround);
+            specks.SetActive(onGround && !indoors);
+            rays.SetActive(onGround && !indoors);
         }
 
         /// <summary>Build everything now (first picture, tests of the look).</summary>
+        /// <summary>
+        /// Doors, lamps and fires as they now stand, and the full inside of the cabins that are near.
+        /// </summary>
+        public void Live(CabinLife life, Vector3 focus, bool onGround)
+        {
+            for (int i = 0; i < cabinSpots.Count && i < world.Cabins.Count; i++)
+            {
+                (Vector3 at, Quaternion turn) = cabinSpots[i];
+                Cabin cabin = world.Cabins[i];
+                CabinState state = life.Of(cabin);
+                float open = Mathf.SmoothStep(0f, 1f, state.Door.Open);
+                cabinDoors[i].localRotation = Quaternion.Euler(0, -102f * open, 0);
+                float far = Vector3.Distance(focus, at);
+                bool has = rooms.TryGetValue(i, out RoomView room);
+                if (!has && onGround && far < RoomNear)
+                {
+                    int seed = (int)(Hash.Seeded(world.Seed).Add("room").Add(cabin.X).Add(cabin.Z).Unit * 1000000);
+                    rooms[i] = room = new RoomView(kit, root, at, turn, seed);
+                    has = true;
+                }
+                else if (has && (far > RoomFar || !onGround))
+                {
+                    room.Discard();
+                    rooms.Remove(i);
+                    has = false;
+                }
+                if (has) room.Show(state);
+            }
+        }
+
         public void Finish(Vector3 focus, Camera camera, bool onGround)
         {
             Tick(focus, camera, onGround, int.MaxValue);
@@ -313,22 +346,20 @@ namespace Wildbrush.Land
             cabinsStale = false;
             foreach (GameObject go in cabins) Discard(go); // smoke, glow and shade meshes go with them
             cabins.Clear();
+            cabinDoors.Clear();
             cabinSpots.Clear();
+            foreach (RoomView room in rooms.Values) room.Discard();
+            rooms.Clear();
             var smoke = new List<Wisp>();
             var glow = new List<Wisp>();
             foreach (Cabin c in world.Cabins)
             {
-                // It stands on the highest ground under it; the foundation fills the rest.
-                float y = world.Height(c.X, c.Z);
                 var turn = Quaternion.Euler(0, c.Yaw, 0);
-                foreach (Vector3 corner in new[] { new Vector3(-3, 0, -2), new Vector3(3, 0, -2), new Vector3(-3, 0, 2), new Vector3(3, 0, 2) })
-                {
-                    Vector3 p = new Vector3(c.X, 0, c.Z) + turn * corner;
-                    y = Mathf.Max(y, Mathf.Lerp(y, world.Height(p.x, p.z), .7f));
-                }
-                var at = new Vector3(c.X, y - .05f, c.Z);
+                var at = new Vector3(c.X, CabinPlan.Base(world, c), c.Z);
                 cabinSpots.Add((at, turn));
-                cabins.Add(kit.ShowCabin(root, at, turn));
+                GameObject shown = kit.ShowCabin(root, at, turn);
+                cabins.Add(shown);
+                cabinDoors.Add(shown.transform.Find("Door"));
                 CabinModel.Airs(at, turn, smoke, glow);
             }
             if (world.Cabins.Count > 0)

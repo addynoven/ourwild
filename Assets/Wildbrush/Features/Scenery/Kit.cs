@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Wildbrush.Core;
+using Wildbrush.Scenery.Room;
+using Wildbrush.World;
 
 namespace Wildbrush.Scenery
 {
@@ -9,7 +11,7 @@ namespace Wildbrush.Scenery
     public sealed class Kit
     {
         public Textures Textures;
-        public Material Ground, Water, Tree, TreeTop, Plant, Wood, Stone, Window, Mist, Smoke, Glow, Ray, Speck, Shade;
+        public Material Ground, Water, Tree, TreeTop, Plant, Wood, DoorWood, Chimney, Stone, Window, Mist, Smoke, Glow, Ray, Speck, Shade, Indoor, Flame;
         public CabinModel Cabin;
 
         private readonly Vector4[] lamps = new Vector4[16];
@@ -32,8 +34,13 @@ namespace Wildbrush.Scenery
             kit.Plant.SetTexture("_Pictures", t.Plants);
             kit.Wood = Make("Solid");
             kit.Wood.SetTexture("_Wood", t.Wood);
+            kit.DoorWood = new Material(kit.Wood);
+            kit.DoorWood.SetFloat("_Door", 1);
             kit.Stone = Make("Solid");
             kit.Stone.SetFloat("_Stone", 1);
+            kit.Chimney = new Material(kit.Stone);
+            kit.Chimney.SetFloat("_House", 1);
+            kit.Wood.SetFloat("_House", 1);
             kit.Window = Make("Window");
             kit.Window.SetTexture("_Picture", t.Window);
             kit.Mist = Wisps(t.Soft, BlendMode.OneMinusSrcAlpha, 1.6f, false);
@@ -42,9 +49,37 @@ namespace Wildbrush.Scenery
             kit.Glow = Wisps(t.Soft, BlendMode.One, 0, false);
             kit.Speck = Wisps(t.Soft, BlendMode.One, .45f, false);
             kit.Ray = Wisps(t.Ray, BlendMode.One, .25f, true);
+            kit.Indoor = Make("Indoor");
+            kit.Indoor.SetTexture("_Pictures", RoomPaint.Paint());
+            kit.Flame = Make("Flame");
+            Feet();
             for (int i = 0; i < 3; i++) Shader.SetGlobalTexture("_Ridge" + i, t.Ridges[i]);
             Shader.SetGlobalTexture("_ShadeMap", Texture2D.blackTexture);
             return kit;
+        }
+
+        /// <summary>The inside of a cabin; the seed picks its colours and what stands about.</summary>
+        public Mesh Room(int seed) => RoomModel.Make(seed);
+
+        /// <summary>Tell the floors where the furniture stands, for its soft shadows.</summary>
+        private static void Feet()
+        {
+            Box[] boxes =
+            {
+                CabinPlan.Fireplace, CabinPlan.Firewood, CabinPlan.Armchair, CabinPlan.Bookshelf, CabinPlan.Table, CabinPlan.ChairSide,
+                CabinPlan.ChairBack, CabinPlan.Stove, CabinPlan.Counter, CabinPlan.Shelves, CabinPlan.Bench, CabinPlan.Bed,
+                CabinPlan.Crate, CabinPlan.Chest
+            };
+            var area = new Vector4[16];
+            var floor = new Vector4[16];
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                area[i] = new Vector4(boxes[i].X0, boxes[i].X1, boxes[i].Z0, boxes[i].Z1);
+                floor[i] = new Vector4(boxes[i].Y0, 0);
+            }
+            Shader.SetGlobalVectorArray("_Foot", area);
+            Shader.SetGlobalVectorArray("_FootUp", floor);
+            Shader.SetGlobalFloat("_FootCount", boxes.Length);
         }
 
         private static Material Wisps(Texture picture, BlendMode to, float drift, bool upright)
@@ -79,8 +114,9 @@ namespace Wildbrush.Scenery
             root.transform.SetParent(parent, false);
             root.transform.SetPositionAndRotation(at, turn);
             Show(root.transform, "Wood", Cabin.Wood, Wood);
-            Show(root.transform, "Chimney", Cabin.Stones, Stone);
+            Show(root.transform, "Chimney", Cabin.Stones, Chimney);
             Show(root.transform, "Windows", Cabin.Windows, Window);
+            Show(root.transform, "Door", Cabin.Door, DoorWood).transform.localPosition = CabinModel.Hinge;
             return root;
         }
 

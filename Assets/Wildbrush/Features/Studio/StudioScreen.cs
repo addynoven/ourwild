@@ -16,6 +16,7 @@ namespace Wildbrush.Studio
         private const float RememberEvery = 10f, RebuildEvery = .08f, SaveAfter = 1.5f, WalkField = 60f;
 
         public WorldData World { get; private set; }
+        public CabinLife Life => life;
         public WorldView View { get; private set; }
         public OrbitCamera Orbit { get; private set; }
         public bool HelpShown => help;
@@ -25,6 +26,7 @@ namespace Wildbrush.Studio
         /// <summary>True while the camera is on its way down or up.</summary>
         public bool Moving => travel >= 0f;
 
+        private readonly CabinLife life = new CabinLife();
         private Painting brush;
         private BrushRing ring;
         private Toolbar toolbar;
@@ -38,6 +40,10 @@ namespace Wildbrush.Studio
         private float fromField;
         private Vector3? aim;
         private GUIStyle text;
+        private string hint;
+        private float hintShown;
+        /// <summary>No words on screen (the film).</summary>
+        public bool Quiet { get; set; }
 
         public static StudioScreen Open(Kit kit, Camera camera, string savePath)
         {
@@ -116,7 +122,11 @@ namespace Wildbrush.Studio
                 lastRebuild = Time.unscaledTime;
             }
             bool low = Walker != null;
-            View.Tick(low ? Walker.Position : Orbit.Target, view, low && !Moving);
+            Vector3 focus = low ? Walker.Position : Orbit.Target;
+            View.Tick(focus, view, low && !Moving, 6, low && Walker.Indoors);
+            if (low) life.Tick(World, focus.x, focus.y, focus.z, Mathf.Min(Time.deltaTime, .05f));
+            View.Live(life, focus, low);
+            Hint(Time.unscaledDeltaTime);
             if (saveAt >= 0f && Time.unscaledTime >= saveAt && !brush.Stroking) Save();
         }
 
@@ -256,8 +266,8 @@ namespace Wildbrush.Studio
         {
             brush.End();
             Walker = !atRing && World.Left.HasValue
-                ? new Explorer(World, World.Left.Value)
-                : new Explorer(World, aim ?? Orbit.Target, Orbit.Yaw);
+                ? new Explorer(World, World.Left.Value, life)
+                : new Explorer(World, aim ?? Orbit.Target, Orbit.Yaw, life);
             ring.Hide();
             Depart(false);
             Cursor.lockState = CursorLockMode.Locked;
@@ -323,6 +333,7 @@ namespace Wildbrush.Studio
                 return;
             }
             Walker.Tick(keys, mouse, Time.deltaTime);
+            if (keys != null && keys.eKey.wasPressedThisFrame) Walker.Act();
             view.transform.SetPositionAndRotation(Walker.Eye, Quaternion.Euler(Walker.Pitch, Walker.Yaw, 0));
             view.fieldOfView = WalkField;
             // Up in the air the fog draws back, so the forest below is still there.
@@ -339,15 +350,44 @@ namespace Wildbrush.Studio
             }
         }
 
+        /// <summary>A small soft line about what E would do.</summary>
+        private void Hint(float delta)
+        {
+            Cabin cabin = default;
+            Spot? spot = Walker != null && !Moving ? Walker.Looking(out cabin) : null;
+            if (spot.HasValue)
+            {
+                CabinState state = life.Of(cabin);
+                switch (spot.Value.Use)
+                {
+                    case Use.Door: hint = state.Door.Wanted ? "E  close the door" : "E  open the door"; break;
+                    case Use.Armchair: hint = "E  sit by the fire"; break;
+                    case Use.Bed: hint = "E  sit on the bed"; break;
+                    case Use.Lamp: hint = state.LampOn[spot.Value.Which] ? "E  lamp off" : "E  lamp on"; break;
+                    case Use.Fire: hint = "E  add a log"; break;
+                }
+            }
+            hintShown = Mathf.MoveTowards(hintShown, spot.HasValue ? 1f : 0f, delta * 3f);
+        }
+
         private void OnGUI()
         {
             if (Walker == null && !Moving) toolbar.Draw(Tool);
-            if (!help) return;
+            if (hintShown > 0f && !Quiet)
+            {
+                var style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.Max(12, Screen.height / 62) };
+                var where = new Rect(0, Screen.height * .8f, Screen.width, style.fontSize * 2f);
+                style.normal.textColor = new Color(.08f, .05f, .12f, .6f * hintShown);
+                GUI.Label(new Rect(where.x + 1, where.y + 1, where.width, where.height), hint, style);
+                style.normal.textColor = new Color(1f, .93f, .82f, .9f * hintShown);
+                GUI.Label(where, hint, style);
+            }
+            if (!help || Quiet) return;
             int size = Mathf.Max(11, Screen.height / 76);
             if (text == null || text.fontSize != size)
                 text = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = size };
             string line = Walker != null
-                ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  Tab paints  ·  H hide"
+                ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  Tab paints  ·  H hide"
                 : "drag paints  ·  [ ] size  ·  right-drag turns  ·  wheel zooms  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  "
                     + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  H hide";
             var at = new Rect(0, Walker != null ? Screen.height - size * 2.4f : size * .6f, Screen.width, size * 2f);

@@ -3,6 +3,7 @@
     "rootNamespace": "Wildbrush.Scenery",
     "references": [
         "Wildbrush.Core",
+        "Wildbrush.World",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime"
     ],
