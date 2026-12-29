@@ -41,7 +41,9 @@ Shader "Wildbrush/Crag"
                 float near = RockNotch(i.w, dot(n, view), i.paint.x, i.facet.w, distance(_WorldSpaceCameraPos, i.w));
                 clip(near);
                 float3 c = CragPaint(i.w, n, f, i.uv, i.paint, i.facet.w, i.own.x, i.own.z);
-                return float4(Fogged(Foreground(c, i.w), i.w), 1);
+                bool grass = i.facet.w > 1.5 && i.facet.w < 2.5;
+                c = grass ? Foreground(c, i.w) : RockFront(c, distance(_WorldSpaceCameraPos, i.w));
+                return float4(Fogged(c, i.w), 1);
             }
             ENDHLSL
         }

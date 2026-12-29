@@ -4,7 +4,7 @@
 <body>
 <!-- A dumped scene: real heights, real rock placement and shapes, painted by Rock.hlsl itself.
      First: tools/check.sh --only DumpLookScene    Then: tools/look/look.sh "cliffs.html?hour=17&eye=x,y,z&at=x,y,z" out.jpg -->
-<script src="file:///tmp/wbcliffs/scene.js"></script>
+<script src="file:///storage/tmp-wildbrush/cliffs/scene.js"></script>
 <script type="module">
 import { airAt } from './air.js';
 const SHADELAND = 'file:///storage/programs/games/wildbrush-refs/shadeland/src/';
@@ -25,6 +25,7 @@ try {
 #define frac fract
 #define saturate(x) clamp(x, 0., 1.)
 uniform float _Quality;
+uniform vec3 _WorldSpaceCameraPos;
 ` + hlsl);
 
   const canvas = document.body.appendChild(document.createElement('canvas'));
@@ -49,7 +50,7 @@ uniform float _Quality;
   air._FogStart = 7 + (len * .75 - 7) * above;
   air._FogDensity = .0215 * (1 - .73 * above);
   air._NearShade = 1 - above;
-  const uniforms = { ...air, _Quality: Number(ask.get('q') ?? 3), _Forward: forward, _Right: right, _Up: up, _Lens: [tx, ty] };
+  const uniforms = { ...air, _Quality: Number(ask.get('q') ?? 3), _WorldSpaceCameraPos: eye, _Forward: forward, _Right: right, _Up: up, _Lens: [tx, ty] };
 
   const CAMERA = `
 uniform vec3 _Eye, _Forward, _Right, _Up;
@@ -123,7 +124,7 @@ void main() {
   c = mix(c, vec3(.86, .70, .54), smoothstep(-6., -3., vShore));
   float steep = smoothstep(.74, .58, smooth_.y + (ns(vW.xz * 1.7) - .5) * .12) * smoothstep(-2.5, -1.2, vW.y);
   if (steep > 0.) c = mix(c, RockFace(vW, smooth_), steep);
-  o = vec4(Fogged(Foreground(c, vW), vW), 1.);
+  o = vec4(Fogged(mix(Foreground(c, vW), RockFront(c, distance(_Eye, vW)), steep), vW), 1.);
 }`), land, [3, 3, 1], tris);
 
   // Rocks.
@@ -141,7 +142,7 @@ void main() {
   if (vFacet.w > 1.5 && vFacet.w < 2.5 && dot(nn, _Eye - vW) < 0.) nn = -nn;
   clip(RockNotch(vW, dot(nn, normalize(_Eye - vW)), vPaint.x, vFacet.w, distance(_Eye, vW)));
   vec3 c = CragPaint(vW, nn, f, vUv, vPaint, vFacet.w, vOwn.x, vOwn.z);
-  o = vec4(Fogged(Foreground(c, vW), vW), 1.);
+  o = vec4(Fogged(vFacet.w > 1.5 && vFacet.w < 2.5 ? Foreground(c, vW) : RockFront(c, distance(_Eye, vW)), vW), 1.);
 }`), window.ROCKS.v, [3, 3, 2, 4, 4, 4], window.ROCKS.i);
 
   // Water, see-through at the edge.

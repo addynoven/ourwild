@@ -208,6 +208,22 @@ float RockNotch(float3 w, float facing, float edge, float kind, float far)
     return facing - notch * near * .11;
 }
 
+// Close by, rock in shade is lit by the sky and, a little warm, by the ground, and keeps the grey of the
+// stone in it. far: metres to the eye. Nothing changes from 13 m on.
+float RockClose(float key, float far) { return smoothstep(.55, .1, key) * smoothstep(13., 7., far); }
+float3 RockLift(float3 c, float3 n, float shade)
+{
+    float grey = dot(c, float3(.3, .59, .11));
+    c = lerp(c, grey * float3(1.16, .99, .92), .7 * shade);
+    float3 light = float3(.17, .17, .19) * saturate(n.y + .5) + float3(.32, .19, .07) * saturate(.7 - n.y);
+    return c * (1. + shade * (light + .1));
+}
+// Rock in the foreground is framed far more gently than the ground: the darkening there turns it flat blue.
+float3 RockFront(float3 c, float far)
+{
+    return c * lerp(float3(1., 1., 1.), float3(.90, .90, .95), smoothstep(11., 3., far) * _NearShade);
+}
+
 // A loose or standing stone, from Crag.shader. n: smooth normal, f: the facet's, uv: metres along the face,
 // paint: distance to the facet's border (m), random per facet, outline number, openness of the creases.
 // kind: 0 water-worn, 1 cut, 2 grass, 3 wall. tone: the rock's own number; width in metres.
@@ -256,7 +272,11 @@ float3 CragPaint(float3 w, float3 n, float3 f, float2 uv, float4 paint, float ki
     bool top = a.y > max(a.x, a.z), sideways = a.x > a.z;
     float2 s = top ? w.xz : sideways ? w.zy : w.xy;
     float2 toSun = top ? sun.xz : sideways ? sun.zy : sun.xy;
-    c = RockMarks(c, s, toSun, smoothstep(-.05, .35, key), top ? 0. : 1., RockHeight(w.y), px, face + tone);
+    float far = distance(w, _WorldSpaceCameraPos), shade = RockClose(key, far);
+    c = RockLift(c, n, shade);
+    // The marks bite harder in shade, where no light and dark side shows them.
+    float3 marked = RockMarks(c, s, toSun, smoothstep(-.05, .35, key), top ? 0. : 1., RockHeight(w.y), px, face + tone);
+    c = max(c + (marked - c) * (1. + .5 * shade), c * .55);
     return RockWeather(c, w, lerp(f.y, n.y, .5), saturate(key), dab);
 }
 
@@ -359,7 +379,10 @@ float3 RockFace(float3 w, float3 n)
     // The plane follows the column, not the pixel, so the marks do not swim on a curving wall.
     float2 plane = abs(n.x) > abs(n.z) ? float2(w.z, w.y) : float2(w.x, w.y);
     float2 toSun = abs(n.x) > abs(n.z) ? sun.zy : sun.xy;
-    c = RockMarks(c, plane, toSun, lit, 1., RockHeight(w.y), px, b.w);
+    float shade = RockClose(key, distance(w, _WorldSpaceCameraPos));
+    c = RockLift(c, n, shade);
+    float3 marked = RockMarks(c, plane, toSun, lit, 1., RockHeight(w.y), px, b.w);
+    c = max(c + (marked - c) * (1. + .5 * shade), c * .55);
     return RockWeather(c, w, n.y + lip * .25 - .08, saturate(key), dab);
 }
 
