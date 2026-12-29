@@ -84,3 +84,8 @@ The player takes these arguments:
 - `-film out.mp4`: records the game film with its sound (needs `/usr/bin/ffmpeg`), in its own world.
 
 Recordings and their authors are listed in `CREDITS.md`.
+
+## Licence
+
+Free for everyone to use, change and share, also in things you sell: [MIT](LICENSE).
+The sound recordings are CC0; see [CREDITS.md](CREDITS.md).
