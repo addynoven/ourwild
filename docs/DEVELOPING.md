@@ -45,7 +45,17 @@ Sea and cliff are two more painted maps (`Layer.Sea`, `Layer.Cliff`). `Features/
 every spot is from the shore; depth, beach, sand, foam, sound and what grows all follow that distance. The pier,
 boat and lighthouse are `WorldData.Things` (rules in `Things.cs`, shapes in `Scenery/ThingModels.cs`). A world
 without sea or cliff is computed exactly as before. `Bay.cs` makes the ready-made Lighthouse Bay, which the web
-page opens with `?world=lighthouse-bay` as a visit: nothing is saved until the player presses K.
+page opens with `?world=lighthouse-bay` as a visit, like a shared one (below): nothing is saved unless the
+player takes it with "Make it mine" or K.
+
+## Sharing
+
+`server/` is a small Cloudflare Worker (see its README: limits, checks, deploy steps).
+In the game, `Features/Studio/ShareBridge.cs` hands files to the page and `share.js` in the web template
+does the rest: the Share box, a visit by `?w=<id>`, "Make it mine", the photo of `P`. The player's own
+world is put aside as `world.before.wild` when another one takes its place.
+The server's address is one constant in the template's `index.html`; a game served from localhost uses
+`http://127.0.0.1:8787`.
 
 ## Building and checking
 

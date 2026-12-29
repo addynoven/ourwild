@@ -35,6 +35,7 @@ namespace Wildbrush.App
             Application.targetFrameRate = -1;
             Scripted.TakeOver();
             yield return new WaitForSeconds(1.5f);
+            while (studio.Moving) yield return null; // a visit glides down first
             bool bay = studio.World.Things.Count > 0;
             if (bay) yield return Bay();
             else yield return Painted();

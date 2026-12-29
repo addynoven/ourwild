@@ -11,13 +11,15 @@ using Wildbrush.World;
 namespace Wildbrush.Studio
 {
     /// <summary>Painting from above, the glide down, walking, and back: wires pointer to world to picture.</summary>
-    public sealed class StudioScreen : MonoBehaviour
+    public sealed partial class StudioScreen : MonoBehaviour
     {
         private const float DownTime = 2f, UpTime = 1.4f;
         private const float RebuildEvery = .08f, WalkField = 60f;
         // A closing tab gives no time to write: in a browser what is painted is kept at once.
         private static readonly float RememberEvery = WebPage.InBrowser ? 4f : 10f, SaveAfter = WebPage.InBrowser ? 0f : 1.5f;
 
+        private static readonly string PhotoHelp = WebPage.InBrowser ? "  ·  P photo" : "";
+        private static readonly string VisitHelp = WebPage.InBrowser ? "K keeps this world  ·  " : "";
         public WorldData World { get; private set; }
         public CabinLife Life => life;
         public Herd Herd { get; private set; }
@@ -60,24 +62,24 @@ namespace Wildbrush.Studio
         private GUIStyle text;
         private string hint;
         private float hintShown;
-        /// <summary>A visit to a ready-made world: nothing is written until it is kept with K.</summary>
-        public bool Visiting { get; private set; }
-        private bool visitPainted, askedToKeep;
         private float turn, nextRing, nextDuck;
         /// <summary>No words on screen (the film).</summary>
         public bool Quiet { get; set; }
 
-        public static StudioScreen Open(Kit kit, Camera camera, string savePath, bool rememberVolume = true, WorldData visit = null)
+        public static StudioScreen Open(Kit kit, Camera camera, string savePath, bool rememberVolume = true,
+            WorldData visiting = null)
         {
             var studio = new GameObject("Studio").AddComponent<StudioScreen>();
-            studio.Visiting = visit != null;
-            studio.Begin(kit, camera, savePath, visit);
+            studio.visit = visiting;
+            studio.Visiting = visiting != null;
+            studio.Begin(kit, camera, savePath);
             studio.sounds = new StudioSounds(studio.World, rememberVolume);
             studio.Herd.Flushed += studio.Flew;
+            if (studio.Visiting) studio.StepIn();
             return studio;
         }
 
-        private void Begin(Kit kit, Camera camera, string path, WorldData visit)
+        private void Begin(Kit kit, Camera camera, string path)
         {
             view = camera;
             view.nearClipPlane = .1f;
@@ -95,45 +97,6 @@ namespace Wildbrush.Studio
             Frame();
             View.Finish(Orbit.Target, view, false);
             WebPage.OnHide(gameObject.name);
-            if (visit != null) Arrive();
-        }
-
-        /// <summary>A visit begins on the ground, where the picture of the place is taken.</summary>
-        private void Arrive()
-        {
-            Departure left = World.Left.Value;
-            Orbit.Place(left.Yaw, 34f, 80f, new Vector3(left.X, 0, left.Z));
-            Walker = new Explorer(World, left, life);
-            view.transform.SetPositionAndRotation(Walker.Eye, Quaternion.Euler(Walker.Pitch, Walker.Yaw, 0));
-            view.fieldOfView = WalkField;
-            Atmosphere.Fog(0f, 90f);
-            View.Finish(Walker.Position, view, true);
-            View.Light(Walker.Position);
-        }
-
-        /// <summary>K while visiting: this world becomes the player's. Their own is set aside, not lost.</summary>
-        private void Keep()
-        {
-            bool own = File.Exists(savePath);
-            if (own && !askedToKeep)
-            {
-                askedToKeep = true;
-                Say("your own world will be set aside  ·  K again keeps this one", 4f);
-                return;
-            }
-            try
-            {
-                if (own) File.Copy(savePath, savePath + ".before-visit", true);
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-            {
-                Say("could not set your world aside, so nothing was changed", 4f);
-                return;
-            }
-            Visiting = false;
-            if (Walker != null) World.Left = Walker.Leaving;
-            Save();
-            Say("this world is yours now", 3f);
         }
 
         private void Say(string words, float seconds)
@@ -241,7 +204,7 @@ namespace Wildbrush.Studio
         private void Save()
         {
             saveAt = -1f;
-            if (Visiting) return;
+            if (Visiting || Frozen) return;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(savePath));
@@ -274,7 +237,7 @@ namespace Wildbrush.Studio
             Keyboard keys = Keyboard.current;
             Mouse mouse = Mouse.current;
             if (keys != null && keys.hKey.wasPressedThisFrame) help = !help;
-            if (Visiting && keys != null && keys.kKey.wasPressedThisFrame) Keep();
+            if (Visiting && keys != null && keys.kKey.wasPressedThisFrame) WebPage.Keep();
             Time_(keys);
             if (Moving) Travel(keys);
             else if (sleeping >= 0f) Sleep();
@@ -349,7 +312,6 @@ namespace Wildbrush.Studio
         private void Changed(Area area)
         {
             if (area.Empty) return;
-            if (Visiting) visitPainted = true;
             changed.Add(area);
             saveAt = Time.unscaledTime + SaveAfter;
         }
@@ -362,7 +324,7 @@ namespace Wildbrush.Studio
             else if (mouse != null) ReadMouse(mouse);
             Orbit.Tick(Time.deltaTime);
             Frame();
-            if (aim.HasValue)
+            if (aim.HasValue && !Shutter)
             {
                 float size = Tool == Tool.Cabin ? 3.5f : Tool.Kind != ToolKind.Thing ? Radius : Tool.Thing == ThingKind.Lighthouse ? 5f : 2f;
                 ring.Show(World, aim.Value, size, .0022f * Orbit.Distance);
@@ -569,7 +531,7 @@ namespace Wildbrush.Studio
 
         private void Walk(Keyboard keys, Mouse mouse)
         {
-            if (keys != null && keys.tabKey.wasPressedThisFrame)
+            if (keys != null && keys.tabKey.wasPressedThisFrame && !Visiting)
             {
                 StepOut();
                 return;
@@ -658,15 +620,6 @@ namespace Wildbrush.Studio
                 small.normal.textColor = new Color(1f, .93f, .82f, Mathf.Clamp01(sayUntil - Time.unscaledTime));
                 GUI.Label(new Rect(0, Screen.height * .12f, Screen.width, small.fontSize * 2f), said, small);
             }
-            if (Visiting && visitPainted && !Quiet)
-            {
-                var keep = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.Max(12, Screen.height / 62) };
-                var place = new Rect(0, Screen.height * .06f, Screen.width, keep.fontSize * 2f);
-                keep.normal.textColor = new Color(.08f, .05f, .12f, .6f);
-                GUI.Label(new Rect(place.x + 1, place.y + 1, place.width, place.height), "K keeps this world", keep);
-                keep.normal.textColor = new Color(1f, .93f, .82f, .9f);
-                GUI.Label(place, "K keeps this world", keep);
-            }
             if (hintShown > 0f && !Quiet)
             {
                 var style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.Max(12, Screen.height / 62) };
@@ -681,9 +634,9 @@ namespace Wildbrush.Studio
             if (text == null || text.fontSize != size)
                 text = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = size };
             string line = Walker != null
-                ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  Tab paints  ·  T time (hold stops)  ·  M mute, - = volume  ·  H hide"
+                ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  " + (Visiting ? VisitHelp : "Tab paints  ·  ") + "T time (hold stops)  ·  M mute, - = volume" + PhotoHelp + "  ·  H hide"
                 : "drag paints  ·  [ ] size  ·  right-drag turns  ·  wheel zooms  ·  Q turns a thing  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  "
-                    + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  M mute, - = volume  ·  H hide";
+                    + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  M mute, - = volume" + PhotoHelp + "  ·  H hide";
             var at = new Rect(0, Walker != null ? Screen.height - size * 2.4f : size * .6f, Screen.width, size * 2f);
             text.normal.textColor = new Color(.08f, .05f, .12f, .55f);
             GUI.Label(new Rect(at.x + 1, at.y + 1, at.width, at.height), line, text);

@@ -72,12 +72,9 @@ namespace Wildbrush.App
             }
 
 #if UNITY_WEBGL && !UNITY_EDITOR
-            // play/?world=lighthouse-bay opens the ready-made bay as a visit.
-            bool bay = Application.absoluteURL.Contains("world=" + Wildbrush.World.Bay.Name);
-            StudioScreen.Open(kit, camera, Path.Combine(Application.persistentDataPath, "world.wild"), true,
-                bay ? Wildbrush.World.Bay.Make() : null);
             gameObject.AddComponent<Pace>();
-            WebPage.Ready();
+            // Opens the player's own world, or the one the link names, and tells the page.
+            ShareBridge.Open(kit, camera, Path.Combine(Application.persistentDataPath, "world.wild"));
 #else
             string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film"), coast = Argument("-seastills");
             // A scripted run has a world file of its own, never the player's.
