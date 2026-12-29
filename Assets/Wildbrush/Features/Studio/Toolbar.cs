@@ -237,6 +237,87 @@ namespace Wildbrush.Studio
                 case "cabin":
                     c.Polygon(new[] { V(4, 32), V(32, 8), V(60, 32), V(52, 32), V(52, 56), V(38, 56), V(38, 40), V(26, 40), V(26, 56), V(12, 56), V(12, 32) }, w);
                     break;
+                // Shaping the land: arrows, a base line, a curve.
+                case "raise":
+                    c.Polygon(new[] { V(14, 30), V(32, 6), V(50, 30) }, w);
+                    c.Line(V(32, 26), V(32, 54), 6, w);
+                    c.Rect(8, 56, 48, 5, w);
+                    break;
+                case "lower":
+                    c.Polygon(new[] { V(14, 34), V(32, 58), V(50, 34) }, w);
+                    c.Line(V(32, 38), V(32, 10), 6, w);
+                    c.Rect(8, 3, 48, 5, w);
+                    break;
+                case "push":
+                    c.Rect(6, 16, 6, 32, w);
+                    c.Line(V(14, 32), V(48, 32), 6, w);
+                    c.Polygon(new[] { V(40, 16), V(60, 32), V(40, 48) }, w);
+                    break;
+                case "smooth":
+                    c.Curve(V(4, 46), V(32, 12), V(60, 46), 6, w);
+                    c.Rect(4, 52, 56, 5, w);
+                    break;
+                case "flatten":
+                    c.Rect(4, 40, 56, 8, w);
+                    c.Line(V(16, 8), V(16, 32), 5, w);
+                    c.Polygon(new[] { V(8, 28), V(16, 38), V(24, 28) }, w);
+                    c.Line(V(48, 8), V(48, 32), 5, w);
+                    c.Polygon(new[] { V(40, 28), V(48, 38), V(56, 28) }, w);
+                    break;
+                case "roughen":
+                    c.Stroke(new[] { V(4, 44), V(14, 24), V(22, 46), V(32, 18), V(42, 46), V(50, 24), V(60, 44) }, 5f, w);
+                    break;
+                // Painting the ground: a dune, tufts, bare stone.
+                case "sand":
+                    c.Polygon(new[] { V(4, 56), V(20, 36), V(34, 46), V(46, 30), V(60, 56) }, w);
+                    break;
+                case "grass":
+                    c.Line(V(32, 56), V(18, 22), 5, w);
+                    c.Line(V(32, 56), V(32, 12), 5, w);
+                    c.Line(V(32, 56), V(46, 22), 5, w);
+                    c.Rect(6, 54, 52, 6, w);
+                    break;
+                case "barerock":
+                    c.Polygon(new[] { V(6, 58), V(10, 34), V(24, 22), V(40, 20), V(56, 34), V(58, 58) }, w);
+                    break;
+                // Things to place.
+                case "rock":
+                    c.Polygon(new[] { V(10, 52), V(16, 32), V(30, 22), V(46, 26), V(54, 52) }, w);
+                    break;
+                case "boulder":
+                    c.Ellipse(32, 38, 24, 18, 0, w);
+                    c.Rect(4, 52, 56, 6, w);
+                    break;
+                case "seastack":
+                    c.Polygon(new[] { V(20, 58), V(24, 22), V(30, 8), V(38, 14), V(42, 58) }, w);
+                    c.Rect(2, 56, 60, 6, w);
+                    break;
+                case "bush":
+                    c.Ellipse(18, 40, 12, 10, 0, w);
+                    c.Ellipse(34, 34, 14, 13, 0, w);
+                    c.Ellipse(48, 42, 11, 9, 0, w);
+                    c.Rect(6, 50, 52, 6, w);
+                    break;
+                case "plant":
+                    c.Line(V(32, 58), V(32, 30), 4.5f, w);
+                    c.Polygon(new[] { V(32, 44), V(8, 38), V(20, 20) }, w);
+                    c.Polygon(new[] { V(32, 32), V(56, 26), V(44, 8) }, w);
+                    break;
+                case "shell":
+                    // A fan of ribs: solid where the rib is, faint between.
+                    var fan = new List<Vector2> { V(32, 58) };
+                    for (int k = 0; k <= 16; k++)
+                    {
+                        float a = Mathf.Lerp(Mathf.PI * .06f, Mathf.PI * .94f, k / 16f);
+                        fan.Add(V(32 + Mathf.Cos(a) * 28, 58 - Mathf.Sin(a) * 28));
+                    }
+                    c.Polygon(fan, (x, y) => new Color(1f, 1f, 1f, Mathf.Sin(Mathf.Atan2(58 - y, x - 32) * 9f) > -.1f ? 1f : .2f));
+                    break;
+                case "driftwood":
+                    c.Line(V(6, 46), V(56, 20), 9, w);
+                    c.Line(V(34, 33), V(48, 10), 4.5f, w);
+                    c.Line(V(22, 40), V(16, 58), 4.5f, w);
+                    break;
                 default:
                     c.Polygon(new[] { V(8, 42), V(34, 12), V(56, 30), V(32, 56), V(22, 56) }, w);
                     c.Line(V(12, 60), V(56, 60), 4, w);
