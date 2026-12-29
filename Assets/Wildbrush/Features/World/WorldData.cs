@@ -120,7 +120,7 @@ namespace Wildbrush.World
         }
 
         /// <summary><see cref="LandAt"/> of the hand-shaped cells alone: those that are no whole quarter metres.</summary>
-        private float ShapedAt(float x, float z)
+        internal float ShapedAt(float x, float z)
         {
             float gx = x + Half - .5f, gz = z + Half - .5f;
             int ix = (int)Math.Floor(gx), iz = (int)Math.Floor(gz);
@@ -244,7 +244,7 @@ namespace Wildbrush.World
         {
             float c = CliffAt(x, z);
             if (c > .3f && c < .72f) return true;
-            if (LandAt(x, z) == 0f) return false;
+            if (ShapedAt(x, z) == 0f) return false;
             const float r = .75f;
             float gx = (Height(x + r, z) - Height(x - r, z)) / (2 * r), gz = (Height(x, z + r) - Height(x, z - r)) / (2 * r);
             // Steeper than any hill is (hills are Land too): the Hills brush reaches about .9.

@@ -16,7 +16,7 @@ namespace Wildbrush.Tests
         {
             for (int z = z0; z < z1; z++)
             for (int x = x0; x < x1; x++)
-                world.Land[WorldData.Cell(x + (int)WorldData.Half, z + (int)WorldData.Half)] = (short)(metres * 16);
+                world.Land[WorldData.Cell(x + (int)WorldData.Half, z + (int)WorldData.Half)] = (short)(metres * 16 + 1); // shaped land never ends on a whole quarter
         }
 
         private static List<Crag> Dressed(WorldData world)

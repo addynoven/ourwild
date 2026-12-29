@@ -90,13 +90,13 @@ namespace Wildbrush.World
         }
 
         /// <summary>A wall of hand-shaped land: metres of rise in a metre from which it is rock.</summary>
-        private const float Wall = 1.6f;
+        private const float Wall = 1.2f;
 
         /// <summary>Does anything grow here? Painted sand and bare rock stay bare, and so do walls.</summary>
         public static bool Grows(WorldData world, float x, float z)
         {
             float dx = world.LandAt(x + .5f, z) - world.LandAt(x - .5f, z), dz = world.LandAt(x, z + .5f) - world.LandAt(x, z - .5f);
-            if (dx * dx + dz * dz > Wall * Wall) return false;
+            if (world.ShapedAt(x, z) != 0f && dx * dx + dz * dz > Wall * Wall) return false;
             GroundKind kind = Painted(world, x, z);
             return kind != GroundKind.Sand && kind != GroundKind.Rock;
         }
