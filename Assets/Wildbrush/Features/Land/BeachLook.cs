@@ -15,7 +15,7 @@ namespace Wildbrush.Land
             shown.Root.transform.position = new Vector3(thing.X, stage.World.Height(thing.X, thing.Z), thing.Z);
             var m = new SolidMesh();
             int variant = ((thing.Seed % 3) + 3) % 3;
-            BeachModels.Add(m, FindKind.Shell, variant, Vector3.zero, thing.Yaw, .12f * thing.Size, BeachFinds.Roll(thing.Seed, 0, 0, 7));
+            BeachModels.Add(m, FindKind.Shell, variant, Vector3.zero, thing.Yaw, .3f * thing.Size, BeachFinds.Roll(thing.Seed, 0, 0, 7));
             Mesh mesh = m.Build();
             stage.Own.Add(mesh);
             Kit.Show(shown.Root.transform, "Shell", mesh, stage.Kit.Paintwork);
