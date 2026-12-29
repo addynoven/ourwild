@@ -89,9 +89,14 @@ namespace Wildbrush.World
             return GroundPaint.Strength(cell) > GroundPaint.Strongest / 2 ? GroundPaint.Kind(cell) : GroundKind.Auto;
         }
 
-        /// <summary>Does anything grow here? Painted sand and bare rock stay bare.</summary>
+        /// <summary>A wall of hand-shaped land: metres of rise in a metre from which it is rock.</summary>
+        private const float Wall = 1.2f;
+
+        /// <summary>Does anything grow here? Painted sand and bare rock stay bare, and so do walls.</summary>
         public static bool Grows(WorldData world, float x, float z)
         {
+            float dx = world.LandAt(x + .5f, z) - world.LandAt(x - .5f, z), dz = world.LandAt(x, z + .5f) - world.LandAt(x, z - .5f);
+            if (dx * dx + dz * dz > Wall * Wall) return false;
             GroundKind kind = Painted(world, x, z);
             return kind != GroundKind.Sand && kind != GroundKind.Rock;
         }
@@ -923,27 +928,8 @@ namespace Wildbrush.World
                     goal += .4f * (f1 - .5f) - Math.Max(4.5f, lift * .7f) * (Clamp(e) + Math.Max(0f, e - 1f - ledge));
                 }
                 if (goal <= a) continue;
-                ground.Set(cx, cz, a + Math.Min(goal - a, (goal - a) * blend + 2f * amount));
-            }
-            Rock(dab, ground, block);
-        }
-
-        /// <summary>Where the stroke has made a wall, it is bare rock.</summary>
-        private static void Rock(Dab dab, Ground ground, in Block block)
-        {
-            for (int z = block.Z0; z < block.Z0 + block.H; z++)
-            for (int x = block.X0; x < block.X0 + block.W; x++)
-            {
-                float h = ground.At(x, z);
-                float steep = Math.Max(Math.Max(Math.Abs(ground.At(x - 1, z) - h), Math.Abs(ground.At(x + 1, z) - h)),
-                    Math.Max(Math.Abs(ground.At(x, z - 1) - h), Math.Abs(ground.At(x, z + 1) - h)));
-                bool moved = Math.Abs(h - ground.Began(x, z)) > .5f
-                             || Math.Abs(ground.At(x + 1, z) - ground.Began(Math.Min(x + 1, WorldData.Size - 1), z)) > .5f
-                             || Math.Abs(ground.At(x, z + 1) - ground.Began(x, Math.Min(z + 1, WorldData.Size - 1))) > .5f;
-                byte cell = (byte)dab.Get(Layer.Ground, x, z);
-                if (steep > 1.3f && moved) dab.Set(Layer.Ground, x, z, GroundPaint.Pack(GroundKind.Rock, GroundPaint.Strongest));
-                // A top that has since been lifted past its old wall is meadow again.
-                else if (steep < .6f && moved && GroundPaint.Kind(cell) == GroundKind.Rock) dab.Set(Layer.Ground, x, z, 0);
+                // One sweep of the pointer builds the wall; holding only finishes it.
+                ground.Set(cx, cz, a + Math.Min(goal - a, (goal - a) * Math.Max(blend, Shaping.Strength) + Math.Max(2f * amount, lift * Shaping.Strength)));
             }
         }
     }

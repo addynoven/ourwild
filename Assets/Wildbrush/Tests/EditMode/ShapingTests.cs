@@ -177,15 +177,27 @@ namespace Wildbrush.Tests
                 Press(brush, Tool.Cliff, 0f, 0f, 12f, 3f);
                 Assert.AreEqual(ground + high, world.Height(0f, 0f), 1.5f);
                 Assert.AreEqual(world.Base(24f, 0f), world.Height(24f, 0f), .1f);
-                int rock = 0;
-                foreach (byte cell in world.Maps[(int)Layer.Ground])
-                    if (GroundPaint.Kind(cell) == GroundKind.Rock)
-                        rock++;
-                Assert.Greater(rock, 20);
+                int bare = 0;
+                for (float x = 0f; x < 20f; x += .5f)
+                    if (!Shaping.Grows(world, x, 0f))
+                        bare++;
+                Assert.Greater(bare, 0, "nothing grows on the wall");
+                foreach (byte cell in world.Maps[(int)Layer.Ground]) Assert.AreEqual(0, cell, "the wall is left for the rock painter");
                 float height = world.Height(0f, 0f);
                 Press(brush, Tool.Cliff, 0f, 0f, 12f, 3f);
                 Assert.Greater(world.Height(0f, 0f), height + high * .5f, "a second stroke starts on top and adds a tier");
             }
+        }
+
+        [Test]
+        public void OneSweepOfTheCliffBrushBuildsTheWall()
+        {
+            var world = new WorldData(11);
+            var brush = new Painting(world);
+            brush.Begin(Tool.Cliff, 9f, -18f, 0f);
+            brush.Extend(18f, 0f);
+            brush.End();
+            Assert.Greater(world.LandAt(0f, 0f), Shaping.CliffHeight * .85f);
         }
 
         [Test]
