@@ -167,6 +167,8 @@ namespace Wildbrush.Tests
         [Test, Explicit]
         public void Record()
         {
+            // A run filtered by this class would start an explicit test too, and record the new code.
+            if (File.Exists(File_(Worlds[0].name, ".txt"))) Assert.Ignore("Already recorded; delete the Frozen folder first.");
             Directory.CreateDirectory(Folder);
             foreach (var w in Worlds)
             {
