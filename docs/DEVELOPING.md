@@ -39,10 +39,18 @@ read by `BrushFile.Read`, which names each mistake. `BrushFile.Write` shows one 
 `Tests/EditMode/FrozenWorldTests.cs` holds sample worlds from before the recipes: every height, plant and rock
 must stay where it was.
 
+## The sea, cliffs and placed things
+
+Sea and cliff are two more painted maps (`Layer.Sea`, `Layer.Cliff`). `Features/World/Coast.cs` works out how far
+every spot is from the shore; depth, beach, sand, foam, sound and what grows all follow that distance. The pier,
+boat and lighthouse are `WorldData.Things` (rules in `Things.cs`, shapes in `Scenery/ThingModels.cs`). A world
+without sea or cliff is computed exactly as before. `Bay.cs` makes the ready-made Lighthouse Bay, which the web
+page opens with `?world=lighthouse-bay` as a visit: nothing is saved until the player presses K.
+
 ## Building and checking
 
 Build: menu `Wildbrush > Build Web` (to `Builds/web`, serve it with any web server) or `Wildbrush > Build Linux`
-(to `Builds/alive`). The scene is empty on purpose; everything is made in code.
+(to `Builds/alive`; `-linuxFolder` and `-webFolder` choose another folder). The scene is empty on purpose; everything is made in code.
 
 The player takes these arguments:
 
@@ -50,6 +58,8 @@ The player takes these arguments:
 - `-tour folder`: plays itself from an empty meadow, checks each control, and writes pictures and
   frame rates to the folder.
 - `-world file`: use another save file.
+- `-bay`: visit Lighthouse Bay.
+- `-seastills folder`: scripted pictures, checks and frame rate of a painted coast (with `-bay`, of the bay).
 - `-time 21.5`: start with the clock standing at this hour.
 - `-stills folder`: scripted pictures of a sample world, and frame rates.
 - `-film out.mp4`: records the game film with its sound (needs `/usr/bin/ffmpeg`), in its own world.
