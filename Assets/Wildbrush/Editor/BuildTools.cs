@@ -44,7 +44,10 @@ namespace Wildbrush.Editor
             PlayerSettings.stripEngineCode = true;
             PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL, new[] { GraphicsDeviceType.OpenGLES3 });
 
-            string folder = Path.GetFullPath("Builds/web");
+            // Another folder by argument, so that a check does not replace the published build.
+            string[] args = System.Environment.GetCommandLineArgs();
+            int at = System.Array.IndexOf(args, "-webFolder");
+            string folder = Path.GetFullPath(at >= 0 && at + 1 < args.Length ? args[at + 1] : "Builds/web");
             if (Directory.Exists(folder)) Directory.Delete(folder, true); // hashed names would pile up
             Directory.CreateDirectory(folder);
             BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
