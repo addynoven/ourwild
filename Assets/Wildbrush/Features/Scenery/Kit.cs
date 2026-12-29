@@ -9,7 +9,7 @@ namespace Wildbrush.Scenery
     public sealed class Kit
     {
         public Textures Textures;
-        public Material Ground, Water, Tree, TreeTop, Plant, Wood, Stone, Window, Mist, Glow, Ray, Speck, Shade;
+        public Material Ground, Water, Tree, TreeTop, Plant, Wood, Stone, Window, Mist, Smoke, Glow, Ray, Speck, Shade;
         public CabinModel Cabin;
 
         private readonly Vector4[] lamps = new Vector4[16];
@@ -37,6 +37,8 @@ namespace Wildbrush.Scenery
             kit.Window = Make("Window");
             kit.Window.SetTexture("_Picture", t.Window);
             kit.Mist = Wisps(t.Soft, BlendMode.OneMinusSrcAlpha, 1.6f, false);
+            kit.Mist.SetFloat("_Air", 1);
+            kit.Smoke = Wisps(t.Soft, BlendMode.OneMinusSrcAlpha, 1.6f, false);
             kit.Glow = Wisps(t.Soft, BlendMode.One, 0, false);
             kit.Speck = Wisps(t.Soft, BlendMode.One, .45f, false);
             kit.Ray = Wisps(t.Ray, BlendMode.One, .25f, true);

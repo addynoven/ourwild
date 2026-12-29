@@ -94,6 +94,19 @@ namespace Wildbrush.Explore
             return (pushed - there).sqrMagnitude < 1e-6f;
         }
 
+        /// <summary>Set down exactly here (scripted pictures and the film).</summary>
+        public void Put(Vector3 at, float yaw, float pitch, bool flying)
+        {
+            feet = at;
+            Yaw = yaw;
+            Pitch = pitch;
+            flight = Vector3.zero;
+            speedY = 0f;
+            pilot = new Pilot { Flying = flying, LeftGround = flying };
+            grounded = !flying;
+            Eye = feet + Vector3.up * EyeHeight;
+        }
+
         /// <summary>Where someone put down at this point stands: inside the world, not in a wall or trunk.</summary>
         private Vector3 Standing(Vector3 at)
         {

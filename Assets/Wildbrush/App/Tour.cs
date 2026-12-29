@@ -165,7 +165,7 @@ namespace Wildbrush.App
             yield return Tap(Key.Tab);
             yield return new WaitForSeconds(2f);
 
-            WorldData saved = WorldStore.Load(Path.Combine(folder, "tour.world"));
+            WorldData saved = WorldStore.Load(Path.Combine(folder, "scripted.world"));
             Check(saved != null && saved.SameAs(world), "the world was saved by itself and loads the same");
 
             // The heaviest case: forest over all the walking ground.

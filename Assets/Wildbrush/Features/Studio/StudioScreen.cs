@@ -241,6 +241,13 @@ namespace Wildbrush.Studio
             }
         }
 
+        /// <summary>Show the world as it now is, all at once (scripted pictures).</summary>
+        public void ShowWorld()
+        {
+            View.Load(World);
+            View.Finish(Orbit.Target, view, false);
+        }
+
         /// <summary>
         /// Glide down: back to where one left, or (the first time, or with Shift) to the ring, facing
         /// the way the view faced.

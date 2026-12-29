@@ -6,6 +6,7 @@ Shader "Wildbrush/Wisp"
         _Picture ("Picture", 2D) = "white" {}
         _Drift ("Drift in metres", Float) = 0
         _Upright ("Keep flat to the sketch view", Float) = 0
+        _Air ("Takes the colour of the air behind it", Float) = 0
         [HideInInspector] _Dst ("Blend", Float) = 10
     }
     SubShader
@@ -25,7 +26,7 @@ Shader "Wildbrush/Wisp"
 
             TEXTURE2D(_Picture);
             SAMPLER(sampler_Picture);
-            float _Drift, _Upright;
+            float _Drift, _Upright, _Air;
 
             struct A { float4 centre : POSITION; float4 color : COLOR; float2 uv : TEXCOORD0; float2 offset : TEXCOORD1; };
             struct V { float4 cs : SV_POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; };
@@ -49,6 +50,7 @@ Shader "Wildbrush/Wisp"
                 o.cs = TransformWorldToHClip(w);
                 o.uv = a.uv;
                 o.color = a.color;
+                if (_Air > .5) o.color.rgb = lerp(Air(normalize(float3(w.x - _WorldSpaceCameraPos.x, 0, w.z - _WorldSpaceCameraPos.z) + float3(0, .06, 0))), float3(1, 1, 1), .1);
                 if (_Upright > .5) o.color.a *= .8 + .2 * sin(_Now * .23 + seed);
                 // Do not let a puff fill the whole picture when walked into.
                 o.color.a *= smoothstep(1., 6., length(w - _WorldSpaceCameraPos) + (_Drift > .5 ? 0 : 6));

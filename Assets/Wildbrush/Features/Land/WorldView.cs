@@ -298,12 +298,11 @@ namespace Wildbrush.Land
             {
                 float angle = r.Next() * Mathf.PI * 2, far = Mathf.Sqrt(r.Next()) * 250;
                 float x = Mathf.Sin(angle) * far, z = Mathf.Cos(angle) * far;
-                bool warm = x < -z * .12f;
                 float w = r.Range(12, 26), tall = r.Range(2, 5.5f);
                 mist.Add(new Wisp
                 {
                     X = x, Y = Mathf.Max(world.Base(x, z), 0) + r.Range(.2f, 2.2f), Z = z, Width = w, Height = tall,
-                    R = warm ? .97f : .56f, G = warm ? .80f : .87f, B = warm ? .72f : .90f, A = r.Range(.09f, .22f)
+                    R = 1f, G = 1f, B = 1f, A = r.Range(.09f, .22f)
                 });
             }
             frame.Add(Kit.Show(root, "Mist", Meshes.Wisps(mist), kit.Mist));
@@ -339,7 +338,7 @@ namespace Wildbrush.Land
                 var shaded = new Mesh();
                 blobs.Apply(shaded);
                 cabins.Add(Kit.Show(root, "Cabin shade", shaded, kit.Shade));
-                cabins.Add(Kit.Show(root, "Smoke", Meshes.Wisps(smoke), kit.Mist));
+                cabins.Add(Kit.Show(root, "Smoke", Meshes.Wisps(smoke), kit.Smoke));
                 cabins.Add(Kit.Show(root, "Lamp glow", Meshes.Wisps(glow), kit.Glow));
             }
             Light(near);

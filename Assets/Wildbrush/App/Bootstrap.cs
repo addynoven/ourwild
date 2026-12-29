@@ -46,14 +46,17 @@ namespace Wildbrush.App
                 yield break;
             }
 
-            string tour = Argument("-tour");
-            string save = Argument("-world") ?? (tour != null
-                ? Path.Combine(tour, "tour.world")
+            string tour = Argument("-tour"), stills = Argument("-stills");
+            // A scripted run has a world file of its own, never the player's.
+            string scripted = tour ?? stills;
+            string save = Argument("-world") ?? (scripted != null
+                ? Path.Combine(scripted, "scripted.world")
                 : Path.Combine(Application.persistentDataPath, "world.wild"));
             // The scripted play starts from an empty meadow every time, not from what its last run left.
-            if (tour != null) File.Delete(Path.Combine(tour, "tour.world"));
+            if (scripted != null) File.Delete(save);
             StudioScreen studio = StudioScreen.Open(kit, camera, Path.GetFullPath(save));
             if (tour != null) Tour.Start(studio, camera, Path.GetFullPath(tour));
+            else if (stills != null) Stills.Start(studio, camera, Path.GetFullPath(stills));
         }
 
         /// <summary>A picture of exactly this size, whatever the window is.</summary>
