@@ -10,8 +10,19 @@ Recordings, all CC0 (public domain). They are in `Assets/Wildbrush/Features/Soun
 | `river_loop.ogg` (cut of `02_River_High_Flow`, looped) | CC0 nature, rain, water ambiences (AustralWaves) | yorgen | https://opengameart.org/content/cc0-nature-rain-water-ambiences-11-long-field-recordings-%C2%B7-52-min | CC0 |
 | `fire_loop.ogg` (cut, looped) | Fireplace sound loop | PagDev | https://opengameart.org/content/fireplace-sound-loop | CC0 |
 | `crickets_loop.ogg` (cut, looped) | Crickets ambient noise, loopable | Wolfgang_ | https://opengameart.org/content/crickets-ambient-noise-loopable | CC0 |
+| `sea_loop.ogg` (four waves overlapped and looped) | beach ocean waves | jasinski (posted by qubodup) | https://opengameart.org/content/beach-ocean-waves | CC0 |
+| `gull_1.ogg` to `gull_3.ogg` (trimmed, filtered) | Solo Seagull Sound Effects | Rango Mango | https://opengameart.org/content/solo-seagull-sound-effects | CC0 |
+| `oar_1.ogg`, `oar_2.ogg` (from `splash_02`, `splash_07`, filtered) | 40 CC0 water / splash / slime SFX | rubberduck | https://opengameart.org/content/40-cc0-water-splash-slime-sfx | CC0 |
 | `door_open.ogg`, `door_close.ogg`, `creak1.ogg` to `creak3.ogg` | 50 RPG sound effects | Kenney | https://opengameart.org/content/50-rpg-sound-effects | CC0 |
 
 Wind, piano, pads, chimes, bells and plops are made in code (`Features/Sound/Synth.cs`), wing beats
 and the owl in `Features/Studio/StudioSounds.cs`. The mixer in `Features/Sound` is shared with our
 town game and copied from it.
+
+## Code
+
+The sea follows ideas from Shadeland (MIT, Copyright (c) 2026 Shikhar), https://github.com/xikhar/shadeland: the distance field to the shore,
+the foam lines, the net of light on the bottom, the rings on the water and the painted rock of cliffs. It is written anew for
+Unity and much simpler than the original.
+
+Shadeland's licence: permission is hereby granted, free of charge, to any person obtaining a copy of that software to deal in it without restriction, provided that the copyright notice above and this permission notice are included in all copies or substantial portions of it. It is provided "as is", without warranty of any kind.
