@@ -82,15 +82,22 @@ namespace Wildbrush.Wildlife
         /// <summary>Height above the sea while in the air.</summary>
         public float Height;
         public float Seed;
+        /// <summary>The water it belongs to: a gull that has strayed glides back there.</summary>
+        public float HomeX, HomeZ;
     }
 
     /// <summary>
-    /// The gulls near one coast: a flock of 3 to 6 by day, of which one or two may sit on a perch. Calls are rare and far.
+    /// The gulls near one coast: a flock of 5 to 9 by day, of which one or two may sit on a perch. Calls are rare and far.
     /// The same seed and the same ticks give the same flight.
     /// </summary>
     public sealed class Gulls
     {
-        public const int MinFlock = 3, MaxFlock = 6, MaxSitting = 2;
+        public const int MinFlock = 5, MaxFlock = 9, MaxSitting = 2;
+
+        /// <summary>A gull farther than this from its water turns back.</summary>
+        private const float Stray = 28f;
+        /// <summary>A lighthouse this near the coast has gulls of its own.</summary>
+        private const float TowerDraws = 100f;
 
         /// <summary>A gull sitting this close (metres) to the walker lifts off.</summary>
         public const float Flee = 5f;
@@ -114,10 +121,11 @@ namespace Wildbrush.Wildlife
         public float Hour = -1f;
 
         private readonly Random random;
-        private readonly IReadOnlyList<Perch> perches;
-        private readonly bool[] taken;
-        private readonly Tower tower;
-        private readonly float coastX, coastZ, level;
+        private IReadOnlyList<Perch> perches;
+        private bool[] taken;
+        private Tower tower;
+        private float coastX, coastZ;
+        private readonly float level;
         private readonly int target;
         private float spawnIn, callIn;
 
@@ -136,6 +144,44 @@ namespace Wildbrush.Wildlife
             this.coastZ = coastZ;
             this.level = level;
             target = MinFlock + random.Next(MaxFlock - MinFlock + 1);
+        }
+
+        /// <summary>No sea near: those here fly off and none come.</summary>
+        public bool Homeless;
+
+        /// <summary>Nobody is down there (seen from above while painting): sitting birds are not scared up.</summary>
+        public bool Undisturbed;
+
+        /// <summary>The walker is by other water now: the flock flies over to it.</summary>
+        public void MoveCoast(float x, float z)
+        {
+            coastX = x;
+            coastZ = z;
+            for (int i = 0; i < Flock.Count; i++) Home(Flock[i], i);
+        }
+
+        /// <summary>Things were placed or taken away: new places to sit, and the sitting birds get up.</summary>
+        public void Places(IReadOnlyList<Perch> next, Tower at)
+        {
+            foreach (Gull g in Flock)
+            {
+                if (g.Perch < 0) continue;
+                g.Perch = -1;
+                g.Height = g.At.Y + 6f;
+                g.Mood = GullMood.Lifting;
+                g.Flapping = true;
+                g.Timer = 4f;
+            }
+            perches = next ?? new List<Perch>();
+            taken = new bool[perches.Count];
+            tower = at;
+        }
+
+        private void Home(Gull g, int number)
+        {
+            bool byTower = tower.Any && number % 2 == 1 && Hypot(tower.X - coastX, tower.Z - coastZ) < TowerDraws;
+            g.HomeX = byTower ? tower.X : coastX;
+            g.HomeZ = byTower ? tower.Z : coastZ;
         }
 
         /// <summary>Whether gulls are about at this hour (below zero means always).</summary>
@@ -163,13 +209,20 @@ namespace Wildbrush.Wildlife
         public void Tick(float dt, Point3 walker)
         {
             dt = Math.Min(Math.Max(dt, 0f), .05f);
-            if (!Day(Hour)) Leave();
+            if (!Day(Hour) || Homeless) Leave();
+            else if (Flock.Count == 0)
+            {
+                // Whoever arrives finds them already there, one or two of them sitting.
+                int sitting = 1 + random.Next(MaxSitting);
+                while (Flock.Count < target) Spawn(Flock.Count < sitting);
+                spawnIn = 3f;
+            }
             else
             {
                 spawnIn -= dt;
                 if (spawnIn <= 0f && Flying() < target)
                 {
-                    Spawn();
+                    Spawn(false);
                     spawnIn = 2f + 3f * (float)random.NextDouble();
                 }
             }
@@ -190,23 +243,26 @@ namespace Wildbrush.Wildlife
             }
         }
 
-        private void Spawn()
+        private void Spawn(bool sitting)
         {
             var g = new Gull { Seed = (float)random.NextDouble(), Direction = random.Next(2) == 0 ? 1 : -1 };
             int free = FreePerch();
-            if (free >= 0 && Sitting() + Holding() < MaxSitting && random.NextDouble() < .4)
+            Home(g, Flock.Count);
+            if (sitting && free >= 0)
             {
-                // Some come in already sitting, as if they had been there before anyone looked.
                 Sit(g, free);
             }
             else
             {
-                float angle = (float)(random.NextDouble() * Math.PI * 2), far = 6f + 26f * (float)random.NextDouble();
-                float radius = 12f + 14f * (float)random.NextDouble();
-                g.Height = level + 12f + 16f * (float)random.NextDouble();
-                Circle(g, coastX + (float)Math.Cos(angle) * far, coastZ + (float)Math.Sin(angle) * far, radius, (float)(random.NextDouble() * Math.PI * 2));
+                float angle = (float)(random.NextDouble() * Math.PI * 2), far = 3f + 12f * (float)random.NextDouble();
+                float radius = 9f + 7f * (float)random.NextDouble();
+                g.Height = level + 9f + 9f * (float)random.NextDouble();
+                Circle(g, g.HomeX + (float)Math.Cos(angle) * far, g.HomeZ + (float)Math.Sin(angle) * far, radius, (float)(random.NextDouble() * Math.PI * 2));
+                // They arrive grown: a bird that was there all along does not swell out of nothing.
+                g.Age = 3f;
                 g.Timer = 8f + 10f * (float)random.NextDouble();
             }
+            if (sitting) g.Age = 3f;
             Flock.Add(g);
         }
 
@@ -299,7 +355,7 @@ namespace Wildbrush.Wildlife
 
                 case GullMood.Perched:
                     g.At = perches[g.Perch].At;
-                    if (Near2(g.At, walker) <= Flee * Flee) Lift(g, g.At.X - walker.X, g.At.Z - walker.Z);
+                    if (!Undisturbed && Near2(g.At, walker) <= Flee * Flee) Lift(g, g.At.X - walker.X, g.At.Z - walker.Z);
                     else if (g.Timer <= 0f) Lift(g, g.At.X - coastX, g.At.Z - coastZ);
                     break;
 
@@ -354,7 +410,13 @@ namespace Wildbrush.Wildlife
         /// <summary>A glide turns into a new circle from where it is now: the circle is tangent to its heading. If that circle would cut the tower, it just goes on gliding.</summary>
         private void TurnBack(Gull g)
         {
-            float r = 14f + 10f * (float)random.NextDouble();
+            if (Hypot(g.At.X - g.HomeX, g.At.Z - g.HomeZ) > Stray)
+            {
+                g.Heading = (float)Math.Atan2(g.HomeZ - g.At.Z, g.HomeX - g.At.X);
+                Glide(g);
+                return;
+            }
+            float r = 9f + 7f * (float)random.NextDouble();
             float a = (float)Math.Atan2(-g.Direction * Math.Cos(g.Heading), g.Direction * Math.Sin(g.Heading));
             float cx = g.At.X - r * (float)Math.Cos(a), cz = g.At.Z - r * (float)Math.Sin(a);
             if (tower.Any && Hypot(cx - tower.X, cz - tower.Z) < tower.Radius + Keep + r)

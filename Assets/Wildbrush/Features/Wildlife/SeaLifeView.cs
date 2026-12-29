@@ -19,7 +19,7 @@ namespace Wildbrush.Wildlife
         public const int ShadowsFrom = 2;
 
         private const int Verts = 2 * (SeaCreatures.FishSegments + 1);
-        private const float WingRate = 9f;
+        private const float WingRate = 9f, Size = 1.8f;
 
         private readonly Kit kit;
         private readonly Transform root;
@@ -28,6 +28,9 @@ namespace Wildbrush.Wildlife
         private readonly List<Vector3> stripVerts = new List<Vector3>();
         private readonly List<Vector3> shadowVerts = new List<Vector3>();
         private readonly List<Vector4> d0 = new List<Vector4>(), d1 = new List<Vector4>(), d2 = new List<Vector4>(), d3 = new List<Vector4>();
+        private readonly List<Point3> threats = new List<Point3>(2);
+        private readonly Dictionary<int, int[]> indices = new Dictionary<int, int[]>();
+        private int laid = -1;
         private readonly Dictionary<Gull, Transform> views = new Dictionary<Gull, Transform>();
         private readonly List<Gull> dead = new List<Gull>();
         private readonly MeshRenderer fishRenderer, shadowRenderer;
@@ -35,10 +38,8 @@ namespace Wildbrush.Wildlife
 
         private WorldData world;
         private int quality = -1;
+        private SeaScene scene;
         private Sea sea;
-        private FishSchools schools;
-        private Gulls gulls;
-        private Vector3? calling;
         private float clock;
 
         public SeaLifeView(Kit kit)
@@ -55,7 +56,6 @@ namespace Wildbrush.Wildlife
             int capacity = frame.Body.Length / FishFrame.BodyFloats;
             for (int i = 0; i < capacity; i++) stripVerts.AddRange(strip);
             fishMesh = new Mesh { name = "Fish", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-            fishMesh.SetVertices(stripVerts);
             fishMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2000f);
             shadowMesh = new Mesh { name = "Fish shadows", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             shadowMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2000f);
@@ -72,82 +72,47 @@ namespace Wildbrush.Wildlife
 
         /// <summary>
         /// Moves the sea's animals on by dt seconds and draws them. Returns where a gull called this tick, or null.
-        /// <paramref name="boat"/> may be null. <paramref name="quality"/> is the quality step 0 to 3.
+        /// <paramref name="boat"/> may be null. <paramref name="quality"/> is the quality step 0 to 3;
+        /// <paramref name="walking"/> is false while the world is seen from above.
         /// </summary>
-        public Vector3? Tick(WorldData world, Vector3 walker, Vector3? boat, float hour, float dt, int quality)
+        public Vector3? Tick(WorldData world, Vector3 walker, Vector3? boat, float hour, float dt, int quality, bool walking = true)
         {
-            if (world != this.world) Rebuild(world);
-            if (quality != this.quality || schools == null) SetQuality(quality);
-            calling = null;
-
-            gulls.Hour = hour;
-            gulls.Tick(dt, new Point3(walker.x, walker.y, walker.z));
+            if (world != this.world)
+            {
+                this.world = world;
+                scene = new SeaScene(world);
+                sea = new Sea(world.Height, WorldData.WaterLevel);
+            }
+            this.quality = quality;
+            var at = new Point3(walker.x, walker.y, walker.z);
+            scene.Tick(at, walking, hour, dt, GroupsFor(quality));
             clock += dt;
 
-            var threats = new List<Point3> { new Point3(walker.x, walker.y, walker.z) };
+            threats.Clear();
+            threats.Add(at);
             if (boat.HasValue) threats.Add(new Point3(boat.Value.x, boat.Value.y, boat.Value.z));
-            schools.Frame(clock, threats, frame);
+            scene.Schools.Frame(clock, threats, frame);
             UploadFish(walker);
             UpdateGulls(dt);
-            return calling;
-        }
-
-        private void Rebuild(WorldData next)
-        {
-            world = next;
-            sea = new Sea(world.Height, WorldData.WaterLevel);
-            quality = -1;
-
-            var perches = new List<Perch>();
-            var tower = new Tower(0, 0, 0, 0);
-            foreach (Thing t in world.Things)
-            {
-                if (t.Kind == ThingKind.Pier)
-                {
-                    // A pier runs from its land end along its yaw; the far end is a post to sit on.
-                    float r = t.Yaw * Mathf.Deg2Rad;
-                    var far = new Point3(t.X + Mathf.Sin(r) * t.Length, WorldData.WaterLevel + .8f, t.Z + Mathf.Cos(r) * t.Length);
-                    perches.Add(new Perch(far, PerchKind.Post));
-                }
-                else if (t.Kind == ThingKind.Lighthouse)
-                {
-                    // Its wall is about 3.5 m out from the axis (builder: check against the lighthouse model).
-                    tower = new Tower(t.X, t.Z, 3.5f, 12f);
-                }
-            }
-
-            // The sea in view: the first direction, about 40 m out, where the water is deep enough.
-            float coastX = 0f, coastZ = 0f;
-            for (int a = 0; a < 12; a++)
-            {
-                float angle = a * Mathf.PI / 6f;
-                float x = Mathf.Sin(angle) * 40f, z = Mathf.Cos(angle) * 40f;
-                if (world.Height(x, z) < WorldData.WaterLevel - 1f)
-                {
-                    coastX = x;
-                    coastZ = z;
-                    break;
-                }
-            }
-            gulls = new Gulls(world.Seed, perches, tower, coastX, coastZ, WorldData.WaterLevel);
-            calling = null;
-        }
-
-        private void SetQuality(int step)
-        {
-            quality = step;
-            schools = new FishSchools(sea, world.Seed, GroupsFor(step));
+            Point3? call = walking ? scene.Called : null;
+            return call.HasValue ? new Vector3(call.Value.X, call.Value.Y, call.Value.Z) : (Vector3?)null;
         }
 
         /// <summary>Puts the fish data on each strip vertex, and the shadows on the sand, from this frame.</summary>
         private void UploadFish(Vector3 walker)
         {
             int count = frame.Count;
+            fishRenderer.enabled = count > 0;
+            bool shadows = quality >= ShadowsFrom && count > 0;
+            shadowRenderer.enabled = shadows;
+            // No school near: nothing to send to the card.
+            if (count == 0) return;
             d0.Clear();
             d1.Clear();
             d2.Clear();
             d3.Clear();
             shadowVerts.Clear();
+            d3.Clear();
             for (int f = 0; f < count; f++)
             {
                 int o = f * FishFrame.BodyFloats;
@@ -161,23 +126,20 @@ namespace Wildbrush.Wildlife
                     d2.Add(new Vector4(seed, shown, depth, 0));
                 }
             }
-            // Pad to the full vertex count so the mesh keeps its layout; unused fish are not drawn.
-            int capacity = stripVerts.Count;
-            while (d0.Count < capacity)
+            // Only the fish in use are in the mesh; it is laid out again when their number changes.
+            bool again = count != laid;
+            if (again)
             {
-                d0.Add(Vector4.zero);
-                d1.Add(Vector4.zero);
-                d2.Add(Vector4.zero);
+                laid = count;
+                fishMesh.Clear();
+                fishMesh.SetVertices(stripVerts, 0, count * Verts);
             }
             fishMesh.SetUVs(0, d0);
             fishMesh.SetUVs(1, d1);
             fishMesh.SetUVs(2, d2);
-            fishMesh.SetIndices(SeaCreatures.FishIndices(count), MeshTopology.Triangles, 0);
+            if (again) fishMesh.SetIndices(Indices(count), MeshTopology.Triangles, 0);
             fishMesh.bounds = new Bounds(walker, Vector3.one * 200f);
-            fishRenderer.enabled = count > 0;
 
-            bool shadows = quality >= ShadowsFrom && count > 0;
-            shadowRenderer.enabled = shadows;
             if (shadows)
             {
                 for (int f = 0; f < count; f++)
@@ -198,15 +160,25 @@ namespace Wildbrush.Wildlife
                             d3.Add(new Vector4(along, across, strength, shown));
                         }
                 }
+                bool relaid = shadowMesh.vertexCount != shadowVerts.Count;
+                if (relaid) shadowMesh.Clear();
                 shadowMesh.SetVertices(shadowVerts);
                 shadowMesh.SetUVs(0, d3);
-                shadowMesh.SetIndices(SeaCreatures.FishIndices(count), MeshTopology.Triangles, 0);
+                if (relaid) shadowMesh.SetIndices(Indices(count), MeshTopology.Triangles, 0);
                 shadowMesh.bounds = new Bounds(walker, Vector3.one * 200f);
             }
         }
 
+        private int[] Indices(int count)
+        {
+            if (!indices.TryGetValue(count, out int[] found)) indices[count] = found = SeaCreatures.FishIndices(count);
+            return found;
+        }
+
         private void UpdateGulls(float dt)
         {
+            Gulls gulls = scene.Gulls;
+            if (gulls == null) return;
             dead.Clear();
             foreach (var pair in views)
                 if (!gulls.Flock.Contains(pair.Key)) dead.Add(pair.Key);
@@ -226,7 +198,8 @@ namespace Wildbrush.Wildlife
                 t.rotation = Quaternion.Euler(0, yaw, bank);
                 // A gull comes in by flying: it grows from nothing over three seconds, out at a distance.
                 float grow = Mathf.SmoothStep(0f, 1f, g.Age / 3f);
-                t.localScale = Vector3.one * Mathf.Max(grow, .02f);
+                // Larger than life by a little, to be seen against the sky from the shore.
+                t.localScale = Vector3.one * (Mathf.Max(grow, .02f) * Size);
 
                 Transform leftPivot = t.Find("Wing L"), rightPivot = t.Find("Wing R"), legs = t.Find("Legs");
                 bool sitting = g.Mood == GullMood.Perched || g.Mood == GullMood.Landing;

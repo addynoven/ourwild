@@ -269,7 +269,9 @@ namespace Wildbrush.Studio
             Hint(Time.unscaledDeltaTime);
             sounds.Tick(Time.deltaTime, focus, low ? Walker.Yaw : Orbit.Yaw, Walker, life, Atmosphere.Night);
             creatures.Show(low);
-            sea.Show(low);
+            sea.Show(true);
+            // From above the gulls are seen too; nobody is down there to scare them.
+            if (!low) sea.Tick(World, focus, null, World.Hour, Mathf.Min(Time.deltaTime, .05f), Scenery.Quality.Step, false);
             if (low)
             {
                 float step = Mathf.Min(Time.deltaTime, .05f);
