@@ -233,8 +233,8 @@ namespace Wildbrush.Tests
             for (int x = -size / 2; x <= size / 2; x++)
                 h.Append(N(world.Height(x, z))).Append(',').Append(N(world.Shore(x, z))).Append(',');
             text.Append($"window.LAND={{size:{size},h:[").Append(h).Append("]};\n");
-            Directory.CreateDirectory("/tmp/wbcliffs");
-            File.WriteAllText("/tmp/wbcliffs/scene.js", text.ToString());
+            Directory.CreateDirectory("/storage/tmp-wildbrush/cliffs");
+            File.WriteAllText("/storage/tmp-wildbrush/cliffs/scene.js", text.ToString());
         }
 
         private static void CragGather(RockGather into, in Crag c) => CragMeshes.Add(into, c, false);

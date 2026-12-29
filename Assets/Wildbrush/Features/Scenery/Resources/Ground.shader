@@ -64,7 +64,8 @@ Shader "Wildbrush/Ground"
                     float shore = Shore(i.w.xz);
                     c = SwashOver(CausticsOver(c, i.w, shore), i.w, shore);
                 }
-                return float4(Fogged(Foreground(c, i.w), i.w), 1);
+                c = lerp(Foreground(c, i.w), RockFront(c, distance(_WorldSpaceCameraPos, i.w)), steep);
+                return float4(Fogged(c, i.w), 1);
             }
             ENDHLSL
         }
