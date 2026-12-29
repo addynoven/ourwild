@@ -13,6 +13,9 @@ namespace Wildbrush.Scenery
         public Textures Textures;
         public Material Ground, Water, Tree, TreeTop, Plant, Wood, DoorWood, Chimney, Stone, Window, Mist, Smoke, Glow, Ray, Speck, Shade, Indoor, Flame, Creature;
         public CabinModel Cabin;
+        /// <summary>For the pier, boat and lighthouse.</summary>
+        public Material Timber, Paintwork, LampGlass, Beam;
+        public Mesh Boat, Oar, Tower, Lamp, Beams, LighthouseRock;
 
         private readonly Vector4[] lamps = new Vector4[16];
 
@@ -61,6 +64,23 @@ namespace Wildbrush.Scenery
             kit.Creature.SetTexture("_Pictures", painted);
             kit.Flame = Make("Flame");
             Feet();
+            kit.Timber = new Material(kit.Wood);
+            kit.Timber.SetFloat("_House", 0);
+            kit.Paintwork = new Material(kit.Timber);
+            kit.Paintwork.SetTexture("_Wood", Texture2D.whiteTexture);
+            kit.LampGlass = Make("Beacon");
+            kit.Beam = Make("Beacon");
+            kit.Beam.SetFloat("_Beam", 1);
+            kit.Beam.SetFloat("_Src", (float)BlendMode.SrcAlpha);
+            kit.Beam.SetFloat("_Dst", (float)BlendMode.One);
+            kit.Beam.SetFloat("_Write", 0);
+            kit.Beam.renderQueue = 3200;
+            kit.Boat = ThingModels.Boat();
+            kit.Oar = ThingModels.Oar();
+            kit.Tower = ThingModels.Tower();
+            kit.Lamp = ThingModels.Lamp();
+            kit.Beams = ThingModels.Beams();
+            kit.LighthouseRock = ThingModels.LighthouseRock(620);
             for (int i = 0; i < 3; i++) Shader.SetGlobalTexture("_Ridge" + i, t.Ridges[i]);
             Shader.SetGlobalTexture("_ShadeMap", Texture2D.blackTexture);
             return kit;

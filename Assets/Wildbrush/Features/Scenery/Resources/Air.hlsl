@@ -14,6 +14,20 @@ float _Night, _Lamplight, _Haze;
 float4 _ShadeRect; // xy = corner, z = 1 / size
 TEXTURE2D(_ShadeMap);
 SAMPLER(sampler_ShadeMap);
+// r = metres to the sea's shore (World/Coast.cs), g = the cliff brush. Set by Land/WorldView.
+TEXTURE2D(_SeaMap);
+SAMPLER(sampler_SeaMap);
+// By direction round the world: how far the sea goes on out there.
+TEXTURE2D(_SeaRim);
+float _HasSea, _HasCliff;
+
+float4 CoastAt(float2 world)
+{
+    return SAMPLE_TEXTURE2D_LOD(_SeaMap, sampler_SeaMap, (world - _ShadeRect.xy) * _ShadeRect.z, 0);
+}
+
+// Metres out to sea; negative on land, and far inland when there is no sea.
+float Shore(float2 world) { return _HasSea > .5 ? (CoastAt(world).r - .5) * 32. : -16.; }
 
 // Integer hash: float hashes left one-pixel spikes. Same numbers as Core/Noise.cs.
 float Hash21(int2 p)
@@ -90,6 +104,8 @@ float3 Treeline(float3 c, float3 d, TEXTURE2D(map), float far, float height, flo
     if (v > 1. || rise <= fade.x) return c;
     float u = atan2(d.x, d.z) / 6.2831853 * 2. + shift;
     float a = SAMPLE_TEXTURE2D_LOD(map, sampler_Ridge0, float2(u, max(v, .004)), 0).a;
+    // No far woods where the sea goes on to the horizon.
+    if (_HasSea > .5) a *= 1. - smoothstep(.1, .8, SAMPLE_TEXTURE2D_LOD(_SeaRim, sampler_Ridge0, float2(atan2(d.x, d.z) / 6.2831853, .5), 0).r);
     float x = AirX(d);
     float3 air = AirAt(x, d.y);
     float3 tree = lerp(air * float3(.76, .66, .78), air * float3(.46, .68, .84), smoothstep(-.8, .7, x));
@@ -180,6 +196,17 @@ float3 GroundColor(float2 world)
         c = lerp(c, wash, above);
     }
     float3 shade = ShadeAt(world);
+    float shore = Shore(world);
+    if (shore > -13.)
+    {
+        // Sand along the sea, running out into the grass in a ragged edge.
+        float inland = -shore + 3. * (fb(p * .45) - .5) + 1.2 * (ns(p * 1.7) - .5);
+        float3 sand = lerp(float3(.62, .48, .46), float3(.93, .73, .54), smoothstep(.25, .7, fb(p * float2(.35, .9) + 3.)));
+        sand *= 1. + (ns(float2(p.x * .7 + ns(p * .2) * 3., p.y * 3.)) - .5) * .16 + (ns(p * 9.) - .5) * .10 * saturate(1.4 - fwidth(p.x) * 6.);
+        c = lerp(sand, c, smoothstep(6.5, 10.5, inland));
+        c = lerp(float3(.40, .33, .40), c, smoothstep(-.2, 2.2, inland));
+        shade.r *= smoothstep(4., 8., inland);
+    }
     c = lerp(c, float3(.66, .52, .28), shade.g * smoothstep(.35, .7, fb(p * .4 + 3.)) * .6);
     c = lerp(c, float3(.25, .22, .30), shade.b * .5);
     return lerp(c, c * float3(.42, .50, .72), shade.r);
@@ -202,7 +229,9 @@ float3 GroundPaint(float3 w)
     float3 c = GroundColor(w.xz);
     float3 bank = lerp(float3(.24, .17, .26), float3(.46, .31, .33), fb(p * float2(1.3, 2.6)));
     float wet = SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, (w.xz - _ShadeRect.xy) * _ShadeRect.z, 0).a * (1. - _SunPatch);
-    c = lerp(c, bank, max(smoothstep(-.15, -.62, w.y), smoothstep(.04, .5, wet) * smoothstep(.55, -.1, w.y + .35 * fb(p * .9))));
+    // By the sea the beach is sand, not a river's dark bank.
+    float river = 1. - smoothstep(-11., -7., Shore(w.xz)) * (1. - smoothstep(.04, .3, wet));
+    c = lerp(c, bank, river * max(smoothstep(-.15, -.62, w.y), smoothstep(.04, .5, wet) * smoothstep(.55, -.1, w.y + .35 * fb(p * .9))));
     float above = Above();
     c *= lerp(.82 + .36 * fb(p * float2(2.2, 5.)), 1., above);
     if (above > 0.)

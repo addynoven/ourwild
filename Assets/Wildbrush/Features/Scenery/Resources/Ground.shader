@@ -46,6 +46,44 @@ Shader "Wildbrush/Ground"
                     c *= lerp(float3(1, 1, 1), float3(1.45, 1.1, .88), smoothstep(.5, -.9, AirX(v)));
                     c = RowMist(c, i.w, .6);
                 }
+                if (_HasCliff > .5)
+                {
+                    float steep = smoothstep(.82, .62, normalize(i.n).y) * smoothstep(.12, .3, CoastAt(i.w.xz).g);
+                    if (steep > 0.)
+                    {
+                        // Painted rock: warm and cool layers, dark seams, moss hanging over the top.
+                        float along = i.w.x * .8 + i.w.z * .6;
+                        float layer = i.w.y * 1.25 + fb(i.w.xz * .22) * 2.4;
+                        float3 rock = lerp(float3(.33, .25, .39), float3(.68, .49, .43), fb(float2(layer * .9, along * .09)));
+                        rock = lerp(rock, float3(.50, .42, .52), smoothstep(.45, .8, fb(float2(along * .5, i.w.y * .5 + 7.))));
+                        rock *= .72 + .4 * smoothstep(.0, .22, frac(layer)) - .22 * smoothstep(.62, .75, ns(float2(along * 1.7 + ns(i.w.xz * .9), i.w.y * .35)));
+                        rock *= .86 + .28 * fb(float2(along * 2.3, i.w.y * 3.1));
+                        float3 face = normalize(normalize(i.n) + (float3(ns(float2(along * .9, layer)), 0, ns(float2(layer, along * .9 + 3.))) - .5) * .8);
+                        float lit = dot(face, sun);
+                        rock *= lerp(float3(.62, .62, .92), float3(1.35, 1.08, .88), saturate(lit * 1.4 + .35));
+                        rock = lerp(rock, float3(.20, .34, .28), smoothstep(.45, .72, normalize(i.n).y + (ns(float2(along * 2., i.w.y * 2.)) - .5) * .4) * .7);
+                        c = lerp(c, rock, steep);
+                    }
+                }
+                if (_HasSea > .5)
+                {
+                    float shore = Shore(i.w.xz);
+                    if (shore > -5. && i.w.y < .4)
+                    {
+                        // Each wave runs up the sand, leaves it dark and wet, and draws back.
+                        float2 q = i.w.xz;
+                        float inland = -shore + .9 * (fb(q * .6) - .5);
+                        float turn = _Now * .6 + ns(q * .08) * 7.;
+                        float reach = .9 + 1.3 * pow(.5 + .5 * sin(turn), 1.5);
+                        c = lerp(c, c * float3(.68, .66, .82), smoothstep(2.9, 1.6, inland) * .8);
+                        float film = smoothstep(reach, reach - .5, inland);
+                        c = lerp(c, lerp(float3(.56, .72, .72), AirAt(AirX(normalize(i.w - _WorldSpaceCameraPos)), .1), .45), film * .55);
+                        float lace = smoothstep(.22, .6, fb(q * 3.1 + float2(0, sin(turn) * .7)));
+                        float edge = smoothstep(.34, .04, abs(inland - reach)) * (.45 + .55 * lace);
+                        float behind = smoothstep(reach, reach - 1.1, inland) * smoothstep(.55, .75, fb(q * 4.3 - turn * .2)) * .7;
+                        c = lerp(c, float3(1., .96, .94), saturate(edge + behind * film) * .9);
+                    }
+                }
                 return float4(Fogged(Foreground(c, i.w), i.w), 1);
             }
             ENDHLSL

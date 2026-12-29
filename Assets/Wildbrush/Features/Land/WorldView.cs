@@ -58,6 +58,9 @@ namespace Wildbrush.Land
         private readonly GameObject specks, rays;
         private WorldData world;
         private bool cabinsStale;
+        private readonly CoastView coast = new CoastView();
+        private readonly ThingsView things;
+        private float horizonAt = -1f;
 
         public int TreeCount { get; private set; }
         /// <summary>Patches still to be rebuilt.</summary>
@@ -74,6 +77,7 @@ namespace Wildbrush.Land
             Shader.SetGlobalTexture("_ShadeMap", shade);
             Shader.SetGlobalVector("_ShadeRect", new Vector4(-WorldData.Half, -WorldData.Half, 1f / WorldData.Size, 0));
             Shader.SetGlobalFloat("_SunPatch", 0f);
+            things = new ThingsView(kit, root);
             Kit.Show(root, "Water", Meshes.Sheet(-Outer, -Outer, Outer, Outer, WorldData.WaterLevel), kit.Water);
             specks = Kit.Show(root, "Specks", Specks(), kit.Speck);
             rays = Kit.Show(root, "Rays", Rays(), kit.Ray);
@@ -86,6 +90,8 @@ namespace Wildbrush.Land
             world = next;
             foreach (GameObject go in frame) Discard(go);
             frame.Clear();
+            coast.Load(world);
+            horizonAt = -1f;
             for (int i = 0; i < patches.Length; i++)
             {
                 patches[i] ??= new Patch();
@@ -109,6 +115,8 @@ namespace Wildbrush.Land
         {
             if (area.Empty) return;
             const float spill = 2f; // plants look a little beyond their own cell
+            if (coast.Touch(area, out Area moved)) horizonAt = Time.time + .4f;
+            area.Add(moved);
             Mark(area, spill, Chunk, Chunks, i => dirty.Add(i));
             Mark(area, spill, GrassChunk, GrassChunks, i => lawns[i].Stale = true);
             Shade(area);
@@ -145,7 +153,19 @@ namespace Wildbrush.Land
                 dirty.Remove(best);
                 Build(best);
             }
-            if (cabinsStale) Cabins(focus);
+            if (cabinsStale)
+            {
+                Cabins(focus);
+                things.Build(world);
+            }
+            // The woods and land beyond follow the sea once the stroke has moved on.
+            if (horizonAt >= 0f && (Time.time >= horizonAt || budget == int.MaxValue))
+            {
+                horizonAt = -1f;
+                foreach (GameObject go in frame) Discard(go);
+                frame.Clear();
+                Frame();
+            }
             Grass(focus, budget);
             specks.transform.position = new Vector3(camera.transform.position.x, 0, camera.transform.position.z);
             rays.transform.position = specks.transform.position;
@@ -183,6 +203,12 @@ namespace Wildbrush.Land
                 if (has) room.Show(state);
             }
         }
+
+        /// <summary>Boats, beams and oars as they now are.</summary>
+        public void Things(int rowing, float stroke, float pull) =>
+            things.Live(world, rowing, stroke, pull, DayClock.Beacon(world.Hour));
+
+        public void Ripple(float x, float z, float strength) => coast.Ripple(x, z, strength);
 
         public void Finish(Vector3 focus, Camera camera, bool onGround)
         {
