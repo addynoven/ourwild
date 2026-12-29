@@ -120,7 +120,8 @@ namespace Wildbrush.App
             yield return Picture("05-cliff-beach");
             Put(0, -38, 68f, 12f);
             yield return Picture("07-rocks");
-            Put(38, 38, 66f, -12f);
+            // Out over the water, so held in the air: on foot one would sink to the bed.
+            studio.Walker.Put(new Vector3(36f, 2f, 36f), 63f, -8f, true);
             yield return Picture("09-lighthouse");
             Put(56, 46, 0f, 0f);
             yield return Picture("10-lighthouse-inside");
