@@ -44,7 +44,15 @@ namespace Wildbrush.World
                 to.Write(world.Stopped);
             }
             // Only a whole file replaces the old one.
-            if (File.Exists(path)) File.Replace(fresh, path, null);
+            // Not File.Replace: the browser's file system does not have it.
+            if (File.Exists(path))
+            {
+                string old = path + ".old";
+                File.Delete(old);
+                File.Move(path, old);
+                File.Move(fresh, path);
+                File.Delete(old);
+            }
             else File.Move(fresh, path);
         }
 

@@ -4,6 +4,7 @@ using System.IO;
 using UnityEngine;
 using Wildbrush.Scenery;
 using Wildbrush.Studio;
+using Wildbrush.Scenery.Room;
 
 namespace Wildbrush.App
 {
@@ -26,13 +27,37 @@ namespace Wildbrush.App
 
         private IEnumerator Start()
         {
+            // A calm game has no use for more, and a laptop stays cooler. Scripted runs lift it again.
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 60;
             var camera = Camera.main;
             if (camera == null)
             {
                 camera = new GameObject("Camera") { tag = "MainCamera" }.AddComponent<Camera>();
                 camera.gameObject.AddComponent<AudioListener>();
             }
-            Kit kit = Kit.Make();
+            Kit kit = null;
+            if (!WebPage.InBrowser) kit = Kit.Make();
+            else
+            {
+                // No threads here: one picture per frame, while the page shows how far it is.
+                Textures pictures = null;
+                Texture2DArray painted = null;
+                float began = Time.realtimeSinceStartup;
+                yield return null;
+                foreach (float done in Textures.PaintInTurn(t => pictures = t))
+                {
+                    WebPage.Progress(done * .9f);
+                    yield return null;
+                }
+                foreach (float done in RoomPaint.PaintInTurn(t => painted = t))
+                {
+                    WebPage.Progress(.9f + done * .1f);
+                    yield return null;
+                }
+                kit = Kit.Make(pictures, painted);
+                Debug.Log($"pictures painted in {Time.realtimeSinceStartup - began:F1} s");
+            }
             Atmosphere.Build(camera);
 
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-look") >= 0)
@@ -46,6 +71,11 @@ namespace Wildbrush.App
                 yield break;
             }
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+            StudioScreen.Open(kit, camera, Path.Combine(Application.persistentDataPath, "world.wild"));
+            gameObject.AddComponent<Pace>();
+            WebPage.Ready();
+#else
             string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film");
             // A scripted run has a world file of its own, never the player's.
             string scripted = tour ?? stills ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);
@@ -64,6 +94,7 @@ namespace Wildbrush.App
             if (film != null) Film.Begin(studio, camera, film);
             else if (tour != null) Tour.Start(studio, camera, Path.GetFullPath(tour));
             else if (stills != null) Stills.Start(studio, camera, Path.GetFullPath(stills));
+#endif
         }
 
         /// <summary>A picture of exactly this size, whatever the window is.</summary>

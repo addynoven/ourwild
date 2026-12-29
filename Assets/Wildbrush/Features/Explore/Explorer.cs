@@ -141,7 +141,9 @@ namespace Wildbrush.Explore
                 controls.Space = keys.spaceKey.isPressed;
                 controls.SpacePressed = keys.spaceKey.wasPressedThisFrame;
                 controls.Shift = keys.shiftKey.isPressed;
-                controls.Sink = keys.cKey.isPressed || keys.leftCtrlKey.isPressed;
+                // Not Ctrl in a browser: with W it closes the tab.
+                bool ctrl = Application.platform != RuntimePlatform.WebGLPlayer && keys.leftCtrlKey.isPressed;
+                controls.Sink = keys.cKey.isPressed || ctrl;
                 controls.Fly = keys.fKey.wasPressedThisFrame;
             }
             Step(controls, dt);

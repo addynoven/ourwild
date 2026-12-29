@@ -12,7 +12,7 @@ Shader "Wildbrush/Flame"
             ZWrite Off
             Blend SrcAlpha One
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Air.hlsl"

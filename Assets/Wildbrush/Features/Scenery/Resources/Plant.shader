@@ -11,7 +11,7 @@ Shader "Wildbrush/Plant"
             Cull Off
             AlphaToMask On
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Card.hlsl"

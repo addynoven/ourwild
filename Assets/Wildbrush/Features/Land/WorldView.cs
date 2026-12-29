@@ -15,7 +15,8 @@ namespace Wildbrush.Land
         private const int Chunk = 32, Chunks = WorldData.Size / Chunk;
         private const int GrassChunk = 16, GrassChunks = WorldData.Size / GrassChunk;
         private const float Outer = 330f, AlreadyThere = -10f;
-        private const float GrassFar = 62f;
+        /// <summary>How far grass is shown; a slow machine draws it in closer.</summary>
+        public float GrassFar { get; set; } = 62f;
         private const int Sectors = 8;
         private const float RoomNear = 26f, RoomFar = 34f;
 

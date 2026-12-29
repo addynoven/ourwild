@@ -18,9 +18,12 @@ namespace Wildbrush.Scenery
 
         private static Material Make(string shader) => new Material(Resources.Load<Shader>(shader));
 
-        public static Kit Make()
+        public static Kit Make() => Make(Scenery.Textures.Paint(), RoomPaint.Paint());
+
+        /// <summary>The materials for pictures already painted.</summary>
+        public static Kit Make(Textures pictures, Texture2DArray painted)
         {
-            var kit = new Kit { Textures = Scenery.Textures.Paint(), Cabin = CabinModel.Make() };
+            var kit = new Kit { Textures = pictures, Cabin = CabinModel.Make() };
             Textures t = kit.Textures;
             kit.Ground = Make("Ground");
             kit.Shade = Make("Shade");
@@ -53,7 +56,6 @@ namespace Wildbrush.Scenery
             kit.Ray.SetFloat("_Daytime", 1);
             kit.Speck.SetFloat("_Daytime", 1);
             kit.Indoor = Make("Indoor");
-            Texture2DArray painted = RoomPaint.Paint();
             kit.Indoor.SetTexture("_Pictures", painted);
             kit.Creature = Make("Creature");
             kit.Creature.SetTexture("_Pictures", painted);

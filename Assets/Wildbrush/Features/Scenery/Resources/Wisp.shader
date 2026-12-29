@@ -21,7 +21,7 @@ Shader "Wildbrush/Wisp"
             ZWrite Off
             Blend SrcAlpha [_Dst]
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Air.hlsl"

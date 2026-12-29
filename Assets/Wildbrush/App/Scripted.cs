@@ -1,3 +1,4 @@
+#if !UNITY_WEBGL || UNITY_EDITOR
 using UnityEngine.InputSystem;
 
 namespace Wildbrush.App
@@ -12,3 +13,4 @@ namespace Wildbrush.App
         }
     }
 }
+#endif

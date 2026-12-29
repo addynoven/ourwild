@@ -12,7 +12,7 @@ Shader "Wildbrush/Shade"
             Cull Off
             Offset -1, -1
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Air.hlsl"

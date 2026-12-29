@@ -8,23 +8,44 @@ using Canvas = Wildbrush.Scenery.Paint.Canvas;
 namespace Wildbrush.Scenery.Room
 {
     /// <summary>The painted pictures of the inside: grain, stone, cloth, brush mottle and three landscapes.</summary>
-    internal static class RoomPaint
+    public static class RoomPaint
     {
         public const int Wood = 0, Stone = 1, Cloth = 2, Mottle = 3, Pictures = 4;
         private const int Size = 256;
 
         private static Color Grey(float v, float a = 1f) => new Color(v, v, v, a);
 
+        private static Func<Canvas>[] Recipes() =>
+            new Func<Canvas>[] { Planks, Stones, Weave, Dabs, () => Land(1), () => Land(2), () => Land(3) };
+
         public static Texture2DArray Paint()
         {
-            var recipes = new Func<Canvas>[] { Planks, Stones, Weave, Dabs, () => Land(1), () => Land(2), () => Land(3) };
+            var recipes = Recipes();
             var done = new Color32[recipes.Length][][];
             Parallel.For(0, recipes.Length, i => done[i] = recipes[i]().Mips(Size, Size, 0));
-            var array = new Texture2DArray(Size, Size, recipes.Length, TextureFormat.RGBA32, true, false)
+            return Assemble(done);
+        }
+
+        /// <summary>The same, one picture at a time, for where there are no threads.</summary>
+        public static IEnumerable<float> PaintInTurn(Action<Texture2DArray> ready)
+        {
+            var recipes = Recipes();
+            var done = new Color32[recipes.Length][][];
+            for (int i = 0; i < recipes.Length; i++)
+            {
+                done[i] = recipes[i]().Mips(Size, Size, 0);
+                yield return (i + 1f) / recipes.Length;
+            }
+            ready(Assemble(done));
+        }
+
+        private static Texture2DArray Assemble(Color32[][][] done)
+        {
+            var array = new Texture2DArray(Size, Size, done.Length, TextureFormat.RGBA32, true, false)
             {
                 wrapMode = TextureWrapMode.Repeat, anisoLevel = 4, filterMode = FilterMode.Trilinear
             };
-            for (int i = 0; i < recipes.Length; i++)
+            for (int i = 0; i < done.Length; i++)
             for (int mip = 0; mip < done[i].Length; mip++)
                 array.SetPixels32(done[i][mip], i, mip);
             array.Apply(false, true);

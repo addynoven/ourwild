@@ -14,7 +14,9 @@ namespace Wildbrush.Studio
     public sealed class StudioScreen : MonoBehaviour
     {
         private const float DownTime = 2f, UpTime = 1.4f;
-        private const float RememberEvery = 10f, RebuildEvery = .08f, SaveAfter = 1.5f, WalkField = 60f;
+        private const float RebuildEvery = .08f, WalkField = 60f;
+        // A closing tab gives no time to write: in a browser what is painted is kept at once.
+        private static readonly float RememberEvery = WebPage.InBrowser ? 4f : 10f, SaveAfter = WebPage.InBrowser ? 0f : 1.5f;
 
         public WorldData World { get; private set; }
         public CabinLife Life => life;
@@ -87,6 +89,7 @@ namespace Wildbrush.Studio
             creatures.Show(false);
             Frame();
             View.Finish(Orbit.Target, view, false);
+            WebPage.OnHide(gameObject.name);
         }
 
         /// <summary>The clock runs while painting and walking; T moves it on, holding T stops it.</summary>
@@ -177,7 +180,7 @@ namespace Wildbrush.Studio
                 WorldData saved = WorldStore.Load(savePath);
                 if (saved != null) return saved;
             }
-            catch (Exception e) when (e is InvalidDataException || e is IOException)
+            catch (Exception e) when (!(e is OutOfMemoryException)) // whatever is wrong with it, a new world starts
             {
                 // Keep the unreadable file aside, so that saving does not write over it.
                 string aside = savePath + ".unreadable";
@@ -194,6 +197,7 @@ namespace Wildbrush.Studio
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(savePath));
                 WorldStore.Save(World, savePath);
+                WebPage.Flush();
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
@@ -208,8 +212,16 @@ namespace Wildbrush.Studio
             Save();
         }
 
+        /// <summary>The tab is being hidden or closed; in a browser there is no other warning.</summary>
+        public void PageHidden()
+        {
+            if (Walker != null && !climbing) World.Left = Walker.Leaving;
+            Save();
+        }
+
         private void Update()
         {
+            WebPage.Walking(Walker != null && !climbing);
             Keyboard keys = Keyboard.current;
             Mouse mouse = Mouse.current;
             if (keys != null && keys.hKey.wasPressedThisFrame) help = !help;

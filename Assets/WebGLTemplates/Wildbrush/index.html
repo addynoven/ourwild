@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wildbrush: Paint a forest. Then walk into it.</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,400..600,100&display=swap">
+<style>
+:root { color-scheme: dark }
+* { box-sizing: border-box }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #2b1a26; color: #fff3e6;
+  font: 400 19px/1.5 Fraunces, Georgia, serif }
+#stage { position: fixed; inset: 0; background: #2b1a26 }
+canvas { display: block; width: 100%; height: 100%; outline: none }
+.cover { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 22px;
+  padding: 30px 20px; text-align: center; background: #2b1a26 }
+.cover[hidden] { display: none }
+h1 { margin: 0; font-size: clamp(44px, 8vw, 84px); font-weight: 500; line-height: 1; letter-spacing: -.025em }
+p { margin: 0; max-width: 40em; text-wrap: balance }
+.bar { width: min(460px, 80vw); height: 10px; border-radius: 5px; background: #4a3044; overflow: hidden }
+.bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #d99a86, #ffd9a8) }
+.small { font-size: 16px; opacity: .78 }
+#resume { background: rgba(43, 26, 38, .45); cursor: pointer; text-shadow: 0 1px 6px #000 }
+button { position: absolute; right: 12px; bottom: 12px; font: inherit; font-size: 15px; color: inherit;
+  background: rgba(43, 26, 38, .7); border: 1px solid rgba(255, 243, 230, .4); border-radius: 8px;
+  padding: 6px 12px; cursor: pointer }
+button[hidden] { display: none }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" tabindex="0"></canvas>
+  <div id="resume" class="cover" hidden><p>Click to go on</p><p class="small">Esc frees the mouse. Tab goes back to painting.</p></div>
+  <div id="loading" class="cover">
+    <h1>Wildbrush</h1>
+    <p>Paint a forest. Then walk into it.</p>
+    <div class="bar"><i id="fill"></i></div>
+    <p id="status" class="small">Fetching the forest…</p>
+    <p class="small">Drag paints · 1 to 6 picks the brush · Space steps in · WASD and mouse walk · E uses ·
+      F flies, C sinks · Tab paints again · T time · M sound</p>
+  </div>
+  <button id="full" type="button" hidden>Full screen</button>
+</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var canvas = $('game'), stage = $('stage'), status = $('status'), fill = $('fill');
+  function stop(message) { status.textContent = message; fill.parentNode.style.display = 'none'; }
+
+  var touchOnly = /Mobi|Android|iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+  if (touchOnly) return stop('Wildbrush needs a keyboard and a mouse. Please open this page on a computer; it will wait for you.');
+  if (!document.createElement('canvas').getContext('webgl2'))
+    return stop('This browser cannot draw the forest (it has no WebGL 2). A recent Chrome, Edge, Firefox or Safari can.');
+
+  var walking = false, started = false;
+  function resume() { $('resume').hidden = !(started && walking && document.pointerLockElement !== canvas); }
+  function capture() {
+    canvas.focus();
+    var asked = canvas.requestPointerLock();
+    if (asked && asked.catch) asked.catch(function () {});
+  }
+  $('resume').addEventListener('click', capture);
+  document.addEventListener('pointerlockchange', resume);
+  canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  canvas.addEventListener('pointerdown', function () { canvas.focus(); });
+  $('full').addEventListener('click', function () {
+    if (document.fullscreenElement) document.exitFullscreen(); else stage.requestFullscreen();
+    canvas.focus();
+  });
+
+  var total = Number('__MEGABYTES__') || 0, painting = false;
+  window.wildbrush = {
+    painting: function (done) {
+      painting = true;
+      status.textContent = 'Painting the trees… ' + Math.round(done * 100) + '%';
+      fill.style.width = (done * 100) + '%';
+    },
+    ready: function () {
+      started = true;
+      $('loading').hidden = true;
+      $('full').hidden = false;
+      canvas.focus();
+      console.log('wildbrush ready ' + Math.round(performance.now()) + ' ms');
+    },
+    walking: function (now) { walking = now; $('full').hidden = now; resume(); }
+  };
+
+  var script = document.createElement('script');
+  script.src = 'Build/{{{ LOADER_FILENAME }}}';
+  script.onload = function () {
+    createUnityInstance(canvas, {
+      dataUrl: 'Build/{{{ DATA_FILENAME }}}',
+      frameworkUrl: 'Build/{{{ FRAMEWORK_FILENAME }}}',
+      codeUrl: 'Build/{{{ CODE_FILENAME }}}',
+      streamingAssetsUrl: 'StreamingAssets',
+      companyName: '{{{ COMPANY_NAME }}}',
+      productName: '{{{ PRODUCT_NAME }}}',
+      productVersion: '{{{ PRODUCT_VERSION }}}',
+      devicePixelRatio: 1,
+      autoSyncPersistentDataPath: true,
+      // The file names carry their own hash, so what was fetched once never needs asking again.
+      cacheControl: function () { return 'immutable'; }
+    }, function (progress) {
+      if (painting) return;
+      fill.style.width = (progress * 100) + '%';
+      if (total) status.textContent = 'Fetching the forest… ' + (Math.min(progress / .9, 1) * total).toFixed(1) + ' of ' + total.toFixed(1) + ' MB';
+    }).catch(function (error) { console.error(error); stop('The forest did not load: ' + error); });
+  };
+  script.onerror = function () { stop('The forest did not load. Please try again.'); };
+  document.body.appendChild(script);
+})();
+</script>
+</body>
+</html>

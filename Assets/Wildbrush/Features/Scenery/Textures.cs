@@ -33,7 +33,7 @@ namespace Wildbrush.Scenery
             }
         }
 
-        public static Textures Paint()
+        private static List<(Func<Canvas> draw, int w, int h, float cut)> Recipes()
         {
             // The first five pines are the sketch's own; the rest vary them.
             var pines = new (int seed, float bare, float wide)[]
@@ -61,10 +61,36 @@ namespace Wildbrush.Scenery
             recipes.Add((Painters.Soft, 128, 128, 0));
             recipes.Add((Painters.Ray, 256, 256, 0));
             foreach (int seed in new[] { 3, 8, 14 }) recipes.Add((() => Painters.Ridge(seed), 2048, 512, 0));
+            return recipes;
+        }
 
+        public static Textures Paint()
+        {
+            var recipes = Recipes();
             var done = new Color32[recipes.Count][][];
             Parallel.For(0, recipes.Count, i => done[i] = recipes[i].draw().Mips(recipes[i].w, recipes[i].h, recipes[i].cut));
+            return Assemble(done);
+        }
 
+        /// <summary>
+        /// The same pictures one after another, for where there are no threads (the browser). Yields
+        /// how far along it is, so a frame can be shown in between.
+        /// </summary>
+        public static IEnumerable<float> PaintInTurn(Action<Textures> ready)
+        {
+            var recipes = Recipes();
+            var done = new Color32[recipes.Count][][];
+            for (int i = 0; i < recipes.Count; i++)
+            {
+                done[i] = recipes[i].draw().Mips(recipes[i].w, recipes[i].h, recipes[i].cut);
+                yield return (i + 1f) / recipes.Count;
+            }
+            ready(Assemble(done));
+        }
+
+        private static Textures Assemble(Color32[][][] done)
+        {
+            int firstSingle = PineLooks * 2 + PlantSlots;
             var t = new Textures
             {
                 Pines = Array(done, 0, PineLooks, 512, 1024),

@@ -8,6 +8,8 @@
         "Wildbrush.Showcase",
         "Wildbrush.Studio",
         "Wildbrush.Land",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Core.Runtime",
         "Wildbrush.Wildlife",
         "Wildbrush.Explore",
         "Unity.InputSystem"
