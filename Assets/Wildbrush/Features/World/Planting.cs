@@ -169,8 +169,9 @@ namespace Wildbrush.World
                 kind = PlantKind.Pine;
                 bool birch = which == 2;
                 look = birch ? PineLooks + (int)(r.Next() * BirchLooks) : (int)(r.Next() * PineLooks);
-                height = (birch ? TreeHigh * .9f : TreeHigh) * big;
-                width = height * .417f * r.Range(.9f, 1.15f);
+                // A birch is the lower tree, round in the crown.
+                height = (birch ? TreeHigh * .64f : TreeHigh) * big;
+                width = height * (birch ? .62f : .417f) * r.Range(.9f, 1.15f);
                 sink = .3f;
                 red = r.Range(.85f, 1.1f);
                 green = r.Range(.9f, 1.12f);

@@ -40,6 +40,16 @@ namespace Wildbrush.World
 
         private const float SlopeWave = .5f, SlopeDry = .25f;
 
+        /// <summary>The high-water line itself is strewn thickly: one find in most squares of this side along it.</summary>
+        private const float Strand = 1.5f, StrandChance = .85f, StrandReach = .18f;
+        /// <summary>Metres a find is set above the ground, so that the coarser ground mesh does not swallow it.</summary>
+        public const float Lift = .03f;
+
+        /// <summary>How far above the ground its top stands, by the shapes of Scenery/BeachModels.cs.</summary>
+        public static float Top(FindKind kind, float size) =>
+            Lift + size * (kind == FindKind.Shell ? .2f : kind == FindKind.Snail ? .5f : kind == FindKind.Starfish ? .07f
+                : kind == FindKind.Pebble ? .5f : kind == FindKind.Driftwood ? .06f : .1f);
+
         /// <summary>Where a find may lie: on the shallows, on the dry sand or along the wave line.</summary>
         public enum Zone { None, Shallow, Dry, Wave }
 
@@ -50,6 +60,9 @@ namespace Wildbrush.World
             for (int gi = 0; gi < GroupSquares; gi++)
             for (int gk = 0; gk < GroupSquares; gk++)
                 Group(world, gi, gk, found, -1f, 0f, 0f);
+            for (int i = 0; i < StrandSquares; i++)
+            for (int k = 0; k < StrandSquares; k++)
+                Washed(world, i, k, found, -1f, 0f, 0f);
             return found;
         }
 
@@ -64,6 +77,11 @@ namespace Wildbrush.World
             for (int gi = i0; gi <= i1; gi++)
             for (int gk = k0; gk <= k1; gk++)
                 Group(world, gi, gk, found, radius, x, z);
+            int a0 = Clamp(Math.Floor((x - radius + WorldData.WalkRadius) / Strand), StrandSquares), a1 = Clamp(Math.Floor((x + radius + WorldData.WalkRadius) / Strand), StrandSquares);
+            int b0 = Clamp(Math.Floor((z - radius + WorldData.WalkRadius) / Strand), StrandSquares), b1 = Clamp(Math.Floor((z + radius + WorldData.WalkRadius) / Strand), StrandSquares);
+            for (int i = a0; i <= a1; i++)
+            for (int k = b0; k <= b1; k++)
+                Washed(world, i, k, found, radius, x, z);
             return found;
         }
 
@@ -105,6 +123,30 @@ namespace Wildbrush.World
                 if (!Member(world, zone, gi, gk * 16 + m, fx, fz, m == 0, out Find find)) continue;
                 found.Add(find);
             }
+        }
+
+        private static int StrandSquares => (int)Math.Ceiling(2 * WorldData.WalkRadius / Strand);
+
+        /// <summary>What the last wave left in one small square of the high-water line.</summary>
+        private static void Washed(WorldData world, int i, int k, List<Find> found, float radius, float x, float z)
+        {
+            float fx = -WorldData.WalkRadius + (i + .1f + .8f * Roll(world.Seed, i, k, 40)) * Strand;
+            float fz = -WorldData.WalkRadius + (k + .1f + .8f * Roll(world.Seed, i, k, 41)) * Strand;
+            if (radius >= 0f && (fx - x) * (fx - x) + (fz - z) * (fz - z) > radius * radius) return;
+            if (fx * fx + fz * fz >= WorldData.WalkRadius * WorldData.WalkRadius || Roll(world.Seed, i, k, 42) >= StrandChance) return;
+            float shore = world.Shore(fx, fz);
+            if (shore < -13f || shore > 0f) return;
+            if (ZoneAt(world, fx, fz, out float rise) != Zone.Wave || Math.Abs(rise - WaveLine) > StrandReach) return;
+            byte ground = world.GroundCell(fx, fz);
+            FindKind kind = Pick(Zone.Wave, GroundPaint.Strength(ground) > 0 ? GroundPaint.Kind(ground) : GroundKind.Auto, Roll(world.Seed, i, k, 43));
+            float u = Roll(world.Seed, i, k, 44);
+            // Large enough to be noticed by someone walking past.
+            float size = kind == FindKind.Driftwood ? Math.Max(1.2f, SizeOf(kind, u) * .6f) : Math.Max(.2f, SizeOf(kind, u) * 1.4f);
+            found.Add(new Find
+            {
+                Kind = kind, X = fx, Z = fz, Size = size, Turn = 360f * Roll(world.Seed, i, k, 45),
+                Tint = Roll(world.Seed, i, k, 46), Variant = Math.Min(2, (int)(3f * Roll(world.Seed, i, k, 47)))
+            });
         }
 
         /// <summary>One find of a group, if its own spot may hold one.</summary>

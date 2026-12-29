@@ -111,68 +111,63 @@ namespace Wildbrush.Scenery.Paint
         }
 
         /// <summary>The same pine seen from above: rings of drooping boughs round the tip.</summary>
-        /// <summary>A birch in the pines' manner: a pale barked trunk, boughs that hang, small leaves.</summary>
+        /// <summary>A birch in the pines' manner: a pale barked trunk and a full round crown of leaves in clumps.</summary>
         public static Canvas Birch(int seed)
         {
             var x = new Canvas(640, 1536);
             var r = new Lcg(seed);
-            const float cx = 320, top = 90, bot = 1530;
-            float lean = r.Range(-34, 34);
-            float Tx(float t) => cx + lean * Mathf.Sin(t * 2.4f) + 9 * Mathf.Sin(t * 8 + seed);
+            const float cx = 320, top = 40, bot = 1530;
+            float lean = r.Range(-22, 22);
+            float Tx(float t) => cx + lean * Mathf.Sin(t * 2.4f) + 7 * Mathf.Sin(t * 8 + seed);
             float Y(float t) => bot + (top - bot) * t;
 
-            void Trunk()
+            // The trunk, up into the crown.
+            for (int i = 0; i < 200; i++)
             {
-                for (int i = 0; i < 260; i++)
-                {
-                    float t = i / 270f, w = 15 * Mathf.Pow(1 - t, .7f) + 2f;
-                    x.Rect(Tx(t) - w, Y(t) - 7, w * 2, 8, Mix(112, 112, 148, 150, 146, 172, r.Next()));
-                    float side = .5f + .12f * Mathf.Sin(i * .08f + seed);
-                    x.Rect(Tx(t) - w, Y(t) - 7, w * side, 8, Rgb(232, 196, 184, .8f));
-                }
+                float t = i / 270f, w = 24 * Mathf.Pow(1 - t, .6f) + 3f;
+                x.Rect(Tx(t) - w, Y(t) - 9, w * 2, 10, Mix(112, 112, 148, 150, 146, 172, r.Next()));
+                float side = .5f + .12f * Mathf.Sin(i * .08f + seed);
+                x.Rect(Tx(t) - w, Y(t) - 9, w * side, 10, Rgb(232, 196, 184, .8f));
+            }
+            for (int i = 0; i < 70; i++)
+            {
+                float t = r.Range(0, .6f), w = 24 * Mathf.Pow(1 - t, .6f) + 3f, at = r.Range(-.9f, .4f) * w;
+                x.Line(V(Tx(t) + at, Y(t)), V(Tx(t) + at + r.Range(.3f, .8f) * w, Y(t) + r.Range(-3, 3)), r.Range(4f, 8f), Rgb(38, 34, 62, .85f));
+            }
+
+            // The crown: a round body two thirds of the tree high, its clumps placed round a golden spiral.
+            const float crown = .64f, tall = 500, wide = 245;
+            const int clumps = 42;
+            var middle = V(Tx(crown), Y(crown));
+            var order = new Vector2[clumps];
+            for (int i = 0; i < clumps; i++)
+            {
+                float a = i * 2.39996f + seed, far = Mathf.Sqrt((i + .5f) / clumps);
+                order[i] = middle + V(Mathf.Cos(a) * far * wide * r.Range(.85f, 1.05f), Mathf.Sin(a) * far * tall * r.Range(.88f, 1.04f));
+            }
+            for (int i = 0; i < 9; i++)
+            {
+                Vector2 end = order[clumps - 1 - i * 4];
+                var from = V(Tx(.34f + i * .04f), Y(.34f + i * .04f));
+                x.Curve(from, V((from.x + end.x) * .5f, Mathf.Min(from.y, end.y)), end, r.Range(5f, 8f), Rgb(52, 44, 72));
+            }
+            // The lower clumps first, so that each upper one lies over the one below it.
+            System.Array.Sort(order, (a, b) => b.y.CompareTo(a.y));
+            foreach (Vector2 at in order)
+            {
+                float round = r.Range(52, 82), high = Mathf.Clamp01((middle.y - at.y) / (tall * 2) + .5f);
                 for (int i = 0; i < 90; i++)
                 {
-                    float t = r.Range(0, .8f), w = 15 * Mathf.Pow(1 - t, .7f) + 2f, at = r.Range(-.9f, .5f) * w;
-                    x.Line(V(Tx(t) + at, Y(t)), V(Tx(t) + at + r.Range(.3f, .9f) * w, Y(t) + r.Range(-2, 2)), r.Range(2.5f, 5.5f), Rgb(38, 34, 62, .85f));
+                    float a = r.Next() * Mathf.PI * 2, far = Mathf.Sqrt(r.Next()) * round;
+                    float dx = Mathf.Cos(a) * far, dy = Mathf.Sin(a) * far * .72f;
+                    // Each clump is lit from above and the left, and shaded underneath.
+                    float light = Mathf.Clamp01(.45f - (dx + dy * 1.6f) / (round * 2.2f) + high * .35f - .15f + r.Range(-.12f, .12f));
+                    Color c = Mix(34, 62, 66, 140, 140, 80, light);
+                    if (dx < 0 && dy < 0 && r.Next() < .35f) c = Lerp255(c, Rgb(222, 170, 104), r.Range(.3f, .7f));
+                    c.a = .97f;
+                    x.Ellipse(at.x + dx, at.y + dy, r.Range(9, 15), r.Range(6, 10), r.Range(-.9f, .9f), c);
                 }
             }
-
-            void Leaves(Vector2 at, float spread, int many, float lit)
-            {
-                for (int i = 0; i < many; i++)
-                {
-                    float a = r.Next() * Mathf.PI * 2, far = Mathf.Sqrt(r.Next()) * spread;
-                    float px = at.x + Mathf.Cos(a) * far, py = at.y + Mathf.Sin(a) * far * .8f;
-                    Color c = Mix(40, 70, 70, 128, 132, 82, r.Next());
-                    if (r.Next() < lit) c = Lerp255(c, Rgb(222, 170, 104), r.Range(.35f, .75f));
-                    c.a = .96f;
-                    x.Ellipse(px, py, r.Range(5, 9), r.Range(3, 6), r.Range(-.9f, .9f), c);
-                }
-            }
-
-            Trunk();
-            const int n = 30;
-            for (int i = 0; i < n; i++)
-            {
-                float t = .28f + .7f * (i + r.Next() * .8f) / n, d = i % 2 == 0 ? -1 : 1;
-                float q = (t - .28f) / .72f;
-                float l = (60 + 190 * Mathf.Sin(Mathf.PI * (.18f + .8f * q))) * r.Range(.6f, 1.1f);
-                var from = V(Tx(t), Y(t));
-                var end = V(Tx(t) + d * l, Y(t) - l * r.Range(.02f, .45f));
-                var bend = V(Tx(t) + d * l * .45f, Y(t) - l * .55f);
-                x.Curve(from, bend, end, r.Range(2.5f, 5f) * (1 - q * .5f), Rgb(52, 44, 72));
-                float lit = d < 0 ? .55f : .18f;
-                for (int k = 1; k <= 4; k++)
-                {
-                    float f = k / 4f, hang = r.Range(20, 95) * (1 - q * .5f);
-                    Vector2 p = (from * (1 - f) + bend * f) * (1 - f) + (bend * (1 - f) + end * f) * f;
-                    var tip = V(p.x + d * r.Range(4, 26), p.y + hang);
-                    x.Line(p, tip, 1.4f, Rgb(52, 44, 72, .7f));
-                    Leaves(p, 26, 22, lit);
-                    Leaves(tip, 20, 12, lit);
-                }
-            }
-            Leaves(V(Tx(1), Y(1) + 26), 44, 90, .4f);
             return x;
         }
 
