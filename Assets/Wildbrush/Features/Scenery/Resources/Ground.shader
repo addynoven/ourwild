@@ -30,7 +30,7 @@ Shader "Wildbrush/Ground"
                 // Slopes catch or lose the low sun, so hills read as hills; flat ground is unchanged.
                 float3 n = normalize(cross(ddy(i.w), ddx(i.w)));
                 if (n.y < 0) n = -n;
-                float3 sun = normalize(float3(-.75, .5, .25));
+                float3 sun = _LightDir.xyz;
                 float3 c = GroundPaint(i.w) * clamp(1. + (dot(n, sun) - sun.y) * .7, .55, 1.4);
                 float above = Above();
                 if (above > 0.)

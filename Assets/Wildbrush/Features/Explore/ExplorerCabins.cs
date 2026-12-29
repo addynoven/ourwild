@@ -19,6 +19,9 @@ namespace Wildbrush.Explore
         /// <summary>Doors, lamps and fires of this session.</summary>
         public CabinLife Life { get; private set; }
         public bool Seated { get; private set; }
+        /// <summary>Lying in the loft bed: E sleeps until morning.</summary>
+        public bool Abed => Seated && abed;
+        private bool abed;
         /// <summary>Under a roof and between walls.</summary>
         public bool Indoors
         {
@@ -163,10 +166,12 @@ namespace Wildbrush.Explore
             return best;
         }
 
-        public void Act()
+        /// <summary>E. True when one wants to sleep.</summary>
+        public bool Act()
         {
+            if (Abed) return true;
             Spot? looked = Looking(out Cabin cabin);
-            if (!looked.HasValue) return;
+            if (!looked.HasValue) return false;
             Spot spot = looked.Value;
             CabinState state = Life.Of(cabin);
             switch (spot.Use)
@@ -181,12 +186,15 @@ namespace Wildbrush.Explore
                     state.Fire = 1f;
                     break;
                 case Use.Armchair:
+                    abed = false;
                     Sit(cabin, new Vector3(-1.1f, CabinPlan.Floor + 1.02f, 1.3f), 268f, 10f);
                     break;
                 case Use.Bed:
+                    abed = true;
                     Sit(cabin, new Vector3(-1.3f, CabinPlan.Loft + .92f, -.95f), 62f, 16f);
                     break;
             }
+            return false;
         }
 
         private void Sit(in Cabin cabin, Vector3 eye, float yaw, float pitch)

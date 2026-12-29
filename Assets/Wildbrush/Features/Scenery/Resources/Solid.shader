@@ -50,7 +50,7 @@ Shader "Wildbrush/Solid"
                 float3 n = normalize(i.n);
                 if (dot(n, _WorldSpaceCameraPos - i.w) < 0 && _Stone < .5) n = -n;
                 float2 p = float2(i.w.x, -i.w.z);
-                float3 sun = normalize(float3(-.75, .5, .25));
+                float3 sun = _LightDir.xyz;
                 float3 c, L;
                 if (_Stone > .5)
                 {
@@ -68,15 +68,16 @@ Shader "Wildbrush/Solid"
                     L = lerp(float3(.20, .24, .42), float3(.52, .62, .80), n.y * .5 + .5) + float3(1., .62, .38) * sn * .95;
                     c *= .84 + .32 * fb(float2(i.w.x, i.w.y) * 3. + p.y * 2.);
                 }
+                float3 lamp = 0;
                 // The inner face of the door is lit by the room.
                 if (_Door > .5 && i.np.z > .5) L = float3(.62, .39, .28);
                 for (int k = 0; k < (int)_LampCount; k++)
                 {
                     float3 l = _Lamps[k].xyz - i.w;
                     float d = length(l);
-                    L += float3(1., .55, .22) * (.35 + .65 * max(dot(n, l / d), 0.)) * 1.15 / (1. + d * d * .9);
+                    lamp += float3(1., .55, .22) * (.35 + .65 * max(dot(n, l / d), 0.)) * 1.15 / (1. + d * d * .9);
                 }
-                return float4(Fogged(c * L, i.w), 1);
+                return float4(Hazed(Lit(c * L) + c * lamp * (1. + .5 * _Lamplight), i.w), 1);
             }
             ENDHLSL
         }

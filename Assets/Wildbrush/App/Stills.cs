@@ -79,6 +79,16 @@ namespace Wildbrush.App
             target = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
             view.targetTexture = target;
 
+            foreach (float hour in new[] { 6f, 12f, 18f, 23f })
+            {
+                studio.World.Hour = hour;
+                studio.World.Stopped = true;
+                studio.Life.Of(studio.World.Cabins[0]);
+                yield return Shot($"day-{hour:00}-ground", new Vector3(-10, 0, -10), 8, -5, false);
+                yield return Shot($"day-{hour:00}-above", new Vector3(-4, 34, -46), 4, 24, true);
+            }
+            studio.World.Hour = 17f;
+
             for (int i = 0; i < 8; i++) yield return Shot($"ground-{i * 45:000}", new Vector3(-6, 0, -14), i * 45, -4, false);
             for (int i = 0; i < 8; i++) yield return Shot($"air-{i * 45:000}", new Vector3(-4, 24, -10), i * 45, 8, true);
 

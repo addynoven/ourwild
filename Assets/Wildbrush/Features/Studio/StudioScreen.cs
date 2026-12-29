@@ -32,6 +32,15 @@ namespace Wildbrush.Studio
         private Painting brush;
         private WildlifeView creatures;
         private StudioSounds sounds;
+        private readonly DayClock clock = new DayClock();
+        private const float HoldToStop = 1f, FallAsleep = 1.4f, Wake = 1.8f;
+        private float timeHeld = -1f, sleeping = -1f, sayUntil;
+        private string said;
+        private bool woken;
+        private GUIStyle small;
+
+        /// <summary>0 to 1: how far the picture has faded for sleep.</summary>
+        public float Veil => sleeping < 0f ? 0f : sleeping < FallAsleep ? sleeping / FallAsleep : 1f - (sleeping - FallAsleep) / Wake;
         private BrushRing ring;
         private Toolbar toolbar;
         private Camera view;
@@ -75,6 +84,51 @@ namespace Wildbrush.Studio
             creatures.Show(false);
             Frame();
             View.Finish(Orbit.Target, view, false);
+        }
+
+        /// <summary>The clock runs while painting and walking; T moves it on, holding T stops it.</summary>
+        private void Time_(Keyboard keys)
+        {
+            if (keys != null)
+            {
+                if (keys.tKey.wasPressedThisFrame) timeHeld = 0f;
+                if (timeHeld >= 0f && keys.tKey.isPressed && (timeHeld += Time.unscaledDeltaTime) >= HoldToStop)
+                {
+                    timeHeld = -1f;
+                    World.Stopped = !World.Stopped;
+                    said = World.Stopped ? "time stands still" : "time runs again";
+                    sayUntil = Time.unscaledTime + 2.5f;
+                    saveAt = Time.unscaledTime;
+                }
+                if (timeHeld >= 0f && keys.tKey.wasReleasedThisFrame)
+                {
+                    timeHeld = -1f;
+                    clock.Next(World);
+                    saveAt = Time.unscaledTime + SaveAfter + DayClock.GlideSeconds;
+                }
+            }
+            clock.Tick(World, Time.deltaTime);
+            Atmosphere.Day(World.Hour);
+        }
+
+        /// <summary>Close one's eyes in the bed and wake at seven.</summary>
+        public void GoToSleep()
+        {
+            sleeping = 0f;
+            woken = false;
+        }
+
+        private void Sleep()
+        {
+            sleeping += Time.deltaTime;
+            if (!woken && sleeping >= FallAsleep)
+            {
+                woken = true;
+                clock.Sleep(World);
+                saveAt = Time.unscaledTime;
+            }
+            if (sleeping >= FallAsleep + Wake) sleeping = -1f;
+            view.transform.SetPositionAndRotation(Walker.Eye, Quaternion.Euler(Walker.Pitch, Walker.Yaw, 0));
         }
 
         private void Flew(Vector3 from)
@@ -125,7 +179,9 @@ namespace Wildbrush.Studio
             Keyboard keys = Keyboard.current;
             Mouse mouse = Mouse.current;
             if (keys != null && keys.hKey.wasPressedThisFrame) help = !help;
+            Time_(keys);
             if (Moving) Travel(keys);
+            else if (sleeping >= 0f) Sleep();
             else if (Walker != null) Walk(keys, mouse);
             else Paint(keys, mouse);
 
@@ -141,11 +197,12 @@ namespace Wildbrush.Studio
             if (low) life.Tick(World, focus.x, focus.y, focus.z, Mathf.Min(Time.deltaTime, .05f));
             View.Live(life, focus, low);
             Hint(Time.unscaledDeltaTime);
-            sounds.Tick(Time.deltaTime, focus, low ? Walker.Yaw : Orbit.Yaw, Walker, life, 0f);
+            sounds.Tick(Time.deltaTime, focus, low ? Walker.Yaw : Orbit.Yaw, Walker, life, Atmosphere.Night);
             creatures.Show(low);
             if (low)
             {
                 float step = Mathf.Min(Time.deltaTime, .05f);
+                Herd.Hour = World.Hour;
                 Herd.Tick(focus, step);
                 creatures.Tick(focus, step);
             }
@@ -361,7 +418,7 @@ namespace Wildbrush.Studio
                 return;
             }
             Walker.Tick(keys, mouse, Time.deltaTime);
-            if (keys != null && keys.eKey.wasPressedThisFrame) Walker.Act();
+            if (keys != null && keys.eKey.wasPressedThisFrame && Walker.Act()) GoToSleep();
             view.transform.SetPositionAndRotation(Walker.Eye, Quaternion.Euler(Walker.Pitch, Walker.Yaw, 0));
             view.fieldOfView = WalkField;
             // Up in the air the fog draws back, so the forest below is still there.
@@ -383,6 +440,8 @@ namespace Wildbrush.Studio
         {
             Cabin cabin = default;
             Spot? spot = Walker != null && !Moving ? Walker.Looking(out cabin) : null;
+            bool abed = Walker != null && Walker.Abed && sleeping < 0f;
+            if (abed) hint = "E  sleep until morning";
             if (spot.HasValue)
             {
                 CabinState state = life.Of(cabin);
@@ -390,17 +449,30 @@ namespace Wildbrush.Studio
                 {
                     case Use.Door: hint = state.Door.Wanted ? "E  close the door" : "E  open the door"; break;
                     case Use.Armchair: hint = "E  sit by the fire"; break;
-                    case Use.Bed: hint = "E  sit on the bed"; break;
+                    case Use.Bed: hint = "E  lie down"; break;
                     case Use.Lamp: hint = state.LampOn[spot.Value.Which] ? "E  lamp off" : "E  lamp on"; break;
                     case Use.Fire: hint = "E  add a log"; break;
                 }
             }
-            hintShown = Mathf.MoveTowards(hintShown, spot.HasValue ? 1f : 0f, delta * 3f);
+            hintShown = Mathf.MoveTowards(hintShown, spot.HasValue || abed ? 1f : 0f, delta * 3f);
         }
 
         private void OnGUI()
         {
             if (Walker == null && !Moving) toolbar.Draw(Tool);
+            if (Veil > 0f)
+            {
+                GUI.color = new Color(.02f, .02f, .06f, Veil);
+                GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+                GUI.color = Color.white;
+            }
+            if (!Quiet && Time.unscaledTime < sayUntil)
+            {
+                if (small == null) small = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
+                small.fontSize = Mathf.Max(12, Screen.height / 62);
+                small.normal.textColor = new Color(1f, .93f, .82f, Mathf.Clamp01(sayUntil - Time.unscaledTime));
+                GUI.Label(new Rect(0, Screen.height * .12f, Screen.width, small.fontSize * 2f), said, small);
+            }
             if (hintShown > 0f && !Quiet)
             {
                 var style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.Max(12, Screen.height / 62) };
@@ -415,9 +487,9 @@ namespace Wildbrush.Studio
             if (text == null || text.fontSize != size)
                 text = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = size };
             string line = Walker != null
-                ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  Tab paints  ·  M mute, - = volume  ·  H hide"
+                ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  Tab paints  ·  T time (hold stops)  ·  M mute, - = volume  ·  H hide"
                 : "drag paints  ·  [ ] size  ·  right-drag turns  ·  wheel zooms  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  "
-                    + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  M mute, - = volume  ·  H hide";
+                    + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  M mute, - = volume  ·  H hide";
             var at = new Rect(0, Walker != null ? Screen.height - size * 2.4f : size * .6f, Screen.width, size * 2f);
             text.normal.textColor = new Color(.08f, .05f, .12f, .55f);
             GUI.Label(new Rect(at.x + 1, at.y + 1, at.width, at.height), line, text);

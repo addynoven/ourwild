@@ -43,6 +43,9 @@ namespace Wildbrush.World
         public int Seed;
         /// <summary>Not part of the painting: undo leaves it alone and <see cref="SameAs"/> ignores it.</summary>
         public Departure? Left;
+        /// <summary>The time of day, 0 to 24, and whether the clock stands.</summary>
+        public float Hour = DayClock.Start;
+        public bool Stopped;
 
         public WorldData(int seed)
         {
@@ -94,6 +97,8 @@ namespace Wildbrush.World
             for (int i = 0; i < Layers; i++) Array.Copy(Maps[i], copy.Maps[i], Maps[i].Length);
             copy.Cabins.AddRange(Cabins);
             copy.Left = Left;
+            copy.Hour = Hour;
+            copy.Stopped = Stopped;
             return copy;
         }
 

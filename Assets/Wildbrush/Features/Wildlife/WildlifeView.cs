@@ -98,6 +98,8 @@ namespace Wildbrush.Wildlife
             }
             flockYaw += Mathf.Sin(clock * .07f) * 3f * dt;
             flockAt += forward * (6.5f * dt);
+            bool up = herd.Hour < 0f || (herd.Hour > 5.2f && herd.Hour < 20.2f);
+            if (flockRoot.gameObject.activeSelf != up) flockRoot.gameObject.SetActive(up);
             Quaternion turn = Quaternion.Euler(0, flockYaw, 0);
             for (int i = 0; i < FlockBirds; i++)
             {

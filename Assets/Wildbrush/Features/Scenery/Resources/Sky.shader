@@ -26,7 +26,23 @@ Shader "Wildbrush/Sky"
 
             float4 Frag(V i) : SV_Target
             {
-                return float4(SkyColor(normalize(i.dir)), 1);
+                float3 d = normalize(i.dir);
+                float3 c = SkyColor(d);
+                // Stars and the moon stand above the trees; the sun shows when it is up and clear of them.
+                if (_Night > .01 && d.y > .14)
+                {
+                    float2 at = float2(atan2(d.x, d.z) * 90., d.y * 150.);
+                    float h = Hash21(int2(floor(at)));
+                    float2 off = frac(at) - .5;
+                    float twinkle = .75 + .25 * sin(_Now * 1.7 + h * 80.);
+                    c += step(.975, h) * smoothstep(.34, .05, length(off)) * _Night * twinkle * smoothstep(.14, .3, d.y) * float3(.75, .8, .95);
+                }
+                float moon = dot(d, _MoonDisc.xyz);
+                c += (smoothstep(.99955, .9997, moon) * float3(.85, .88, .9) + pow(saturate(moon), 300.) * float3(.14, .18, .3)) * _MoonDisc.w;
+                float sun = dot(d, _SunDisc.xyz);
+                c = lerp(c, float3(1., .96, .82), smoothstep(.99945, .9996, sun) * _SunDisc.w);
+                c += pow(saturate(sun), 250.) * float3(.18, .13, .07) * _SunDisc.w;
+                return float4(c, 1);
             }
             ENDHLSL
         }

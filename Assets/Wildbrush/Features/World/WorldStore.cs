@@ -7,7 +7,7 @@ namespace Wildbrush.World
     public static class WorldStore
     {
         private const int Magic = 0x57494c44; // "WILD"
-        private const int Version = 2; // 2 added where the walker left
+        private const int Version = 3; // 2 added where the walker left, 3 the time of day
         private const int MostCabins = 4096;
 
         public static void Save(WorldData world, string path)
@@ -40,6 +40,8 @@ namespace Wildbrush.World
                     to.Write(d.Pitch);
                     to.Write(d.Flying);
                 }
+                to.Write(world.Hour);
+                to.Write(world.Stopped);
             }
             // Only a whole file replaces the old one.
             if (File.Exists(path)) File.Replace(fresh, path, null);
@@ -76,6 +78,12 @@ namespace Wildbrush.World
                             X = from.ReadSingle(), Y = from.ReadSingle(), Z = from.ReadSingle(),
                             Yaw = from.ReadSingle(), Pitch = from.ReadSingle(), Flying = from.ReadBoolean()
                         };
+                    if (version >= 3)
+                    {
+                        float hour = from.ReadSingle();
+                        world.Hour = hour >= 0f && hour < 24f ? hour : DayClock.Start;
+                        world.Stopped = from.ReadBoolean();
+                    }
                     return world;
                 }
                 // Mono reports a broken or cut off stream as a plain IOException.

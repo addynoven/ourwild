@@ -10,7 +10,7 @@ namespace Wildbrush.App
     /// <summary>
     /// Starts the game. <c>-look [-shot file]</c> shows the fixed test scene of the approved picture;
     /// <c>-tour folder</c> plays the game by itself, with pictures and frame times; <c>-world file</c>
-    /// saves somewhere else.
+    /// saves somewhere else; <c>-time hour</c> starts with the clock standing at that hour.
     /// </summary>
     internal sealed class Bootstrap : MonoBehaviour
     {
@@ -55,6 +55,12 @@ namespace Wildbrush.App
             // The scripted play starts from an empty meadow every time, not from what its last run left.
             if (scripted != null) File.Delete(save);
             StudioScreen studio = StudioScreen.Open(kit, camera, Path.GetFullPath(save), scripted == null);
+            string hour = Argument("-time");
+            if (hour != null && float.TryParse(hour, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float at))
+            {
+                studio.World.Hour = Wildbrush.World.DayClock.Wrap(at);
+                studio.World.Stopped = true;
+            }
             if (tour != null) Tour.Start(studio, camera, Path.GetFullPath(tour));
             else if (stills != null) Stills.Start(studio, camera, Path.GetFullPath(stills));
         }

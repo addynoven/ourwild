@@ -7,6 +7,10 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
 float _Now, _FogStart, _FogDensity, _SunPatch, _NearShade;
+// The time of day: set from the one palette (World/Day.cs) by Atmosphere.
+float4 _SkyLo0, _SkyLo1, _SkyMi0, _SkyMi1, _SkyHi0, _SkyHi1, _Mist0, _Mist1, _Halo, _SunGlow, _LandTint, _LandLift;
+float4 _SunWay, _LightDir, _SunDisc, _MoonDisc;
+float _Night, _Lamplight, _Haze;
 float4 _ShadeRect; // xy = corner, z = 1 / size
 TEXTURE2D(_ShadeMap);
 SAMPLER(sampler_ShadeMap);
@@ -30,12 +34,12 @@ float ns(float2 p)
 
 float fb(float2 p) { return ns(p) * .5 + ns(p * 2.03 + 7.) * .27 + ns(p * 4.1 + 3.) * .15 + ns(p * 8.3) * .08; }
 
-// One early evening all round. How far a direction is from the sun: -0.9 looking at it, +0.9
+// One time of day all round. How far a direction is from the sun: -0.9 looking at it, +0.9
 // looking away, changing slowly over the whole circle so no view ever splits in two.
 float AirX(float3 d)
 {
     float flat = length(d.xz);
-    float c = dot(d.xz / max(flat, 1e-4), float2(-.39, .92)); // the sun stands ahead, a little left
+    float c = dot(d.xz / max(flat, 1e-4), _SunWay.xy);
     // Straight up there is no direction left to tell apart.
     return -.9 * c * saturate(flat * 1.5);
 }
@@ -44,16 +48,16 @@ float AirX(float3 d)
 float3 AirAt(float x, float y)
 {
     float a = smoothstep(-1.3, 1.25, x);
-    float3 lo = lerp(float3(.98, .71, .61), float3(.62, .70, .75), a);
-    float3 mi = lerp(float3(.99, .82, .68), float3(.68, .75, .79), a);
-    float3 hi = lerp(float3(.74, .58, .72), float3(.39, .49, .68), a);
+    float3 lo = lerp(_SkyLo0.rgb, _SkyLo1.rgb, a);
+    float3 mi = lerp(_SkyMi0.rgb, _SkyMi1.rgb, a);
+    float3 hi = lerp(_SkyHi0.rgb, _SkyHi1.rgb, a);
     float3 c = lerp(lo, mi, smoothstep(0., .14, y));
     c = lerp(c, hi, smoothstep(.10, .66, y));
     float away = saturate((x + .9) / 1.8);
     float g = exp(-away * 20. - (y - .15) * (y - .15) * 18.);
     float halo = exp(-away * 4.5 - y * y * 7.);
-    c = lerp(c, float3(1., .82, .66), halo * .34);
-    return lerp(c, float3(1., .94, .78), g * .85);
+    c = lerp(c, _Halo.rgb, halo * .34);
+    return lerp(c, _SunGlow.rgb, g * _SunGlow.a);
 }
 
 float3 Air(float3 d) { return AirAt(AirX(d), d.y); }
@@ -70,7 +74,7 @@ SAMPLER(sampler_Ridge0); // repeats sideways, clamps up and down, as the picture
 // How high the eye is, 0 to 1, as far as the backdrop cares.
 float Lifted() { return saturate((_WorldSpaceCameraPos.y - 6.) / 18.); }
 
-float3 MistTint(float x) { return lerp(float3(.98, .84, .76), float3(.68, .86, .89), smoothstep(-.8, .7, x)); }
+float3 MistTint(float x) { return lerp(_Mist0.rgb, _Mist1.rgb, smoothstep(-.8, .7, x)); }
 
 // A far treeline. Solid all the way down; it thins into the mist by the height of the view ray
 // alone, so it never ends in an edge, whatever height the eye is at.
@@ -102,7 +106,7 @@ float3 SkyColor(float3 d)
     if (d.y > .12)
     {
         float k = smoothstep(.52, .72, fb(float2(d.x * 2.2 + d.z * .9 + d.y * 1.5 + _Now * .004, d.y * 11.))) * smoothstep(.12, .3, d.y);
-        c = lerp(c, lerp(float3(1., .86, .76), float3(.74, .84, .87), smoothstep(-.8, .7, x)), k * .55);
+        c = lerp(c, MistTint(x) * float3(1.03, 1.01, .99), k * .55);
     }
     c = Treeline(c, d, _Ridge2, 235., 130., .24, .43, float2(.01, .26));
     c = Treeline(c, d, _Ridge1, 160., 78., .36, .18, float2(.0, .22));
@@ -110,7 +114,14 @@ float3 SkyColor(float3 d)
     return lerp(c, lerp(Air(float3(d.x, .02, d.z)), MistTint(x), .25), smoothstep(.05, -.04, d.y + .065 * Lifted()) * .8);
 }
 
-float3 Fogged(float3 c, float3 w)
+// What the light of this hour does to the colour of a thing.
+float3 Lit(float3 c)
+{
+    c = lerp(c, dot(c, float3(.3, .55, .15)), _LandTint.a);
+    return c * _LandTint.rgb + _LandLift.rgb;
+}
+
+float3 Hazed(float3 c, float3 w)
 {
     float3 v = w - _WorldSpaceCameraPos;
     float d = length(v);
@@ -119,7 +130,7 @@ float3 Fogged(float3 c, float3 w)
     // The last of the land always dissolves, so the world never shows an edge.
     f = max(f, smoothstep(225., 318., length(w.xz)));
     float far = d - (_FogStart - 7.);
-    float l = exp(-max(w.y + .6, 0.) * .30) * smoothstep(10., 46., far) * .62;
+    float l = exp(-max(w.y + .6, 0.) * .30) * smoothstep(10., 46., far) * min(.62 * _Haze, .9);
     float x = AirX(v);
     float3 a = AirAt(x, max(v.y, 0.) * .7 + .02);
     float3 deep = lerp(a * float3(.80, .66, .80), a * float3(.50, .76, .94), smoothstep(-.8, .7, x));
@@ -129,6 +140,8 @@ float3 Fogged(float3 c, float3 w)
     c = lerp(c, k, f);
     return lerp(c, lerp(a, MistTint(x), .25), l * (1. - f * .4) * (1. - smoothstep(.75, 1., f)));
 }
+
+float3 Fogged(float3 c, float3 w) { return Hazed(Lit(c), w); }
 
 // The foreground sinks into blue shade: the darkest thing in the picture is what is nearest.
 float3 Foreground(float3 c, float3 w)
@@ -176,7 +189,8 @@ float3 GroundColor(float2 world)
 float3 RowMist(float3 c, float3 w, float amount)
 {
     float drift = smoothstep(.48, .78, ns(w.xz * .045 + _Now * .012));
-    float3 mist = lerp(float3(.78, .62, .64), float3(.52, .66, .74), smoothstep(-.8, .7, AirX(normalize(w - _WorldSpaceCameraPos))));
+    float x = AirX(normalize(w - _WorldSpaceCameraPos));
+    float3 mist = MistTint(x) * lerp(float3(.8, .74, .84), float3(.765, .767, .83), smoothstep(-.8, .7, x));
     return lerp(c, mist, drift * amount * .5 * Above());
 }
 

@@ -25,6 +25,7 @@ Shader "Wildbrush/Indoor"
             TEXTURE2D_ARRAY(_Pictures);
             SAMPLER(sampler_Pictures);
             float _Lamp0, _Lamp1, _Flare;
+            float4 _WindowLight;
             float4 _Foot[16];   // x0, x1, z0, z1 of furniture
             float4 _FootUp[16]; // x: the floor each stands on
             float _FootCount;
@@ -74,7 +75,7 @@ Shader "Wildbrush/Indoor"
                 float flicker = .9 + .14 * ns(float2(_Now * 5.3, .5)) + .07 * sin(_Now * 13.1) - .07;
 
                 float3 L = lerp(float3(.27, .22, .30), float3(.42, .35, .40), n.y * .5 + .5);
-                float3 dusk = float3(.56, .62, .86);
+                float3 dusk = _WindowLight.rgb;
                 L += Light(p, n, float3(-1.95, 1.7, -1.55), dusk, 1.1) * .75;
                 L += Light(p, n, float3(1.95, 1.7, -1.55), dusk, 1.1) * .75;
                 L += Light(p, n, float3(0, 4.2, -1.5), dusk, .8) * .8 * (1. - under);

@@ -33,7 +33,10 @@ Shader "Wildbrush/Window"
             {
                 // Lit from outside; from inside the room it is clear glass onto the real forest.
                 clip(dot(i.n, _WorldSpaceCameraPos - i.w));
-                return float4(Fogged(SAMPLE_TEXTURE2D(_Picture, sampler_Picture, i.uv).rgb, i.w), 1);
+                float3 pane = SAMPLE_TEXTURE2D(_Picture, sampler_Picture, i.uv).rgb;
+                // After dark the lamps inside show through.
+                float3 warm = float3(1., .66, .30) * (.55 + .8 * dot(pane, float3(.3, .55, .15)));
+                return float4(Hazed(lerp(Lit(pane), warm, _Lamplight * .9), i.w), 1);
             }
             ENDHLSL
         }

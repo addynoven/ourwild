@@ -46,9 +46,12 @@ namespace Wildbrush.Scenery
             kit.Mist = Wisps(t.Soft, BlendMode.OneMinusSrcAlpha, 1.6f, false);
             kit.Mist.SetFloat("_Air", 1);
             kit.Smoke = Wisps(t.Soft, BlendMode.OneMinusSrcAlpha, 1.6f, false);
+            kit.Smoke.SetFloat("_Lit", 1);
             kit.Glow = Wisps(t.Soft, BlendMode.One, 0, false);
             kit.Speck = Wisps(t.Soft, BlendMode.One, .45f, false);
             kit.Ray = Wisps(t.Ray, BlendMode.One, .25f, true);
+            kit.Ray.SetFloat("_Daytime", 1);
+            kit.Speck.SetFloat("_Daytime", 1);
             kit.Indoor = Make("Indoor");
             Texture2DArray painted = RoomPaint.Paint();
             kit.Indoor.SetTexture("_Pictures", painted);

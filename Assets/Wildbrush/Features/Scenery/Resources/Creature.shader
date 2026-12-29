@@ -39,7 +39,7 @@ Shader "Wildbrush/Creature"
                 if (dot(n, view) < 0) n = -n;
                 float3 t = SAMPLE_TEXTURE2D_ARRAY(_Pictures, sampler_Pictures, i.uv.xy, (int)(i.uv.z + .5)).rgb;
                 float3 c = i.color.rgb * t * 1.6 * (.85 + .3 * fb(i.p.xz * 17. + i.p.y * 13.));
-                float3 sun = normalize(float3(-.75, .5, .25));
+                float3 sun = _LightDir.xyz;
                 float3 L = lerp(float3(.30, .32, .48), float3(.62, .66, .80), n.y * .5 + .5)
                            + float3(1., .66, .44) * smoothstep(-.1, .7, dot(n, sun)) * .75;
                 L += float3(1., .62, .40) * pow(1. - saturate(dot(n, view)), 3.) * .45 * saturate(n.y * .5 + .6);

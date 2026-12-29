@@ -65,6 +65,25 @@ namespace Wildbrush.Wildlife
         private readonly List<Plant> trees = new List<Plant>();
         private float lookFor;
 
+        /// <summary>The time of day; below zero means everyone is about.</summary>
+        public float Hour = -1f;
+
+        /// <summary>Who is up and about at this hour.</summary>
+        public static bool Awake(Kind kind, float hour)
+        {
+            if (hour < 0f) return true;
+            switch (kind)
+            {
+                case Kind.Deer: return (hour >= 4.8f && hour < 8.8f) || (hour >= 16.5f && hour < 20.5f);
+                case Kind.Songbird: return hour >= 4.8f && hour < 19.6f;
+                case Kind.Butterfly: return hour >= 7.5f && hour < 18.8f;
+                case Kind.Squirrel: return hour >= 5.5f && hour < 19.5f;
+                case Kind.Owl: return hour >= 19.5f || hour < 5f;
+                case Kind.Firefly: return hour >= 16.5f || hour < 4.8f;
+                default: return true;
+            }
+        }
+
         public Herd(WorldData world, int seed)
         {
             this.world = world;
@@ -139,7 +158,9 @@ namespace Wildbrush.Wildlife
                 a.Age += dt;
                 Act(a, walker, dt);
                 Vector2 gap = new Vector2(a.At.x - walker.x, a.At.z - walker.z);
-                if (a.Gone || gap.sqrMagnitude > Far * Far || !StillHome(a)) Animals.RemoveAt(i);
+                // Those whose hours are over go when one is not right beside them.
+                bool over = !Awake(a.Kind, Hour) && (gap.sqrMagnitude > 225f || a.Kind == Kind.Butterfly || a.Kind == Kind.Firefly);
+                if (a.Gone || over || gap.sqrMagnitude > Far * Far || !StillHome(a)) Animals.RemoveAt(i);
             }
         }
 
@@ -161,7 +182,7 @@ namespace Wildbrush.Wildlife
                 foreach (Animal a in Animals)
                     if (a.Kind == want.kind)
                         have++;
-                for (int attempt = 0; attempt < 6 && have < want.most; attempt++)
+                for (int attempt = 0; attempt < 6 && have < want.most && Awake(want.kind, Hour); attempt++)
                 {
                     float angle = Range(0, 6.2832f), far = Range(want.near, want.far);
                     float x = walker.x + Mathf.Sin(angle) * far, z = walker.z + Mathf.Cos(angle) * far;
