@@ -38,7 +38,7 @@ namespace Wildbrush.App
             Directory.CreateDirectory(folder);
             Application.runInBackground = true;
             QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = -1;
+            Application.targetFrameRate = Step; // no more than needed: the PC is a live server and runs hot
             Time.captureDeltaTime = 1f / Step;
             Scripted.TakeOver();
             studio.Quiet = true;
@@ -81,12 +81,50 @@ namespace Wildbrush.App
         private void Put(float x, float z, float yaw, float pitch) =>
             studio.Walker.Put(new Vector3(x, Mathf.Max(studio.World.Height(x, z), WorldData.WaterLevel), z), yaw, pitch, false);
 
+        /// <summary>The sliders, the single plants, a cliff from near and farther, and the high-water line.</summary>
+        private IEnumerator Extra(float shore)
+        {
+            WorldData world = studio.World;
+            studio.Hand = null;
+            studio.Orbit.Place(0f, 45f, 60f, new Vector3(0, 0, -6));
+            studio.Take(Tool.Raise);
+            studio.Quiet = false;
+            yield return Picture("extra-1-sliders-raise");
+            studio.Quiet = true;
+
+            foreach ((ThingKind kind, int sort, float x, float z) in new[]
+                     {
+                         (ThingKind.Tree, 1, -9f, 2f), (ThingKind.Tree, 2, -2f, 3f), (ThingKind.Bush, 0, 3f, -3f),
+                         (ThingKind.Plant, 1, -1f, -6f)
+                     })
+            {
+                Planting.SetSort(kind, sort);
+                studio.Draw(Tool.Place(kind), 4f, new Vector2(x, z), true);
+                studio.Lift();
+            }
+            studio.Take(Tool.Forest);
+            studio.StepIn(true);
+            yield return Wait(2.6f);
+            Put(-2f, -14f, 0f, -8f);
+            yield return Picture("extra-2-plants");
+            Put(-4f, 50f, 0f, -12f);
+            yield return Picture("extra-3-cliff-15m");
+            Put(-4f, 61f, 0f, -18f);
+            yield return Picture("extra-4-cliff-4m");
+            float line = shore;
+            while (line < 100f && world.Shore(line, -5f) < -2.5f) line += .25f;
+            Put(line, -5f, 8f, 14f);
+            yield return Picture("extra-5-high-water");
+        }
+
         private IEnumerator Tower()
         {
             WorldData world = studio.World;
             world.Stopped = true;
             world.Hour = 17f;
-            yield return Wait(1f);
+            // The bay opens on foot, and the toolbar is the painter's.
+            studio.StepOut();
+            yield return Wait(3f);
             yield return Picture("toolbar-0-closed");
             for (int g = 0; g < Tool.Groups.Count; g++)
             {
@@ -163,6 +201,11 @@ namespace Wildbrush.App
             studio.Draw(Tool.Place(ThingKind.Lighthouse), 8f, new Vector2(56f, 46f), true);
             studio.Lift();
             studio.ShowWorld();
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-extra") >= 0)
+            {
+                yield return Extra(shore);
+                yield break;
+            }
 
             studio.Orbit.Place(20f, 40f, 90f, new Vector3(14, 0, 8));
             studio.Hand = null;

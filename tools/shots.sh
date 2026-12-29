@@ -1,25 +1,26 @@
 #!/usr/bin/env bash
 # Always the same twelve pictures of a Linux build, and one sheet of them. Silent, and off the screen.
 #   tools/shots.sh Builds/next /tmp/shots-next
-# TOWER=1 adds the toolbar and the bay's lighthouse, inside and out (toolbar-*, tower-*, not on the sheet).
+# TOWER=1 adds the toolbar and the bay lighthouse, inside and out, and a few close views (toolbar-*, tower-*,
+# extra-*, not on the sheet). The game is held to four threads and 30 frames a second.
 set -eu
 [ $# -eq 2 ] || { echo "usage: shots.sh <build folder> <picture folder>" >&2; exit 2; }
 game="$(readlink -f "$1")/Wildbrush.x86_64"
 [ -x "$game" ] || { echo "shots: no game at $game" >&2; exit 2; }
 mkdir -p "$2"
 out="$(readlink -f "$2")"
-rm -f "$out"/[01][0-9]-*.png "$out"/tower-*.png "$out"/toolbar-*.png "$out/sheet.jpg"
+rm -f "$out"/[01][0-9]-*.png "$out"/tower-*.png "$out"/toolbar-*.png "$out"/extra-*.png "$out/sheet.jpg"
 
 # No sound server to talk to, and the game mutes itself as well. gamescope draws into memory, no window.
 run() {
   PULSE_SERVER=/dev/null PIPEWIRE_REMOTE=/dev/null SDL_AUDIODRIVER=dummy \
-    nice -n 10 timeout 180 gamescope --backend headless -W 1600 -H 900 -w 1600 -h 900 -- \
+    taskset -c 0-3 nice -n 10 timeout 240 gamescope --backend headless -W 1600 -H 900 -w 1600 -h 900 -- \
     "$game" -screen-fullscreen 0 -screen-width 1600 -screen-height 900 -logFile "$out/$1.log" -shots "$out" $2 \
     </dev/null >"$out/$1-gamescope.log" 2>&1 || echo "shots: the $1 run did not end cleanly, see $out/$1.log" >&2
 }
 run coast ""
 run bay -bay
-if [ -n "${TOWER:-}" ]; then run tower "-bay -tower"; fi
+if [ -n "${TOWER:-}" ]; then run tower "-bay -tower"; run extra -extra; fi
 
 count=$(find "$out" -maxdepth 1 -name '[01][0-9]-*.png' | wc -l)
 ffmpeg -nostdin -loglevel error -y -pattern_type glob -i "$out/[01][0-9]-*.png" \

@@ -29,7 +29,8 @@ town game and copied from it.
 ## Code
 
 The sea follows ideas from Shadeland (MIT, Copyright (c) 2026 Shikhar), https://github.com/xikhar/shadeland: the distance field to the shore,
-the foam lines, the net of light on the bottom, the rings on the water and the painted rock of cliffs. It is written anew for
+the foam lines, the net of light on the bottom, the rings on the water and the painted rock of cliffs
+(rock-shapes.js, rocks.js, cliffs.js, terrain.js). It is written anew for
 Unity and much simpler than the original.
 
 Shadeland's licence: permission is hereby granted, free of charge, to any person obtaining a copy of that software to deal in it without restriction, provided that the copyright notice above and this permission notice are included in all copies or substantial portions of it. It is provided "as is", without warranty of any kind.

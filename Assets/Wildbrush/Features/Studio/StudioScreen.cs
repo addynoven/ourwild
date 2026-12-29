@@ -162,7 +162,11 @@ namespace Wildbrush.Studio
         }
 
         /// <summary>Take a tool in hand without painting (the pictures of the toolbar).</summary>
-        public void Take(Tool tool) => Tool = tool;
+        public void Take(Tool tool)
+        {
+            Tool = tool;
+            Settle(); // its sliders
+        }
 
         public void Lift()
         {
