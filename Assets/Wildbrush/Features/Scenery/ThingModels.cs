@@ -320,8 +320,8 @@ namespace Wildbrush.Scenery
             }
 
             // Under the lens's feet the lamp room's floor, open over the stair.
-            Band(m, 0, 360, 0f, Plan.Top - .22f, Plan.StairIn, Plan.Top - .22f, dark, Vector3.down);
-            Band(m, Plan.TopHoleTo, Plan.TopHoleFrom + 360f, Plan.StairIn, Plan.Top - .22f, Plan.In, Plan.Top - .22f, dark, Vector3.down);
+            Band(m, 0, 360, 0f, Plan.Top - .12f, Plan.StairIn, Plan.Top - .12f, dark, Vector3.down);
+            Band(m, Plan.TopHoleTo, Plan.TopHoleFrom + 360f, Plan.StairIn, Plan.Top - .12f, Plan.In, Plan.Top - .12f, dark, Vector3.down);
 
             // The lamp room's frame: uprights, two rails, and the lintel over the door.
             float glass = (Plan.In + Plan.Glass) / 2;

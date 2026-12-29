@@ -134,5 +134,25 @@ namespace Wildbrush.Tests
                 if (s.Y > Plan.Ground + .5f)
                     Assert.That(Plan.CeilingAt(s.X, s.Y, s.Z) - s.Y, Is.GreaterThan(1.25f), $"at {Plan.AngleOf(s.X, s.Z)}, {s.Y}, {Out(s)}");
         }
+
+        [Test]
+        public void ABoatStopsBesideTheJettyAndNotInIt()
+        {
+            var world = new WorldData(7);
+            var brush = new Painting(world);
+            foreach (float x in new[] { 45f, 90f, 135f })
+            {
+                brush.Begin(Tool.Sea, 30f, x, -90f);
+                brush.Extend(x, 90f);
+                brush.End();
+            }
+            // The door and the jetty face west, to the shore.
+            var tower = new Thing { Kind = ThingKind.Lighthouse, X = 60f, Z = 0f, Yaw = 90f };
+            world.Things.Add(tower);
+            var beside = Plan.ToWorld(tower, 1.7f, -7f);
+            var across = Plan.ToWorld(tower, 0f, -7f);
+            Assert.That(Things.Floats(world, beside.x, beside.z, tower.Yaw), Is.True, "beside it");
+            Assert.That(Things.Floats(world, across.x, across.z, tower.Yaw), Is.False, "in it");
+        }
     }
 }

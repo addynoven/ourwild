@@ -187,7 +187,7 @@ float3 SeaFoamColor(float thick)
 // line shows between them. under: metres inside the water's edge.
 float3 SeaFilm(float3 wetSand, float3 sky, float2 p, float under, float graze, float d)
 {
-    float3 c = lerp(wetSand, lerp(float3(.56, .72, .70), sky, .25 + .45 * graze), saturate(.18 + under * .22) * .8);
+    float3 c = lerp(wetSand, lerp(float3(.55, .66, .68), sky, .25 + .45 * graze), saturate(.18 + under * .22) * .8);
     return c + CausticsAt(p, .1 + saturate(under * .2) * .3, d) * .55;
 }
 
@@ -243,10 +243,12 @@ float3 SwashOver(float3 c, float3 w, float shore)
     float there = smoothstep(-.1, .1, under);
     c *= 1. - .14 * foam.x * (1. - there);
     c = lerp(c, SeaFoamColor(foam.y), saturate(foam.x * there) * .92);
-    // What the last wave left: a broken line of drying bubbles at its highest reach.
-    float line0 = coord + run1;
-    float bubbles = smoothstep(.09, .02, abs(line0)) * smoothstep(.55, .75, ns(p * 7.)) * smoothstep(.45, .7, x) * (1. - Above());
-    return lerp(c, float3(.97, .95, .93), bubbles * .7);
+    // What the last wave left near its highest reach: here and there a soft rest of foam, torn into
+    // pieces, fading as the sand drinks it.
+    float line0 = coord + run1 + (ns(p * 1.3 + k * 5.1) - .5) * .7;
+    float rest = smoothstep(.45, .0, abs(line0)) * smoothstep(.56, .80, ns(p * .55 + float2(k * 3.3, k * 1.7)))
+        * smoothstep(.40, .68, fb(p * 3.4 + k)) * smoothstep(.40, .55, x) * (1. - smoothstep(.55, 1., x)) * (1. - Above());
+    return lerp(c, float3(.90, .90, .93), rest * .55);
 }
 
 #endif

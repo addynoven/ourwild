@@ -62,21 +62,6 @@ Shader "Wildbrush/Ground"
                 if (_HasSea > .5)
                 {
                     float shore = Shore(i.w.xz);
-                    if (shore > -5. && i.w.y < .4)
-                    {
-                        // Each wave runs up the sand, leaves it dark and wet, and draws back.
-                        float2 q = i.w.xz;
-                        float inland = -shore + .9 * (fb(q * .6) - .5);
-                        float turn = _Now * .6 + ns(q * .08) * 7.;
-                        float reach = .9 + 1.3 * pow(.5 + .5 * sin(turn), 1.5);
-                        c = lerp(c, c * float3(.86, .82, .93), smoothstep(4.6, .9, inland) * .7);
-                        float film = smoothstep(reach, reach - .5, inland);
-                        c = lerp(c, lerp(float3(.80, .74, .66), AirAt(AirX(normalize(i.w - _WorldSpaceCameraPos)), .1), .3), film * .6);
-                        float lace = smoothstep(.22, .6, fb(q * 3.1 + float2(0, sin(turn) * .7)));
-                        float edge = smoothstep(.34, .04, abs(inland - reach)) * (.45 + .55 * lace);
-                        float behind = smoothstep(reach, reach - 1.1, inland) * smoothstep(.55, .75, fb(q * 4.3 - turn * .2)) * .7;
-                        c = lerp(c, float3(1., .96, .94), saturate(edge + behind * film) * .9);
-                    }
                     c = SwashOver(CausticsOver(c, i.w, shore), i.w, shore);
                 }
                 return float4(Fogged(Foreground(c, i.w), i.w), 1);

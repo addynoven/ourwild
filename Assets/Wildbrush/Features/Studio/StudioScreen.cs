@@ -35,6 +35,7 @@ namespace Wildbrush.Studio
         private readonly CabinLife life = new CabinLife();
         private Painting brush;
         private WildlifeView creatures;
+        private SeaLifeView sea;
         private StudioSounds sounds;
         /// <summary>The film's hand on the brush, and its feet: null when a player plays.</summary>
         public Vector3? Hand { get; set; }
@@ -94,6 +95,7 @@ namespace Wildbrush.Studio
             Herd = new Herd(World, World.Seed);
             creatures = new WildlifeView(kit, World, Herd);
             creatures.Show(false);
+            sea = new SeaLifeView(kit);
             Frame();
             View.Finish(Orbit.Target, view, false);
             WebPage.OnHide(gameObject.name);
@@ -158,6 +160,9 @@ namespace Wildbrush.Studio
             Hand = new Vector3(at.x, Mathf.Max(World.Height(at.x, at.y), 0f), at.y);
             Stroke(began ? brush.Begin(tool, radius, at.x, at.y) : brush.Extend(at.x, at.y), began);
         }
+
+        /// <summary>Take a tool in hand without painting (the pictures of the toolbar).</summary>
+        public void Take(Tool tool) => Tool = tool;
 
         public void Lift()
         {
@@ -260,12 +265,21 @@ namespace Wildbrush.Studio
             Hint(Time.unscaledDeltaTime);
             sounds.Tick(Time.deltaTime, focus, low ? Walker.Yaw : Orbit.Yaw, Walker, life, Atmosphere.Night);
             creatures.Show(low);
+            sea.Show(low);
             if (low)
             {
                 float step = Mathf.Min(Time.deltaTime, .05f);
                 Herd.Hour = World.Hour;
                 Herd.Tick(focus, step);
                 creatures.Tick(focus, step);
+                Vector3? boat = null;
+                if (Walker.Rowing > 0)
+                {
+                    Thing rowed = World.Things[Walker.Rowing - 1];
+                    boat = new Vector3(rowed.X, WorldData.WaterLevel, rowed.Z);
+                }
+                Vector3? call = sea.Tick(World, focus, boat, Herd.Hour, step, Scenery.Quality.Step);
+                if (call.HasValue) sounds.Gull(call.Value, focus, Walker.Yaw);
             }
             if (saveAt >= 0f && Time.unscaledTime >= saveAt && !brush.Stroking) Save();
         }
@@ -540,7 +554,7 @@ namespace Wildbrush.Studio
             else Walker.Tick(keys, mouse, Time.deltaTime);
             if (keys != null && keys.eKey.wasPressedThisFrame) PressE();
             view.transform.SetPositionAndRotation(Walker.Eye, Quaternion.Euler(Walker.Pitch, Walker.Yaw, 0));
-            view.fieldOfView = WalkField;
+            view.fieldOfView = WalkField * Walker.Zoom;
             // Up in the air the fog draws back, so the forest below is still there.
             Vector3 at = Walker.Position;
             float height = at.y - Mathf.Max(World.Height(at.x, at.z), WorldData.WaterLevel);

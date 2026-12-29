@@ -1,4 +1,5 @@
 #if !UNITY_WEBGL || UNITY_EDITOR
+using System;
 using System.Collections;
 using System.IO;
 using UnityEngine;
@@ -11,6 +12,7 @@ namespace Wildbrush.App
     /// The same pictures of every build: <c>-shots folder</c> paints a fixed coast and takes eleven of
     /// them, with <c>-bay</c> it takes the one of Lighthouse Bay. Silent; never touches a saved world.
     /// Keep names, seeds and spots as they are, or builds can no longer be compared.
+    /// With <c>-bay -tower</c> it takes pictures of the bay's toolbar and lighthouse instead, inside and out.
     /// </summary>
     internal sealed class Shots : MonoBehaviour
     {
@@ -42,7 +44,8 @@ namespace Wildbrush.App
             studio.Quiet = true;
             yield return Wait(2f);
             while (studio.Moving) yield return null;
-            if (studio.World.Things.Count > 0)
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-tower") >= 0) yield return Tower();
+            else if (studio.World.Things.Count > 0)
             {
                 studio.World.Stopped = true;
                 studio.World.Hour = 17f;
@@ -77,6 +80,67 @@ namespace Wildbrush.App
 
         private void Put(float x, float z, float yaw, float pitch) =>
             studio.Walker.Put(new Vector3(x, Mathf.Max(studio.World.Height(x, z), WorldData.WaterLevel), z), yaw, pitch, false);
+
+        private IEnumerator Tower()
+        {
+            WorldData world = studio.World;
+            world.Stopped = true;
+            world.Hour = 17f;
+            yield return Wait(1f);
+            yield return Picture("toolbar-0-closed");
+            for (int g = 0; g < Tool.Groups.Count; g++)
+            {
+                studio.Take(Tool.Groups[g].tools[0]);
+                yield return Picture("toolbar-" + (g + 1) + "-" + Tool.Groups[g].name);
+            }
+            studio.Take(Tool.Place(ThingKind.Lighthouse));
+            yield return Picture("toolbar-4-built");
+            studio.Take(Tool.Forest);
+
+            studio.StepIn(true);
+            yield return Wait(2.6f);
+            Thing tower = default;
+            foreach (Thing thing in world.Things)
+                if (thing.Kind == ThingKind.Lighthouse) tower = thing;
+            float low = LighthousePlan.Base(world, tower);
+
+            var out_ = Local(330f, 24f, 0f);
+            var spot = LighthousePlan.ToWorld(tower, out_.x, out_.z);
+            float towards = Mathf.Atan2(tower.X - spot.x, tower.Z - spot.z) * Mathf.Rad2Deg;
+            foreach ((string name, float hour) in new[] { ("tower-1-sea-evening", 19f), ("tower-2-sea-night", 23.5f) })
+            {
+                world.Hour = hour;
+                studio.Walker.Put(new Vector3(spot.x, low + 2f, spot.z), towards, -14f, true);
+                yield return Picture(name);
+            }
+
+            world.Hour = 17f;
+            const float ground = LighthousePlan.Ground, room = LighthousePlan.Room, top = LighthousePlan.Top;
+            float turned = 180f, step = LighthousePlan.Stair1Y(turned), round = LighthousePlan.Stair1From + turned;
+            yield return Inside("tower-3-ground-room", tower, low, Local(0f, 1.5f, ground), Local(150f, 1.8f, ground + .7f));
+            yield return Inside("tower-4-stairs", tower, low, Local(round, LighthousePlan.Walkline, step),
+                Local(round + 70f, LighthousePlan.Walkline, step + 2f));
+            yield return Inside("tower-5-round-room", tower, low, Local(10f, 1f, room), Local(140f, 1.8f, room + .7f));
+            yield return Inside("tower-6-lamp-room", tower, low, Local(90f, 1.8f, top), Local(270f, .4f, top + 1.4f));
+            yield return Inside("tower-7-balcony-bay", tower, low, Local(0f, 2.9f, top), Local(0f, 34f, 2f));
+        }
+
+        private static Vector3 Local(float angle, float out_, float y)
+        {
+            var at = LighthousePlan.At(angle, out_);
+            return new Vector3(at.x, y, at.z);
+        }
+
+        /// <summary>Stand at one point of the tower, in its own space, and look at another.</summary>
+        private IEnumerator Inside(string name, Thing tower, float low, Vector3 feet, Vector3 at)
+        {
+            var spot = LighthousePlan.ToWorld(tower, feet.x, feet.z);
+            Vector3 way = at - (feet + Vector3.up * 1.6f);
+            float yaw = tower.Yaw + Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg;
+            float pitch = -Mathf.Atan2(way.y, new Vector2(way.x, way.z).magnitude) * Mathf.Rad2Deg;
+            studio.Walker.Put(new Vector3(spot.x, low + feet.y, spot.z), yaw, pitch, false);
+            yield return Picture(name);
+        }
 
         private IEnumerator Coast()
         {

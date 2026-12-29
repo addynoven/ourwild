@@ -170,6 +170,7 @@ namespace Wildbrush.Explore
             if (Sitting(controls, dt)) return;
             Vector2 stick = controls.Stick;
             bool space = controls.Space, pressed = controls.SpacePressed, shift = controls.Shift, sink = controls.Sink, fly = controls.Fly;
+            if (Enclosed && !pilot.Flying) pressed = fly = false;
 
             bool wasFlying = pilot.Flying;
             Jump jump = Motion.Step(ref pilot, grounded, space, pressed, shift, fly, dt);
