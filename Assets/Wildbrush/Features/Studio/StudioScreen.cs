@@ -96,6 +96,7 @@ namespace Wildbrush.Studio
             creatures = new WildlifeView(kit, World, Herd);
             creatures.Show(false);
             sea = new SeaLifeView(kit);
+            Spray.Struck += Struck;
             Frame();
             View.Finish(Orbit.Target, view, false);
             WebPage.OnHide(gameObject.name);
@@ -289,6 +290,14 @@ namespace Wildbrush.Studio
             }
             if (saveAt >= 0f && Time.unscaledTime >= saveAt && !brush.Stroking) Save();
         }
+
+        private void Struck(Vector3 from, float strength)
+        {
+            bool low = Walker != null;
+            sounds.Wave(from, strength, low ? Walker.Position : Orbit.Target, low ? Walker.Yaw : Orbit.Yaw);
+        }
+
+        private void OnDestroy() => Spray.Struck -= Struck;
 
         /// <summary>Rings where the walker wades, the boat and its oars dip, and ducks paddle.</summary>
         private void Ripples()

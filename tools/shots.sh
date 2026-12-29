@@ -2,14 +2,14 @@
 # Always the same twelve pictures of a Linux build, and one sheet of them. Silent, and off the screen.
 #   tools/shots.sh Builds/next /tmp/shots-next
 # TOWER=1 adds the toolbar and the bay lighthouse, inside and out, and a few close views (toolbar-*, tower-*,
-# extra-*, not on the sheet). The game is held to four threads and 30 frames a second.
+# extra-*, life-*, not on the sheet). The game is held to four threads and 30 frames a second.
 set -eu
 [ $# -eq 2 ] || { echo "usage: shots.sh <build folder> <picture folder>" >&2; exit 2; }
 game="$(readlink -f "$1")/Wildbrush.x86_64"
 [ -x "$game" ] || { echo "shots: no game at $game" >&2; exit 2; }
 mkdir -p "$2"
 out="$(readlink -f "$2")"
-rm -f "$out"/[01][0-9]-*.png "$out"/tower-*.png "$out"/toolbar-*.png "$out"/extra-*.png "$out/sheet.jpg"
+rm -f "$out"/[01][0-9]-*.png "$out"/tower-*.png "$out"/toolbar-*.png "$out"/extra-*.png "$out"/life-*.png "$out/sheet.jpg"
 
 # No sound server to talk to, and the game mutes itself as well. gamescope draws into memory, no window.
 run() {
@@ -20,7 +20,7 @@ run() {
 }
 run coast ""
 run bay -bay
-if [ -n "${TOWER:-}" ]; then run tower "-bay -tower"; run extra -extra; fi
+if [ -n "${TOWER:-}" ]; then run tower "-bay -tower"; run extra -extra; run life "-bay -life"; fi
 
 count=$(find "$out" -maxdepth 1 -name '[01][0-9]-*.png' | wc -l)
 ffmpeg -nostdin -loglevel error -y -pattern_type glob -i "$out/[01][0-9]-*.png" \

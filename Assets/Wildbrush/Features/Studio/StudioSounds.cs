@@ -26,7 +26,8 @@ namespace Wildbrush.Studio
         private readonly AudioLowPassFilter forestTone, riverTone, fireTone;
         private readonly AudioSource sea;
         private readonly AudioLowPassFilter seaTone;
-        private readonly AudioClip[] birds, creaks, gulls, oars;
+        private readonly AudioClip[] birds, creaks, gulls, oars, waves;
+        private float waved;
         private float seaFar = 100f, nextGull = 4f, lastStroke;
         private Vector3 seaWay;
         private readonly AudioClip doorOpen, doorClose, wings, owl, dig, stone, bigSwitch;
@@ -49,6 +50,7 @@ namespace Wildbrush.Studio
             sea = Loop("sea_loop", out seaTone);
             gulls = Clips("gull_1", "gull_2", "gull_3");
             oars = Clips("oar_1", "oar_2");
+            waves = Clips("waves_rock_1", "waves_rock_2", "waves_rock_3");
             fire = Loop("fire_loop", out fireTone);
             crickets = Loop("crickets_loop", out _);
             birds = Clips("bird_1", "bird_2", "bird_3", "bird_4");
@@ -135,6 +137,17 @@ namespace Wildbrush.Studio
             float far = Mathf.Clamp01(to.magnitude / 50f);
             mix.Play(gulls[random.Next(gulls.Length)], Mathf.Lerp(.24f, .06f, far), Between(.92f, 1.08f), Side(to, yaw) * .8f,
                 Soundscape.Layer.Nature, Mathf.Max(far * .6f, indoors * .9f));
+        }
+
+        /// <summary>A wave that has just struck rock, heard if it is near; strength 0 to 1.</summary>
+        public void Wave(Vector3 from, float strength, Vector3 at, float yaw)
+        {
+            Vector3 to = from - at;
+            float far = Mathf.Clamp01(to.magnitude / 45f);
+            if (far >= 1f || Time.time - waved < 1.4f) return;
+            waved = Time.time;
+            mix.Play(waves[random.Next(waves.Length)], Mathf.Lerp(.3f, .03f, far) * (.4f + .6f * strength),
+                Between(.92f, 1.08f), Side(to, yaw) * .7f, Soundscape.Layer.Nature, Mathf.Max(far * .7f, indoors * .9f));
         }
 
         /// <summary>The big switch of a great light nearby, when it is thrown by hand.</summary>

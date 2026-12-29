@@ -9,7 +9,9 @@ page="${1%%\?*}"; query=""; [ "$page" != "$1" ] && query="?${1#*\?}"
 
 out="$2"; width="${3:-1280}"; height="${4:-720}"
 if [ -n "$query" ]; then query="$query&w=$width&h=$height"; else query="?w=$width&h=$height"; fi
-work="$(mktemp -d /tmp/wblook.XXXXXX)"
+# Not in /tmp: that is memory on this PC.
+mkdir -p /storage/tmp-wildbrush
+work="$(mktemp -d /storage/tmp-wildbrush/wblook.XXXXXX)"
 trap 'rm -rf "$work"' EXIT
 
 # The binary itself, not the google-chrome-stable wrapper: that one adds the user's own flags.

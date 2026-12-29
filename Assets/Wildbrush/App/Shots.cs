@@ -45,6 +45,7 @@ namespace Wildbrush.App
             yield return Wait(2f);
             while (studio.Moving) yield return null;
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-tower") >= 0) yield return Tower();
+            else if (Array.IndexOf(Environment.GetCommandLineArgs(), "-life") >= 0) yield return Life();
             else if (studio.World.Things.Count > 0)
             {
                 studio.World.Stopped = true;
@@ -115,6 +116,69 @@ namespace Wildbrush.App
             while (line < 100f && world.Shore(line, -5f) < -2.5f) line += .25f;
             Put(line, -5f, 8f, 14f);
             yield return Picture("extra-5-high-water");
+        }
+
+        /// <summary>Gulls, fish off the pier and spray on a sea stack, in the bay.</summary>
+        private IEnumerator Life()
+        {
+            WorldData world = studio.World;
+            world.Stopped = true;
+            world.Hour = 17f;
+            yield return Wait(6f); // the gulls come flying in
+            yield return Picture("life-1-gulls-from-the-bay");
+            studio.StepOut();
+            yield return Wait(3f);
+            studio.Orbit.Place(20f, 45f, 90f, new Vector3(0, 0, 20));
+            yield return Picture("life-2-gulls-from-above");
+
+            Thing pier = default;
+            foreach (Thing thing in world.Things)
+                if (thing.Kind == ThingKind.Pier) pier = thing;
+            Things.Way(pier.Yaw, out float wx, out float wz);
+            float endX = pier.X + wx * (pier.Length - .6f), endZ = pier.Z + wz * (pier.Length - .6f);
+
+            // A sea stack in deep enough water off the end of the pier, to one side.
+            float rockX = 0f, rockZ = 0f;
+            bool stands = false;
+            for (float out_ = 6f; out_ < 30f && !stands; out_ += 2f)
+            for (float side = 8f; side < 24f && !stands; side += 4f)
+            {
+                rockX = endX + wx * out_ + wz * side;
+                rockZ = endZ + wz * out_ - wx * side;
+                int before = world.Things.Count;
+                studio.Draw(Tool.Place(ThingKind.SeaStack), 4f, new Vector2(rockX, rockZ), true);
+                studio.Lift();
+                stands = world.Things.Count > before;
+            }
+            Debug.Log("shots: sea stack " + (stands ? "placed" : "found no place"));
+            studio.Take(Tool.Forest);
+
+            studio.StepIn(true);
+            yield return Wait(2.6f);
+            studio.Walker.Put(new Vector3(endX, Things.DeckHeight, endZ), pier.Yaw, 32f, false);
+            yield return Wait(4f);
+            yield return Picture("life-3-fish-from-the-pier");
+
+            float towards = Mathf.Atan2(rockX - endX, rockZ - endZ) * Mathf.Rad2Deg;
+            studio.Walker.Put(new Vector3(endX, Things.DeckHeight, endZ), towards, -2f, false);
+            for (int i = 1; i <= 3; i++)
+            {
+                yield return Wait(1.7f);
+                yield return Picture("life-4-spray-" + i);
+            }
+
+            // What the spray costs, for two short stretches without the frame limit.
+            GameObject spray = GameObject.Find("Spray");
+            Application.targetFrameRate = -1;
+            foreach (bool on in new[] { true, false })
+            {
+                if (spray != null) spray.SetActive(on);
+                yield return Wait(.5f);
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                yield return Wait(4f);
+                Debug.Log($"shots: spray {(on ? "on" : "off")}, {watch.Elapsed.TotalMilliseconds / (4f * Step):0.00} ms a frame");
+            }
+            Application.targetFrameRate = Step;
         }
 
         private IEnumerator Tower()
