@@ -61,6 +61,15 @@ namespace Wildbrush.World
             else File.Move(fresh, path);
         }
 
+        /// <summary>Was this file written by a later game than this one?</summary>
+        public static bool IsNewer(string path)
+        {
+            using (var file = File.OpenRead(path))
+            using (var zip = new GZipStream(file, CompressionMode.Decompress))
+            using (var from = new BinaryReader(zip))
+                return from.ReadInt32() == Magic && from.ReadInt32() > Version;
+        }
+
         /// <summary>Null if there is no file. Throws <see cref="InvalidDataException"/> if it is not a world.</summary>
         public static WorldData Load(string path)
         {

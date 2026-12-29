@@ -39,6 +39,15 @@ read by `BrushFile.Read`, which names each mistake. `BrushFile.Write` shows one 
 `Tests/EditMode/FrozenWorldTests.cs` holds sample worlds from before the recipes: every height, plant and rock
 must stay where it was.
 
+## Sharing
+
+`server/` is a small Cloudflare Worker (see its README: limits, checks, deploy steps).
+In the game, `Features/Studio/ShareBridge.cs` hands files to the page and `share.js` in the web template
+does the rest: the Share box, a visit by `?w=<id>`, "Make it mine", the photo of `P`. The player's own
+world is put aside as `world.before.wild` when another one takes its place.
+The server's address is one constant in the template's `index.html`; a game served from localhost uses
+`http://127.0.0.1:8787`.
+
 ## Building and checking
 
 Build: menu `Wildbrush > Build Web` (to `Builds/web`, serve it with any web server) or `Wildbrush > Build Linux`

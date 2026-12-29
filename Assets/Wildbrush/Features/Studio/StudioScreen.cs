@@ -11,13 +11,14 @@ using Wildbrush.World;
 namespace Wildbrush.Studio
 {
     /// <summary>Painting from above, the glide down, walking, and back: wires pointer to world to picture.</summary>
-    public sealed class StudioScreen : MonoBehaviour
+    public sealed partial class StudioScreen : MonoBehaviour
     {
         private const float DownTime = 2f, UpTime = 1.4f;
         private const float RebuildEvery = .08f, WalkField = 60f;
         // A closing tab gives no time to write: in a browser what is painted is kept at once.
         private static readonly float RememberEvery = WebPage.InBrowser ? 4f : 10f, SaveAfter = WebPage.InBrowser ? 0f : 1.5f;
 
+        private static readonly string PhotoHelp = WebPage.InBrowser ? "  ·  P photo" : "";
         public WorldData World { get; private set; }
         public CabinLife Life => life;
         public Herd Herd { get; private set; }
@@ -63,12 +64,16 @@ namespace Wildbrush.Studio
         /// <summary>No words on screen (the film).</summary>
         public bool Quiet { get; set; }
 
-        public static StudioScreen Open(Kit kit, Camera camera, string savePath, bool rememberVolume = true)
+        public static StudioScreen Open(Kit kit, Camera camera, string savePath, bool rememberVolume = true,
+            WorldData visiting = null)
         {
             var studio = new GameObject("Studio").AddComponent<StudioScreen>();
+            studio.visit = visiting;
+            studio.Visiting = visiting != null;
             studio.Begin(kit, camera, savePath);
             studio.sounds = new StudioSounds(studio.World, rememberVolume);
             studio.Herd.Flushed += studio.Flew;
+            if (studio.Visiting) studio.StepIn();
             return studio;
         }
 
@@ -78,7 +83,7 @@ namespace Wildbrush.Studio
             view.nearClipPlane = .1f;
             view.farClipPlane = 1500f;
             savePath = path;
-            World = LoadOrNew();
+            World = visit ?? LoadOrNew();
             brush = new Painting(World);
             View = new WorldView(kit, World);
             Orbit = new OrbitCamera(camera);
@@ -191,6 +196,7 @@ namespace Wildbrush.Studio
         private void Save()
         {
             saveAt = -1f;
+            if (Visiting || Frozen) return;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(savePath));
@@ -268,7 +274,7 @@ namespace Wildbrush.Studio
             else if (mouse != null) ReadMouse(mouse);
             Orbit.Tick(Time.deltaTime);
             Frame();
-            if (aim.HasValue) ring.Show(World, aim.Value, Tool == Tool.Cabin ? 3.5f : Radius, .0022f * Orbit.Distance);
+            if (aim.HasValue && !Shutter) ring.Show(World, aim.Value, Tool == Tool.Cabin ? 3.5f : Radius, .0022f * Orbit.Distance);
             else ring.Hide();
         }
 
@@ -455,7 +461,7 @@ namespace Wildbrush.Studio
 
         private void Walk(Keyboard keys, Mouse mouse)
         {
-            if (keys != null && keys.tabKey.wasPressedThisFrame)
+            if (keys != null && keys.tabKey.wasPressedThisFrame && !Visiting)
             {
                 StepOut();
                 return;
@@ -531,9 +537,9 @@ namespace Wildbrush.Studio
             if (text == null || text.fontSize != size)
                 text = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = size };
             string line = Walker != null
-                ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  Tab paints  ·  T time (hold stops)  ·  M mute, - = volume  ·  H hide"
+                ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  " + (Visiting ? "" : "Tab paints  ·  ") + "T time (hold stops)  ·  M mute, - = volume" + PhotoHelp + "  ·  H hide"
                 : "drag paints  ·  [ ] size  ·  right-drag turns  ·  wheel zooms  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  "
-                    + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  M mute, - = volume  ·  H hide";
+                    + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  M mute, - = volume" + PhotoHelp + "  ·  H hide";
             var at = new Rect(0, Walker != null ? Screen.height - size * 2.4f : size * .6f, Screen.width, size * 2f);
             text.normal.textColor = new Color(.08f, .05f, .12f, .55f);
             GUI.Label(new Rect(at.x + 1, at.y + 1, at.width, at.height), line, text);

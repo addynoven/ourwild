@@ -55,6 +55,8 @@ namespace Wildbrush.App
             settle = 1f;
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
                 pipeline.renderScale = Steps[step].scale;
+            // A visited world opens late, after the page has fetched it.
+            if (studio == null) studio = FindAnyObjectByType<StudioScreen>();
             if (studio != null) studio.View.GrassFar = Steps[step].grass;
             Debug.Log($"pace: step {step}, render scale {Steps[step].scale}, grass {Steps[step].grass}");
         }

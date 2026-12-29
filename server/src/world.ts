@@ -1,0 +1,163 @@
+// The reader of Assets/Wildbrush/Features/World/WorldStore.cs, ported: it walks a whole world file
+// and refuses anything the game would not have written. When the game's format gets a new version,
+// this file must learn it before the new game is published.
+
+export const MAGIC = 0x57494c44; // "WILD"
+export const NEWEST = 4;
+const SIZE = 384;
+const HALF = SIZE / 2;
+const CELLS = SIZE * SIZE;
+const LAYERS = 2;
+const TILE_CELLS = 32 * 32;
+const TILES = (SIZE / 32) ** 2;
+const MOST_PAINTED = 16;
+const LONGEST_RECIPE = 8192 * 4;
+const MOST_CABINS = 4096;
+/** A little more than the largest world the format allows: 16 full brushes and 4096 cabins. */
+export const MOST_UNPACKED = 3 * 1024 * 1024;
+
+export type WorldProblem = "broken" | "newer" | "too-big";
+
+export class BadWorld extends Error {
+  constructor(public readonly problem: WorldProblem, what: string) {
+    super(what);
+  }
+}
+
+/** Unpacks a gzip file, stopping as soon as it grows past the limit. */
+export async function unpack(packed: Uint8Array, most: number = MOST_UNPACKED): Promise<Uint8Array> {
+  const stream = new Response(packed).body!.pipeThrough(new DecompressionStream("gzip"));
+  const reader = stream.getReader();
+  const parts: Uint8Array[] = [];
+  let length = 0;
+  for (;;) {
+    let step: ReadableStreamReadResult<Uint8Array>;
+    try {
+      step = await reader.read();
+    } catch {
+      throw new BadWorld("broken", "not a whole gzip file");
+    }
+    if (step.done) break;
+    length += step.value.byteLength;
+    if (length > most) {
+      await reader.cancel().catch(() => {});
+      throw new BadWorld("too-big", "unpacks to too much");
+    }
+    parts.push(step.value);
+  }
+  const all = new Uint8Array(length);
+  let at = 0;
+  for (const part of parts) {
+    all.set(part, at);
+    at += part.byteLength;
+  }
+  return all;
+}
+
+class Cursor {
+  private at = 0;
+  private readonly view: DataView;
+
+  constructor(private readonly data: Uint8Array) {
+    this.view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  }
+
+  private take(count: number): number {
+    if (count < 0 || this.at + count > this.data.byteLength) throw new BadWorld("broken", "cut short");
+    const from = this.at;
+    this.at += count;
+    return from;
+  }
+
+  int(): number {
+    return this.view.getInt32(this.take(4), true);
+  }
+
+  float(least: number, most: number): number {
+    const value = this.view.getFloat32(this.take(4), true);
+    // Also refuses NaN and the infinities.
+    if (!(value >= least && value <= most)) throw new BadWorld("broken", "a number is out of bounds");
+    return value;
+  }
+
+  byte(): number {
+    return this.data[this.take(1)];
+  }
+
+  skip(count: number): void {
+    this.take(count);
+  }
+
+  count(most: number): number {
+    const value = this.int();
+    if (value < 0 || value > most) throw new BadWorld("broken", "a count is out of bounds");
+    return value;
+  }
+
+  text(): string {
+    const length = this.count(LONGEST_RECIPE);
+    const from = this.take(length);
+    return new TextDecoder().decode(this.data.subarray(from, from + length));
+  }
+
+  get done(): boolean {
+    return this.at === this.data.byteLength;
+  }
+}
+
+export interface WorldSummary {
+  version: number;
+  brushes: number;
+  cabins: number;
+}
+
+/** Reads an unpacked world to its end, or throws <see BadWorld>. */
+export function parse(data: Uint8Array): WorldSummary {
+  const from = new Cursor(data);
+  if (from.int() !== MAGIC) throw new BadWorld("broken", "not a world");
+  const version = from.int();
+  if (version > NEWEST) throw new BadWorld("newer", "made with a newer version");
+  if (version < 1 || from.int() !== SIZE) throw new BadWorld("broken", "not a world");
+  from.int(); // seed
+  from.skip(LAYERS * CELLS);
+  let brushes = 0;
+  if (version >= 4) {
+    brushes = from.count(MOST_PAINTED);
+    const seen = new Set<string>();
+    for (let n = 0; n < brushes; n++) {
+      const id = from.text();
+      from.text(); // the recipe: the game reads it itself and leaves out one it cannot
+      if (seen.has(id)) throw new BadWorld("broken", "a brush is there twice");
+      seen.add(id);
+      const tiles = from.count(TILES);
+      for (let i = 0; i < tiles; i++) {
+        if (from.byte() >= TILES) throw new BadWorld("broken", "a bad tile");
+        from.skip(TILE_CELLS);
+      }
+    }
+  } else from.skip(3 * CELLS);
+  const cabins = from.count(MOST_CABINS);
+  for (let i = 0; i < cabins; i++) {
+    from.float(-HALF, HALF);
+    from.float(-HALF, HALF);
+    from.float(-360, 360);
+  }
+  if (version >= 2 && from.byte() !== 0) {
+    from.float(-HALF, HALF); // x
+    from.float(-100, 1000); // y
+    from.float(-HALF, HALF); // z
+    from.float(-1e7, 1e7); // yaw: it keeps counting as one turns
+    from.float(-90, 90); // pitch
+    from.byte();
+  }
+  if (version >= 3) {
+    from.float(0, 24);
+    from.byte();
+  }
+  if (!from.done) throw new BadWorld("broken", "there is more after the end");
+  return { version, brushes, cabins };
+}
+
+export async function check(packed: Uint8Array): Promise<WorldSummary> {
+  return parse(await unpack(packed));
+}

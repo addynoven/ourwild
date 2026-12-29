@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace Wildbrush.Studio
 {
     /// <summary>The web page around the game. Every call does nothing outside a browser.</summary>
-    public static class WebPage
+    public static partial class WebPage
     {
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] private static extern void WildProgress(float done);

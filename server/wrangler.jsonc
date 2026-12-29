@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wildbrush-share",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // No request logs: they would hold addresses.
+  "observability": { "enabled": false },
+  // The two ids are filled in when the server is set up (README.md). Local runs need none.
+  "kv_namespaces": [{ "binding": "WORLDS", "id": "3471ff2d62904677b8784e3b459485cf" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "wildbrush", "database_id": "e2da37b3-d688-48f9-bf18-81bddd0c4ed0" }],
+  "ratelimits": [
+    { "name": "LIMIT_WRITE", "namespace_id": "7301", "simple": { "limit": 20, "period": 60 } },
+    { "name": "LIMIT_COUNT", "namespace_id": "7303", "simple": { "limit": 60, "period": 60 } },
+    { "name": "LIMIT_READ", "namespace_id": "7302", "simple": { "limit": 120, "period": 60 } }
+  ],
+  "vars": {
+    "ALLOWED_ORIGINS": "https://addynoven.github.io",
+    "DAILY_SHARES": "30"
+  }
+}
