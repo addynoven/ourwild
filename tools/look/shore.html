@@ -1,0 +1,94 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>body{margin:0;overflow:hidden}</style>
+<body>
+<script type="module">
+// A small sample shore: sea on the left, sand, a cliff on the right, a few rocks. Copy this page and
+// change one part; keep the air and fog so it looks like the game.
+import { show } from './look.js';
+
+show({
+  chunks: ['core/chunks.js'],
+  textures: true,
+  eye: [1, 2.6, -7],
+  at: [.5, 1.2, 6],
+  frag: `
+#include <noise>
+#include <air>
+uniform vec3 _Forward, _Right, _Up;
+uniform vec2 _Lens;
+in vec2 vUv;
+out vec4 o;
+
+float shoreX(float z) { return -2.5 + 1.4 * sin(z * .21) + .5 * sin(z * .63); }
+float cliffFoot(float z) { return 6. + 1.5 * sin(z * .17 + 1.); }
+float ground(vec2 p) {
+  float inland = p.x - shoreX(p.y);
+  float h = clamp(inland * .12, -1.6, .9) + .06 * fb(p * .9);
+  float wall = smoothstep(0., 1.2, p.x - cliffFoot(p.y) + (ns(p * .8) - .5) * 1.3) * smoothstep(2., 7., p.y);
+  return h + wall * (5. + 1.2 * fb(p * .25));
+}
+float rock(vec3 w, vec3 c, vec3 r) {
+  float d = (length((w - c) / r) - 1.) * min(r.x, min(r.y, r.z));
+  return d + (fb(w.xz * 2.4 + w.y * 1.7) - .5) * .28;
+}
+float rocks(vec3 w) {
+  float d = rock(w, vec3(-2.2, .1, 2.), vec3(1.1, .8, .9));
+  d = min(d, rock(w, vec3(-.8, .1, 3.), vec3(.6, .45, .6)));
+  d = min(d, rock(w, vec3(-5., .0, 9.), vec3(1.5, 1.8, 1.4)));
+  return min(d, rock(w, vec3(4.6, .8, 4.5), vec3(1., .7, .9)));
+}
+vec2 solid(vec3 w) {
+  float g = (w.y - ground(w.xz)) * .42, r = rocks(w);
+  return r < g ? vec2(r, 1.) : vec2(g, 0.);
+}
+vec3 normalAt(vec3 w) {
+  vec2 e = vec2(.025, 0);
+  return normalize(vec3(solid(w + e.xyy).x - solid(w - e.xyy).x, solid(w + e.yxy).x - solid(w - e.yxy).x,
+                        solid(w + e.yyx).x - solid(w - e.yyx).x));
+}
+vec3 paint(vec3 w, float kind) {
+  vec3 n = normalAt(w);
+  float sun = max(dot(n, _LightDir), 0.), sky = n.y * .5 + .5;
+  vec3 light = mix(vec3(.62, .60, .80), vec3(.92, .94, 1.), sky) + vec3(.55, .36, .20) * sun;
+  vec3 c;
+  if (kind < .5 && n.y > .7) {
+    vec2 p = vec2(w.x, -w.z);
+    c = mix(vec3(.62, .48, .46), vec3(.93, .73, .54), smoothstep(.25, .7, fb(p * vec2(.35, .9) + 3.)));
+    c *= 1. + (dabsAt(p, 3.).x - .5) * .14;
+    c = mix(c, c * vec3(.72, .66, .74), smoothstep(.16, .02, w.y));
+    if (w.y > 3.) c = mix(vec3(.13, .33, .30), vec3(.30, .38, .22), fb(w.xz * .55));
+  } else {
+    float beds = ns(vec2((w.x + w.z) * .4, w.y * 4. + ns(w.xz * .5) * 2.));
+    c = mix(vec3(.30, .25, .34), vec3(.56, .47, .50), beds) * (.9 + .25 * noiseAt(w.xy + w.z, 2.).r);
+    c = mix(c, vec3(.16, .30, .27), smoothstep(.55, .9, n.y + fb(w.xz * 1.7) - .5) * .7);
+  }
+  return Fogged(Foreground(c * light, w), w);
+}
+vec3 sea(vec3 w, vec3 d) {
+  float depth = w.y - ground(w.xz);
+  float wave = fb(w.xz * vec2(.35, 1.1) + vec2(_Now * .15, fb(w.xz * .5) * 1.6));
+  vec3 mirrored = Air(vec3(d.x, abs(d.y) + .05 + wave * .18, d.z));
+  vec3 c = mix(vec3(.05, .33, .48), mirrored, .42 + .45 * pow(1. - abs(d.y), 3.));
+  c = mix(c, vec3(.45, .62, .60), smoothstep(.55, 0., depth) * .7);
+  float foam = smoothstep(.16, .02, depth + .08 * sin(_Now * 1.3 + depth * 20.) + (ns(w.xz * 5.) - .5) * .1);
+  return Fogged(mix(c, vec3(.92, .95, .95), foam), w);
+}
+void main() {
+  vec2 s = vUv * 2. - 1.;
+  vec3 d = normalize(_Forward + _Right * s.x * _Lens.x + _Up * s.y * _Lens.y);
+  float t = .1, kind = -1.;
+  float water = d.y < -.001 ? -_Eye.y / d.y : 1e5;
+  for (int i = 0; i < 220; i++) {
+    vec2 h = solid(_Eye + d * t);
+    if (h.x < .004 * t) { kind = h.y; break; }
+    t += h.x;
+    if (t > 90. || t > water) break;
+  }
+  vec3 c = SkyColor(d);
+  if (kind >= 0. && t < water) c = paint(_Eye + d * t, kind);
+  else if (water < 300.) c = sea(_Eye + d * water, d);
+  o = vec4(c, 1.);
+}`,
+});
+</script>
