@@ -1,6 +1,14 @@
 {
     "name": "Wildbrush.App",
     "rootNamespace": "Wildbrush.App",
-    "references": ["Wildbrush.Core", "Wildbrush.Scenery", "Wildbrush.Showcase"],
+    "references": [
+        "Wildbrush.Core",
+        "Wildbrush.World",
+        "Wildbrush.Scenery",
+        "Wildbrush.Showcase",
+        "Wildbrush.Studio",
+        "Wildbrush.Explore",
+        "Unity.InputSystem"
+    ],
     "autoReferenced": true
 }

@@ -1,0 +1,71 @@
+using System.IO;
+using System.IO.Compression;
+
+namespace Wildbrush.World
+{
+    /// <summary>One world in one small file.</summary>
+    public static class WorldStore
+    {
+        private const int Magic = 0x57494c44; // "WILD"
+        private const int Version = 1;
+        private const int MostCabins = 4096;
+
+        public static void Save(WorldData world, string path)
+        {
+            string fresh = path + ".new";
+            using (var file = File.Create(fresh))
+            using (var zip = new GZipStream(file, CompressionLevel.Fastest))
+            using (var to = new BinaryWriter(zip))
+            {
+                to.Write(Magic);
+                to.Write(Version);
+                to.Write(WorldData.Size);
+                to.Write(world.Seed);
+                foreach (byte[] map in world.Maps) to.Write(map);
+                to.Write(world.Cabins.Count);
+                foreach (Cabin c in world.Cabins)
+                {
+                    to.Write(c.X);
+                    to.Write(c.Z);
+                    to.Write(c.Yaw);
+                }
+            }
+            // Only a whole file replaces the old one.
+            if (File.Exists(path)) File.Replace(fresh, path, null);
+            else File.Move(fresh, path);
+        }
+
+        /// <summary>Null if there is no file. Throws <see cref="InvalidDataException"/> if it is not a world.</summary>
+        public static WorldData Load(string path)
+        {
+            if (!File.Exists(path)) return null;
+            using (var file = File.OpenRead(path))
+            using (var zip = new GZipStream(file, CompressionMode.Decompress))
+            using (var from = new BinaryReader(zip))
+            {
+                try
+                {
+                    if (from.ReadInt32() != Magic || from.ReadInt32() != Version || from.ReadInt32() != WorldData.Size)
+                        throw new InvalidDataException("Not a world of this version: " + path);
+                    var world = new WorldData(from.ReadInt32());
+                    foreach (byte[] map in world.Maps)
+                    {
+                        byte[] read = from.ReadBytes(map.Length);
+                        if (read.Length != map.Length) throw new InvalidDataException("World file is cut short: " + path);
+                        read.CopyTo(map, 0);
+                    }
+                    int cabins = from.ReadInt32();
+                    if (cabins < 0 || cabins > MostCabins) throw new InvalidDataException("Bad cabin count: " + path);
+                    for (int i = 0; i < cabins; i++)
+                        world.Cabins.Add(new Cabin { X = from.ReadSingle(), Z = from.ReadSingle(), Yaw = from.ReadSingle() });
+                    return world;
+                }
+                // Mono reports a broken or cut off stream as a plain IOException.
+                catch (IOException e) when (!(e is FileNotFoundException))
+                {
+                    throw new InvalidDataException("World file is broken: " + path, e);
+                }
+            }
+        }
+    }
+}

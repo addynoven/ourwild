@@ -31,6 +31,7 @@ namespace Wildbrush.Scenery
         {
             Shader.SetGlobalFloat("_FogStart", Mathf.Lerp(FogStart, distance * .75f, above));
             Shader.SetGlobalFloat("_FogDensity", Mathf.Lerp(FogDensity, FogDensity * .34f, above));
+            Shader.SetGlobalFloat("_NearShade", 1f - above); // the dark foreground belongs to the ground
         }
     }
 }

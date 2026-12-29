@@ -3,29 +3,57 @@ using System.Collections;
 using System.IO;
 using UnityEngine;
 using Wildbrush.Scenery;
+using Wildbrush.Studio;
 
 namespace Wildbrush.App
 {
+    /// <summary>
+    /// Starts the game. <c>-look [-shot file]</c> shows the fixed test scene of the approved picture;
+    /// <c>-tour folder</c> plays the game by itself, with pictures and frame times; <c>-world file</c>
+    /// saves somewhere else.
+    /// </summary>
     internal sealed class Bootstrap : MonoBehaviour
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void Start_() => new GameObject("App").AddComponent<Bootstrap>();
+        private static void Launch() => new GameObject("App").AddComponent<Bootstrap>();
+
+        private static string Argument(string name)
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            int at = Array.IndexOf(args, name);
+            return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+        }
 
         private IEnumerator Start()
         {
             var camera = Camera.main;
-            if (camera == null) camera = new GameObject("Camera") { tag = "MainCamera" }.AddComponent<Camera>();
+            if (camera == null)
+            {
+                camera = new GameObject("Camera") { tag = "MainCamera" }.AddComponent<Camera>();
+                camera.gameObject.AddComponent<AudioListener>();
+            }
             Kit kit = Kit.Make();
             Atmosphere.Build(camera);
-            Showcase.Showcase.Open(kit, camera);
 
-            string[] args = Environment.GetCommandLineArgs();
-            int at = Array.IndexOf(args, "-shot");
-            if (at < 0 || at + 1 >= args.Length) yield break;
-            Application.runInBackground = true;
-            if (Array.IndexOf(args, "-nofilter") >= 0) PaintedFilter.Off = true;
-            yield return Capture(camera, args[at + 1], 1600, 900);
-            Application.Quit();
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-look") >= 0)
+            {
+                Showcase.Showcase.Open(kit, camera);
+                string shot = Argument("-shot");
+                if (shot == null) yield break;
+                Application.runInBackground = true;
+                yield return Capture(camera, shot, 1600, 900);
+                Application.Quit();
+                yield break;
+            }
+
+            string tour = Argument("-tour");
+            string save = Argument("-world") ?? (tour != null
+                ? Path.Combine(tour, "tour.world")
+                : Path.Combine(Application.persistentDataPath, "world.wild"));
+            // The scripted play starts from an empty meadow every time, not from what its last run left.
+            if (tour != null) File.Delete(Path.Combine(tour, "tour.world"));
+            StudioScreen studio = StudioScreen.Open(kit, camera, Path.GetFullPath(save));
+            if (tour != null) Tour.Start(studio, camera, Path.GetFullPath(tour));
         }
 
         /// <summary>A picture of exactly this size, whatever the window is.</summary>

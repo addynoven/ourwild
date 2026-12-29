@@ -31,8 +31,21 @@ namespace Wildbrush.Scenery.Paint
                 for (int i = 0; i < 260; i++)
                 {
                     float t = i / 260f, w = 17 * Mathf.Pow(1 - t, .8f) + 1.5f;
-                    x.Rect(Tx(t) - w, Y(t) - 7, w * 2, 8, Mix(26, 28, 58, 40, 46, 76, r.Next()));
-                    if (r.Next() < .75f) x.Rect(Tx(t) - w, Y(t) - 6, w * r.Range(.25f, .7f), 6, Rgb(150, 96, 92, .55f));
+                    x.Rect(Tx(t) - w, Y(t) - 7, w * 2, 8, Mix(26, 28, 58, 40, 46, 76, .5f + .2f * Mathf.Sin(i * .23f) + r.Range(-.08f, .08f)));
+                    // The lit side wanders slowly; hard random steps read as brickwork from close by.
+                    float side = .45f + .14f * Mathf.Sin(i * .09f + seed) + r.Range(-.04f, .04f);
+                    x.Rect(Tx(t) - w, Y(t) - 7, w * side, 8, Rgb(150, 96, 92, .3f));
+                }
+            }
+
+            void Bark()
+            {
+                var grain = new Lcg(seed + 9);
+                for (int i = 0; i < 170; i++)
+                {
+                    float t = grain.Range(0, .82f), w = 17 * Mathf.Pow(1 - t, .8f) + 1.5f, at = grain.Range(-.85f, .85f) * w;
+                    float length = grain.Range(.008f, .028f);
+                    x.Line(V(Tx(t) + at, Y(t)), V(Tx(t + length) + at, Y(t + length)), grain.Range(1.4f, 2.8f), Rgb(20, 18, 40, .5f));
                 }
             }
 
@@ -89,6 +102,7 @@ namespace Wildbrush.Scenery.Paint
                 if (b.z < .45f)
                     Draw(b, 0);
             Trunk();
+            Bark();
             foreach (var b in boughs)
                 if (b.z >= .45f)
                     Draw(b, b.z > .72f ? 1 : 0);

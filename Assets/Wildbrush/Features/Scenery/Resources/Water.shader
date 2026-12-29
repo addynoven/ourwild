@@ -37,7 +37,7 @@ Shader "Wildbrush/Water"
                 c = lerp(c, float3(.06, .26, .42), smoothstep(.45, .62, fb(float2(f2.x * .55, f2.y * .12) + 4.)) * .45);
                 float foam = smoothstep(.57, .63, a) * smoothstep(.75, .66, a);
                 float near = d - (_FogStart - 7.);
-                c = lerp(c, float3(.80, .97, .95), foam * .55 * smoothstep(60., 8., near));
+                c = lerp(c, float3(.80, .97, .95), foam * .34 * smoothstep(60., 8., near));
                 c = lerp(c, float3(1., .86, .70), smoothstep(.6, .7, fb(f1 * float2(.7, 2.4) + 11.)) * .35 * smoothstep(.5, -.1, v.x));
                 return float4(Fogged(c, i.w), 1);
             }

@@ -1,0 +1,7 @@
+{
+    "name": "Wildbrush.World",
+    "rootNamespace": "Wildbrush.World",
+    "references": ["Wildbrush.Core"],
+    "autoReferenced": true,
+    "noEngineReferences": true
+}

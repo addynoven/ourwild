@@ -52,7 +52,7 @@ Shader "Wildbrush/Tree"
                 }
                 else
                 {
-                    a *= smoothstep(.35, .65, -view.y);
+                    a *= smoothstep(.68, .95, -view.y);
                     c *= lerp(.72, 1.15, smoothstep(.9, .1, i.uv.x + (1 - i.uv.y) * .3));
                 }
                 clip(a - .02);

@@ -1,44 +1,57 @@
-# World creator
+# Wildbrush
 
-Build a small world from above, then drop in and explore. Working title. Engine: Unity 6000.7.1f1 (URP).
+Paint a forest world from above, then step into it. No score, no timers, no enemies.
+Engine: Unity 6000.7.1f1 (URP). The look to match is `Reference/approved-look.jpg`.
 
-Play: `Builds/WorldCreator.x86_64` (double-click).
+Play: `Builds/Wildbrush.x86_64` (double-click). The world is saved on this PC by itself and comes
+back the next time.
 
-| Drawing | |
+| Painting | |
 |---|---|
-| drag | draw |
-| right-drag / middle-drag / wheel | turn / slide / zoom |
-| E | erase on and off |
+| drag | paint with the chosen tool |
+| 1 – 6 | hills, river or lake, forest, meadow and flowers, rocks, cabin (one click, one cabin) |
+| E | smooth or erase |
+| `[` `]` | brush size |
+| right-drag / wheel | turn / zoom |
+| middle-drag or WASD | slide |
 | Ctrl+Z / Ctrl+Y | undo / redo |
 | R | new seed |
-| Space | drop in at the pointer |
+| Space or Enter | step in where the ring is |
 | H | hide the help line |
 
 | Walking | |
 |---|---|
 | WASD or arrows, mouse | walk, look |
-| Space | jump; hold in the air to glide |
-| Tab | back to drawing |
-
-The sheet you draw on is the world plane most square-on to the view: from the side strokes go up,
-looking steeply down they spread flat.
+| Shift | run |
+| Space / Shift+Space | jump / high jump |
+| Space again in the air, or F | fly: Space rises, C or Ctrl sinks, F lands |
+| Tab | back to painting |
 
 ## Code
 
 ```
-Assets/WorldCreator/
-  App/                start-up only
-  Core/               hash, stroke, config (no Unity)
-  Features/Clay/      strokes into a distance field, undo (no Unity)
-  Features/Town/      lots, houses, roofs, bridges: the rules (no Unity)
-  Features/Scenery/   chunk meshes, shaders, sky, light
-  Features/Studio/    drawing screen, camera, help line, benchmark
-  Features/Explore/   the walker
+Assets/Wildbrush/
+  App/                start-up and the scripted play-through
+  Core/               hash, noise, what gets placed (no Unity)
+  Features/World/     the world as data, brush, undo, save, where things grow (no Unity)
+  Features/Scenery/   textures painted in code, meshes, shaders, sky, painted filter
+  Features/Showcase/  the fixed test scene for the look
+  Features/Land/      the painted world turned into what is on screen
+  Features/Studio/    painting screen, camera, brush ring, toolbar
+  Features/Explore/   walking and flying
   Tests/EditMode/
 ```
 
-The rules are ported from Cloud Town. Every decision is a hash of the seed and a name, so the same
-strokes and seed give the same town, and drawing elsewhere changes nothing already there.
+Every plant is a hash of the seed and its spot, so the same strokes and seed give the same world,
+and painting in one place changes nothing elsewhere.
 
-Build: menu `World Creator > Build Linux`. Frame times: run the build with `-benchmark <folder>`.
-The scene is empty on purpose; everything is made in code.
+## Building and checking
+
+Build: menu `Wildbrush > Build Linux`. The scene is empty on purpose; everything is made in code.
+
+The player takes these arguments:
+
+- `-look [-shot file.png]`: the fixed test scene, optionally saved as a picture.
+- `-tour folder`: plays itself from an empty meadow, checks each control, and writes pictures and
+  frame rates to the folder.
+- `-world file`: use another save file.

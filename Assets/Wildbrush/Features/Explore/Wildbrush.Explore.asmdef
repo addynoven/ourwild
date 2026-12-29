@@ -1,8 +1,6 @@
 {
     "name": "Wildbrush.Explore",
     "rootNamespace": "Wildbrush.Explore",
-    "references": [
-        "Unity.InputSystem"
-    ],
+    "references": ["Wildbrush.Core", "Wildbrush.World", "Unity.InputSystem"],
     "autoReferenced": true
 }

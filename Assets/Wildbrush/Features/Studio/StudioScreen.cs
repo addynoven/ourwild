@@ -1,0 +1,334 @@
+using System;
+using System.IO;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Wildbrush.Explore;
+using Wildbrush.Land;
+using Wildbrush.Scenery;
+using Wildbrush.World;
+
+namespace Wildbrush.Studio
+{
+    /// <summary>Painting from above, the glide down, walking, and back: wires pointer to world to picture.</summary>
+    public sealed class StudioScreen : MonoBehaviour
+    {
+        private const float DownTime = 2f, UpTime = 1.4f;
+        private const float RebuildEvery = .08f, SaveAfter = 1.5f, WalkField = 60f;
+
+        public WorldData World { get; private set; }
+        public WorldView View { get; private set; }
+        public OrbitCamera Orbit { get; private set; }
+        public Explorer Walker { get; private set; }
+        public Tool Tool { get; private set; } = Tool.Forest;
+        public float Radius { get; private set; } = 10f;
+        /// <summary>True while the camera is on its way down or up.</summary>
+        public bool Moving => travel >= 0f;
+
+        private Painting brush;
+        private BrushRing ring;
+        private Toolbar toolbar;
+        private Camera view;
+        private string savePath;
+        private Area changed;
+        private float lastRebuild, saveAt = -1f, travel = -1f;
+        private bool help = true, climbing;
+        private Vector3 fromPosition;
+        private Quaternion fromLook;
+        private float fromField;
+        private Vector3? aim;
+        private GUIStyle text;
+
+        public static StudioScreen Open(Kit kit, Camera camera, string savePath)
+        {
+            var studio = new GameObject("Studio").AddComponent<StudioScreen>();
+            studio.Begin(kit, camera, savePath);
+            return studio;
+        }
+
+        private void Begin(Kit kit, Camera camera, string path)
+        {
+            view = camera;
+            view.nearClipPlane = .1f;
+            view.farClipPlane = 1500f;
+            savePath = path;
+            World = LoadOrNew();
+            brush = new Painting(World);
+            View = new WorldView(kit, World);
+            Orbit = new OrbitCamera(camera);
+            ring = new BrushRing();
+            toolbar = new Toolbar();
+            Frame();
+            View.Finish(Orbit.Target, view, false);
+        }
+
+        private WorldData LoadOrNew()
+        {
+            try
+            {
+                WorldData saved = WorldStore.Load(savePath);
+                if (saved != null) return saved;
+            }
+            catch (Exception e) when (e is InvalidDataException || e is IOException)
+            {
+                // Keep the unreadable file aside, so that saving does not write over it.
+                string aside = savePath + ".unreadable";
+                Debug.LogWarning($"Could not read the saved world, moving it to {aside}: {e.Message}");
+                File.Copy(savePath, aside, true);
+            }
+            return new WorldData(UnityEngine.Random.Range(1, 100000));
+        }
+
+        private void Save()
+        {
+            saveAt = -1f;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(savePath));
+                WorldStore.Save(World, savePath);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Debug.LogWarning("Could not save the world: " + e.Message);
+            }
+        }
+
+        private void OnApplicationQuit()
+        {
+            brush.End();
+            Save();
+        }
+
+        private void Update()
+        {
+            Keyboard keys = Keyboard.current;
+            Mouse mouse = Mouse.current;
+            if (keys != null && keys.hKey.wasPressedThisFrame) help = !help;
+            if (Moving) Travel(keys);
+            else if (Walker != null) Walk(keys, mouse);
+            else Paint(keys, mouse);
+
+            if (!changed.Empty && (!brush.Stroking || Time.unscaledTime - lastRebuild >= RebuildEvery))
+            {
+                View.Touch(changed);
+                changed = new Area();
+                lastRebuild = Time.unscaledTime;
+            }
+            bool low = Walker != null;
+            View.Tick(low ? Walker.Position : Orbit.Target, view, low && !Moving);
+            if (saveAt >= 0f && Time.unscaledTime >= saveAt && !brush.Stroking) Save();
+        }
+
+        private void Changed(Area area)
+        {
+            if (area.Empty) return;
+            changed.Add(area);
+            saveAt = Time.unscaledTime + SaveAfter;
+        }
+
+        private void Paint(Keyboard keys, Mouse mouse)
+        {
+            if (keys != null) ReadKeys(keys);
+            aim = null;
+            if (mouse != null) ReadMouse(mouse);
+            Orbit.Tick(Time.unscaledDeltaTime);
+            Frame();
+            if (aim.HasValue) ring.Show(World, aim.Value, Tool == Tool.Cabin ? 3.5f : Radius, .0022f * Orbit.Distance);
+            else ring.Hide();
+        }
+
+        private void Frame()
+        {
+            Orbit.Target.y = Mathf.Max(World.Height(Orbit.Target.x, Orbit.Target.z), 0f);
+            Orbit.Pose(out Vector3 position, out Quaternion look);
+            view.transform.SetPositionAndRotation(position, look);
+            view.fieldOfView = OrbitCamera.Field;
+            Atmosphere.Fog(1f, Orbit.Distance);
+        }
+
+        private void ReadKeys(Keyboard keys)
+        {
+            if (keys.ctrlKey.isPressed)
+            {
+                if (keys.zKey.wasPressedThisFrame) Changed(brush.Undo());
+                if (keys.yKey.wasPressedThisFrame) Changed(brush.Redo());
+                return;
+            }
+            if (keys.digit1Key.wasPressedThisFrame) Tool = Tool.Hills;
+            if (keys.digit2Key.wasPressedThisFrame) Tool = Tool.Water;
+            if (keys.digit3Key.wasPressedThisFrame) Tool = Tool.Forest;
+            if (keys.digit4Key.wasPressedThisFrame) Tool = Tool.Meadow;
+            if (keys.digit5Key.wasPressedThisFrame) Tool = Tool.Rocks;
+            if (keys.digit6Key.wasPressedThisFrame) Tool = Tool.Cabin;
+            if (keys.eKey.wasPressedThisFrame) Tool = Tool.Erase;
+            if (keys.leftBracketKey.wasPressedThisFrame) Radius = Mathf.Max(Painting.MinRadius, Radius / 1.25f);
+            if (keys.rightBracketKey.wasPressedThisFrame) Radius = Mathf.Min(Painting.MaxRadius, Radius * 1.25f);
+            if (keys.rKey.wasPressedThisFrame)
+            {
+                brush.End();
+                World.Seed = UnityEngine.Random.Range(1, 100000);
+                View.Load(World);
+                saveAt = Time.unscaledTime + SaveAfter;
+            }
+            var slide = new Vector2(
+                (keys.dKey.isPressed || keys.rightArrowKey.isPressed ? 1 : 0) - (keys.aKey.isPressed || keys.leftArrowKey.isPressed ? 1 : 0),
+                (keys.wKey.isPressed || keys.upArrowKey.isPressed ? 1 : 0) - (keys.sKey.isPressed || keys.downArrowKey.isPressed ? 1 : 0));
+            if (slide != Vector2.zero) Orbit.Pan(slide * (500f * Time.unscaledDeltaTime));
+            if (keys.spaceKey.wasPressedThisFrame || keys.enterKey.wasPressedThisFrame) StepIn();
+        }
+
+        private void ReadMouse(Mouse mouse)
+        {
+            Vector2 at = mouse.position.ReadValue();
+            Vector2 moved = mouse.delta.ReadValue();
+            if (mouse.rightButton.isPressed) Orbit.Turn(moved);
+            if (mouse.middleButton.isPressed) Orbit.Pan(-moved);
+            float wheel = mouse.scroll.ReadValue().y;
+            if (wheel != 0f) Orbit.Zoom(Mathf.Sign(wheel));
+            if (Moving) return;
+
+            bool onBar = toolbar.Over(at, out Tool picked);
+            if (!onBar && OnLand(at, out Vector3 point)) aim = point;
+            if (mouse.leftButton.wasPressedThisFrame && !mouse.rightButton.isPressed)
+            {
+                if (onBar) Tool = picked;
+                else if (aim.HasValue) Changed(brush.Begin(Tool, Radius, aim.Value.x, aim.Value.z));
+            }
+            else if (mouse.leftButton.isPressed && brush.Stroking && aim.HasValue)
+                Changed(brush.Extend(aim.Value.x, aim.Value.z));
+            if (!mouse.leftButton.isPressed && brush.Stroking) brush.End();
+        }
+
+        /// <summary>Where the pointer's ray first meets the land or the water.</summary>
+        public bool OnLand(Vector2 screen, out Vector3 point)
+        {
+            Ray ray = view.ScreenPointToRay(screen);
+            float last = 0f;
+            for (float t = 1f; t < 700f; t += Mathf.Max(.8f, t * .006f))
+            {
+                Vector3 p = ray.GetPoint(t);
+                if (p.y <= Mathf.Max(World.Height(p.x, p.z), WorldData.WaterLevel))
+                {
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float mid = (last + t) * .5f;
+                        p = ray.GetPoint(mid);
+                        if (p.y <= Mathf.Max(World.Height(p.x, p.z), WorldData.WaterLevel)) t = mid;
+                        else last = mid;
+                    }
+                    point = ray.GetPoint(t);
+                    return new Vector2(point.x, point.z).magnitude <= WorldData.WalkRadius;
+                }
+                last = t;
+            }
+            point = default;
+            return false;
+        }
+
+        /// <summary>Lay one tool over many spots at once (used to measure a full forest).</summary>
+        public void Cover(Tool tool, float radius, float within, float gap)
+        {
+            for (float x = -within; x <= within; x += gap)
+            for (float z = -within; z <= within; z += gap)
+            {
+                if (x * x + z * z > within * within) continue;
+                Changed(brush.Begin(tool, radius, x, z));
+                brush.End();
+            }
+        }
+
+        /// <summary>Glide down to the ring and stand there, facing the way the view faced.</summary>
+        public void StepIn()
+        {
+            brush.End();
+            Vector3 spot = aim ?? Orbit.Target;
+            Walker = new Explorer(World, spot, Orbit.Yaw);
+            ring.Hide();
+            Depart(false);
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+
+        public void StepOut()
+        {
+            if (Walker == null) return;
+            Orbit.Place(Walker.Yaw, 34f, 80f, Walker.Position);
+            Depart(true);
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        private void Depart(bool up)
+        {
+            climbing = up;
+            travel = 0f;
+            fromPosition = view.transform.position;
+            fromLook = view.transform.rotation;
+            fromField = view.fieldOfView;
+        }
+
+        private void Travel(Keyboard keys)
+        {
+            travel += Time.unscaledDeltaTime / (climbing ? UpTime : DownTime);
+            float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(travel));
+            Vector3 to;
+            Quaternion look;
+            float field;
+            if (climbing)
+            {
+                Orbit.Pose(out to, out look);
+                field = OrbitCamera.Field;
+            }
+            else
+            {
+                to = Walker.Eye;
+                look = Quaternion.Euler(Walker.Pitch, Walker.Yaw, 0);
+                field = WalkField;
+            }
+            // Drop early and level out at the end, so the last metres are a glide over the ground.
+            Vector3 position = Vector3.Lerp(fromPosition, to, t);
+            position.y = Mathf.Lerp(fromPosition.y, to.y, climbing ? t * t : 1f - (1f - t) * (1f - t));
+            position.y = Mathf.Max(position.y, World.Height(position.x, position.z) + 1f);
+            view.transform.SetPositionAndRotation(position, Quaternion.Slerp(fromLook, look, t));
+            view.fieldOfView = Mathf.Lerp(fromField, field, t);
+            Atmosphere.Fog(climbing ? t : 1f - t, Vector3.Distance(position, to) + (climbing ? Orbit.Distance * t : 0f));
+            if (travel < 1f) return;
+            travel = -1f;
+            if (climbing) Walker = null;
+            else View.Light(Walker.Position);
+        }
+
+        private void Walk(Keyboard keys, Mouse mouse)
+        {
+            if (keys != null && keys.tabKey.wasPressedThisFrame)
+            {
+                StepOut();
+                return;
+            }
+            Walker.Tick(keys, mouse, Time.deltaTime);
+            view.transform.SetPositionAndRotation(Walker.Eye, Quaternion.Euler(Walker.Pitch, Walker.Yaw, 0));
+            view.fieldOfView = WalkField;
+            // Up in the air the fog draws back, so the forest below is still there.
+            Vector3 at = Walker.Position;
+            float height = at.y - World.Height(at.x, at.z);
+            Atmosphere.Fog(Mathf.SmoothStep(0f, .8f, (height - 3f) / 30f), 90f);
+            if (Time.frameCount % 30 == 0) View.Light(Walker.Position);
+        }
+
+        private void OnGUI()
+        {
+            if (Walker == null && !Moving) toolbar.Draw(Tool);
+            if (!help) return;
+            int size = Mathf.Max(11, Screen.height / 76);
+            if (text == null || text.fontSize != size)
+                text = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = size };
+            string line = Walker != null
+                ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  Tab paints  ·  H hide"
+                : "drag paints  ·  [ ] size  ·  right-drag turns  ·  wheel zooms  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  Space or Enter steps in  ·  H hide";
+            var at = new Rect(0, Walker != null ? Screen.height - size * 2.4f : size * .6f, Screen.width, size * 2f);
+            text.normal.textColor = new Color(.08f, .05f, .12f, .55f);
+            GUI.Label(new Rect(at.x + 1, at.y + 1, at.width, at.height), line, text);
+            text.normal.textColor = new Color(1f, .94f, .86f, .8f);
+            GUI.Label(at, line, text);
+        }
+    }
+}

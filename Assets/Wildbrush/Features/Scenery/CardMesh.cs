@@ -39,8 +39,8 @@ namespace Wildbrush.Scenery
         public void TreeTop(in Plant p, float birth)
         {
             var d = new Vector4(p.Look % Textures.PineLooks, p.Yaw, birth, 0);
-            Ring(p, p.Height * .42f, p.Width * .52f, d);
-            Ring(p, p.Height * .70f, p.Width * .30f, d);
+            Ring(p, p.Height * .42f, p.Width * .42f, d);
+            Ring(p, p.Height * .70f, p.Width * .24f, d);
         }
 
         public void Plant(in Plant p, float birth)

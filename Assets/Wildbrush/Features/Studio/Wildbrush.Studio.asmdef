@@ -3,9 +3,9 @@
     "rootNamespace": "Wildbrush.Studio",
     "references": [
         "Wildbrush.Core",
-        
-        
+        "Wildbrush.World",
         "Wildbrush.Scenery",
+        "Wildbrush.Land",
         "Wildbrush.Explore",
         "Unity.InputSystem"
     ],

@@ -1,0 +1,6 @@
+{
+    "name": "Wildbrush.Land",
+    "rootNamespace": "Wildbrush.Land",
+    "references": ["Wildbrush.Core", "Wildbrush.World", "Wildbrush.Scenery"],
+    "autoReferenced": true
+}

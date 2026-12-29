@@ -6,7 +6,7 @@
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-float _Now, _FogStart, _FogDensity, _SunPatch;
+float _Now, _FogStart, _FogDensity, _SunPatch, _NearShade;
 float4 _ShadeRect; // xy = corner, z = 1 / size
 TEXTURE2D(_ShadeMap);
 SAMPLER(sampler_ShadeMap);
@@ -73,7 +73,7 @@ float3 Fogged(float3 c, float3 w)
 // The foreground sinks into blue shade: the darkest thing in the picture is what is nearest.
 float3 Foreground(float3 c, float3 w)
 {
-    float near = smoothstep(11., 3., distance(w, _WorldSpaceCameraPos) - (_FogStart - 7.));
+    float near = smoothstep(11., 3., distance(w, _WorldSpaceCameraPos)) * _NearShade;
     return lerp(c, c * float3(.42, .64, .84) + float3(0., .008, .02), near);
 }
 
@@ -91,7 +91,11 @@ float3 GroundColor(float2 world)
     c = lerp(c, float3(.30, .38, .22), smoothstep(.45, .75, b) * .55);
     float2 q = float2(dot(p, float2(.83, -.55)), dot(p, float2(.55, .83)));
     float sketchOnly = smoothstep(3., -6., p.y) * smoothstep(9., -3., p.x);
-    float su = smoothstep(.50, .66, fb(float2(q.x * .055 + 2., q.y * .36))) * lerp(.75, sketchOnly, _SunPatch);
+    // In the sketch the sun lies in long streaks near the eye; a whole world, seen from above, wants
+    // broken patches instead, or the streaks read as stripes.
+    float su = _SunPatch > .5
+        ? smoothstep(.50, .66, fb(float2(q.x * .055 + 2., q.y * .36))) * sketchOnly
+        : smoothstep(.52, .70, fb(float2(q.x * .075 + 2., q.y * .15))) * .7;
     c = lerp(c, float3(.80, .56, .34), su * .62);
     float3 shade = ShadeAt(world);
     c = lerp(c, float3(.66, .52, .28), shade.g * smoothstep(.35, .7, fb(p * .4 + 3.)) * .6);
@@ -100,12 +104,14 @@ float3 GroundColor(float2 world)
 }
 
 // The ground as painted: patches, grain, and purple-brown banks near the water.
+// (The shade map's alpha is how near painted water is.)
 float3 GroundPaint(float3 w)
 {
     float2 p = float2(w.x, -w.z);
     float3 c = GroundColor(w.xz);
     float3 bank = lerp(float3(.24, .17, .26), float3(.46, .31, .33), fb(p * float2(1.3, 2.6)));
-    c = lerp(c, bank, smoothstep(-.15, -.62, w.y));
+    float wet = SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, (w.xz - _ShadeRect.xy) * _ShadeRect.z, 0).a * (1. - _SunPatch);
+    c = lerp(c, bank, max(smoothstep(-.15, -.62, w.y), smoothstep(.04, .5, wet) * smoothstep(.55, -.1, w.y + .35 * fb(p * .9))));
     return c * (.82 + .36 * fb(p * float2(2.2, 5.)));
 }
 

@@ -29,18 +29,23 @@ Shader "Wildbrush/Sky"
                 return o;
             }
 
+            // Seen from a height the ground no longer hides the foot of the woods, so they run solid to below.
+            float High() { return saturate((_WorldSpaceCameraPos.y - 4.) / 10.); }
+
             float3 Line(float3 c, float3 d, TEXTURE2D(map), float far, float height, float k, float shift)
             {
                 float flat = max(length(d.xz), .05);
-                float y = min(_WorldSpaceCameraPos.y, 6.) + (far + 5.6) * d.y / flat;
+                float y = min(_WorldSpaceCameraPos.y, 10.) + (far + 5.6) * d.y / flat;
                 float v = (y + 6.) / height;
                 if (v > 1.) return c;
                 float u = atan2(d.x, d.z) / 6.2831853 * 2. + shift;
                 float a = SAMPLE_TEXTURE2D_LOD(map, sampler_Ridge0, float2(u, max(v, 0.)), 0).a;
+                a = max(a, High() * (1. - smoothstep(.1, .25, v)));
                 float x = AirX(d);
                 float3 air = AirAt(x, d.y);
                 float3 tree = lerp(air * float3(.80, .62, .74), air * float3(.30, .72, .92), smoothstep(-.5, .3, x));
-                return lerp(c, lerp(air, tree, k * 2. * smoothstep(.12, .62, v)), smoothstep(.3, .55, a));
+                // Only ever darken towards the tree colour: a line never paints pale shapes over the one behind.
+                return lerp(c, tree, smoothstep(.3, .55, a) * k * 2. * max(smoothstep(.12, .62, v), High()));
             }
 
             float4 Frag(V i) : SV_Target
@@ -54,7 +59,7 @@ Shader "Wildbrush/Sky"
                 c = Line(c, d, _Ridge1, 160., 78., .36, .18);
                 c = Line(c, d, _Ridge0, 105., 44., .50, .73);
                 // Low mist along the foot of the far woods.
-                c = lerp(c, lerp(Air(float3(d.x, .02, d.z)), float3(.62, .90, .92), .25), smoothstep(.05, -.04, d.y) * .8);
+                c = lerp(c, lerp(Air(float3(d.x, .02, d.z)), float3(.62, .90, .92), .25), smoothstep(.05, -.04, d.y) * lerp(.8, .25, High()));
                 return float4(c, 1);
             }
             ENDHLSL

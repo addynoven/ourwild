@@ -3,6 +3,7 @@
     "rootNamespace": "Wildbrush.Tests",
     "references": [
         "Wildbrush.Core",
+        "Wildbrush.World",
         "Wildbrush.Explore",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"

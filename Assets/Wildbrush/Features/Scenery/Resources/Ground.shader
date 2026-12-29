@@ -23,7 +23,15 @@ Shader "Wildbrush/Ground"
                 return o;
             }
 
-            float4 Frag(V i) : SV_Target { return float4(Fogged(Foreground(GroundPaint(i.w), i.w), i.w), 1); }
+            float4 Frag(V i) : SV_Target
+            {
+                // Slopes catch or lose the low sun, so hills read as hills; flat ground is unchanged.
+                float3 n = normalize(cross(ddy(i.w), ddx(i.w)));
+                if (n.y < 0) n = -n;
+                float3 sun = normalize(float3(-.75, .5, .25));
+                float3 c = GroundPaint(i.w) * clamp(1. + (dot(n, sun) - sun.y) * .7, .55, 1.4);
+                return float4(Fogged(Foreground(c, i.w), i.w), 1);
+            }
             ENDHLSL
         }
     }
