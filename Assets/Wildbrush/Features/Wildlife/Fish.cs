@@ -257,8 +257,8 @@ namespace Wildbrush.Wildlife
     /// </summary>
     public sealed class FishFrame
     {
-        /// <summary>x, y, z, heading, length, tail phase, tail swing, body curve, seed.</summary>
-        public const int BodyFloats = 9;
+        /// <summary>x, y, z, heading, length, tail phase, tail swing, body curve, seed, shown (0 to 1, fades in and out).</summary>
+        public const int BodyFloats = 10;
 
         /// <summary>Shadow x, z and strength from 0 to 1.</summary>
         public const int ShadeFloats = 3;
@@ -298,6 +298,12 @@ namespace Wildbrush.Wildlife
         /// <summary>Fish per school.</summary>
         public const int Least = 16, Most = 20;
 
+        /// <summary>Schools that have just left the walker's area keep swimming on, fading out, at most this many.</summary>
+        public const int Leaving = 2;
+
+        /// <summary>How fast a school fades in or out, per second (about 1.7 s to go in full).</summary>
+        public const float FadeRate = .6f;
+
         /// <summary>Most schools placed at once; quality steps may lower it.</summary>
         public const int DefaultGroups = 5;
 
@@ -310,9 +316,13 @@ namespace Wildbrush.Wildlife
         private readonly Dictionary<long, School> cells = new Dictionary<long, School>();
         private readonly List<School> picked = new List<School>();
         private readonly List<float> pickedDistance = new List<float>();
+        // Schools in use this frame: those near the walker, then those fading out, oldest first.
+        private readonly List<School> tracked = new List<School>();
+        private readonly Dictionary<School, float> shown = new Dictionary<School, float>();
+        private double lastT = double.NaN;
 
         // Scratch arrays, one slot per fish of the frame.
-        private readonly float[] x, z, depth, heading, length, tail, swing, curve, seedOf;
+        private readonly float[] x, z, depth, heading, length, tail, swing, curve, seedOf, shownOf;
 
         /// <summary>How many schools the last <see cref="Frame"/> placed.</summary>
         public int LastGroups { get; private set; }
@@ -322,7 +332,7 @@ namespace Wildbrush.Wildlife
             this.sea = sea ?? throw new ArgumentNullException(nameof(sea));
             this.seed = seed;
             this.groups = Math.Max(0, groups);
-            int capacity = Math.Max(1, this.groups) * Most;
+            int capacity = (Math.Max(1, this.groups) + Leaving) * Most;
             x = new float[capacity];
             z = new float[capacity];
             depth = new float[capacity];
@@ -332,6 +342,7 @@ namespace Wildbrush.Wildlife
             swing = new float[capacity];
             curve = new float[capacity];
             seedOf = new float[capacity];
+            shownOf = new float[capacity];
         }
 
         /// <summary>
@@ -344,15 +355,21 @@ namespace Wildbrush.Wildlife
             frame.Count = 0;
             if (threats == null || threats.Count == 0 || groups == 0) return 0;
 
+            // Time since the last frame, for the fades; the first frame shows its schools in full.
+            double dt = double.IsNaN(lastT) ? 10 : Math.Min(Math.Max(t - lastT, 0), .25);
+            lastT = t;
             PickNear(threats[0].X, threats[0].Z);
+            Fade(dt);
+
             int n = 0;
-            for (int g = 0; g < picked.Count; g++)
+            foreach (School school in tracked)
             {
-                School school = picked[g];
+                float show = shown[school];
                 foreach (School.Member f in school.Fish)
                 {
                     if (n >= x.Length) break;
                     Place(school, f, t, n);
+                    shownOf[n] = show;
                     n++;
                 }
             }
@@ -386,6 +403,39 @@ namespace Wildbrush.Wildlife
             {
                 picked.RemoveRange(groups, picked.Count - groups);
                 pickedDistance.RemoveRange(groups, pickedDistance.Count - groups);
+            }
+        }
+
+        /// <summary>Schools near the walker fade in; schools that have left fade out, still swimming, and then are dropped.</summary>
+        private void Fade(double dt)
+        {
+            foreach (School s in picked)
+            {
+                if (!shown.ContainsKey(s))
+                {
+                    shown[s] = 0f;
+                    tracked.Add(s);
+                }
+                shown[s] = Math.Min(1f, shown[s] + (float)(dt * FadeRate));
+            }
+            for (int i = tracked.Count - 1; i >= 0; i--)
+            {
+                School s = tracked[i];
+                if (picked.Contains(s)) continue;
+                shown[s] -= (float)(dt * FadeRate);
+                if (shown[s] <= 0f)
+                {
+                    shown.Remove(s);
+                    tracked.RemoveAt(i);
+                }
+            }
+            // At most Leaving schools fade out; the oldest go first.
+            for (int i = 0; tracked.Count - picked.Count > Leaving && i < tracked.Count; i++)
+            {
+                if (picked.Contains(tracked[i])) continue;
+                shown.Remove(tracked[i]);
+                tracked.RemoveAt(i);
+                i--;
             }
         }
 
@@ -486,6 +536,7 @@ namespace Wildbrush.Wildlife
                 frame.Body[o + 6] = swing[i];
                 frame.Body[o + 7] = curve[i];
                 frame.Body[o + 8] = seedOf[i];
+                frame.Body[o + 9] = shownOf[i];
                 int s = count * FishFrame.ShadeFloats;
                 frame.Shade[s] = x[i] + School.ShadowX;
                 frame.Shade[s + 1] = z[i] + School.ShadowZ;
