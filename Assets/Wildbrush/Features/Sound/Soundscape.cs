@@ -83,7 +83,7 @@ namespace Wildbrush.Sound
             wind.Play();
 
             var sounds = Resources.LoadAll<AudioClip>("Sound");
-            steps = System.Array.FindAll(sounds, c => c.name.StartsWith("stone") || c.name.StartsWith("wood"));
+            steps = System.Array.FindAll(sounds, c => c.name.StartsWith("stone0") || c.name.StartsWith("wood"));
             birds = System.Array.FindAll(sounds, c => c.name.StartsWith("bird"));
         }
 

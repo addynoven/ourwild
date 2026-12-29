@@ -1,16 +1,265 @@
+// after Shadeland (MIT), src/props/beach.js and src/world/scatter.js (the finds of the shore: shells, snails, starfish,
+// pebbles, driftwood, seaweed). Our own rules: where they may lie, and the look is in Scenery/BeachModels.cs.
+using System;
+using System.Collections.Generic;
+
 namespace Wildbrush.World
 {
-    // The beach finds' own file: what lies on the sand, and placing one by hand.
+    /// <summary>What lies on the beach. Shell and driftwood can also be placed one by one, see <see cref="ThingKind"/>.</summary>
+    public enum FindKind { Shell, Snail, Starfish, Pebble, Driftwood, Seaweed }
 
+    /// <summary>One find on the sand or in the shallows. No Unity types: the look is made from this in Scenery.</summary>
+    public struct Find
+    {
+        public FindKind Kind;
+        public float X, Z;
+        /// <summary>Metres: the width of a shell, a pebble or seaweed, the length of driftwood.</summary>
+        public float Size;
+        /// <summary>Degrees, the way it lies.</summary>
+        public float Turn;
+        /// <summary>0 to 1: nudges its colour within its kind.</summary>
+        public float Tint;
+        /// <summary>Which of the three shapes of its kind, 0 to 2.</summary>
+        public int Variant;
+    }
+
+    /// <summary>
+    /// The finds of a world. Each square of a grid on the walkable ground decides from the seed alone whether a find
+    /// lies there, so painting somewhere else never moves or changes one. Finds gather near the last wave line.
+    /// </summary>
+    public static class BeachFinds
+    {
+        /// <summary>Metres: deeper sea has no finds; shallower sea may.</summary>
+        public const float MaxDepth = .4f;
+        /// <summary>Metres above the water level where the last wave leaves its line, and how far either side it reaches.</summary>
+        public const float WaveLine = .44f, WaveReach = .2f;
+        /// <summary>Metres: the side of one square of the search.</summary>
+        public const float Square = 1.5f;
+        /// <summary>Metres from a cabin, and from the lighthouse rock, that no find lies within.</summary>
+        public const float CabinClear = 4f;
+
+        private const float WaveChance = .16f, DryChance = .035f, ShallowChance = .02f;
+        private const float SlopeWave = .5f, SlopeDry = .25f;
+
+        /// <summary>Where a find may lie: on the shallows, on the dry sand or along the wave line.</summary>
+        public enum Zone { None, Shallow, Dry, Wave }
+
+        /// <summary>Every find of the walkable ground, in order of the squares.</summary>
+        public static List<Find> All(WorldData world)
+        {
+            var found = new List<Find>();
+            int count = Squares;
+            for (int i = 0; i < count; i++)
+            for (int k = 0; k < count; k++)
+                if (Spot(world, i, k, out Find find)) found.Add(find);
+            return found;
+        }
+
+        /// <summary>The finds within <paramref name="radius"/> metres of (x, z): the same as <see cref="All"/> there, in the same order,
+        /// but only the squares that reach the circle are looked at.</summary>
+        public static List<Find> Around(WorldData world, float x, float z, float radius)
+        {
+            var found = new List<Find>();
+            int count = Squares;
+            int i0 = Clamp(Math.Floor((x - radius + WorldData.WalkRadius) / Square), count), i1 = Clamp(Math.Floor((x + radius + WorldData.WalkRadius) / Square), count);
+            int k0 = Clamp(Math.Floor((z - radius + WorldData.WalkRadius) / Square), count), k1 = Clamp(Math.Floor((z + radius + WorldData.WalkRadius) / Square), count);
+            for (int i = i0; i <= i1; i++)
+            for (int k = k0; k <= k1; k++)
+            {
+                if (!Spot(world, i, k, out Find find)) continue;
+                float dx = find.X - x, dz = find.Z - z;
+                if (dx * dx + dz * dz <= radius * radius) found.Add(find);
+            }
+            return found;
+        }
+
+        /// <summary>Which finds a level of detail keeps: 3 all; 0 only driftwood and shells above 8 cm.</summary>
+        public static bool Keeps(FindKind kind, float size, int step)
+        {
+            switch (step)
+            {
+                case 0: return kind == FindKind.Driftwood || (kind == FindKind.Shell && size > .08f);
+                case 1: return kind != FindKind.Seaweed && !(kind == FindKind.Pebble && size < .08f);
+                case 2: return !(kind == FindKind.Pebble && size < .05f);
+                default: return true;
+            }
+        }
+
+        private static int Squares => (int)Math.Ceiling(2 * WorldData.WalkRadius / Square);
+
+        private static int Clamp(double at, int count) => (int)Math.Max(0, Math.Min(count - 1, at));
+
+        /// <summary>The find of one square, if it has one; the square's point is jittered from the seed.</summary>
+        private static bool Spot(WorldData world, int i, int k, out Find find)
+        {
+            find = default;
+            float x = -WorldData.WalkRadius + (i + Roll(world.Seed, i, k, 1)) * Square;
+            float z = -WorldData.WalkRadius + (k + Roll(world.Seed, i, k, 2)) * Square;
+            if (x * x + z * z >= WorldData.WalkRadius * WorldData.WalkRadius) return false;
+            return Candidate(world, x, z, i, k, out find);
+        }
+
+        private static bool Candidate(WorldData world, float x, float z, int i, int k, out Find find)
+        {
+            find = default;
+            Zone zone = ZoneAt(world, x, z, out float rise);
+            if (zone == Zone.None) return false;
+            float chance = zone == Zone.Wave ? WaveChance : zone == Zone.Dry ? DryChance : ShallowChance;
+            if (Roll(world.Seed, i, k, 3) >= chance) return false;
+            byte ground = world.GroundCell(x, z);
+            int strength = GroundPaint.Strength(ground);
+            GroundKind painted = strength > 0 ? GroundPaint.Kind(ground) : GroundKind.Auto;
+            FindKind kind = Pick(zone, painted, Roll(world.Seed, i, k, 4));
+            find = new Find
+            {
+                Kind = kind, X = x, Z = z,
+                Size = SizeOf(kind, Roll(world.Seed, i, k, 5)),
+                Turn = 360f * Roll(world.Seed, i, k, 6),
+                Tint = Roll(world.Seed, i, k, 7),
+                Variant = Math.Min(2, (int)(3f * Roll(world.Seed, i, k, 8)))
+            };
+            return true;
+        }
+
+        /// <summary>The zone of a spot, and how far above the water it stands. None where no find may lie.</summary>
+        public static Zone ZoneAt(WorldData world, float x, float z, out float rise)
+        {
+            rise = world.Height(x, z) - WorldData.WaterLevel;
+            if (rise < -MaxDepth) return Zone.None;
+            float shore = world.Shore(x, z);
+            if (shore < -13f || shore > 3f) return Zone.None;
+            if (Blocked(world, x, z)) return Zone.None;
+            float slope = Slope(world, x, z);
+            if (rise < 0f) return slope < SlopeWave ? Zone.Shallow : Zone.None;
+            if (slope >= SlopeWave) return Zone.None;
+            if (Math.Abs(rise - WaveLine) < WaveReach) return Zone.Wave;
+            if (rise > .24f && rise < 1.6f && slope < SlopeDry) return Zone.Dry;
+            return Zone.None;
+        }
+
+        /// <summary>No finds on cliffs, under woods, on grass, or where a cabin, a pier or the lighthouse stands.</summary>
+        private static bool Blocked(WorldData world, float x, float z)
+        {
+            if (world.CliffAt(x, z) > .05f || world.OnWall(x, z)) return true;
+            if (world.Cover(x, z) > .3f) return true;
+            byte ground = world.GroundCell(x, z);
+            if (GroundPaint.Kind(ground) == GroundKind.Grass && GroundPaint.Strength(ground) >= 12) return true;
+            foreach (Cabin cabin in world.Cabins)
+                if ((cabin.X - x) * (cabin.X - x) + (cabin.Z - z) * (cabin.Z - z) < CabinClear * CabinClear) return true;
+            foreach (Thing thing in world.Things)
+            {
+                if (thing.Kind == ThingKind.Pier && Things.OnDeck(thing, x, z)) return true;
+                float reach = Things.RockRadius + 1f;
+                if (thing.Kind == ThingKind.Lighthouse && (thing.X - x) * (thing.X - x) + (thing.Z - z) * (thing.Z - z) < reach * reach) return true;
+            }
+            return false;
+        }
+
+        private static float Slope(WorldData world, float x, float z)
+        {
+            float dx = world.Height(x + .5f, z) - world.Height(x - .5f, z), dz = world.Height(x, z + .5f) - world.Height(x, z - .5f);
+            return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>Which kind lies here. Painted rock brings pebbles, painted sand shells.</summary>
+        private static FindKind Pick(Zone zone, GroundKind painted, float roll)
+        {
+            // Shell, snail, starfish, pebble, driftwood, seaweed.
+            float[] weight;
+            switch (zone)
+            {
+                case Zone.Wave: weight = new float[] { 25, 7, 3, 25, 10, 30 }; break;
+                case Zone.Dry: weight = new float[] { 40, 20, 10, 30, 0, 0 }; break;
+                default: weight = new float[] { 20, 0, 0, 30, 0, 50 }; break;
+            }
+            if (painted == GroundKind.Rock) weight[(int)FindKind.Pebble] *= 2f;
+            if (painted == GroundKind.Sand) weight[(int)FindKind.Shell] *= 2f;
+            float total = 0f;
+            foreach (float w in weight) total += w;
+            float at = roll * total;
+            for (int kind = 0; kind < weight.Length; kind++)
+            {
+                at -= weight[kind];
+                if (at < 0f && weight[kind] > 0f) return (FindKind)kind;
+            }
+            return FindKind.Pebble;
+        }
+
+        /// <summary>Metres. Most small: a few are only seen when one kneels down.</summary>
+        public static float SizeOf(FindKind kind, float u)
+        {
+            switch (kind)
+            {
+                case FindKind.Shell: return .03f + .13f * u * u;
+                case FindKind.Snail: return .05f + .07f * u;
+                case FindKind.Starfish: return .10f + .10f * u;
+                case FindKind.Pebble: return .04f + .2f * u * u;
+                case FindKind.Driftwood: return .8f + 1.5f * u;
+                default: return .12f + .25f * u;
+            }
+        }
+
+        /// <summary>A shell placed by hand: only where finds may lie.</summary>
+        public static bool PlaceShell(WorldData world, float x, float z, float turn, int seed, out Thing made)
+        {
+            made = default;
+            if (ZoneAt(world, x, z, out _) == Zone.None) return false;
+            made = new Thing { Kind = ThingKind.Shell, X = x, Z = z, Yaw = turn, Seed = seed };
+            return true;
+        }
+
+        /// <summary>Driftwood placed by hand: only on the wave line or the dry sand, about one to two and a half metres long.</summary>
+        public static bool PlaceDriftwood(WorldData world, float x, float z, float turn, int seed, out Thing made)
+        {
+            made = default;
+            Zone zone = ZoneAt(world, x, z, out _);
+            if (zone != Zone.Wave && zone != Zone.Dry) return false;
+            made = new Thing { Kind = ThingKind.Driftwood, X = x, Z = z, Yaw = turn, Length = 1.2f + 1.3f * Roll(seed, 0, 0, 9), Seed = seed };
+            return true;
+        }
+
+        /// <summary>
+        /// A fixed number from 0 up to but not including 1, from the seed, two numbers of the square and a salt.
+        /// The same inputs always give the same number, on every machine.
+        /// </summary>
+        public static float Roll(int seed, int a, int b, int salt)
+        {
+            ulong h = Mix((ulong)(uint)seed * 0x9E3779B97F4A7C15UL ^ (((ulong)(uint)a << 32) | (uint)b));
+            h = Mix(h ^ Mix((ulong)salt * 0xD6E8FEB86659FD93UL));
+            return (h >> 40) / 16777216f;
+        }
+
+        private static ulong Mix(ulong z)
+        {
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+            return z ^ (z >> 31);
+        }
+    }
+
+    /// <summary>A shell placed by hand, one click. Ready: it is on the "place" toolbar group.</summary>
     internal sealed class ShellRule : ThingRule
     {
         public override ThingKind Kind => ThingKind.Shell;
-        public override bool Ready => false;
+        public override string Refusal => "a shell goes on the beach";
+        public override float Ring => 1f;
+
+        public override bool Fits(WorldData world, float x, float z, float turn, int seed, out Thing made) =>
+            BeachFinds.PlaceShell(world, x, z, turn, seed, out made);
+
+        public override float Reach(in Thing thing) => 2f;
     }
 
+    /// <summary>Driftwood placed by hand, one click.</summary>
     internal sealed class DriftwoodRule : ThingRule
     {
         public override ThingKind Kind => ThingKind.Driftwood;
-        public override bool Ready => false;
+        public override string Refusal => "driftwood goes on the wave line or the dry sand";
+        public override float Ring => 1.5f;
+
+        public override bool Fits(WorldData world, float x, float z, float turn, int seed, out Thing made) =>
+            BeachFinds.PlaceDriftwood(world, x, z, turn, seed, out made);
+
+        public override float Reach(in Thing thing) => thing.Length + 2f;
     }
 }

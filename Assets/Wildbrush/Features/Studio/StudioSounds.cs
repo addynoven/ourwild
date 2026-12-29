@@ -22,14 +22,16 @@ namespace Wildbrush.Studio
         private readonly WorldData world;
         private readonly Soundscape mix;
         private readonly Random random = new Random(7);
-        private readonly AudioSource forest, river, fire, crickets;
+        private readonly AudioSource forest, river, fire, crickets, balcony;
         private readonly AudioLowPassFilter forestTone, riverTone, fireTone;
         private readonly AudioSource sea;
         private readonly AudioLowPassFilter seaTone;
         private readonly AudioClip[] birds, creaks, gulls, oars;
         private float seaFar = 100f, nextGull = 4f, lastStroke;
         private Vector3 seaWay;
-        private readonly AudioClip doorOpen, doorClose, wings, owl;
+        private readonly AudioClip doorOpen, doorClose, wings, owl, dig, stone, bigSwitch;
+        private readonly Dictionary<(float, float), bool?> lights = new Dictionary<(float, float), bool?>();
+        private float dug;
         private readonly Dictionary<int, AudioClip> notes = new Dictionary<int, AudioClip>();
         private readonly List<Plant> trees = new List<Plant>();
         private readonly Dictionary<(float, float), bool> doors = new Dictionary<(float, float), bool>();
@@ -55,6 +57,10 @@ namespace Wildbrush.Studio
             doorClose = Resources.Load<AudioClip>("Sound/door_close");
             wings = Flaps();
             owl = Hoot();
+            balcony = Loop("wind_balcony", out _);
+            dig = Resources.Load<AudioClip>("Sound/dig_soft");
+            stone = Resources.Load<AudioClip>("Sound/stone_put");
+            bigSwitch = Resources.Load<AudioClip>("Sound/switch_big");
         }
 
         private static AudioClip[] Clips(params string[] names) =>
@@ -116,8 +122,33 @@ namespace Wildbrush.Studio
             Oars(walker);
             crickets.volume = Mathf.Lerp(crickets.volume, night * .45f * outside, ease);
 
+            balcony.volume = Mathf.Lerp(balcony.volume, down && walker.OnBalcony ? .45f : 0f, ease);
+            Lights(at, down);
             Cabins(dt, at, yaw, down, life);
             if (down) Voices(dt, at, yaw, night);
+        }
+
+        /// <summary>A gull that calls, from where it flies.</summary>
+        public void Gull(Vector3 from, Vector3 at, float yaw)
+        {
+            Vector3 to = from - at;
+            float far = Mathf.Clamp01(to.magnitude / 50f);
+            mix.Play(gulls[random.Next(gulls.Length)], Mathf.Lerp(.24f, .06f, far), Between(.92f, 1.08f), Side(to, yaw) * .8f,
+                Soundscape.Layer.Nature, Mathf.Max(far * .6f, indoors * .9f));
+        }
+
+        /// <summary>The big switch of a great light nearby, when it is thrown by hand.</summary>
+        private void Lights(Vector3 at, bool down)
+        {
+            foreach (Thing t in world.Things)
+            {
+                if (t.Kind != ThingKind.Lighthouse) continue;
+                bool? set = LighthouseLife.Of(world, t).Set;
+                if (down && set.HasValue && lights.TryGetValue((t.X, t.Z), out bool? was) && was != set
+                    && new Vector2(at.x - t.X, at.z - t.Z).magnitude < 8f)
+                    mix.Play(bigSwitch, .4f, 1f);
+                lights[(t.X, t.Z)] = set;
+            }
         }
 
         /// <summary>Seagulls, far off, by day.</summary>
@@ -159,14 +190,15 @@ namespace Wildbrush.Studio
             bool step = walker.Grounded && !walker.Seated && walker.Rowing == 0 && moved > .0005f;
             if (step)
             {
-                string under = Underfoot(at);
+                string under = walker.Enclosed ? "stairs" : Underfoot(at);
                 if (under != ground)
                 {
                     ground = under;
                     mix.StepOn(under);
                 }
             }
-            mix.Move(moved / dt, (at.y - world.Height(at.x, at.z)) / 30f, walker.Flying, step ? moved * StrideScale : 0f);
+            bool windy = walker.OnBalcony;
+            mix.Move(windy ? 6f : moved / dt, (at.y - world.Height(at.x, at.z)) / 30f, walker.Flying || windy, step ? moved * StrideScale : 0f);
         }
 
         private string Underfoot(Vector3 at)
@@ -180,7 +212,11 @@ namespace Wildbrush.Studio
             foreach (Thing t in world.Things)
                 if (at.y > Things.DeckHeight - .08f && Things.OnDeck(t, at.x, at.z)) return "wood";
             if (at.y < WorldData.WaterLevel + .08f && world.Height(at.x, at.z) < WorldData.WaterLevel) return "mud";
-            return Shaping.StepSound(world, at.x, at.z) ?? (world.Stony(at.x, at.z) ? "gravel" : "leaves");
+            string painted = Shaping.StepSound(world, at.x, at.z);
+            // Painted sand has its own steps; "stone0" keeps the recording of a stone put down out of them.
+            if (painted == "gravel") return "sand";
+            if (painted == "stone") return "stone0";
+            return painted ?? (world.Stony(at.x, at.z) ? "gravel" : "leaves");
         }
 
         /// <summary>How far the water is and which way, and how much wood stands around.</summary>
@@ -278,6 +314,14 @@ namespace Wildbrush.Studio
         public void Painted(Tool tool, bool began)
         {
             float now = Time.time;
+            if (Shaping.Shapes(tool.Kind) && now - dug > 2.5f)
+            {
+                dug = now;
+                mix.Play(dig, .14f, Between(.9f, 1.1f), Between(-.25f, .25f));
+            }
+            if (began && tool.Kind == ToolKind.Thing
+                && (tool.Thing == ThingKind.Rock || tool.Thing == ThingKind.Boulder || tool.Thing == ThingKind.SeaStack))
+                mix.Play(stone, .3f, Between(.92f, 1.06f));
             if (now - painted < (began ? .15f : .55f)) return;
             painted = now;
             int up = random.Next(5);

@@ -12,17 +12,18 @@ Shader "Wildbrush/Water"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Air.hlsl"
+            // Depth, the bottom, the sky on it, foam and ripples.
             #include "Sea/Foam.hlsl"
-            #include "Sea/Caustics.hlsl"
-            #include "Sea/Ripples.hlsl"
 
             struct V { float4 cs : SV_POSITION; float3 w : TEXCOORD0; };
 
             // Rings where someone or something touches the water: x, z, when it began, how strong.
             float4 _Ripples[16];
             float _RippleCount;
-            // 0 on a slow machine: no net of light and no lace in the foam.
-            float _WaterDetail;
+            // The sea's grid (Land/CoastView.SeaMesh): cells of one size near the eye, then rings that grow.
+            #define SEA_CORE 56.
+            #define SEA_GROWTH 1.18
+            #define SEA_REACH 9.
 
             float Rings(float2 q)
             {
@@ -39,47 +40,27 @@ Shader "Wildbrush/Water"
                 return saturate(sum);
             }
 
-            // The sea: turquoise over the shallows with a net of light on the sand, darker out, the sky
-            // lying on it, and foam that rolls in line after line. The net, the foam's lace and the rings
-            // follow Shadeland's caustics, foam and ripples (MIT, see CREDITS.md), painted far simpler.
-            float3 Sea(float3 river, float3 w, float3 v, float d, float shore, float above)
-            {
-                float2 q = w.xz;
-                // From high up the strokes are larger, softer and fewer, and calmer far out.
-                float wide_ = lerp(1., .34, above);
-                float calm = 1. - above * (.55 + .35 * smoothstep(4., 18., shore));
-                float n = fb((q * float2(.35, 1.1) + fb(q * .5 - _Now * .06) * 1.6 - float2(_Now * .09, 0)) * wide_);
-                float deep = smoothstep(0., 17., shore + 5. * (fb(q * .18) - .5));
-                float3 c = lerp(lerp(float3(.46, .80, .74), float3(.64, .84, .75), fb(q * .7)), float3(.10, .34, .50), deep);
-                c = lerp(float3(.80, .72, .62), c, smoothstep(-.2, 2.4, shore));
-                if (_WaterDetail > .5 && deep < 1.)
-                {
-                    float2 bend = q * 1.15 + float2(fb(q * .6 + _Now * .11), fb(q * .6 + 17. - _Now * .09)) * 2.4;
-                    float net = min(abs(ns(bend) - .5), abs(ns(bend * 1.31 + 31.) - .5));
-                    c += float3(.34, .32, .22) * smoothstep(.075, .0, net) * (1. - deep) * smoothstep(34., 5., d + above * 10.);
-                }
-                float x = AirX(v);
-                float3 sky = AirAt(x, abs(v.y) + .05 + n * .18);
-                c = lerp(c, sky, (lerp(.16, .38, deep) + .42 * pow(1. - abs(v.y), 4.)) * (1. - above * .75));
-                c = lerp(c, float3(.05, .28, .46), smoothstep(.45, .64, fb(float2(q.x * .55 - _Now * .05, q.y * .30) * wide_ + 4.)) * .38 * deep * calm);
-                c = lerp(c, float3(.85, .98, .96), smoothstep(.57, .63, n) * smoothstep(.75, .66, n) * .42 * smoothstep(90., 8., d * (1. - above)) * calm);
-                c = lerp(c, float3(1., .86, .68), smoothstep(.60, .70, fb(float2(q.x * 2.0, q.y * .5) * wide_ + 11.)) * .45 * smoothstep(.45, -.15, x) * calm * (1. - above * .7));
-                // Waves roll slowly in: a line every few metres, sharper as it nears the sand.
-                float e = shore + 1.3 * (fb(q * float2(.55, .9)) - .5) + .4 * (ns(q * 2.7) - .5);
-                float lace = _WaterDetail > .5 ? smoothstep(.28, .62, fb(q * 2.6 + float2(_Now * .05, 2.))) : .7;
-                float phase = frac(e / 4.2 + _Now * .11 + ns(q * .05) * .9);
-                float roll = smoothstep(.13, .02, abs(phase - .5)) * smoothstep(12., 2., e) * smoothstep(.34, .55, fb(q * .13 + 7.)) * (1. - above * .45);
-                // Seen close, the edge of the foam is the swash on the sand (Ground.shader); here only its haze.
-                float wash = smoothstep(.95, .2, abs(e - .5 - .35 * sin(_Now * .6 + ns(q * .08) * 7.))) * lerp(.3, 1., above);
-                float foam = max(wash * (.6 + .4 * lace), roll * lace * 1.2);
-                c = lerp(c, float3(1., .97, .95), saturate(foam) * .92);
-                return FoamOver(CausticsOver(c, w, shore), w, shore);
-            }
-
-            V Vert(float4 p : POSITION)
+            V Vert(float4 p : POSITION, float2 grid : TEXCOORD0)
             {
                 V o;
                 o.w = TransformObjectToWorld(p.xyz);
+                // A plain sheet stays where it is; the sea's grid follows the eye.
+                if (grid.x > .5)
+                {
+                    float level = o.w.y;
+                    float3 eye = _WorldSpaceCameraPos;
+                    // Cells double as the eye climbs, and the grid moves in whole cells: corners stay put on the water.
+                    float cell = .28 * exp2(max(0., floor(log2(max(eye.y - level, 1.) / 5.) + .5)));
+                    float2 ahead = -UNITY_MATRIX_V[2].xz;
+                    float2 middle = floor((eye.xz + ahead * cell * 26.) / cell + .5) * cell;
+                    float2 a = abs(p.xz), over = max(a - SEA_CORE, 0.);
+                    float2 xz = middle + sign(p.xz) * (min(a, SEA_CORE) + (pow(SEA_GROWTH, over) - 1.) * SEA_REACH) * cell;
+                    xz = clamp(xz, -330., 330.);
+                    float local_ = cell * pow(SEA_GROWTH, max(over.x, over.y));
+                    float far = smoothstep(150., 40., distance(xz, eye.xz));
+                    float rise = _Quality > .5 ? SeaHeight(xz, _Now, far * smoothstep(3.2, 1.2, local_), smoothstep(1.4, .4, local_)) : 0.;
+                    o.w = float3(xz.x, level + rise, xz.y);
+                }
                 o.cs = TransformWorldToHClip(o.w);
                 return o;
             }
@@ -115,32 +96,28 @@ Shader "Wildbrush/Water"
                     top = lerp(top, float3(.98, .76, .62), smoothstep(.3, -.9, x) * (.35 + .4 * smoothstep(.5, .8, s2)));
                     c = lerp(c, top, above);
                 }
+                // Soft banks: rivers run clear and thin over a pale bed at their edges, with the net of light on it.
+                float bank = SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, (i.w.xz - _ShadeRect.xy) * _ShadeRect.z, 0).a;
+                float shallow = smoothstep(.62, .22, bank + (fb(q * .8) - .5) * .3) * (1. - above);
+                if (shallow > 0.)
+                {
+                    float3 bed = lerp(float3(.38, .34, .38), float3(.58, .48, .44), fb(i.w.xz * 1.3));
+                    c = lerp(c, bed, shallow * .45) + CausticsAt(i.w.xz, .35, d) * shallow * .6;
+                }
                 float sea = 0.;
                 if (_HasSea > .5)
                 {
                     float shore = Shore(i.w.xz);
                     sea = smoothstep(-3.5, -.8, shore);
-                    if (sea > 0.) c = lerp(c, Sea(c, i.w, v, d, shore, above), sea);
+                    if (sea > 0.) c = lerp(c, SeaColor(c, i.w, v, d, shore, above), sea);
                 }
-                if (_RippleCount > .5) c = lerp(c, float3(.90, .97, .98), Rings(i.w.xz) * .55);
-                c = RipplesOver(c, i.w);
+                // The slowest machines keep the plain rings; the others get the real ripples.
+                if (_RippleCount > .5 && _Quality < .5) c = lerp(c, float3(.90, .97, .98), Rings(i.w.xz) * .55);
+                if (_Quality > .5) c = RipplesOver(c, i.w);
                 // The near shallows share the sand's foreground shade, so the waterline has no hard edge.
                 if (sea > 0.) c = lerp(c, Foreground(c, i.w), sea * smoothstep(7., 0., Shore(i.w.xz)));
                 float3 done = Fogged(c, i.w);
-                // A broken path of light under the moon, and a warmer one under the low sun.
-                float2 ahead = normalize(v.xz + float2(1e-5, 0));
-                float glint = smoothstep(.62, .92, ns(float2(i.w.x * 2.1 + _Now * .5, i.w.z * 2.1 - _Now * .35)) * .7 + ns(i.w.xz * 7. + _Now) * .4);
-                float open_ = smoothstep(6., 30., d) * (1. - above);
-                if (_MoonDisc.w > .01)
-                {
-                    float path = pow(saturate(dot(ahead, normalize(_MoonDisc.xz))), 160.);
-                    done += float3(.55, .66, .85) * path * (.12 + glint) * _MoonDisc.w * open_;
-                }
-                if (_SunDisc.w > .01)
-                {
-                    float path = pow(saturate(dot(ahead, normalize(_SunDisc.xz))), 90.);
-                    done += float3(.50, .36, .22) * path * glint * _SunDisc.w * open_ * sea;
-                }
+                done = SeaShine(done, i.w, v, d, above, sea, Shore(i.w.xz));
                 return float4(done, 1);
             }
             ENDHLSL

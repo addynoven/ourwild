@@ -14,7 +14,8 @@ window.wildshare = function (stage, canvas, server) {
     'too-many': 'That is a lot of sharing. Please wait a while and try again.',
     busy: 'The sharing server has had enough for today. Please try again tomorrow.',
     broken: 'This world\u2019s file is damaged, so it cannot be opened or shared.',
-    'wrong-key': 'This browser does not hold the key of that world.'
+    'wrong-key': 'This browser does not hold the key of that world.',
+    keep: 'This browser could not keep the world. Nothing was replaced.'
   };
   var said = function (code) { return SAY[code] || 'Something went wrong. Please try again in a little while.'; };
 
@@ -26,7 +27,7 @@ window.wildshare = function (stage, canvas, server) {
   var home = location.origin + location.pathname;
   var game = null, started = false, walking = false, stepped = false;
   var world = null, about = bay ? { name: 'Lighthouse Bay' } : null, file = null, waiting = false, ownWorld = false, keptWorld = false;
-  var gathered = null, keeping = null, box = null;
+  var gathered = null, keeping = null, box = null, offering = null;
 
   function stored(key, otherwise) {
     try { var value = localStorage.getItem('wildbrush.' + key); return value === null ? otherwise : JSON.parse(value); }
@@ -229,12 +230,46 @@ window.wildshare = function (stage, canvas, server) {
       }));
     }
 
+    // A world as a file of its own: saved from here, or opened from one, which replaces the player's world
+    // only after a question, and keeps the old one aside like "Make it mine".
+    function saveFile() {
+      var bytes = gather();
+      if (!bytes) { line.textContent = said(); return; }
+      var base = name.value.trim().replace(/[^\p{L}\p{N} \-]+/gu, '').replace(/ +/g, '-').slice(0, 40);
+      var url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+      var link = element('a', { href: url, download: (base || 'wildbrush') + '.wild' });
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      line.textContent = 'Saved as a file. Open it again with \u201cOpen file\u201d.';
+    }
+
+    function chooseFile(input) {
+      var chosen = input.files && input.files[0];
+      input.value = '';
+      if (!chosen) return;
+      offering = { line: line };
+      line.textContent = 'Checking the file\u2026';
+      chosen.arrayBuffer().then(function (buffer) {
+        var bytes = new Uint8Array(buffer), text = '';
+        for (var i = 0; i < bytes.length; i += 8192) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+        send('Offer', btoa(text));
+      }, function () { line.textContent = said('broken'); });
+    }
+    var picked = element('input', { type: 'file', accept: '.wild', hidden: true });
+    picked.addEventListener('change', function () { chooseFile(picked); });
+
     open([
       element('h2', { textContent: 'Share your world' }),
       element('p', { textContent: 'A friend who opens the link lands where you are now and can walk around. They cannot change your world.' }),
       element('label', { textContent: 'Name of the world' }, [name]),
       element('label', { textContent: 'Your maker name' }, [maker]),
       element('div', { className: 'row' }, [go, button('Close', close)]),
+      element('div', { className: 'row' }, [
+        button('Save as file', saveFile, { id: 'save-file' }),
+        element('label', { className: 'button', textContent: 'Open file', id: 'open-file' }, [picked])
+      ]),
       line, result, heading, list
     ]);
     fill();
@@ -409,6 +444,8 @@ window.wildshare = function (stage, canvas, server) {
         mineButton.disabled = false;
         return;
       }
+      // An opened file has no maker or first maker of its own to keep.
+      if (keeping.how === 'file') { location.replace(home); return; }
       // The first maker's name goes where its world goes.
       var first = stored('first', ''), before = stored('firstBefore', '');
       if (keeping.how === 'restore') {
@@ -419,6 +456,26 @@ window.wildshare = function (stage, canvas, server) {
         store('first', about.first || about.maker || '');
       }
       location.replace(home);
+    },
+    // A chosen file checked in the game. Its answer comes back inside a call from the game, so the
+    // questions wait until that call is over.
+    offered: function () {
+      var shown = offering ? offering.line : null;
+      setTimeout(function () {
+        send('Ask');
+        if (ownWorld && !confirm('This replaces the world you have painted here. It is kept aside, and \u201cMy old world\u201d brings it back.' +
+            (keptWorld ? ' The older world kept there now will be gone.' : ''))) {
+          if (shown) shown.textContent = 'Nothing was replaced.';
+          return;
+        }
+        if (shown) shown.textContent = 'Opening your world\u2026';
+        keeping = { how: 'file' };
+        send('Replace');
+      }, 0);
+    },
+    refused: function (reason) {
+      var shown = offering ? offering.line : null;
+      if (shown) shown.textContent = said(['broken', 'newer', 'keep'][reason] || 'broken');
     },
     busy: function () { return !!box; }
   };

@@ -376,6 +376,7 @@ namespace Wildbrush.Wildlife
             }
             Move(a, speed, dt);
             a.At.y = WorldData.WaterLevel;
+            if (world.Coast.Any) a.At.y += SeaSurface.Height(world.Coast, a.At.x, a.At.z, Time.time);
         }
 
         /// <summary>Rabbits and birds on the ground move in hops: up, over and down, then sit.</summary>

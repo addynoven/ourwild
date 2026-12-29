@@ -1,0 +1,102 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>body{margin:0;overflow:hidden}</style>
+<body>
+<script type="module">
+// Fish over sand in shallow water, as Fish.shader paints them: the analytic outline of props/fish.js, the silver
+// flank, a soft blue shadow on the sand, and the water between. Run as tools/look/look.sh "fish.html?hour=12" out.jpg
+import { show } from './look.js';
+
+show({
+  chunks: ['core/chunks.js'],
+  textures: true,
+  eye: [.4, 1.5, -3.4],
+  at: [.6, -.6, 1.4],
+  frag: `
+#include <noise>
+#include <air>
+uniform vec3 _Forward, _Right, _Up;
+uniform vec2 _Lens;
+in vec2 vUv;
+out vec4 o;
+
+const float SAND = -.8, FISH_Y = -.42, TAIL = .83;
+
+// Half the height of the body at x, in fish lengths from the nose (Shadeland's outline, analytic).
+float halfH(float x) {
+  float t = clamp(x / TAIL, 0., 1.);
+  return (.098 * pow(abs(sin(3.14159265 * pow(clamp(t * .95 + .02, 0., 1.), .75))), .95) + .005 + .008 * t) * pow(min(t / .09, 1.), .5);
+}
+
+// Fish i: where it is on the sand plane, which way it points and how long it is (metres).
+vec2 fishAt(int i) { float a = float(i) * 2.399; return vec2(cos(a), sin(a * 1.3)) * (.9 + .35 * float(i % 4)) + vec2(-.4, .2); }
+float fishHead(int i) { return float(i) * .71 + .9; }
+float fishLen(int i) { return .42 + .06 * fb(vec2(float(i) * 3.1, 2.)); }
+
+// Silver flank: blue-grey back, pale flank with a soft streak, dimmer with the depth.
+vec3 silver(float u, float v, float turn) {
+  float run = clamp((u - .1) / .72, 0., 1.), taper = sqrt(4. * run * (1. - run));
+  vec3 c = mix(vec3(.80, .86, .88), vec3(.58, .66, .69), smoothstep(-.02, .02, v - .34));
+  c = mix(c, vec3(.94, .96, .96), smoothstep(.02, -.02, abs(v - .04) - .22 * taper));
+  c = mix(c, vec3(.96, .97, .97), clamp(abs(turn) * .5, 0., 1.) * .35 * smoothstep(-.6, .2, v));
+  return c;
+}
+
+// Fish coverage and colour at a point on the fish plane (xz), in fish i.
+vec4 fishPaint(int i, vec2 q, vec3 w, float px) {
+  vec2 p = fishAt(i), fwd = vec2(cos(fishHead(i)), sin(fishHead(i)));
+  vec2 side = vec2(-fwd.y, fwd.x), local = q - p;
+  float L = fishLen(i);
+  float along = .5 - dot(local, fwd) / L, across = dot(local, side) / L;
+  float body = smoothstep(px, -px, abs(across) - halfH(along)) * step(-.1, along) * step(along, TAIL * 1.02);
+  vec3 c = silver(along, across, sin(float(i) * 1.7) * .8);
+  c = mix(c, c * vec3(.8, .9, .95), .3);
+  vec3 lit = c * (vec3(.86, .88, .92) + vec3(1., .80, .62) * .22 * clamp(_LightDir.y + .2, 0., 1.));
+  return vec4(Fogged(Foreground(lit, w), w), body);
+}
+
+// Shadow on the sand under fish i: strength 0..1.
+float shadowAt(int i, vec2 s) {
+  vec2 p = fishAt(i) + vec2(.24, .55) * .8, fwd = vec2(cos(fishHead(i)), sin(fishHead(i)));
+  vec2 side = vec2(-fwd.y, fwd.x), local = s - p;
+  float L = fishLen(i);
+  float along = .5 - dot(local, fwd) / L, across = dot(local, side) / L;
+  float soft = .12;
+  return .6 * smoothstep(-soft, soft, halfH(along) + .04 - abs(across)) * step(-.1, along) * step(along, TAIL * 1.1);
+}
+
+vec3 sandAt(vec3 w) {
+  vec2 p = vec2(w.x, -w.z);
+  vec3 c = mix(vec3(.62, .48, .46), vec3(.93, .73, .54), smoothstep(.25, .7, fb(p * vec2(.35, .9) + 3.)));
+  c *= 1. + (ns(p * 9.) - .5) * .10;
+  return Fogged(Foreground(c * vec3(.9, .9, .95), w), w);
+}
+
+void main() {
+  vec2 s = vUv * 2. - 1.;
+  vec3 d = normalize(_Forward + _Right * s.x * _Lens.x + _Up * s.y * _Lens.y);
+  vec3 eye = _Eye;
+  vec3 c = SkyColor(d);
+  if (d.y < -.001) {
+    float t = (SAND - eye.y) / d.y;
+    vec3 w = eye + d * t;
+    vec2 q = w.xz;
+    vec3 sand = sandAt(w);
+    // The sand under the fish: their shadows, then the fish themselves, which lie a little above it.
+    float sh = 0.;
+    for (int i = 0; i < 12; i++) sh = max(sh, shadowAt(i, q));
+    // Shallow water between: a little blue over the sand only, so the fish keep their silver.
+    sand = mix(sand, sand * vec3(.62, .78, .88), .25);
+    c = mix(sand, sand * vec3(.55, .62, .80), sh * .5);
+    float tf = (FISH_Y - eye.y) / d.y;
+    vec3 wf = eye + d * tf;
+    float px = max(fwidth(wf.x) * 1.4, 1e-3);
+    for (int i = 0; i < 12; i++) {
+      vec4 f = fishPaint(i, wf.xz, wf, px);
+      c = mix(c, f.rgb, f.a);
+    }
+  }
+  o = vec4(c, 1.);
+}`,
+});
+</script>

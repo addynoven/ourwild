@@ -236,11 +236,19 @@ namespace Wildbrush.World
             return Sample(Layer.Cliff, wx, wz) / 255f;
         }
 
-        /// <summary>On the steep face of a cliff, where nothing grows.</summary>
+        /// <summary>
+        /// On the steep face of a cliff, where nothing grows: the painted band, or any steep slope of shaped land.
+        /// Only shaped land is asked for its slope, so worlds from before keep every tree and blade.
+        /// </summary>
         public bool OnWall(float x, float z)
         {
             float c = CliffAt(x, z);
-            return c > .3f && c < .72f;
+            if (c > .3f && c < .72f) return true;
+            if (LandAt(x, z) == 0f) return false;
+            const float r = .75f;
+            float gx = (Height(x + r, z) - Height(x - r, z)) / (2 * r), gz = (Height(x, z + r) - Height(x, z - r)) / (2 * r);
+            // Steeper than any hill is (hills are Land too): the Hills brush reaches about .9.
+            return gx * gx + gz * gz > 1.15f * 1.15f;
         }
 
         public float Height(float x, float z)
