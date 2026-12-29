@@ -112,6 +112,7 @@ namespace Wildbrush.App
             yield return Picture("extra-3-cliff-15m");
             Put(-4f, 61f, 0f, -18f);
             yield return Picture("extra-4-cliff-4m");
+            yield return Cost("beside the cliff");
             float line = shore;
             while (line < 100f && world.Shore(line, -5f) < -2.5f) line += .25f;
             Put(line, -5f, 8f, 14f);
@@ -169,15 +170,21 @@ namespace Wildbrush.App
 
             // What the spray costs, for two short stretches without the frame limit.
             GameObject spray = GameObject.Find("Spray");
-            Application.targetFrameRate = -1;
             foreach (bool on in new[] { true, false })
             {
                 if (spray != null) spray.SetActive(on);
-                yield return Wait(.5f);
-                var watch = System.Diagnostics.Stopwatch.StartNew();
-                yield return Wait(4f);
-                Debug.Log($"shots: spray {(on ? "on" : "off")}, {watch.Elapsed.TotalMilliseconds / (4f * Step):0.00} ms a frame");
+                yield return Cost("spray " + (on ? "on" : "off"));
             }
+        }
+
+        /// <summary>Writes the time a frame takes here to the log: four seconds' worth of frames, unlimited.</summary>
+        private IEnumerator Cost(string what)
+        {
+            Application.targetFrameRate = -1;
+            yield return Wait(.5f);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            yield return Wait(4f);
+            Debug.Log($"shots: {what}, {watch.Elapsed.TotalMilliseconds / (4f * Step):0.00} ms a frame");
             Application.targetFrameRate = Step;
         }
 
@@ -294,7 +301,10 @@ namespace Wildbrush.App
             // Out over the water, so held in the air: on foot one would sink to the bed.
             studio.Walker.Put(new Vector3(36f, 2f, 36f), 63f, -8f, true);
             yield return Picture("09-lighthouse");
-            Put(56, 46, 0f, 0f);
+            // On the tower's ground floor, which stands on its own stone foot.
+            foreach (Thing thing in world.Things)
+                if (thing.Kind == ThingKind.Lighthouse)
+                    studio.Walker.Put(new Vector3(thing.X, LighthousePlan.Base(world, thing) + LighthousePlan.Ground, thing.Z), 0f, 0f, false);
             yield return Picture("10-lighthouse-inside");
             world.Hour = 23.5f;
             Put(shore, -5f, 52f, -6f);
