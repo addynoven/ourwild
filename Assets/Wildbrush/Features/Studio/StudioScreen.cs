@@ -32,6 +32,9 @@ namespace Wildbrush.Studio
         private Painting brush;
         private WildlifeView creatures;
         private StudioSounds sounds;
+        /// <summary>The film's hand on the brush, and its feet: null when a player plays.</summary>
+        public Vector3? Hand { get; set; }
+        public Controls? Drive { get; set; }
         private readonly DayClock clock = new DayClock();
         private const float HoldToStop = 1f, FallAsleep = 1.4f, Wake = 1.8f;
         private float timeHeld = -1f, sleeping = -1f, sayUntil;
@@ -131,6 +134,37 @@ namespace Wildbrush.Studio
             view.transform.SetPositionAndRotation(Walker.Eye, Quaternion.Euler(Walker.Pitch, Walker.Yaw, 0));
         }
 
+        /// <summary>The next point of a scripted stroke.</summary>
+        public void Draw(Tool tool, float radius, Vector2 at, bool began)
+        {
+            Tool = tool;
+            Radius = radius;
+            Hand = new Vector3(at.x, Mathf.Max(World.Height(at.x, at.y), 0f), at.y);
+            Stroke(began ? brush.Begin(tool, radius, at.x, at.y) : brush.Extend(at.x, at.y), began);
+        }
+
+        public void Lift()
+        {
+            brush.End();
+            Hand = null;
+        }
+
+        /// <summary>Back to untouched land (the film paints it again).</summary>
+        public void Wipe()
+        {
+            var empty = new WorldData(World.Seed);
+            for (int i = 0; i < WorldData.Layers; i++) Array.Copy(empty.Maps[i], World.Maps[i], World.Maps[i].Length);
+            World.Cabins.Clear();
+            World.Left = null;
+            Herd.Animals.Clear();
+            Walker = null;
+            travel = -1f;
+            ShowWorld();
+        }
+
+        /// <summary>Set the high birds here (the film).</summary>
+        public void Birds(Vector3 at, float yaw) => creatures.Send(at, yaw);
+
         private void Flew(Vector3 from)
         {
             if (Walker != null) sounds.Flew(from, Walker.Position, Walker.Yaw);
@@ -185,11 +219,11 @@ namespace Wildbrush.Studio
             else if (Walker != null) Walk(keys, mouse);
             else Paint(keys, mouse);
 
-            if (!changed.Empty && (!brush.Stroking || Time.unscaledTime - lastRebuild >= RebuildEvery))
+            if (!changed.Empty && (!brush.Stroking || Time.time - lastRebuild >= RebuildEvery))
             {
                 View.Touch(changed);
                 changed = new Area();
-                lastRebuild = Time.unscaledTime;
+                lastRebuild = Time.time;
             }
             bool low = Walker != null;
             Vector3 focus = low ? Walker.Position : Orbit.Target;
@@ -220,8 +254,9 @@ namespace Wildbrush.Studio
         {
             if (keys != null) ReadKeys(keys);
             aim = null;
-            if (mouse != null) ReadMouse(mouse);
-            Orbit.Tick(Time.unscaledDeltaTime);
+            if (Quiet) aim = Hand;
+            else if (mouse != null) ReadMouse(mouse);
+            Orbit.Tick(Time.deltaTime);
             Frame();
             if (aim.HasValue) ring.Show(World, aim.Value, Tool == Tool.Cabin ? 3.5f : Radius, .0022f * Orbit.Distance);
             else ring.Hide();
@@ -381,7 +416,7 @@ namespace Wildbrush.Studio
 
         private void Travel(Keyboard keys)
         {
-            travel += Time.unscaledDeltaTime / (climbing ? UpTime : DownTime);
+            travel += Time.deltaTime / (climbing ? UpTime : DownTime);
             float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(travel));
             Vector3 to;
             Quaternion look;
@@ -417,7 +452,8 @@ namespace Wildbrush.Studio
                 StepOut();
                 return;
             }
-            Walker.Tick(keys, mouse, Time.deltaTime);
+            if (Drive.HasValue) Walker.Step(Drive.Value, Time.deltaTime);
+            else Walker.Tick(keys, mouse, Time.deltaTime);
             if (keys != null && keys.eKey.wasPressedThisFrame && Walker.Act()) GoToSleep();
             view.transform.SetPositionAndRotation(Walker.Eye, Quaternion.Euler(Walker.Pitch, Walker.Yaw, 0));
             view.fieldOfView = WalkField;

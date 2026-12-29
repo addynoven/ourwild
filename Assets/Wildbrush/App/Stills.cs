@@ -120,6 +120,19 @@ namespace Wildbrush.App
             yield return new WaitForSeconds(5f);
             float fps = (Time.frameCount - frames) / (Time.unscaledTime - began);
             File.WriteAllText(Path.Combine(folder, "fps.txt"), $"inside {Screen.width}x{Screen.height}: {fps:F0} fps\n");
+            // And out in a land that is forest from end to end.
+            studio.Cover(Tool.Forest, 14f, 100f, 16f);
+            studio.ShowWorld();
+            studio.Walker.Put(new Vector3(-40, studio.World.Height(-40, -40), -40), 45, 0, false);
+            yield return new WaitForSeconds(4f);
+            began = Time.unscaledTime;
+            frames = Time.frameCount;
+            yield return new WaitForSeconds(5f);
+            fps = (Time.frameCount - frames) / (Time.unscaledTime - began);
+            File.AppendAllText(Path.Combine(folder, "fps.txt"), $"full forest {Screen.width}x{Screen.height}: {fps:F0} fps\n");
+            yield return new WaitForEndOfFrame();
+            ScreenCapture.CaptureScreenshot(Path.Combine(folder, "full-forest.png"));
+            yield return new WaitForSeconds(.5f);
             Application.Quit();
         }
 

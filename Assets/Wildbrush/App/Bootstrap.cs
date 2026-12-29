@@ -10,7 +10,7 @@ namespace Wildbrush.App
     /// <summary>
     /// Starts the game. <c>-look [-shot file]</c> shows the fixed test scene of the approved picture;
     /// <c>-tour folder</c> plays the game by itself, with pictures and frame times; <c>-world file</c>
-    /// saves somewhere else; <c>-time hour</c> starts with the clock standing at that hour.
+    /// saves somewhere else; <c>-film out.mp4</c> records the game film; <c>-time hour</c> starts with the clock standing at that hour.
     /// </summary>
     internal sealed class Bootstrap : MonoBehaviour
     {
@@ -46,9 +46,9 @@ namespace Wildbrush.App
                 yield break;
             }
 
-            string tour = Argument("-tour"), stills = Argument("-stills");
+            string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film");
             // A scripted run has a world file of its own, never the player's.
-            string scripted = tour ?? stills;
+            string scripted = tour ?? stills ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);
             string save = Argument("-world") ?? (scripted != null
                 ? Path.Combine(scripted, "scripted.world")
                 : Path.Combine(Application.persistentDataPath, "world.wild"));
@@ -61,7 +61,8 @@ namespace Wildbrush.App
                 studio.World.Hour = Wildbrush.World.DayClock.Wrap(at);
                 studio.World.Stopped = true;
             }
-            if (tour != null) Tour.Start(studio, camera, Path.GetFullPath(tour));
+            if (film != null) Film.Begin(studio, camera, film);
+            else if (tour != null) Tour.Start(studio, camera, Path.GetFullPath(tour));
             else if (stills != null) Stills.Start(studio, camera, Path.GetFullPath(stills));
         }
 

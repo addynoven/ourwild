@@ -84,6 +84,12 @@ namespace Wildbrush.Wildlife
             Flock(walker, dt);
         }
 
+        public void Send(Vector3 at, float yaw)
+        {
+            flockAt = at;
+            flockYaw = yaw;
+        }
+
         /// <summary>A slow skein high up, crossing now and then.</summary>
         private void Flock(Vector3 walker, float dt)
         {

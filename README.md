@@ -28,6 +28,17 @@ back the next time.
 | Space again in the air, or F | fly: Space rises, C or Ctrl sinks, F lands |
 | Tab | back to painting |
 
+| Any time | |
+|---|---|
+| T | on to the next part of the day (dawn, day, evening, night); hold it to stop the clock or let it run |
+| M, `-` `=` | sound off and on, quieter and louder |
+
+## The day
+
+One hour in the world lasts five minutes, so a whole day takes two hours. A new world starts at
+17:00. The clock stands while the game is closed. In the loft bed, E lies down and E again sleeps
+until 7.
+
 ## The forest and the cabin
 
 Every cabin opens. The door swings open when you come near (E shuts or opens it), and inside is one
@@ -49,6 +60,7 @@ Assets/Wildbrush/
   Features/Showcase/  the fixed test scene for the look
   Features/Land/      the painted world turned into what is on screen
   Features/Studio/    painting screen, camera, brush ring, toolbar
+  Features/Sound/     music, wind, steps, birds and volume (shared with our town game)
   Features/Explore/   walking and flying, walls and doors, things to use
   Features/Wildlife/  the animals: where they live, what they do, their gaits
   Tests/EditMode/
@@ -67,3 +79,8 @@ The player takes these arguments:
 - `-tour folder`: plays itself from an empty meadow, checks each control, and writes pictures and
   frame rates to the folder.
 - `-world file`: use another save file.
+- `-time 21.5`: start with the clock standing at this hour.
+- `-stills folder`: scripted pictures of a sample world, and frame rates.
+- `-film out.mp4`: records the game film with its sound (needs `/usr/bin/ffmpeg`), in its own world.
+
+Recordings and their authors are listed in `CREDITS.md`.
