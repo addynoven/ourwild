@@ -12,7 +12,18 @@ namespace Wildbrush.World
         Erase,
         Sea,
         Cliff,
-        Thing
+        Thing,
+        // Shaping the land.
+        Raise,
+        Lower,
+        Push,
+        Smooth,
+        Flatten,
+        Roughen,
+        // Painting the ground.
+        Sand,
+        Grass,
+        BareRock
     }
 
     /// <summary>What is in the painter's hand: a fixed tool, or a brush that grows things by its recipe.</summary>
@@ -39,6 +50,15 @@ namespace Wildbrush.World
 
         public static readonly Tool Sea = new Tool(ToolKind.Sea);
         public static readonly Tool Cliff = new Tool(ToolKind.Cliff);
+        public static readonly Tool Raise = new Tool(ToolKind.Raise);
+        public static readonly Tool Lower = new Tool(ToolKind.Lower);
+        public static readonly Tool Push = new Tool(ToolKind.Push);
+        public static readonly Tool Smooth = new Tool(ToolKind.Smooth);
+        public static readonly Tool Flatten = new Tool(ToolKind.Flatten);
+        public static readonly Tool Roughen = new Tool(ToolKind.Roughen);
+        public static readonly Tool Sand = new Tool(ToolKind.Sand);
+        public static readonly Tool Grass = new Tool(ToolKind.Grass);
+        public static readonly Tool BareRock = new Tool(ToolKind.BareRock);
         public static Tool Place(ThingKind thing) => new Tool(ToolKind.Thing, null, thing);
 
         public static Tool Grow(BrushRecipe recipe) => new Tool(ToolKind.Grow, recipe);
@@ -61,6 +81,31 @@ namespace Wildbrush.World
             bar.Add(Place(ThingKind.Pier));
             bar.Add(Erase);
             return bar.ToArray();
+        }
+
+        /// <summary>The things the toolbar's things button and its number key go round.</summary>
+        public static IReadOnlyList<ThingKind> Built { get; } = new[] { ThingKind.Pier, ThingKind.Boat, ThingKind.Lighthouse };
+
+        /// <summary>The further groups of tools: shape the land, paint the ground, place single things.
+        /// Only finished tools are listed, and an empty group shows no button.</summary>
+        public static IReadOnlyList<(string name, IReadOnlyList<Tool> tools)> Groups { get; } = MakeGroups();
+
+        private static (string, IReadOnlyList<Tool>)[] MakeGroups()
+        {
+            var groups = new List<(string, IReadOnlyList<Tool>)>();
+            void Group(string name, params Tool[] tools)
+            {
+                var ready = new List<Tool>();
+                foreach (Tool tool in tools)
+                    if (tool.Kind == ToolKind.Thing ? ThingRules.Of(tool.Thing).Ready : Brushes.Of(tool.Kind).Ready)
+                        ready.Add(tool);
+                if (ready.Count > 0) groups.Add((name, ready));
+            }
+            Group("shape", Raise, Lower, Push, Smooth, Flatten, Roughen);
+            Group("ground", Sand, Grass, BareRock);
+            Group("place", Place(ThingKind.Rock), Place(ThingKind.Boulder), Place(ThingKind.SeaStack), Place(ThingKind.Tree),
+                Place(ThingKind.Bush), Place(ThingKind.Plant), Place(ThingKind.Shell), Place(ThingKind.Driftwood));
+            return groups.ToArray();
         }
 
         /// <summary>All things to place are one tool on the toolbar.</summary>

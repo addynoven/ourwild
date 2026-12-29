@@ -55,8 +55,8 @@ namespace Wildbrush.World
         /// <summary>The growing brush's map number in this stroke, or -1.</summary>
         private int growing = -1;
         private float radius, lastX, lastZ;
-        /// <summary>For hills: how much this stroke has already raised each cell, so dwelling does not spike.</summary>
-        private readonly Dictionary<int, float> raised = new Dictionary<int, float>();
+        private Dab dab;
+        private Brush brush;
 
         public Painting(WorldData world) => World = world;
 
@@ -67,35 +67,36 @@ namespace Wildbrush.World
         /// <summary>The turn the player has given the next thing placed, in degrees.</summary>
         public float Turn;
 
-        public Area Begin(Tool with, float brush, float x, float z)
+        public Area Begin(Tool with, float size, float x, float z)
         {
             End();
             tool = with;
-            radius = Math.Max(MinRadius, Math.Min(MaxRadius, brush));
+            brush = Brushes.Of(tool.Kind);
+            radius = Math.Max(MinRadius, Math.Min(MaxRadius, size));
             open = new Step();
-            raised.Clear();
+            dab = new Dab(this) { Tool = tool, X = x, Z = z, Radius = radius, StartX = x, StartZ = z };
+            growing = -1;
             lastX = x;
             lastZ = z;
-            if (tool == Tool.Cabin) return PlaceCabin(x, z);
-            if (tool.Kind == ToolKind.Thing) return Place(x, z);
-            if (tool.Kind == ToolKind.Grow && (growing = Map(tool.Recipe)) < 0) return new Area();
-            return Dab(x, z);
+            return brush.Begin(dab);
         }
 
         public Area Extend(float x, float z)
         {
             var area = new Area();
-            if (open == null || tool == Tool.Cabin || tool.Kind == ToolKind.Thing || tool.Kind == ToolKind.Grow && growing < 0) return area;
+            if (open == null || !brush.Drags || tool.Kind == ToolKind.Grow && growing < 0) return area;
             float dx = x - lastX, dz = z - lastZ, length = (float)Math.Sqrt(dx * dx + dz * dz);
             float spacing = radius * .35f;
             int dabs = (int)(length / spacing);
             float fromX = lastX, fromZ = lastZ;
             for (int i = 1; i <= dabs; i++)
             {
-                float t = i * spacing / length;
+                float t = i * spacing / length, beforeX = lastX, beforeZ = lastZ;
                 lastX = fromX + dx * t;
                 lastZ = fromZ + dz * t;
-                area.Add(Dab(lastX, lastZ));
+                dab.MoveX = lastX - beforeX;
+                dab.MoveZ = lastZ - beforeZ;
+                area.Add(Paint(lastX, lastZ));
             }
             return area;
         }
@@ -166,7 +167,7 @@ namespace Wildbrush.World
         }
 
         /// <summary>One click, one cabin; not in water and not on top of another.</summary>
-        private Area PlaceCabin(float x, float z)
+        internal Area PlaceCabin(float x, float z)
         {
             if (x * x + z * z > WorldData.WalkRadius * WorldData.WalkRadius) return new Area();
             for (int i = -1; i <= 1; i++)
@@ -184,139 +185,91 @@ namespace Wildbrush.World
         }
 
         /// <summary>The ground a thing stands on.</summary>
-        private static Area About(in Thing thing) =>
-            Area.Around(thing.X, thing.Z, thing.Kind == ThingKind.Pier ? thing.Length + 2f : Things.RockRadius + 1f);
+        private static Area About(in Thing thing) => Area.Around(thing.X, thing.Z, ThingRules.Of(thing.Kind).Reach(thing));
 
         /// <summary>One click, one thing, where its kind can stand.</summary>
-        private Area Place(float x, float z)
+        internal Area Place(float x, float z)
         {
-            Thing made;
-            bool fits;
-            switch (tool.Thing)
-            {
-                case ThingKind.Pier: fits = Things.Pier(World, x, z, Turn, out made); break;
-                case ThingKind.Boat: fits = Things.Boat(World, x, z, Turn, out made); break;
-                default: fits = Things.Lighthouse(World, x, z, Turn, out made); break;
-            }
-            if (!fits) return new Area();
+            // Which one of its kind comes is decided by the seed and the spot.
+            var seed = (int)(Hash.Seeded(World.Seed).Add("thing").Add(x).Add(z).Unit * int.MaxValue);
+            if (World.Things.Count >= Things.Most || !ThingRules.Of(tool.Thing).Fits(World, x, z, Turn, seed, out Thing made))
+                return new Area();
             open.Things = new List<Thing>(World.Things);
             World.Things.Add(made);
             return About(made);
         }
 
-        private Area Dab(float x, float z)
+        /// <summary>One dab of the brush in hand at this spot.</summary>
+        internal Area Paint(float x, float z)
         {
-            int x0 = Math.Max(0, (int)Math.Floor(x - radius + WorldData.Half));
-            int x1 = Math.Min(WorldData.Size - 1, (int)Math.Ceiling(x + radius + WorldData.Half));
-            int z0 = Math.Max(0, (int)Math.Floor(z - radius + WorldData.Half));
-            int z1 = Math.Min(WorldData.Size - 1, (int)Math.Ceiling(z + radius + WorldData.Half));
-            float[] smooth = tool == Tool.Erase ? Blurred(x0, z0, x1, z1) : null;
-            for (int cz = z0; cz <= z1; cz++)
-            for (int cx = x0; cx <= x1; cx++)
+            dab.X = x;
+            dab.Z = z;
+            dab.X0 = Math.Max(0, (int)Math.Floor(x - radius + WorldData.Half));
+            dab.X1 = Math.Min(WorldData.Size - 1, (int)Math.Ceiling(x + radius + WorldData.Half));
+            dab.Z0 = Math.Max(0, (int)Math.Floor(z - radius + WorldData.Half));
+            dab.Z1 = Math.Min(WorldData.Size - 1, (int)Math.Ceiling(z + radius + WorldData.Half));
+            brush.Prepare(dab);
+            for (int cz = dab.Z0; cz <= dab.Z1; cz++)
+            for (int cx = dab.X0; cx <= dab.X1; cx++)
             {
                 float dx = cx + .5f - WorldData.Half - x, dz = cz + .5f - WorldData.Half - z;
                 float d = (float)Math.Sqrt(dx * dx + dz * dz) / radius;
                 if (d >= 1f) continue;
-                float soft = 1f - Noise.Smooth(.45f, 1f, d);
-                int cell = WorldData.Cell(cx, cz);
-                switch (tool.Kind)
-                {
-                    case ToolKind.Hills:
-                        // A rounded mound: a stroke raises each cell once, to the most any of its dabs asks.
-                        float ask = (1f - d * d) * (1f - d * d) * Math.Min(12f, radius * .55f) * 4f;
-                        raised.TryGetValue(cell, out float had);
-                        if (ask <= had) break;
-                        raised[cell] = ask;
-                        int was = Get(LandMap, cx, cz);
-                        int more = ((int)(ask + .5f) - (int)(had + .5f)) * 4; // ask is in quarter metres
-                        Put(LandMap, cx, cz, Math.Min(Math.Max(was, WorldData.HillsTop), was + more));
-                        break;
-                    case ToolKind.Water:
-                        Raise(Map(Layer.Water), cx, cz, soft * 255f);
-                        break;
-                    case ToolKind.Sea:
-                        Raise(Map(Layer.Sea), cx, cz, soft * 255f);
-                        break;
-                    case ToolKind.Cliff:
-                        Raise(Map(Layer.Cliff), cx, cz, soft * 255f);
-                        break;
-                    case ToolKind.Grow:
-                        Raise(growing, cx, cz, soft * 255f);
-                        break;
-                    case ToolKind.Erase:
-                        for (int map = Map(Layer.Water); map < FirstPainted + World.Painted.Count; map++)
-                        {
-                            if (map == Map(Layer.Ground))
-                            {
-                                // What is painted stays what it is while it fades.
-                                var paint = (byte)Get(map, cx, cz);
-                                if (paint != 0)
-                                    Put(map, cx, cz, GroundPaint.Pack(GroundPaint.Kind(paint),
-                                        GroundPaint.Strength(paint) - (int)Math.Ceiling(soft * 30f)));
-                                continue;
-                            }
-                            int v = Get(map, cx, cz);
-                            if (v > 0) Put(map, cx, cz, v - (int)Math.Ceiling(soft * (40f + v * .35f)));
-                        }
-                        // In quarter metres where the land is in whole ones, as it was before version 6.
-                        int land = Get(LandMap, cx, cz), unit = (land & 3) == 0 ? 4 : 1;
-                        float high = land / (float)unit;
-                        float goal = smooth[(cz - z0) * (x1 - x0 + 1) + cx - x0] / unit * (1f - soft * .25f);
-                        float next = high + (goal - high) * soft;
-                        // Towards the ground it was is rounded down, away from it to the nearest.
-                        float size = Math.Abs(next);
-                        int left = Math.Sign(next) * (size < Math.Abs(high) ? (int)size : (int)(size + .5f));
-                        Put(LandMap, cx, cz, left * unit);
-                        break;
-                }
+                dab.D = d;
+                dab.Soft = 1f - Noise.Smooth(.45f, 1f, d);
+                brush.Cell(dab, cx, cz);
             }
             var area = Area.Around(x, z, radius + 1f);
-            if (tool == Tool.Erase)
-            {
-                for (int i = World.Things.Count - 1; i >= 0; i--)
-                {
-                    Thing t = World.Things[i];
-                    Things.Way(t.Yaw, out float wx, out float wz);
-                    // The nearest point of the thing to the brush: a pier can be taken anywhere along it.
-                    float along = Math.Max(0f, Math.Min(t.Length, (x - t.X) * wx + (z - t.Z) * wz));
-                    float px = t.X + wx * along - x, pz = t.Z + wz * along - z;
-                    if (px * px + pz * pz > radius * radius) continue;
-                    if (open.Things == null) open.Things = new List<Thing>(World.Things);
-                    World.Things.RemoveAt(i);
-                    area.Add(About(t));
-                }
-                for (int i = World.Cabins.Count - 1; i >= 0; i--)
-                {
-                    Cabin c = World.Cabins[i];
-                    if ((c.X - x) * (c.X - x) + (c.Z - z) * (c.Z - z) > radius * radius) continue;
-                    if (open.Cabins == null) open.Cabins = new List<Cabin>(World.Cabins);
-                    World.Cabins.RemoveAt(i);
-                    area.Add(Area.Around(c.X, c.Z, CabinClear));
-                }
-            }
+            brush.After(dab, ref area);
             return area;
         }
 
-        private float[] Blurred(int x0, int z0, int x1, int z1)
+        /// <summary>Take the growing brush in hand; false if the world holds as many as it can.</summary>
+        internal bool Take(BrushRecipe recipe) => (growing = Map(recipe)) >= 0;
+
+        internal void Grow(int x, int z, float to) => Raise(growing, x, z, to);
+
+        /// <summary>The eraser on every painted map.</summary>
+        internal void Fade(int x, int z, float soft)
         {
-            short[] map = World.Land;
-            int w = x1 - x0 + 1;
-            var result = new float[w * (z1 - z0 + 1)];
-            for (int z = z0; z <= z1; z++)
-            for (int x = x0; x <= x1; x++)
+            for (int map = Map(Layer.Water); map < FirstPainted + World.Painted.Count; map++)
             {
-                float sum = 0;
-                int n = 0;
-                for (int j = -2; j <= 2; j += 2)
-                for (int i = -2; i <= 2; i += 2)
+                if (map == Map(Layer.Ground))
                 {
-                    int a = Math.Max(0, Math.Min(WorldData.Size - 1, x + i)), b = Math.Max(0, Math.Min(WorldData.Size - 1, z + j));
-                    sum += map[WorldData.Cell(a, b)];
-                    n++;
+                    // What is painted stays what it is while it fades.
+                    var paint = (byte)Get(map, x, z);
+                    if (paint != 0)
+                        Put(map, x, z, GroundPaint.Pack(GroundPaint.Kind(paint),
+                            GroundPaint.Strength(paint) - (int)Math.Ceiling(soft * 30f)));
+                    continue;
                 }
-                result[(z - z0) * w + x - x0] = sum / n;
+                int v = Get(map, x, z);
+                if (v > 0) Put(map, x, z, v - (int)Math.Ceiling(soft * (40f + v * .35f)));
             }
-            return result;
+        }
+
+        internal void TakeAway(float x, float z, float within, ref Area area)
+        {
+            for (int i = World.Things.Count - 1; i >= 0; i--)
+            {
+                Thing t = World.Things[i];
+                Things.Way(t.Yaw, out float wx, out float wz);
+                // The nearest point of the thing to the brush: a pier can be taken anywhere along it.
+                float along = Math.Max(0f, Math.Min(t.Length, (x - t.X) * wx + (z - t.Z) * wz));
+                float px = t.X + wx * along - x, pz = t.Z + wz * along - z;
+                if (px * px + pz * pz > within * within) continue;
+                if (open.Things == null) open.Things = new List<Thing>(World.Things);
+                World.Things.RemoveAt(i);
+                area.Add(About(t));
+            }
+            for (int i = World.Cabins.Count - 1; i >= 0; i--)
+            {
+                Cabin c = World.Cabins[i];
+                if ((c.X - x) * (c.X - x) + (c.Z - z) * (c.Z - z) > within * within) continue;
+                if (open.Cabins == null) open.Cabins = new List<Cabin>(World.Cabins);
+                World.Cabins.RemoveAt(i);
+                area.Add(Area.Around(c.X, c.Z, CabinClear));
+            }
         }
 
         /// <summary>
@@ -341,11 +294,11 @@ namespace Wildbrush.World
         }
 
         // Maps are numbered: the land, then the byte maps, then the painted brushes.
-        private const int LandMap = 0, FirstPainted = 1 + WorldData.Layers;
+        internal const int LandMap = 0, FirstPainted = 1 + WorldData.Layers;
 
-        private static int Map(Layer layer) => 1 + (int)layer;
+        internal static int Map(Layer layer) => 1 + (int)layer;
 
-        private int Get(int map, int x, int z) =>
+        internal int Get(int map, int x, int z) =>
             map == LandMap ? World.Land[WorldData.Cell(x, z)]
             : map < FirstPainted ? World.Maps[map - 1][WorldData.Cell(x, z)]
             : World.Painted[map - FirstPainted].At(x, z);
@@ -367,12 +320,12 @@ namespace Wildbrush.World
             else if (map == Map(Layer.Cliff)) World.CliffChanged();
         }
 
-        private void Raise(int map, int x, int z, float to)
+        internal void Raise(int map, int x, int z, float to)
         {
             if (to > Get(map, x, z)) Put(map, x, z, (int)(to + .5f));
         }
 
-        private void Put(int map, int x, int z, int value)
+        internal void Put(int map, int x, int z, int value)
         {
             int v = map == LandMap
                 ? Math.Max(short.MinValue, Math.Min(short.MaxValue, value))

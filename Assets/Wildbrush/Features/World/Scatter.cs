@@ -195,16 +195,8 @@ namespace Wildbrush.World
                 if (Math.Abs(lx) < 3.6f + margin && lz > -5.2f - margin && lz < 2.6f + margin) return false;
             }
             foreach (Thing t in world.Things)
-            {
-                if (t.Kind == ThingKind.Boat) continue;
-                if (t.Kind == ThingKind.Pier)
-                {
-                    Things.Local(t, x, z, out float along, out float aside);
-                    if (along > -1.5f - margin && along < t.Length && Math.Abs(aside) < Things.DeckHalf + margin) return false;
-                }
-                else if ((x - t.X) * (x - t.X) + (z - t.Z) * (z - t.Z) < (Things.RockRadius - 1.5f + margin) * (Things.RockRadius - 1.5f + margin))
+                if (ThingRules.Of(t.Kind).Clears(t, x, z, margin))
                     return false;
-            }
             return true;
         }
 
