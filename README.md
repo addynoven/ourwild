@@ -28,6 +28,16 @@ back the next time.
 | Space again in the air, or F | fly: Space rises, C or Ctrl sinks, F lands |
 | Tab | back to painting |
 
+## The forest and the cabin
+
+Every cabin opens. The door swings open when you come near (E shuts or opens it), and inside is one
+warm room with a loft. E also sits you in the armchair or on the bed (any move key gets up), turns a
+lamp off and on, and adds a log to the fire.
+
+Animals live where the painting suits them: deer and rabbits in clearings and meadow, ducks on the
+water, birds, a fox, squirrels and an owl near the woods, butterflies and fireflies. They are shy and
+move off when you come close.
+
 ## Code
 
 ```
@@ -39,7 +49,8 @@ Assets/Wildbrush/
   Features/Showcase/  the fixed test scene for the look
   Features/Land/      the painted world turned into what is on screen
   Features/Studio/    painting screen, camera, brush ring, toolbar
-  Features/Explore/   walking and flying
+  Features/Explore/   walking and flying, walls and doors, things to use
+  Features/Wildlife/  the animals: where they live, what they do, their gaits
   Tests/EditMode/
 ```
 

@@ -11,7 +11,7 @@ namespace Wildbrush.Scenery
     public sealed class Kit
     {
         public Textures Textures;
-        public Material Ground, Water, Tree, TreeTop, Plant, Wood, DoorWood, Chimney, Stone, Window, Mist, Smoke, Glow, Ray, Speck, Shade, Indoor, Flame;
+        public Material Ground, Water, Tree, TreeTop, Plant, Wood, DoorWood, Chimney, Stone, Window, Mist, Smoke, Glow, Ray, Speck, Shade, Indoor, Flame, Creature;
         public CabinModel Cabin;
 
         private readonly Vector4[] lamps = new Vector4[16];
@@ -50,7 +50,10 @@ namespace Wildbrush.Scenery
             kit.Speck = Wisps(t.Soft, BlendMode.One, .45f, false);
             kit.Ray = Wisps(t.Ray, BlendMode.One, .25f, true);
             kit.Indoor = Make("Indoor");
-            kit.Indoor.SetTexture("_Pictures", RoomPaint.Paint());
+            Texture2DArray painted = RoomPaint.Paint();
+            kit.Indoor.SetTexture("_Pictures", painted);
+            kit.Creature = Make("Creature");
+            kit.Creature.SetTexture("_Pictures", painted);
             kit.Flame = Make("Flame");
             Feet();
             for (int i = 0; i < 3; i++) Shader.SetGlobalTexture("_Ridge" + i, t.Ridges[i]);

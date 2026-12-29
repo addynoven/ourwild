@@ -44,7 +44,7 @@ Shader "Wildbrush/Solid"
                 {
                     float3 eye = TransformWorldToObject(_WorldSpaceCameraPos);
                     bool indoors = abs(eye.x) < 2.95 && abs(eye.z) < 2.1 && eye.y < 2.72 + 3.05 * (1. - abs(eye.x) / 3.75) && eye.y > -.5;
-                    bool within = abs(i.p.x) < 2.93 && abs(i.p.z) < 2.03 && i.p.y < 2.72 + 3.05 * (1. - abs(i.p.x) / 3.75);
+                    bool within = abs(i.p.x) < 2.93 && abs(i.p.z) < 2.24 && i.p.y < 2.72 + 3.05 * (1. - abs(i.p.x) / 3.75);
                     clip(indoors && within ? -1 : 1);
                 }
                 float3 n = normalize(i.n);

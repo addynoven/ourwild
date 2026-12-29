@@ -7,6 +7,7 @@
         "Wildbrush.Scenery",
         "Wildbrush.Land",
         "Wildbrush.Explore",
+        "Wildbrush.Wildlife",
         "Unity.InputSystem"
     ],
     "autoReferenced": true

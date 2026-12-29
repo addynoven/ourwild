@@ -121,7 +121,11 @@ namespace Wildbrush.Scenery.Room
                 }
             }
             for (int side = -1; side <= 1; side += 2)
+                {
                 m.Rod(V(side * 2.86f, F + .06f, -1.9f), V(side * 2.86f, F + .06f, 1.9f), .112f, Vary(Log), Wood, 12);
+                // The last log, right under the ceiling boards.
+                m.Rod(V(side * 2.8f, 3.25f, -1.9f), V(side * 2.8f, 3.25f, 1.9f), .115f, Vary(Log), Wood, 12);
+            }
             // The gables, narrowing to the ridge.
             for (float y = 3.1f; y < 5.55f; y += .27f)
             {
@@ -146,8 +150,6 @@ namespace Wildbrush.Scenery.Room
                 m.Box(V(x + side * (w / 2 + .05f), y, -2.03f), V(.11f, h + .2f, .42f), Dark, Wood, .02f);
                 m.Box(V(x, y + side * (h / 2 + .05f), -2.03f), V(w + .2f, .11f, .42f), Dark, Wood, .02f);
             }
-            m.Box(V(x, y, -2.2f), V(.045f, h, .04f), Dark, Wood, .01f);
-            m.Box(V(x, y + .05f, -2.2f), V(w, .045f, .04f), Dark, Wood, .01f);
             m.Box(V(x, y - h / 2 - .09f, -1.84f), V(w + .3f, .07f, .28f), Pale, Wood, .025f);
             if (!curtains) return;
             Color cloth = Shade(second, 1.05f);

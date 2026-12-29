@@ -5,6 +5,7 @@
         "Wildbrush.Core",
         "Wildbrush.World",
         "Wildbrush.Explore",
+        "Wildbrush.Wildlife",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

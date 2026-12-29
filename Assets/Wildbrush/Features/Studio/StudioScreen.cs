@@ -5,6 +5,7 @@ using UnityEngine.InputSystem;
 using Wildbrush.Explore;
 using Wildbrush.Land;
 using Wildbrush.Scenery;
+using Wildbrush.Wildlife;
 using Wildbrush.World;
 
 namespace Wildbrush.Studio
@@ -17,6 +18,7 @@ namespace Wildbrush.Studio
 
         public WorldData World { get; private set; }
         public CabinLife Life => life;
+        public Herd Herd { get; private set; }
         public WorldView View { get; private set; }
         public OrbitCamera Orbit { get; private set; }
         public bool HelpShown => help;
@@ -28,6 +30,7 @@ namespace Wildbrush.Studio
 
         private readonly CabinLife life = new CabinLife();
         private Painting brush;
+        private WildlifeView creatures;
         private BrushRing ring;
         private Toolbar toolbar;
         private Camera view;
@@ -64,6 +67,9 @@ namespace Wildbrush.Studio
             Orbit = new OrbitCamera(camera);
             ring = new BrushRing();
             toolbar = new Toolbar();
+            Herd = new Herd(World, World.Seed);
+            creatures = new WildlifeView(kit, World, Herd);
+            creatures.Show(false);
             Frame();
             View.Finish(Orbit.Target, view, false);
         }
@@ -127,6 +133,13 @@ namespace Wildbrush.Studio
             if (low) life.Tick(World, focus.x, focus.y, focus.z, Mathf.Min(Time.deltaTime, .05f));
             View.Live(life, focus, low);
             Hint(Time.unscaledDeltaTime);
+            creatures.Show(low);
+            if (low)
+            {
+                float step = Mathf.Min(Time.deltaTime, .05f);
+                Herd.Tick(focus, step);
+                creatures.Tick(focus, step);
+            }
             if (saveAt >= 0f && Time.unscaledTime >= saveAt && !brush.Stroking) Save();
         }
 

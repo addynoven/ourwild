@@ -2,6 +2,7 @@ using System.Collections;
 using System.IO;
 using UnityEngine;
 using Wildbrush.Studio;
+using Wildbrush.Wildlife;
 using Wildbrush.World;
 
 namespace Wildbrush.App
@@ -16,6 +17,44 @@ namespace Wildbrush.App
         private Camera view;
         private string folder;
         private RenderTexture target;
+        private float zoom;
+
+        private void LateUpdate()
+        {
+            if (zoom > 0f) view.fieldOfView = zoom;
+        }
+
+        private IEnumerator Animals()
+        {
+            var shots = new (string name, Kind kind, Vector3 from, Vector3 spot, float fov)[]
+            {
+                ("deer", Kind.Deer, new Vector3(-6, 0, -28), new Vector3(-6, 0, -15), 24), ("fox", Kind.Fox, new Vector3(-20, 0, -26), new Vector3(-20, 0, -12), 12),
+                ("duck", Kind.Duck, new Vector3(9, 0, 4), new Vector3(20, 0, 4), 18), ("squirrel", Kind.Squirrel, new Vector3(-28, 0, 24), new Vector3(-38, 0, 24), 24),
+                ("owl", Kind.Owl, new Vector3(-28, 0, 40), new Vector3(-40, 0, 40), 16)
+            };
+            foreach (var s in shots)
+            {
+                zoom = s.fov;
+                Vector3 from = s.from;
+                from.y = studio.World.Height(from.x, from.z);
+                studio.Walker.Put(from, 0, 0, false);
+                yield return null;
+                studio.Herd.Animals.Clear();
+                Animal animal = studio.Herd.Add(s.kind, s.spot.x, s.spot.z);
+                if (s.kind == Kind.Duck) studio.Herd.Add(s.kind, s.spot.x + .8f, s.spot.z + 1.4f);
+                if (animal == null) continue;
+                for (int i = 0; i < 2; i++)
+                {
+                    for (int k = 0; k < 40; k++) yield return null;
+                    Vector3 to = animal.At + Vector3.up * .3f - (from + Vector3.up * 1.65f);
+                    studio.Walker.Put(from, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, -Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg, false);
+                    yield return null;
+                    yield return new WaitForEndOfFrame();
+                    Save(Path.Combine(folder, $"animal-{s.name}-{i}.png"));
+                }
+            }
+            zoom = 0f;
+        }
 
         public static void Start(StudioScreen studio, Camera view, string folder)
         {
@@ -42,6 +81,8 @@ namespace Wildbrush.App
 
             for (int i = 0; i < 8; i++) yield return Shot($"ground-{i * 45:000}", new Vector3(-6, 0, -14), i * 45, -4, false);
             for (int i = 0; i < 8; i++) yield return Shot($"air-{i * 45:000}", new Vector3(-4, 24, -10), i * 45, 8, true);
+
+            yield return Animals();
 
             // Inside the cabin: in the cabin's own measures.
             Cabin cabin = studio.World.Cabins[0];
