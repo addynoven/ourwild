@@ -326,8 +326,7 @@ namespace Wildbrush.Studio
             Frame();
             if (aim.HasValue && !Shutter)
             {
-                float size = Tool == Tool.Cabin ? 3.5f : Tool.Kind != ToolKind.Thing ? Radius : Tool.Thing == ThingKind.Lighthouse ? 5f : 2f;
-                ring.Show(World, aim.Value, size, .0022f * Orbit.Distance);
+                ring.Show(World, aim.Value, Brushes.Of(Tool.Kind).Ring(Tool, Radius), .0022f * Orbit.Distance);
             }
             else ring.Hide();
         }
@@ -353,14 +352,14 @@ namespace Wildbrush.Studio
             for (int i = 0; i < Tool.Bar.Count - 1; i++)
                 if (keys[Key.Digit1 + i].wasPressedThisFrame)
                     // The things key again goes round pier, boat and lighthouse.
-                    Tool = Tool.Kind == ToolKind.Thing && Tool.Bar[i].Kind == ToolKind.Thing
-                        ? Tool.Place((ThingKind)(((int)Tool.Thing + 1) % 3))
+                    Tool = Tool.Kind == ToolKind.Thing && Tool.SameButton(Tool.Bar[i])
+                        ? Tool.Place(Tool.Built[((int)Tool.Thing + 1) % Tool.Built.Count])
                         : Tool.Bar[i];
             if (Tool.Kind == ToolKind.Thing && keys.qKey.wasPressedThisFrame)
             {
                 turn = (turn + (keys.shiftKey.isPressed ? -22.5f : 22.5f)) % 360f;
                 brush.Turn = turn;
-                Say(Tool.Thing.ToString().ToLowerInvariant() + " turned " + Mathf.RoundToInt(turn) + "°", 1.5f);
+                Say(ThingRules.Of(Tool.Thing).Name + " turned " + Mathf.RoundToInt(turn) + "°", 1.5f);
             }
             if (keys.eKey.wasPressedThisFrame) Tool = Tool.Erase;
             if (keys.leftBracketKey.wasPressedThisFrame) Radius = Mathf.Max(Painting.MinRadius, Radius / 1.25f);
@@ -398,8 +397,7 @@ namespace Wildbrush.Studio
                 {
                     Area made = brush.Begin(Tool, Radius, aim.Value.x, aim.Value.z);
                     if (made.Empty && Tool.Kind == ToolKind.Thing)
-                        Say(Tool.Thing == ThingKind.Pier ? "a pier needs a shore beside it"
-                            : Tool.Thing == ThingKind.Boat ? "a boat needs water" : "no room for a lighthouse here", 2.5f);
+                        Say(ThingRules.Of(Tool.Thing).Refusal, 2.5f);
                     Stroke(made, true);
                 }
             }
@@ -564,7 +562,7 @@ namespace Wildbrush.Studio
                 if (!Walker.Disembark()) Say("row to the shore or the pier to get out", 2.5f);
                 saveAt = Time.unscaledTime + SaveAfter;
             }
-            else if (!Walker.Looking(out _).HasValue && Walker.BoatNear() > 0) Walker.Board(Walker.BoatNear());
+            else if (!Walker.Looking(out _).HasValue && Walker.BuildingHint == null && Walker.BoatNear() > 0) Walker.Board(Walker.BoatNear());
             else if (Walker.Act()) GoToSleep();
         }
 
@@ -588,7 +586,9 @@ namespace Wildbrush.Studio
                 }
             }
             bool boat = false;
-            if (Walker != null && !Moving && !spot.HasValue && !abed)
+            string deed = Walker != null && !Moving && !spot.HasValue && !abed ? Walker.BuildingHint : null;
+            if (deed != null) hint = deed;
+            if (Walker != null && !Moving && !spot.HasValue && !abed && deed == null)
             {
                 if (Walker.Rowing > 0)
                 {
@@ -601,7 +601,7 @@ namespace Wildbrush.Studio
                     boat = true;
                 }
             }
-            hintShown = Mathf.MoveTowards(hintShown, spot.HasValue || abed || boat ? 1f : 0f, delta * 3f);
+            hintShown = Mathf.MoveTowards(hintShown, spot.HasValue || abed || boat || deed != null ? 1f : 0f, delta * 3f);
         }
 
         private void OnGUI()

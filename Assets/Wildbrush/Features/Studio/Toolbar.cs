@@ -12,8 +12,12 @@ namespace Wildbrush.Studio
         private static readonly IReadOnlyList<Tool> Tools = Tool.Bar;
         private readonly Texture2D[] icons = new Texture2D[Tools.Count];
         private readonly Texture2D plate;
-        private static readonly ThingKind[] Kinds = { ThingKind.Pier, ThingKind.Boat, ThingKind.Lighthouse };
-        private readonly Texture2D[] thingIcons = new Texture2D[3];
+        private static readonly IReadOnlyList<ThingKind> Kinds = Tool.Built;
+        private static readonly IReadOnlyList<(string name, IReadOnlyList<Tool> tools)> Groups = Tool.Groups;
+        private readonly Dictionary<Tool, Texture2D> groupIcons = new Dictionary<Tool, Texture2D>();
+        private readonly Texture2D[] thingIcons = new Texture2D[Tool.Built.Count];
+        /// <summary>The group whose tools are up, or -1: the one that holds the tool in hand.</summary>
+        private int open = -1;
         /// <summary>Whether the small choice of things is up: only while the things tool is in hand.</summary>
         private bool choosing;
         private GUIStyle label;
@@ -21,7 +25,10 @@ namespace Wildbrush.Studio
         public Toolbar()
         {
             for (int i = 0; i < Tools.Count; i++) icons[i] = Icon(Tools[i]);
-            for (int i = 0; i < Kinds.Length; i++) thingIcons[i] = Icon(Tool.Place(Kinds[i]));
+            for (int i = 0; i < Kinds.Count; i++) thingIcons[i] = Icon(Tool.Place(Kinds[i]));
+            foreach ((string _, IReadOnlyList<Tool> tools) in Groups)
+            foreach (Tool tool in tools)
+                groupIcons[tool] = Icon(tool);
             var disc = new Canvas(64, 64);
             disc.Ellipse(32, 32, 31, 31, 0, Color.white);
             plate = Texture(disc);
@@ -55,11 +62,49 @@ namespace Wildbrush.Studio
             return new Rect(under.center.x - size * 1.5f - gap + i * (size + gap), under.y - size * 1.35f, size, size);
         }
 
+        /// <summary>A group's button, left of the bar; nearest to it the last group.</summary>
+        private static Rect Group(int g)
+        {
+            Rect first = Place(0);
+            float size = Size * .8f, gap = size * .25f;
+            return new Rect(first.x - (Groups.Count - g) * (size + gap) - Size * .5f, first.y + (first.height - size) / 2, size, size);
+        }
+
+        /// <summary>A tool of the open group, in a row above its button.</summary>
+        private static Rect Member(int g, int i)
+        {
+            Rect under = Group(g);
+            float size = under.width, gap = size * .22f, width = Groups[g].tools.Count * (size + gap) - gap;
+            return new Rect(Mathf.Max(gap, under.center.x - width / 2) + i * (size + gap), Place(0).y - size * 1.5f, size, size);
+        }
+
+        private void Button(Rect at, Texture2D icon, bool on)
+        {
+            GUI.color = on ? new Color(1f, .93f, .82f, .92f) : new Color(.08f, .09f, .2f, .42f);
+            GUI.DrawTexture(at, plate);
+            GUI.color = on ? new Color(.2f, .16f, .3f, 1f) : new Color(1f, .94f, .86f, .85f);
+            GUI.DrawTexture(new Rect(at.x + at.width * .16f, at.y + at.height * .16f, at.width * .68f, at.height * .68f), icon);
+        }
+
         /// <summary>The tool under a pointer (y from the bottom), if any.</summary>
         public bool Over(Vector2 pointer, out Tool tool)
         {
             var at = new Vector2(pointer.x, Screen.height - pointer.y);
-            for (int i = 0; choosing && i < Kinds.Length; i++)
+            for (int g = 0; g < Groups.Count; g++)
+            {
+                for (int i = 0; g == open && i < Groups[g].tools.Count; i++)
+                    if (Member(g, i).Contains(at))
+                    {
+                        tool = Groups[g].tools[i];
+                        return true;
+                    }
+                if (Group(g).Contains(at))
+                {
+                    tool = Groups[g].tools[0];
+                    return true;
+                }
+            }
+            for (int i = 0; choosing && i < Kinds.Count; i++)
                 if (Choice(i).Contains(at))
                 {
                     tool = Tool.Place(Kinds[i]);
@@ -87,20 +132,29 @@ namespace Wildbrush.Studio
                 GUI.color = on ? new Color(1f, .93f, .82f, .92f) : new Color(.08f, .09f, .2f, .42f);
                 GUI.DrawTexture(at, plate);
                 GUI.color = on ? new Color(.2f, .16f, .3f, 1f) : new Color(1f, .94f, .86f, .85f);
-                Texture2D icon = on && chosen.Kind == ToolKind.Thing ? thingIcons[System.Array.IndexOf(Kinds, chosen.Thing)] : icons[i];
+                Texture2D icon = on && chosen.Kind == ToolKind.Thing ? thingIcons[(int)chosen.Thing] : icons[i];
                 GUI.DrawTexture(new Rect(at.x + at.width * .18f, at.y + at.height * .18f, at.width * .64f, at.height * .64f), icon);
                 GUI.color = new Color(1f, .94f, .86f, on ? .95f : .6f);
                 GUI.Label(new Rect(at.x, at.yMax, at.width, font * 1.6f), i < Tools.Count - 1 ? (i + 1).ToString() : "E", label);
             }
-            choosing = chosen.Kind == ToolKind.Thing;
-            for (int i = 0; choosing && i < Kinds.Length; i++)
+            open = -1;
+            for (int g = 0; g < Groups.Count; g++)
+            {
+                (string name, IReadOnlyList<Tool> tools) = Groups[g];
+                for (int i = 0; i < tools.Count; i++)
+                    if (tools[i] == chosen)
+                        open = g;
+                Button(Group(g), groupIcons[tools[0]], open == g);
+                GUI.color = new Color(1f, .94f, .86f, .6f);
+                GUI.Label(new Rect(Group(g).x - font, Group(g).yMax, Group(g).width + font * 2, font * 1.6f), name, label);
+                for (int i = 0; open == g && i < tools.Count; i++)
+                    Button(Member(g, i), groupIcons[tools[i]], tools[i] == chosen);
+            }
+            choosing = chosen.Kind == ToolKind.Thing && chosen.SameButton(Tool.Place(Kinds[0]));
+            for (int i = 0; choosing && i < Kinds.Count; i++)
             {
                 Rect at = Choice(i);
-                bool on = Kinds[i] == chosen.Thing;
-                GUI.color = on ? new Color(1f, .93f, .82f, .92f) : new Color(.08f, .09f, .2f, .42f);
-                GUI.DrawTexture(at, plate);
-                GUI.color = on ? new Color(.2f, .16f, .3f, 1f) : new Color(1f, .94f, .86f, .85f);
-                GUI.DrawTexture(new Rect(at.x + at.width * .16f, at.y + at.height * .16f, at.width * .68f, at.height * .68f), thingIcons[i]);
+                Button(at, thingIcons[i], Kinds[i] == chosen.Thing);
             }
             GUI.color = Color.white;
         }

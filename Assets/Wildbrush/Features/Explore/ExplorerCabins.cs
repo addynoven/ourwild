@@ -32,6 +32,9 @@ namespace Wildbrush.Explore
                     var at = CabinPlan.ToLocal(cabin, feet.x, feet.z);
                     if (CabinPlan.Indoors(at.x, feet.y - height, at.z)) return true;
                 }
+                foreach (Building b in Buildings)
+                    if (b.Indoors(feet))
+                        return true;
                 return false;
             }
         }
@@ -72,9 +75,13 @@ namespace Wildbrush.Explore
         private bool InTower(float x, float z, float margin)
         {
             float r = Things.TowerRadius + margin;
-            foreach (Thing t in world.Things)
-                if (t.Kind == ThingKind.Lighthouse && (x - t.X) * (x - t.X) + (z - t.Z) * (z - t.Z) < r * r)
+            _ = Buildings; // a tower that can be entered has walls of its own
+            for (int i = 0; i < world.Things.Count; i++)
+            {
+                Thing t = world.Things[i];
+                if (t.Kind == ThingKind.Lighthouse && !entered.Contains(i) && (x - t.X) * (x - t.X) + (z - t.Z) * (z - t.Z) < r * r)
                     return true;
+            }
             return false;
         }
 
@@ -86,6 +93,7 @@ namespace Wildbrush.Explore
                 var at = CabinPlan.ToLocal(cabin, x, z);
                 best = Mathf.Max(best, low + CabinPlan.Support(at.x, at.z, height - low));
             }
+            foreach (Building b in Buildings) best = Mathf.Max(best, b.Support(x, z, height));
             return best;
         }
 
@@ -96,6 +104,9 @@ namespace Wildbrush.Explore
                 var at = CabinPlan.ToLocal(cabin, p.x, p.z);
                 if (CabinPlan.Blocked(at.x, p.y - low, at.z, Girth, doorsOpen || Life.Of(cabin).Door.Passable)) return true;
             }
+            foreach (Building b in Buildings)
+                if (b.Blocked(p, Girth, doorsOpen))
+                    return true;
             return false;
         }
 
@@ -113,6 +124,10 @@ namespace Wildbrush.Explore
             var turn = Quaternion.identity;
             var near = Close(from);
             if (near.Count > 0) turn = Quaternion.Euler(0, near[0].cabin.Yaw, 0);
+            else
+                foreach (Building b in Buildings)
+                    if (b.Covers(from))
+                        turn = Quaternion.Euler(0, b.Yaw, 0);
             Vector3 along = turn * Vector3.right, across = turn * Vector3.forward;
             for (int i = 0; i < steps; i++)
             {
@@ -162,6 +177,7 @@ namespace Wildbrush.Explore
                 float over = low + CabinPlan.CeilingAt(at.x, feet.y - low, at.z);
                 eye.y = Mathf.Min(eye.y, over - .1f);
             }
+            foreach (Building b in Buildings) eye.y = Mathf.Min(eye.y, b.CeilingAt(feet) - .1f);
             return eye;
         }
 
@@ -173,6 +189,9 @@ namespace Wildbrush.Explore
                 var at = CabinPlan.ToLocal(cabin, p.x, p.z);
                 if (Mathf.Abs(at.x) < 3.6f && at.z > -4.4f && at.z < 2.6f) return false;
             }
+            foreach (Building b in Buildings)
+                if (b.Covers(p))
+                    return false;
             return true;
         }
 
@@ -207,7 +226,11 @@ namespace Wildbrush.Explore
         {
             if (Abed) return true;
             Spot? looked = Looking(out Cabin cabin);
-            if (!looked.HasValue) return false;
+            if (!looked.HasValue)
+            {
+                if (BuildingDeed(out _, out Action press)) press?.Invoke();
+                return false;
+            }
             Spot spot = looked.Value;
             CabinState state = Life.Of(cabin);
             switch (spot.Use)

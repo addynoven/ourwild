@@ -290,7 +290,9 @@ namespace Wildbrush.Studio
                 case ToolKind.Cliff: Note(900 + up, () => Synth.Piano(2 + up), .22f); break;
                 case ToolKind.Thing: Note(950 + up, () => Synth.Bell(6 + up), .2f); break;
                 case ToolKind.Cabin: Note(600 + up, () => Synth.Bell(8 + up), .2f); break;
-                default: Note(700, () => Synth.Plop(Synth.Note(2)), .18f); break;
+                case ToolKind.Erase: Note(700, () => Synth.Plop(Synth.Note(2)), .18f); break;
+                // The land and ground brushes, until they have voices of their own.
+                default: Note(100 + up, () => Synth.Piano(5 + up), .22f); break;
             }
         }
 

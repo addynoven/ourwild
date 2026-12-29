@@ -108,8 +108,10 @@ namespace Wildbrush.World
             return groups.ToArray();
         }
 
-        /// <summary>All things to place are one tool on the toolbar.</summary>
-        public bool SameButton(Tool other) => Kind == other.Kind && Recipe?.Id == other.Recipe?.Id;
+        /// <summary>The pier, boat and lighthouse are one button on the toolbar; the single things of the
+        /// "place" group are another.</summary>
+        public bool SameButton(Tool other) => Kind == other.Kind && Recipe?.Id == other.Recipe?.Id
+            && (Kind != ToolKind.Thing || (Thing <= ThingKind.Lighthouse) == (other.Thing <= ThingKind.Lighthouse));
         public bool Equals(Tool other) => SameButton(other) && (Kind != ToolKind.Thing || Thing == other.Thing);
         public override bool Equals(object other) => other is Tool tool && Equals(tool);
         public override int GetHashCode() => (int)Kind * 397 ^ (Recipe?.Id.GetHashCode() ?? 0);
