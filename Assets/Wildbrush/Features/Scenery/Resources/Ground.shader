@@ -56,7 +56,7 @@ Shader "Wildbrush/Ground"
                         float layer = i.w.y * 1.25 + fb(i.w.xz * .22) * 2.4;
                         float3 rock = lerp(float3(.33, .25, .39), float3(.68, .49, .43), fb(float2(layer * .9, along * .09)));
                         rock = lerp(rock, float3(.50, .42, .52), smoothstep(.45, .8, fb(float2(along * .5, i.w.y * .5 + 7.))));
-                        rock *= .72 + .4 * smoothstep(.0, .22, frac(layer)) - .22 * smoothstep(.62, .75, ns(float2(along * 1.7 + ns(i.w.xz * .9), i.w.y * .35)));
+                        rock *= .90 + .16 * smoothstep(.0, .35, frac(layer + ns(float2(along * .6, i.w.y)) * 1.3)) - .22 * smoothstep(.62, .75, ns(float2(along * 1.7 + ns(i.w.xz * .9), i.w.y * .35)));
                         rock *= .86 + .28 * fb(float2(along * 2.3, i.w.y * 3.1));
                         float3 face = normalize(normalize(i.n) + (float3(ns(float2(along * .9, layer)), 0, ns(float2(layer, along * .9 + 3.))) - .5) * .8);
                         float lit = dot(face, sun);

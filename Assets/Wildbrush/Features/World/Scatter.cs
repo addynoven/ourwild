@@ -387,14 +387,17 @@ namespace Wildbrush.World
                 float water = grid.Own ? world.Sample(Layer.Water, s.X, s.Z) / 255f : 0f;
                 float chance = mix.Chance + (water > .08f && water < .6f ? .12f : 0f);
                 // Rocks that fell from a cliff lie at its foot.
+                bool fallen = false;
                 if (grid.Own)
                 {
                     float foot = world.CliffAt(s.X, s.Z);
-                    if (foot > .1f && foot <= .34f) chance += .3f;
+                    fallen = foot > .1f && foot <= .34f;
+                    if (fallen) chance += .35f;
                 }
                 if (chance <= 0f || s.Next() > chance) continue;
                 if (!Clear(world, s.X, s.Z, g.CabinMin) || world.OnWall(s.X, s.Z)) continue;
                 float big = mix.Strongest > .3f && s.Next() < .18f ? s.Range(g.BigMin, g.BigMax) : s.Range(g.SizeMin, g.SizeMax);
+                if (fallen) big *= 2.1f;
                 float tall = big * s.Range(.55f, .75f);
                 float ground = world.Height(s.X, s.Z);
                 if (g.HeightMin > usual.HeightMin && ground <= WorldData.WaterLevel + g.HeightMin) continue;
