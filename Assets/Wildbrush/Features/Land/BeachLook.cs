@@ -1,6 +1,5 @@
 // after Shadeland (MIT), src/props/beach.js: the beach finds on stage. Placed shells and driftwood are one thing each;
-// the finds that lie by themselves are drawn in two meshes (paint and wood) by BeachFindsView.
-using System.Collections.Generic;
+// the finds that lie by themselves are drawn by BeachFindsView (its own file, in patches).
 using UnityEngine;
 using Wildbrush.Scenery;
 using Wildbrush.World;
@@ -36,33 +35,6 @@ namespace Wildbrush.Land
             Mesh mesh = m.Build();
             stage.Own.Add(mesh);
             Kit.Show(shown.Root.transform, "Driftwood", mesh, stage.Kit.Timber);
-        }
-    }
-
-    /// <summary>The finds that lie by themselves on a world's beach, drawn under one transform in two meshes.</summary>
-    public static class BeachFindsView
-    {
-        public static void Show(Stage stage, Transform parent, IReadOnlyList<Find> finds)
-        {
-            var paint = new SolidMesh();
-            var wood = new SolidMesh();
-            foreach (Find find in finds)
-            {
-                Vector3 at = new Vector3(find.X, stage.World.Height(find.X, find.Z), find.Z);
-                BeachModels.Add(find.Kind == FindKind.Driftwood ? wood : paint, find.Kind, find.Variant, at, find.Turn, find.Size, find.Tint);
-            }
-            if (paint.Vertices > 0)
-            {
-                Mesh mesh = paint.Build();
-                stage.Own.Add(mesh);
-                Kit.Show(parent, "Finds", mesh, stage.Kit.Paintwork);
-            }
-            if (wood.Vertices > 0)
-            {
-                Mesh mesh = wood.Build();
-                stage.Own.Add(mesh);
-                Kit.Show(parent, "Driftwood finds", mesh, stage.Kit.Timber);
-            }
         }
     }
 }

@@ -1,5 +1,6 @@
 // after Shadeland (MIT), src/props/beach.js: the shapes of the finds (scallop, whelk, starfish, pebble, driftwood,
-// seaweed), made as solid painted meshes in our colours. Three shapes a kind, at most about 400 triangles each.
+// seaweed), made as solid painted meshes in our colours, with the markings painted per vertex. Three shapes a kind,
+// at most 400 triangles each.
 using UnityEngine;
 using Wildbrush.Core;
 using Wildbrush.World;
@@ -14,6 +15,8 @@ namespace Wildbrush.Scenery
         public static readonly Color Rose = new Color(.85f, .62f, .64f, 1f);
         public static readonly Color GreyViolet = new Color(.56f, .53f, .63f, 1f);
         public static readonly Color Orange = new Color(.92f, .52f, .22f, 1f);
+        /// <summary>Darker marks: the mouth of a whelk, the dots of a starfish.</summary>
+        private static readonly Color Dark = new Color(.24f, .20f, .26f, 1f), Freckle = new Color(.70f, .34f, .14f, 1f);
 
         /// <summary>Wood is drawn with the wood picture, which the shader brightens by 1.75.</summary>
         public const float WoodBrightness = 1.75f;
@@ -72,8 +75,9 @@ namespace Wildbrush.Scenery
             }
         }
 
-        /// <summary>A grid of points as a painted sheet; the normal of each point comes from its neighbours.</summary>
-        private static void Sheet(SolidMesh m, Place place, Vector3[,] p, Color color, bool inward = false)
+        /// <summary>A grid of points as a painted sheet; the normal of each point comes from its neighbours.
+        /// <paramref name="paint"/> gives the colour of each point from its place in the grid, 0 to 1 each way.</summary>
+        private static void Sheet(SolidMesh m, Place place, Vector3[,] p, System.Func<float, float, Color> paint, bool inward = false)
         {
             int w = p.GetLength(0), h = p.GetLength(1), start = m.Vertices;
             for (int i = 0; i < w; i++)
@@ -84,7 +88,8 @@ namespace Wildbrush.Scenery
                 Vector3 n = Vector3.Cross(du, dv);
                 n = n.sqrMagnitude > 1e-12f ? n.normalized : Vector3.up;
                 if (inward) n = -n;
-                m.Add(place.Point(p[i, j]), place.Dir(n), color, new Vector2(i / (float)(w - 1), j / (float)(h - 1)));
+                float u = i / (float)(w - 1), v = j / (float)(h - 1);
+                m.Add(place.Point(p[i, j]), place.Dir(n), paint(u, v), new Vector2(u, v));
             }
             for (int i = 0; i < w - 1; i++)
             for (int j = 0; j < h - 1; j++)
@@ -103,7 +108,15 @@ namespace Wildbrush.Scenery
             }
         }
 
-        /// <summary>A scallop: a fan hinged at the origin, its ribs running out from the hinge, domed.</summary>
+        private static void Sheet(SolidMesh m, Place place, Vector3[,] p, Color color, bool inward = false) =>
+            Sheet(m, place, p, (u, v) => color, inward);
+
+        /// <summary>A colour at a given brightness, opaque.</summary>
+        private static Color Scale(Color c, float f) => new Color(c.r * f, c.g * f, c.b * f, 1f);
+
+        private static float Frac(float x) => x - Mathf.Floor(x);
+
+        /// <summary>A scallop: a fan hinged at the origin, domed, with ribs running out from the hinge, growth bands and a pale rim.</summary>
         private static void Scallop(SolidMesh m, Place place, int variant, Color color)
         {
             const int fan = 20, rings = 8;
@@ -121,10 +134,18 @@ namespace Wildbrush.Scenery
                     p[i, j] = new Vector3(r * Mathf.Cos(a), dome + rib, r * Mathf.Sin(a));
                 }
             }
-            Sheet(m, place, p, color);
+            Sheet(m, place, p, (u, v) =>
+            {
+                float a = Mathf.Lerp(-1.1f, 1.1f, u);
+                float ridge = Mathf.SmoothStep(.8f, 1f, Mathf.Cos(a * ribs));          // darker ribs
+                float band = .5f + .5f * Mathf.Sin(v * Mathf.PI * 2f * 6f);           // growth bands
+                float rim = Mathf.SmoothStep(.86f, 1f, v);                              // pale edge
+                Color c = Scale(color, (1f - .09f * band) * (1f - .22f * ridge));
+                return Color.Lerp(c, Cream, .35f * rim);
+            });
         }
 
-        /// <summary>A whelk or snail: a turned spire, wider low down, its outside facing out.</summary>
+        /// <summary>A whelk or snail: a turned spire, wider low down, its outside facing out. A spiral line runs up it and a dark mouth sits low on one side.</summary>
         private static void Spire(SolidMesh m, Place place, int variant, Color color)
         {
             const int around = 10, turns = 16;
@@ -140,10 +161,16 @@ namespace Wildbrush.Scenery
                     p[i, j] = new Vector3(r * Mathf.Cos(a), .5f * t, r * Mathf.Sin(a));
                 }
             }
-            Sheet(m, place, p, color, inward: true);
+            Sheet(m, place, p, (u, v) =>
+            {
+                float line = 1f - Mathf.SmoothStep(.02f, .05f, Mathf.Abs(Frac(u + v * 3.2f) - .5f));
+                float mouth = v < .3f && (u < .1f || u > .9f) ? 1f : 0f;
+                Color c = Scale(color, 1f - .4f * line);
+                return Color.Lerp(c, Dark, .9f * mouth);
+            }, inward: true);
         }
 
-        /// <summary>A starfish: five arms, domed a little, the orange of the scene.</summary>
+        /// <summary>A starfish: five arms, domed a little, the orange of the scene, with freckles and a pale rim on the arms.</summary>
         private static void Starfish(SolidMesh m, Place place, int variant, Color color)
         {
             const int around = 40, rings = 5;
@@ -160,23 +187,38 @@ namespace Wildbrush.Scenery
                     p[i, j] = new Vector3(r * Mathf.Cos(a), .07f * (1f - s * s), r * Mathf.Sin(a));
                 }
             }
-            Sheet(m, place, p, color);
+            Sheet(m, place, p, (u, v) =>
+            {
+                bool dot = Mathf.Sin(u * Mathf.PI * 2f * 11f) * Mathf.Sin(v * Mathf.PI * 5f) > .85f;
+                Color c = Color.Lerp(color, Freckle, dot ? .8f : 0f);
+                return Color.Lerp(c, Cream, .3f * Mathf.SmoothStep(.9f, 1f, v));
+            });
         }
 
-        /// <summary>A pebble: a rounded stone half buried, the boulder shape of the scene.</summary>
+        /// <summary>A pebble: a lumpy rounded stone, half buried. Some carry one pale vein.</summary>
         private static void Pebble(SolidMesh m, Place place, int variant, Color color)
         {
-            float radius = place.Size * .5f;
-            Vector3 at = place.At;
-            m.Boulder(new Rock
+            const int around = 16, down = 8;
+            var p = new Vector3[around + 1, down + 1];
+            for (int i = 0; i <= around; i++)
             {
-                X = at.x, Y = at.y + radius * .25f, Z = at.z,
-                Sx = radius, Sy = radius * .6f, Sz = radius,
-                R = color.r, G = color.g, B = color.b, Turn = place.TurnRadians + variant
-            }, variant == 2 ? 2 : 1);
+                float u = i / (float)around * Mathf.PI * 2f;
+                for (int j = 0; j <= down; j++)
+                {
+                    float v = j / (float)down * Mathf.PI;
+                    float lump = 1f + .12f * Mathf.Sin(u * 3f + variant) * Mathf.Sin(v * 2f) + .08f * Mathf.Cos(u * 2f - v * 3f);
+                    p[i, j] = new Vector3(Mathf.Sin(v) * Mathf.Cos(u) * lump, Mathf.Cos(v) * .6f * lump + .5f, Mathf.Sin(v) * Mathf.Sin(u) * lump) * .5f;
+                }
+            }
+            Sheet(m, place, p, (u, v) =>
+            {
+                if (variant == 1) return color;
+                float vein = 1f - Mathf.SmoothStep(.02f, .05f, Mathf.Abs(Mathf.Sin(u * Mathf.PI * 2f + v * 2.5f)));
+                return Color.Lerp(color, Cream, .85f * vein);
+            });
         }
 
-        /// <summary>A stick of driftwood along x in metres: a log, a bend or a fork, with stubs. Built in metres, not scaled.</summary>
+        /// <summary>A stick of driftwood along x in metres: a log, a bend or a fork, with stubs. Built in metres, not scaled. Its ends are closed and paler.</summary>
         private static void Driftwood(SolidMesh m, Place place, int variant, float length, Color color)
         {
             float half = length * .5f, r = .045f;
@@ -194,10 +236,11 @@ namespace Wildbrush.Scenery
                 Tube(m, place, new Vector3(.25f * length, 0f, 0f), new Vector3(.25f * length - .1f, .1f, -.07f), r * .45f, r * .15f, color);
         }
 
-        /// <summary>A round limb from one point to another, its radius changing along it.</summary>
+        /// <summary>A round limb from one point to another, its radius changing along it and closing at both ends.
+        /// The grain runs along it; the ends are pale.</summary>
         private static void Tube(SolidMesh m, Place place, Vector3 from, Vector3 to, float r0, float r1, Color color)
         {
-            const int sides = 7, rings = 6;
+            const int sides = 7, rings = 8;
             Vector3 dir = (to - from).normalized;
             Vector3 u = Vector3.Cross(dir, Vector3.up);
             if (u.sqrMagnitude < 1e-6f) u = Vector3.Cross(dir, Vector3.forward);
@@ -210,11 +253,18 @@ namespace Wildbrush.Scenery
                 for (int j = 0; j <= rings; j++)
                 {
                     float t = j / (float)rings;
-                    float radius = Mathf.Lerp(r0, r1, t) * (1f + .1f * Mathf.Sin(t * 7f + r0 * 100f));
+                    float closing = Mathf.Sqrt(Mathf.Clamp01(Mathf.Min(t, 1f - t) / .08f));
+                    float radius = Mathf.Lerp(r0, r1, t) * (1f + .1f * Mathf.Sin(t * 7f + r0 * 100f)) * closing;
                     p[i, j] = Vector3.Lerp(from, to, t) + (u * Mathf.Cos(a) + v * Mathf.Sin(a)) * radius;
                 }
             }
-            Sheet(m, place, p, color);
+            Color pale = Color.Lerp(color, Cream / WoodBrightness, .6f);
+            Sheet(m, place, p, (s, t) =>
+            {
+                float grain = .92f + .08f * Mathf.Sin(s * Mathf.PI * 2f * 3f + t * 1.3f);
+                bool end = t < .13f || t > .87f;
+                return end ? pale : Scale(color, grain);
+            });
         }
 
         /// <summary>A few blades of seaweed lying on the sand, each a thin ribbon curling up at its end.</summary>

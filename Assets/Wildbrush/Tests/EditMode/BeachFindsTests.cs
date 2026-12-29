@@ -171,5 +171,45 @@ namespace Wildbrush.Tests
                 break;
             }
         }
+
+        [Test]
+        public void AroundIsAllInsideTheCircle()
+        {
+            var world = Beach();
+            List<Find> all = BeachFinds.All(world);
+            Assert.Greater(all.Count, 0);
+            Find centre = all[all.Count / 3];
+            foreach (float radius in new[] { 4f, 12f, 40f })
+            {
+                var expected = new List<Find>();
+                foreach (Find find in all)
+                    if ((find.X - centre.X) * (find.X - centre.X) + (find.Z - centre.Z) * (find.Z - centre.Z) <= radius * radius) expected.Add(find);
+                List<Find> near = BeachFinds.Around(world, centre.X, centre.Z, radius);
+                Assert.AreEqual(expected.Count, near.Count, "radius " + radius);
+                for (int i = 0; i < expected.Count; i++)
+                {
+                    Assert.AreEqual(expected[i].X, near[i].X);
+                    Assert.AreEqual(expected[i].Z, near[i].Z);
+                    Assert.AreEqual(expected[i].Kind, near[i].Kind);
+                }
+            }
+        }
+
+        [Test]
+        public void AroundFarAwayHasNothing()
+        {
+            Assert.AreEqual(0, BeachFinds.Around(Beach(), -150f, -150f, 5f).Count);
+        }
+
+        [Test]
+        public void QualityStepKeepsTheRightFinds()
+        {
+            Assert.IsTrue(BeachFinds.Keeps(FindKind.Driftwood, 1f, 0));
+            Assert.IsTrue(BeachFinds.Keeps(FindKind.Shell, .1f, 0));
+            Assert.IsFalse(BeachFinds.Keeps(FindKind.Shell, .05f, 0));
+            Assert.IsFalse(BeachFinds.Keeps(FindKind.Pebble, .3f, 0));
+            foreach (FindKind kind in System.Enum.GetValues(typeof(FindKind)))
+                Assert.IsTrue(BeachFinds.Keeps(kind, .01f, 3));
+        }
     }
 }

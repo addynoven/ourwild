@@ -48,16 +48,55 @@ namespace Wildbrush.World
         public static List<Find> All(WorldData world)
         {
             var found = new List<Find>();
-            int count = (int)Math.Ceiling(2 * WorldData.WalkRadius / Square);
+            int count = Squares;
             for (int i = 0; i < count; i++)
             for (int k = 0; k < count; k++)
+                if (Spot(world, i, k, out Find find)) found.Add(find);
+            return found;
+        }
+
+        /// <summary>The finds within <paramref name="radius"/> metres of (x, z): the same as <see cref="All"/> there, in the same order,
+        /// but only the squares that reach the circle are looked at.</summary>
+        public static List<Find> Around(WorldData world, float x, float z, float radius)
+        {
+            var found = new List<Find>();
+            int count = Squares;
+            int i0 = Clamp(Math.Floor((x - radius + WorldData.WalkRadius) / Square), count), i1 = Clamp(Math.Floor((x + radius + WorldData.WalkRadius) / Square), count);
+            int k0 = Clamp(Math.Floor((z - radius + WorldData.WalkRadius) / Square), count), k1 = Clamp(Math.Floor((z + radius + WorldData.WalkRadius) / Square), count);
+            for (int i = i0; i <= i1; i++)
+            for (int k = k0; k <= k1; k++)
             {
-                float x = -WorldData.WalkRadius + (i + Roll(world.Seed, i, k, 1)) * Square;
-                float z = -WorldData.WalkRadius + (k + Roll(world.Seed, i, k, 2)) * Square;
-                if (x * x + z * z >= WorldData.WalkRadius * WorldData.WalkRadius) continue;
-                if (Candidate(world, x, z, i, k, out Find found1)) found.Add(found1);
+                if (!Spot(world, i, k, out Find find)) continue;
+                float dx = find.X - x, dz = find.Z - z;
+                if (dx * dx + dz * dz <= radius * radius) found.Add(find);
             }
             return found;
+        }
+
+        /// <summary>Which finds a level of detail keeps: 3 all; 0 only driftwood and shells above 8 cm.</summary>
+        public static bool Keeps(FindKind kind, float size, int step)
+        {
+            switch (step)
+            {
+                case 0: return kind == FindKind.Driftwood || (kind == FindKind.Shell && size > .08f);
+                case 1: return kind != FindKind.Seaweed && !(kind == FindKind.Pebble && size < .08f);
+                case 2: return !(kind == FindKind.Pebble && size < .05f);
+                default: return true;
+            }
+        }
+
+        private static int Squares => (int)Math.Ceiling(2 * WorldData.WalkRadius / Square);
+
+        private static int Clamp(double at, int count) => (int)Math.Max(0, Math.Min(count - 1, at));
+
+        /// <summary>The find of one square, if it has one; the square's point is jittered from the seed.</summary>
+        private static bool Spot(WorldData world, int i, int k, out Find find)
+        {
+            find = default;
+            float x = -WorldData.WalkRadius + (i + Roll(world.Seed, i, k, 1)) * Square;
+            float z = -WorldData.WalkRadius + (k + Roll(world.Seed, i, k, 2)) * Square;
+            if (x * x + z * z >= WorldData.WalkRadius * WorldData.WalkRadius) return false;
+            return Candidate(world, x, z, i, k, out find);
         }
 
         private static bool Candidate(WorldData world, float x, float z, int i, int k, out Find find)
