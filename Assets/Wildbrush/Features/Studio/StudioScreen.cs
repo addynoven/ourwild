@@ -342,6 +342,7 @@ namespace Wildbrush.Studio
 
         private void ReadKeys(Keyboard keys)
         {
+            if (ShapingKeys(keys)) return;
             if (keys.ctrlKey.isPressed)
             {
                 if (keys.zKey.wasPressedThisFrame) Changed(brush.Undo());
@@ -404,6 +405,7 @@ namespace Wildbrush.Studio
             else if (mouse.leftButton.isPressed && brush.Stroking && aim.HasValue)
                 Stroke(brush.Extend(aim.Value.x, aim.Value.z), false);
             if (!mouse.leftButton.isPressed && brush.Stroking) brush.End();
+            ShapingMouse(mouse);
         }
 
         private void Stroke(Area area, bool began)
@@ -607,6 +609,7 @@ namespace Wildbrush.Studio
         private void OnGUI()
         {
             if (Walker == null && !Moving) toolbar.Draw(Tool);
+            ShapingReadout();
             if (Veil > 0f)
             {
                 GUI.color = new Color(.02f, .02f, .06f, Veil);
