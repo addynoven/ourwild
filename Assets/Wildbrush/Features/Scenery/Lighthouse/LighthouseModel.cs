@@ -111,7 +111,7 @@ namespace Wildbrush.Scenery.Lighthouse
             }
         }
 
-        private static float Lump(float a, float y) => .028f * (Noise01(a * .11f, y * 2.3f) - .35f);
+        private static float Lump(float a, float y) => .028f * (Noise01(Plan.Mod(a) * .11f, y * 2.3f) - .35f);
 
         private static float Noise01(float x, float y)
         {
@@ -158,10 +158,10 @@ namespace Wildbrush.Scenery.Lighthouse
                 for (int side = -1; side <= 1; side += 2)
                 {
                     int s = side;
-                    m.Sheet(1, 1, (u, v) => P(o.Angle + s * Mathf.Lerp(half, halfOut, u), Mathf.Lerp(Plan.In, out_, u), Mathf.Lerp(o.Y0, o.Y1, v)),
+                    m.Sheet(1, 1, (u, v) => P(o.Angle + s * Mathf.Lerp(half, halfOut, u), Mathf.Lerp(Plan.In - .012f, out_, u), Mathf.Lerp(o.Y0, o.Y1, v)),
                         (u, v) => lime, Mottle, 1f);
                     float y = side < 0 ? o.Y0 : o.Y1;
-                    m.Sheet(2, 1, (u, v) => P(o.Angle + (u - .5f) * 2f * Mathf.Lerp(half, halfOut, v), Mathf.Lerp(Plan.In, out_, v), y),
+                    m.Sheet(2, 1, (u, v) => P(o.Angle + (u - .5f) * 2f * Mathf.Lerp(half, halfOut, v), Mathf.Lerp(Plan.In - .012f, out_, v), y),
                         (u, v) => lime, Mottle, 1f);
                 }
                 Quaternion turn = Facing(o.Angle);

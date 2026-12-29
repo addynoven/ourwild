@@ -19,7 +19,7 @@ namespace Wildbrush.Land
             public Stage Stage;
             public Transform Door, TopDoor, Beam;
             public Renderer Lamp, BeamLight, Room;
-            public GameObject Glow, Inside, LampGlow, LanternGlow, StoveGlow;
+            public GameObject Glow, Inside, LampGlow;
             public LighthouseState State;
         }
 
@@ -102,7 +102,6 @@ namespace Wildbrush.Land
             block.SetFloat("_Big", state.Lit ? 1f : 0f);
             parts.Room.SetPropertyBlock(block);
             parts.LampGlow.SetActive(state.LampOn);
-            parts.StoveGlow.transform.localScale = Vector3.one;
         }
 
         private static Wisp Glow(float angle, float out_, float y, float size, float strength)
@@ -136,11 +135,12 @@ namespace Wildbrush.Land
             }
 
             parts.Room = Part("Room", LighthouseModel.Make(seed), indoor).GetComponent<Renderer>();
-            parts.LanternGlow = Part("Lantern glow", Meshes.Wisps(new[] { Glow(195f, 1.85f, Plan.Ground + 2.05f, .8f, .26f) }), kit.Glow);
+            Part("Lantern glow", Meshes.Wisps(new[] { Glow(195f, 1.85f, Plan.Ground + 2.05f, .8f, .26f) }), kit.Glow);
             parts.LampGlow = Part("Lamp glow", Meshes.Wisps(new[] { Glow(72f, 1.9f, Plan.Room + .96f, .65f, .24f) }), kit.Glow);
-            parts.StoveGlow = Part("Stove glow", Meshes.Wisps(new[] { Glow(188f, 1.66f, Plan.Room + .45f, .55f, .2f) }), kit.Glow);
+            Part("Stove glow", Meshes.Wisps(new[] { Glow(188f, 1.66f, Plan.Room + .45f, .55f, .2f) }), kit.Glow);
 
-            // Dust in the light of the windows.
+            // Dust in the light of the windows: not on slow machines.
+            if (Quality.Step < 2) return;
             var motes = new List<Wisp>();
             var r = new Lcg(seed + 9);
             foreach (LighthouseOpening o in LighthouseOpening.All)

@@ -264,5 +264,28 @@ namespace Wildbrush.Tests
             Assert.That(walker.Grounded, Is.True);
             Assert.That(Local.y, Is.EqualTo(Plan.Top).Within(.05f));
         }
+
+        [Test]
+        public void FromTheBoatOneGetsOutOntoTheJetty()
+        {
+            var sea = new WorldData(7);
+            var brush = new Painting(sea);
+            foreach (float x in new[] { 45f, 90f, 135f })
+            {
+                brush.Begin(Tool.Sea, 30f, x, -90f);
+                brush.Extend(x, 90f);
+                brush.End();
+            }
+            var house = new Thing { Kind = ThingKind.Lighthouse, X = 60f, Z = 0f, Yaw = 90f };
+            sea.Things.Add(house);
+            var beside = Plan.ToWorld(house, 1.7f, -7f);
+            sea.Things.Add(new Thing { Kind = ThingKind.Boat, X = beside.x, Z = beside.z, Yaw = house.Yaw });
+            var rower = new Explorer(sea, new Vector3(0, 0, 0), 0);
+            Assert.That(rower.Board(2), Is.True);
+            Assert.That(rower.Disembark(), Is.True);
+            var at = Plan.ToLocal(house, rower.Position.x, rower.Position.z);
+            Assert.That(Mathf.Abs(at.x), Is.LessThanOrEqualTo(Plan.JettyHalf));
+            Assert.That(rower.Position.y - Plan.Base(sea, house), Is.EqualTo(Plan.JettyY).Within(.02f));
+        }
     }
 }

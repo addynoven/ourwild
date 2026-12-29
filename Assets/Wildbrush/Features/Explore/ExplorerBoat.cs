@@ -62,7 +62,7 @@ namespace Wildbrush.Explore
             {
                 float a = i * Mathf.PI / 12f;
                 float x = boat.X + Mathf.Sin(a) * far, z = boat.Z + Mathf.Cos(a) * far;
-                float held = Support(x, z, float.MaxValue);
+                float held = Ground(x, z, WorldData.WaterLevel + .9f);
                 if (held < WorldData.WaterLevel + .02f || held > WorldData.WaterLevel + 1.3f) continue;
                 var spot = new Vector3(x, held, z);
                 if (InCabin(spot, false) || InTower(x, z, .4f) || (Trunks(spot) - spot).sqrMagnitude > 1e-6f) continue;
