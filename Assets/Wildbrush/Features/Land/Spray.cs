@@ -30,6 +30,8 @@ namespace Wildbrush.Land
             public Vector2[] Line;
             public float Tall, Seed, Off, Exposure;
             public int Place, Count, RowSeed, Heard;
+            /// <summary>Stands clear of a rock's drawn shape, so there is nothing to wet.</summary>
+            public bool Clear;
         }
 
         private struct Roll
@@ -165,7 +167,7 @@ namespace Wildbrush.Land
         // ---- Listing ----
 
         private readonly Dictionary<long, List<Crag>> crags = new Dictionary<long, List<Crag>>();
-        private readonly List<(Vector2 at, Vector2 out_, float size, long row)> found = new List<(Vector2, Vector2, float, long)>();
+        private readonly List<(Vector2 at, Vector2 out_, float size, long row, float clear)> found = new List<(Vector2, Vector2, float, long, float)>();
 
         private static long Key(float x, float z, float size) => ((long)Mathf.FloorToInt(x / size) << 32) ^ (uint)Mathf.FloorToInt(z / size);
 
@@ -267,7 +269,7 @@ namespace Wildbrush.Land
                     Vector2 wall = p;
                     if (Contact(ref wall, n, 4f, 1.5f))
                     {
-                        found.Add((wall, n, 1.5f, Key(wall.x, wall.y, Row)));
+                        found.Add((wall, n, 1.5f, Key(wall.x, wall.y, Row), 0f));
                         yield return true;
                     }
                     else if (world.Height(p.x - n.x * 2f, p.y - n.y * 2f) - Level < .45f && Noise.Value(x * 1.7f, z * 1.7f) < .7f)
@@ -279,7 +281,9 @@ namespace Wildbrush.Land
             foreach (Crag c in placed)
             {
                 if (TopOf(c) - Level < .3f || coast.At(c.X, c.Z) < 1.5f) continue;
-                Around(new Vector2(c.X, c.Z), c.Wide * .42f, Key(c.X, c.Z, 1f));
+                // Big rocks are drawn well beyond the room they take: the splash stands clear of the shape.
+                float drawn = c.Kind == CragKind.Stack ? c.High * .56f : c.Kind == CragKind.Great ? c.Wide * .55f : 0f;
+                Around(new Vector2(c.X, c.Z), c.Wide * .42f, Key(c.X, c.Z, 1f), drawn, Mathf.Clamp(c.High * .4f, .8f, 2.4f));
                 yield return true;
             }
             foreach (Thing t in world.Things)
@@ -299,7 +303,7 @@ namespace Wildbrush.Land
                     float along = .2f + i * bay;
                     var post = new Vector2(t.X + wx * along + wz * side * 1.03f, t.Z + wz * along - wx * side * 1.03f);
                     if (coast.At(post.x, post.y) < .5f || !coast.Seaward(post.x, post.y, out float dx, out float dz)) continue;
-                    found.Add((post + new Vector2(dx, dz) * .12f, new Vector2(dx, dz), .55f, Key(t.X, t.Z, 1f) + side));
+                    found.Add((post + new Vector2(dx, dz) * .12f, new Vector2(dx, dz), .55f, Key(t.X, t.Z, 1f) + side, 0f));
                 }
                 yield return true;
             }
@@ -309,7 +313,7 @@ namespace Wildbrush.Land
         }
 
         /// <summary>Points round the sea side of something round that stands in the water.</summary>
-        private void Around(Vector2 middle, float radius, long row)
+        private void Around(Vector2 middle, float radius, long row, float drawn = 0f, float tall = 0f)
         {
             Coast coast = world.Coast;
             if (!coast.Seaward(middle.x, middle.y, out float dx, out float dz))
@@ -320,15 +324,26 @@ namespace Wildbrush.Land
                 dz = middle.y / length;
             }
             int count = Mathf.Max(1, Mathf.RoundToInt(Mathf.PI * radius / 2f));
-            float first = Mathf.Atan2(dz, dx);
+            float first = Mathf.Atan2(dz, dx), span = 2.7f;
+            if (drawn > 0f)
+            {
+                // Few and close together, on the side the waves come from.
+                count = Mathf.Min(count, 3);
+                span = 1.6f;
+            }
             for (int i = 0; i < count; i++)
             {
-                float a = first + ((i + .5f) / count - .5f) * 2.7f;
+                float a = first + ((i + .5f) / count - .5f) * span;
                 var n = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                if (drawn > 0f)
+                {
+                    found.Add((middle + n * drawn, n, 1.8f, row, tall));
+                    continue;
+                }
                 Vector2 p = middle + n * radius * .8f;
                 // The lighthouse's own boulders are not listed as rocks: their rim is where they are.
                 if (!Contact(ref p, n, 2f, 1f)) p = middle + n * radius;
-                found.Add((p, n, Mathf.Clamp(radius * .8f, .6f, 1.8f), row));
+                found.Add((p, n, Mathf.Clamp(radius * .8f, .6f, 1.8f), row, 0f));
             }
         }
 
@@ -339,7 +354,7 @@ namespace Wildbrush.Land
             var taken = new HashSet<long>();
             var rows = new Dictionary<long, List<int>>();
             int done = 0;
-            foreach ((Vector2 at, Vector2 n, float size, long row) in found)
+            foreach ((Vector2 at, Vector2 n, float size, long row, float clear) in found)
             {
                 // One emitter to a square: an edit elsewhere never moves it.
                 if (!taken.Add(Key(at.x, at.y, size < 1f ? 1f : 2.2f))) continue;
@@ -355,6 +370,8 @@ namespace Wildbrush.Land
                 // No splash outgrows the rock it breaks on.
                 float stands = Mathf.Max(Stands(at - n * .7f), Mathf.Max(Stands(at - n * 1.6f), Stands(at - n * 3f)));
                 b.Tall = size < 1f ? size : Mathf.Min(size + .3f * exposure, .25f + .25f * Mathf.Max(stands, 1f));
+                b.Clear = clear > 0f;
+                if (b.Clear) b.Tall = clear;
                 // The sheet stands on the line where rock and water meet, followed both ways up to the first gap.
                 const int half = Across / 2;
                 float stride = Mathf.Min(1.3f * b.Tall, 1.5f) / half;
@@ -445,6 +462,7 @@ namespace Wildbrush.Land
                 // Kind 0: the sheets of water. Kind 1: the foam left churning on the sea round the foot.
                 for (int kind = step >= 2 ? -1 : 0; kind < (step >= 2 ? Sheets : 1); kind++)
                 {
+                    if (kind < 0 && b.Clear) continue;
                     int start = points.Count;
                     for (int y = 0; y <= 1; y++)
                     for (int x = 0; x <= Across; x++)

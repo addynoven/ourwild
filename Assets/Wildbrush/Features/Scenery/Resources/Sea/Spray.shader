@@ -137,7 +137,7 @@ Shader "Wildbrush/Spray"
                     float3 v = float3(out_.x, up, out_.y);
                     float3 p = float3(foot.x + n.x * .3, -.78, foot.y + n.y * .3) + v * t - float3(0., .5 * pull * t * t, 0.);
                     p.xz += side * (h1 - .5) * .6;
-                    float radius = lerp(.01, .055, h2 * h2 * h2) * (1. - .45 * t / flight);
+                    float radius = lerp(.022, .09, h2 * h2 * h2) * (1. - .45 * t / flight);
                     return Speck(a, p, v - float3(0., pull * t, 0.), radius, smoothstep(.06, .2, t) * (1. - smoothstep(.85, 1.05, t / flight)));
                 }
 
@@ -164,11 +164,11 @@ Shader "Wildbrush/Spray"
                     if (since <= 0. || since > 3.2) return o;
                     float reach = (.35 + .5 * tall) * (1. + .35 * since);
                     float2 xz = foot + n * (y * reach - .1) + side * x * .25 * since;
-                    float3 p = float3(xz.x, -.78 + SeaHeight(xz, _Now, 1., 1.) + .03, xz.y);
+                    float3 p = float3(xz.x, -.78 + SeaHeight(xz, _Now, 1., 1.) + .06, xz.y);
                     o.w = p;
                     o.q = float4(x, y, kind, reach);
                     o.look = float4(a.seed.x * 9. + k * .37, since, tall, 1.);
-                    o.cs = Toward(p, .12);
+                    o.cs = Toward(p, .4);
                     return o;
                 }
 
@@ -289,6 +289,11 @@ Shader "Wildbrush/Spray"
                     float bead = max(drop.x, speck.x);
                     c = lerp(c, lerp(shade, white, max(drop.y, speck.y)), bead * (1. - cover));
                     cover = max(cover, bead);
+                    // A soft white heart, so the fan still reads as one from far off, where the threads blur away.
+                    float heart = saturate(1. - q.x * q.x * 1.8) * smoothstep(1.1, .35, q.y) * smoothstep(-.05, .1, i.q.y)
+                        * smoothstep(0., .25, t) * (1. - smoothstep(1.1, 2., t)) * (.5 + .5 * smoothstep(8., 20., d)) * .8;
+                    c = lerp(c, white, heart * (1. - cover));
+                    cover = max(cover, heart * (.7 + .6 * holes));
                     // The lowest hand's breadth breaks up in dry strokes over the foam on the sea.
                     cover *= smoothstep(-.02, .08, i.q.y * tall - .02 + (holes - .47) * .5) * (1. - smoothstep(1.7, 2.2, t)) * .95;
                 }
