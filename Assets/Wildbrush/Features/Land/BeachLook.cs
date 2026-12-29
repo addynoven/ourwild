@@ -18,7 +18,7 @@ namespace Wildbrush.Land
             BeachModels.Add(m, FindKind.Shell, variant, Vector3.zero, thing.Yaw, .3f * thing.Size, BeachFinds.Roll(thing.Seed, 0, 0, 7));
             Mesh mesh = m.Build();
             stage.Own.Add(mesh);
-            Kit.Show(shown.Root.transform, "Shell", mesh, stage.Kit.Paintwork);
+            Kit.Show(shown.Root.transform, "Shell", mesh, stage.Kit.Finds);
         }
     }
 
@@ -34,7 +34,7 @@ namespace Wildbrush.Land
             BeachModels.Add(m, FindKind.Driftwood, variant, Vector3.zero, thing.Yaw, thing.Length, BeachFinds.Roll(thing.Seed, 0, 0, 7));
             Mesh mesh = m.Build();
             stage.Own.Add(mesh);
-            Kit.Show(shown.Root.transform, "Driftwood", mesh, stage.Kit.Timber);
+            Kit.Show(shown.Root.transform, "Driftwood", mesh, stage.Kit.Driftwood);
         }
     }
 }
