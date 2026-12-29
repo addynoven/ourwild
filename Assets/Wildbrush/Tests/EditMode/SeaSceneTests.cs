@@ -61,6 +61,39 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void FromThePierEndTheFishAreInThePicture()
+        {
+            // The camera of the game's picture: at the end of the pier, along it, looking 32 degrees down.
+            WorldData world = Bay.Make();
+            Thing pier = world.Things.Single(t => t.Kind == ThingKind.Pier);
+            Things.Way(pier.Yaw, out float wx, out float wz);
+            var feet = new Point3(pier.X + wx * (pier.Length - .6f), Things.DeckHeight, pier.Z + wz * (pier.Length - .6f));
+            var scene = new SeaScene(world);
+            var frame = new FishFrame(200);
+            double down = 32 * Math.PI / 180, tall = Math.Tan(30 * Math.PI / 180);
+            for (int second = 0; second < 40; second++)
+            {
+                Run(scene, feet, 1f);
+                scene.Schools.Frame(second, new[] { feet }, frame);
+                int seen = 0;
+                for (int i = 0; i < frame.Count; i++)
+                {
+                    int o = i * FishFrame.BodyFloats;
+                    double dx = frame.Body[o] - feet.X, dy = frame.Body[o + 1] - (feet.Y + 1.65f), dz = frame.Body[o + 2] - feet.Z;
+                    double ahead = dx * wx + dz * wz, aside = dx * wz - dz * wx;
+                    double depth = ahead * Math.Cos(down) - dy * Math.Sin(down), up = ahead * Math.Sin(down) + dy * Math.Cos(down);
+                    if (depth <= 0 || Math.Abs(up / depth) > tall || Math.Abs(aside / depth) > tall * 16 / 9) continue;
+                    Assert.That(WorldData.WaterLevel - frame.Body[o + 1], Is.InRange(0f, .6f), "depth under the surface");
+                    Assert.That(frame.Body[o + 4], Is.InRange(.25f, .4f), "length");
+                    // In a picture 900 pixels high.
+                    Assert.Greater(frame.Body[o + 4] * 450 / tall / depth, 20.0, "pixels long");
+                    seen++;
+                }
+                Assert.GreaterOrEqual(seen, 12, "fish in view at " + second);
+            }
+        }
+
+        [Test]
         public void GullsSitOnThePierAndGetUpWhenOneComesNear()
         {
             WorldData world = Bay.Make();

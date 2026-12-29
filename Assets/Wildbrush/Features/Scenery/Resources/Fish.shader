@@ -29,7 +29,7 @@ Shader "Wildbrush/Fish"
             // surface's depth, so that the pier, the boat and the shore still stand in front.
             float4 Sunk(float3 p)
             {
-                float top = -.78 + .15; // sea level and the swell
+                float top = -.78 + .42; // sea level and the highest swell, still under the pier's deck
                 float3 eye = _WorldSpaceCameraPos;
                 if (p.y < top && eye.y > top) p = eye + (p - eye) * ((eye.y - top) / (eye.y - p.y));
                 return TransformWorldToHClip(p);
@@ -37,7 +37,6 @@ Shader "Wildbrush/Fish"
 
             // Body length (m) of the fish, the usual fish length in the same units as Shadeland's.
             static const float TAIL = .83;
-            static const float GLEAM_R = .88, GLEAM_G = 1.03, GLEAM_B = 1.07;
 
             // Half the height of the body at x (in fish lengths, nose at 0): Shadeland's outline, analytic.
             float HalfHeight(float x)
@@ -116,20 +115,15 @@ Shader "Wildbrush/Fish"
                     return float4(shade, a * .55 * i.k.w * i.k.z);
                 }
 
-                // Dark blue back and flank, so that a fish shows against the pale water, with one silver streak.
+                // A dark body, clearly darker than the water, with a light streak along the flank.
                 float run = saturate((u - .1) / .72), taper = sqrt(4. * run * (1. - run));
                 float soft = max(px * .5, .05);
-                float3 c = lerp(float3(.20, .36, .50), float3(.10, .20, .34), smoothstep(-soft, soft, v - .34));
-                float3 gleam = float3(GLEAM_R, GLEAM_G, GLEAM_B);
-                c = lerp(c, gleam, smoothstep(soft, -soft, abs(v - .04) - .028 * taper) * step(.001, taper));
-                // The flash: a fish that turns catches the sun along its flank.
+                float3 c = lerp(float3(.035, .09, .17), float3(.015, .05, .11), smoothstep(-soft, soft, v - .34));
+                float3 lit = Foreground(c, i.w);
+                // The flash is laid on last, so that no shade takes it away; a fish that turns flashes wider.
                 float turn = saturate(abs(i.k.x) * 1.4);
-                c = lerp(c, gleam, turn * .35 * smoothstep(-.6, .2, v));
-                // Seen through deeper water it is dimmer and bluer.
-                float deep = saturate(i.k.w / 3.);
-                c = lerp(c, c * float3(.55, .76, .86), deep * .7);
-                float3 L = float3(.66, .70, .82) + float3(1., .66, .44) * .28 * saturate(_LightDir.y + .2);
-                float3 lit = Foreground(c * L, i.w);
+                float flash = smoothstep(px, -px, abs(v - .02) - (.012 + .02 * turn) * taper) * step(.001, taper);
+                lit = lerp(lit, float3(.70, .88, .98), flash * (.55 + .4 * turn));
                 float alpha = body * i.k.z;
                 clip(alpha - .01);
                 return float4(Fogged(lit, i.w), alpha);

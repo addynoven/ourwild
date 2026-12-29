@@ -82,7 +82,7 @@ namespace Wildbrush.Wildlife
             else if (changed && Gulls != null) Gulls.Places(Perches(world), tower);
             // A school's loop is planned once; new things, or having painted, ask for new ones.
             if (Schools == null || changed || schools != groups || gone || walking && !walked)
-                Schools = new FishSchools(sea, world.Seed, schools, PierEnds(world));
+                Schools = new FishSchools(sea, world.Seed, schools, PierEnds(world, Off));
             things = now;
             groups = schools;
             walked = walking;
@@ -133,14 +133,17 @@ namespace Wildbrush.Wildlife
             return tower;
         }
 
-        public static List<Point3> PierEnds(WorldData world)
+        /// <summary>A pier's school swims this far beyond its end, where one looks down at the water from it.</summary>
+        private const float Off = 3.5f;
+
+        public static List<Point3> PierEnds(WorldData world, float beyond = 0f)
         {
             var ends = new List<Point3>();
             foreach (Thing t in world.Things)
             {
                 if (t.Kind != ThingKind.Pier) continue;
                 Things.Way(t.Yaw, out float wx, out float wz);
-                ends.Add(new Point3(t.X + wx * t.Length, WorldData.WaterLevel, t.Z + wz * t.Length));
+                ends.Add(new Point3(t.X + wx * (t.Length + beyond), WorldData.WaterLevel, t.Z + wz * (t.Length + beyond)));
             }
             return ends;
         }
