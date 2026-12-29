@@ -107,6 +107,31 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void AtLighthouseBaysHighWaterLineNoWaterStandsAboveTheSwash()
+        {
+            // The most a strong wave climbs above the still sea (SEA_RUNUP in Swash.hlsl, times its strength).
+            const float reach = .22f * 1.15f;
+            WorldData bay = Bay.Make();
+            for (float z = -30f; z <= 20f; z += 1f)
+            {
+                float line = -20f;
+                while (line < 60f && bay.Shore(line, z) < -2.5f) line += .25f;
+                Assert.That(line, Is.LessThan(60f), "the bay has a shore at z " + z);
+                for (float x = line - 14f; x <= line + 2f; x += .5f)
+                {
+                    float ground = bay.Height(x, z) - WorldData.WaterLevel;
+                    for (float t = 0f; t < 2f * SeaSurface.WaveSeconds; t += .45f)
+                    {
+                        float surface = SeaSurface.Height(bay.Coast, x, z, t);
+                        if (surface <= ground) continue; // the ground hides the water here
+                        Assert.That(surface, Is.LessThanOrEqualTo(reach), "water at " + x + ", " + z);
+                        Assert.That(bay.Shore(x, z), Is.GreaterThan(-3.5f), "water inland at " + x + ", " + z);
+                    }
+                }
+            }
+        }
+
+        [Test]
         public void TheSameWorldAndTimeGiveTheSameSurfaceWithoutJumps()
         {
             WorldData one = Coasted(), two = Coasted();

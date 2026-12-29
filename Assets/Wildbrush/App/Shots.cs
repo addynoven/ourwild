@@ -113,9 +113,10 @@ namespace Wildbrush.App
             Put(-4f, 61f, 0f, -18f);
             yield return Picture("extra-4-cliff-4m");
             yield return Cost("beside the cliff");
-            float line = shore;
-            while (line < 100f && world.Shore(line, -5f) < -2.5f) line += .25f;
-            Put(line, -5f, 8f, 14f);
+            // South along the beach: the river of this world runs into the sea just north of here.
+            float line = shore - 6f;
+            while (line < 100f && world.Shore(line, -16f) < -2.5f) line += .25f;
+            Put(line, -16f, 172f, 14f);
             yield return Picture("extra-5-high-water");
         }
 
