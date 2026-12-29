@@ -151,16 +151,21 @@ float2 SeaFront(float2 p, float2 seaward, float coord, float front, float age, f
     roll *= 1. - saturate(holes) * saturate(1.5 - px * 18.) * smoothstep(.01, .06, behind);
     float reach = 1.3 + 1.6 * strength;
     float edge = saturate(behind / reach);
-    float cover = roll * smoothstep(-.05, .2, fresh + .25 * wear.a - .1);
+    // The edge is torn here and there, never one long stroke.
+    float cover = roll * smoothstep(-.05, .2, fresh + .25 * wear.a - .1) * (.3 + .7 * smoothstep(.30, .56, ns(q * 2.1 - k * 1.3)));
     if (_Quality > .5 && edge < 1.)
     {
-        float2 net = SeaNet(q * .23 + float2(k * .19, k * .73) + (wear.ba - .5) * .09, .23).rg * .5;
+        // Bent out of their straight cells, or the threads read as cracks.
+        float2 bend = float2(ns(q * 1.9), ns(q * 1.9 + 7.3)) - .5;
+        bend = bend * .11 + (float2(ns(q * 5.5), ns(q * 5.5 + 3.1)) - .5) * .035;
+        float2 net = SeaNet(q * .23 + float2(k * .19, k * .73) + (wear.ba - .5) * .09 + bend, .23).rg * .5;
         float thin = (1. - edge) * (.35 + .65 * fresh);
-        float large = SeaThread(net.x, .115 * thin * thin + .014 * thin, px * .23);
+        float swells = .25 + 1.5 * ns(q * 2.7 + k);
+        float large = SeaThread(net.x, (.115 * thin * thin + .014 * thin) * swells, px * .23);
         float small = SeaThread(net.y, .055 * (1. - smoothstep(.0, .55, edge)) * fresh, px * .3);
         // Late in its life the net tears into pieces.
         float torn = smoothstep(.30, .46, SeaNet(q * .14 - float2(k * .53, 0.), .14).b - .30 * age + .14 * (1. - edge));
-        cover = max(cover, max(large, small * .8) * torn * (1. - edge * .5));
+        cover = max(cover, max(large, small * .8) * torn * (1. - edge * .5) * .82);
     }
     else cover = max(cover, (1. - edge) * .25 * fresh);
     // Bubbles left just behind the lip.
