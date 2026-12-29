@@ -19,7 +19,7 @@ namespace Wildbrush.Land
             public Stage Stage;
             public Transform Door, TopDoor, Beam;
             public Renderer Lamp, BeamLight, Room;
-            public GameObject Glow, Inside, LampGlow;
+            public GameObject Glow, Inside, LampGlow, LensGlow;
             public LighthouseState State;
         }
 
@@ -102,6 +102,7 @@ namespace Wildbrush.Land
             block.SetFloat("_Big", state.Lit ? 1f : 0f);
             parts.Room.SetPropertyBlock(block);
             parts.LampGlow.SetActive(state.LampOn);
+            parts.LensGlow.SetActive(state.Lit);
         }
 
         private static Wisp Glow(float angle, float out_, float y, float size, float strength)
@@ -124,6 +125,8 @@ namespace Wildbrush.Land
                 windows[i] = new Vector4(w.x, (o.Y0 + o.Y1) / 2f, w.z, o.Door ? 0f : 1f);
             }
             indoor.SetVectorArray("_Windows", windows);
+            indoor.SetVectorArray("_Feet", LighthouseModel.Feet);
+            indoor.SetFloat("_Raise", Plan.Ground - 1.2f);
 
             var root = new GameObject("Inside");
             root.transform.SetParent(parent, false);
@@ -135,7 +138,10 @@ namespace Wildbrush.Land
             }
 
             parts.Room = Part("Room", LighthouseModel.Make(seed), indoor).GetComponent<Renderer>();
-            Part("Lantern glow", Meshes.Wisps(new[] { Glow(195f, 1.85f, Plan.Ground + 2.05f, .8f, .26f) }), kit.Glow);
+            Part("Lantern glow", Meshes.Wisps(new[] { Glow(195f, 1.93f, Plan.Ground + 2.05f, .8f, .26f) }), kit.Glow);
+            Part("Stair lantern glow", Meshes.Wisps(new[] { Glow(LighthouseModel.StairLantern, 1.93f, LighthouseModel.StairLanternY, .8f, .26f) }), kit.Glow);
+            Part("Night light glow", Meshes.Wisps(new[] { Glow(177f, 2.02f, Plan.Room + 2.02f, .35f, .2f) }), kit.Glow);
+            parts.LensGlow = Part("Lens glow", Meshes.Wisps(new[] { Glow(0f, 0f, Plan.LampY, 2.2f, .2f), Glow(0f, 0f, Plan.LampY, 1.1f, .24f) }), kit.Glow);
             parts.LampGlow = Part("Lamp glow", Meshes.Wisps(new[] { Glow(72f, 1.9f, Plan.Room + .96f, .65f, .24f) }), kit.Glow);
             Part("Stove glow", Meshes.Wisps(new[] { Glow(188f, 1.66f, Plan.Room + .45f, .55f, .2f) }), kit.Glow);
 
