@@ -403,6 +403,7 @@ namespace Wildbrush.Studio
             if (wheel != 0f) Orbit.Zoom(Mathf.Sign(wheel));
             if (Moving) return;
 
+            if (PanelTakes(mouse, at)) return;
             bool onBar = toolbar.Over(at, out Tool picked);
             if (!onBar && OnLand(at, out Vector3 point)) aim = point;
             if (mouse.leftButton.wasPressedThisFrame && !mouse.rightButton.isPressed)
@@ -652,7 +653,7 @@ namespace Wildbrush.Studio
                 text = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = size };
             string line = Walker != null
                 ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  " + (Visiting ? VisitHelp : "Tab paints  ·  ") + "T time (hold stops)  ·  M mute, - = volume" + PhotoHelp + "  ·  H hide"
-                : "drag paints  ·  [ ] size  ·  right-drag turns  ·  wheel zooms  ·  Q turns a thing  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  "
+                : "drag paints  ·  [ ] size  ·  , . strength  ·  ; ' cliff height  ·  V kind  ·  right-drag turns  ·  wheel zooms  ·  Q turns a thing  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  "
                     + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  M mute, - = volume" + PhotoHelp + "  ·  H hide";
             var at = new Rect(0, Walker != null ? Screen.height - size * 2.4f : size * .6f, Screen.width, size * 2f);
             text.normal.textColor = new Color(.08f, .05f, .12f, .55f);
