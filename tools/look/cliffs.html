@@ -31,7 +31,8 @@ uniform float _Quality;
   canvas.height = Number(ask.get('h') ?? innerHeight);
   const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, antialias: true });
   const ctx = { gl, shared: {} };
-  const program = (name, vs, fs) => new Program(gl, name, vs, fs, ctx.shared);
+  const made = new Map();
+  const program = (name, vs, fs) => made.get(name) ?? made.set(name, new Program(gl, name, vs, fs, ctx.shared)).get(name);
 
   const eye = triple('eye', [-34, 9, -26]), to = triple('at', [-6, 3, 6]);
   const forward = to.map((v, i) => v - eye[i]);
@@ -58,6 +59,7 @@ vec4 project(vec3 w) {
   return vec4(dot(d, _Right) / _Lens.x, dot(d, _Up) / _Lens.y, z - .4, z);
 }`;
 
+  const draw = () => {
   // Sky.
   const sky = program('sky', FULLSCREEN_VS, `
 #include <air>
@@ -158,6 +160,10 @@ void main() {
 }`), [-w, -.78, -w, -w, -.78, w, w, -.78, w, w, -.78, -w], [3], [0, 1, 2, 0, 2, 3]);
   }
   if (gl.getError()) console.error('LOOK-ERROR gl');
+  };
+  let frames = 0;
+  const frame = () => { setState(gl, {}); draw(); gl.finish(); if (++frames < 4) setTimeout(frame, 300); };
+  frame();
 } catch (error) {
   console.error('LOOK-ERROR ' + (error.message || error));
   document.body.innerHTML = '<pre style="color:#fff;background:#300;margin:0;padding:16px;white-space:pre-wrap"></pre>';

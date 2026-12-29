@@ -188,7 +188,7 @@ namespace Wildbrush.World
                     reach[i, k] = d;
                 }
             }
-            float limit = .4f + .22f * w, shift = -.35f * w, top = 0f;
+            float limit = .7f + .25f * w, shift = -.35f * w, top = 0f;
             for (int k = 0; k < Marks.Length; k++)
             {
                 float push = float.MinValue;
@@ -281,7 +281,7 @@ namespace Wildbrush.World
                     foreach (float u in new[] { -.5f, -.4f, -.2f, .2f, .4f, .5f }) brow = Math.Min(brow, wall.At(u * w, -back) - skew * u * w);
                     if (crest - brow > .3f * drop) continue;
                     // Neighbours stand out by different amounts, so their feet do not line up.
-                    if (!Seat(wall, w, run, foot, brow + Turf - foot, skew, .06f * w + .07f * w * Chance(i, j, 55, seed),
+                    if (!Seat(wall, w, run, foot, brow + Turf - foot, skew, .1f * w + .08f * w * Chance(i, j, 55, seed),
                             out float high, out float lean, out float axis) || high < Drop * .7f)
                         continue;
                     found.Has = true;
@@ -359,7 +359,7 @@ namespace Wildbrush.World
                 {
                     Offer b = Of(u, v);
                     if (!b.Has || (u == i && v == j) || b.Rank + (v * Across + u) * 1e-6f <= rank) continue;
-                    float dx = b.X - a.X, dz = b.Z - a.Z, near = .42f * (a.Wide + b.Wide);
+                    float dx = b.X - a.X, dz = b.Z - a.Z, near = .32f * (a.Wide + b.Wide);
                     if (dx * dx + dz * dz <= near * near && (depth <= 0 || Stands(u, v, depth - 1))) return false;
                 }
                 return true;

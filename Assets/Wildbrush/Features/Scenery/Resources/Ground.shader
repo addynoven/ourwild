@@ -53,7 +53,12 @@ Shader "Wildbrush/Ground"
                 // Cliffs: wherever the ground is steep, whatever made it so. Moss and turf hang over the brow.
                 float3 smooth = normalize(i.n);
                 float steep = smoothstep(.74, .58, smooth.y + (ns(i.w.xz * 1.7) - .5) * .12) * smoothstep(-2.5, -1.2, i.w.y);
-                if (steep > 0.) c = lerp(c, RockFace(i.w, smooth), steep);
+                if (steep > 0.)
+                {
+                    float3 face = RockFace(i.w, smooth);
+                    if (above > 0.) face = RowMist(face, i.w, .6);
+                    c = lerp(c, face, steep);
+                }
                 if (_HasSea > .5)
                 {
                     float shore = Shore(i.w.xz);
