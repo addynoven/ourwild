@@ -1,0 +1,167 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>body{margin:0;overflow:hidden}</style>
+<body>
+<!-- A dumped scene: real heights, real rock placement and shapes, painted by Rock.hlsl itself.
+     First: tools/check.sh --only DumpLookScene    Then: tools/look/look.sh "cliffs.html?hour=17&eye=x,y,z&at=x,y,z" out.jpg -->
+<script src="file:///tmp/wbcliffs/scene.js"></script>
+<script type="module">
+import { airAt } from './air.js';
+const SHADELAND = 'file:///storage/programs/games/wildbrush-refs/shadeland/src/';
+const ask = new URLSearchParams(location.search);
+const triple = (name, fallback) => (ask.has(name) ? ask.get(name).split(',').map(Number) : fallback);
+const read = (url) => { const r = new XMLHttpRequest(); r.open('GET', url, false); r.send(); return r.responseText; };
+
+try {
+  const { Program, chunk, FULLSCREEN_VS, drawFullscreen, setState } = await import(SHADELAND + 'core/gl.js');
+  const hlsl = read('../../Assets/Wildbrush/Features/Scenery/Resources/Rock.hlsl');
+  chunk('rock', `
+#define float2 vec2
+#define float3 vec3
+#define float4 vec4
+#define int2 ivec2
+#define lerp mix
+#define frac fract
+#define saturate(x) clamp(x, 0., 1.)
+uniform float _Quality;
+` + hlsl);
+
+  const canvas = document.body.appendChild(document.createElement('canvas'));
+  canvas.width = Number(ask.get('w') ?? innerWidth);
+  canvas.height = Number(ask.get('h') ?? innerHeight);
+  const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, antialias: true });
+  const ctx = { gl, shared: {} };
+  const program = (name, vs, fs) => new Program(gl, name, vs, fs, ctx.shared);
+
+  const eye = triple('eye', [-34, 9, -26]), to = triple('at', [-6, 3, 6]);
+  const forward = to.map((v, i) => v - eye[i]);
+  const len = Math.hypot(...forward);
+  forward.forEach((v, i) => (forward[i] = v / len));
+  const flat = Math.hypot(forward[2], forward[0]) || 1;
+  const right = [forward[2] / flat, 0, -forward[0] / flat];
+  const up = [forward[1] * right[2] - forward[2] * right[1], forward[2] * right[0] - forward[0] * right[2], forward[0] * right[1] - forward[1] * right[0]];
+  const ty = Math.tan(28 * Math.PI / 180), tx = ty * canvas.width / canvas.height;
+  const air = { ...airAt(Number(ask.get('hour') ?? 17)), _Now: 3, _Eye: eye };
+  // Seen from above the game thins the fog (Atmosphere.Fog).
+  const above = Number(ask.get('above') ?? (eye[1] > 9 ? 1 : 0));
+  air._FogStart = 7 + (len * .75 - 7) * above;
+  air._FogDensity = .0215 * (1 - .73 * above);
+  air._NearShade = 1 - above;
+  const uniforms = { ...air, _Quality: Number(ask.get('q') ?? 3), _Forward: forward, _Right: right, _Up: up, _Lens: [tx, ty] };
+
+  const CAMERA = `
+uniform vec3 _Eye, _Forward, _Right, _Up;
+uniform vec2 _Lens;
+vec4 project(vec3 w) {
+  vec3 d = w - _Eye;
+  float z = dot(d, _Forward);
+  return vec4(dot(d, _Right) / _Lens.x, dot(d, _Up) / _Lens.y, z - .4, z);
+}`;
+
+  // Sky.
+  const sky = program('sky', FULLSCREEN_VS, `
+#include <air>
+uniform vec3 _Forward, _Right, _Up; uniform vec2 _Lens;
+in vec2 vUv; out vec4 o;
+void main() { vec2 s = vUv * 2. - 1.; o = vec4(SkyColor(normalize(_Forward + _Right * s.x * _Lens.x + _Up * s.y * _Lens.y)), 1.); }`);
+  setState(gl, { depth: false, write: false });
+  sky.use().set(uniforms);
+  drawFullscreen(gl);
+  setState(gl, {});
+  gl.depthMask(true);
+  gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.disable(gl.CULL_FACE);
+
+  function mesh(prog, data, layout, index) {
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+    const stride = layout.reduce((s, n) => s + n, 0);
+    let at = 0;
+    layout.forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride * 4, at * 4); at += n; });
+    const ib = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(index), gl.STATIC_DRAW);
+    prog.use().set(uniforms);
+    gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_INT, 0);
+  }
+
+  // Land, one vertex a metre, as Meshes.Terrain makes it.
+  const { size, h } = window.LAND, n = size + 1;
+  const height = (x, z) => h[2 * (Math.max(0, Math.min(size, z)) * n + Math.max(0, Math.min(size, x)))];
+  const land = [], tris = [];
+  for (let z = 0; z < n; z++)
+    for (let x = 0; x < n; x++) {
+      const nx = (height(x - 1, z) - height(x + 1, z)) / 2, nz = (height(x, z - 1) - height(x, z + 1)) / 2, l = Math.hypot(nx, 1, nz);
+      land.push(x - size / 2, height(x, z), z - size / 2, nx / l, 1 / l, nz / l, h[2 * (z * n + x) + 1]);
+    }
+  for (let z = 0; z < size; z++)
+    for (let x = 0; x < size; x++) {
+      const a = z * n + x, b = a + n;
+      tris.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  mesh(program('land', `
+#include <air>
+#include <rock>
+${CAMERA.replace('uniform vec3 _Eye, ', 'uniform vec3 ')}
+layout(location = 0) in vec3 p; layout(location = 1) in vec3 nn; layout(location = 2) in float shore;
+out vec3 vW, vN; out float vShore;
+void main() { vW = p; vN = nn; vShore = shore; gl_Position = project(p + RockPush(p, nn)); }`, `
+#include <air>
+#include <rock>
+in vec3 vW, vN; in float vShore; out vec4 o;
+void main() {
+  vec3 smooth_ = normalize(vN);
+  // A stand-in for GroundPaint: meadow, and sand by the sea.
+  vec3 c = mix(vec3(.30, .42, .30), vec3(.52, .55, .32), smoothstep(.3, .7, fb(vW.xz * .2)));
+  c = mix(c, vec3(.86, .70, .54), smoothstep(-6., -3., vShore));
+  float steep = smoothstep(.74, .58, smooth_.y + (ns(vW.xz * 1.7) - .5) * .12) * smoothstep(-2.5, -1.2, vW.y);
+  if (steep > 0.) c = mix(c, RockFace(vW, smooth_), steep);
+  o = vec4(Fogged(Foreground(c, vW), vW), 1.);
+}`), land, [3, 3, 1], tris);
+
+  // Rocks.
+  mesh(program('crag', `
+${CAMERA}
+layout(location = 0) in vec3 p; layout(location = 1) in vec3 nn; layout(location = 2) in vec2 uv;
+layout(location = 3) in vec4 paint; layout(location = 4) in vec4 facet; layout(location = 5) in vec4 own;
+out vec3 vW, vN; out vec2 vUv; out vec4 vPaint, vFacet, vOwn;
+void main() { vW = p; vN = nn; vUv = uv; vPaint = paint; vFacet = facet; vOwn = own; gl_Position = project(p); }`, `
+#include <air>
+#include <rock>
+in vec3 vW, vN; in vec2 vUv; in vec4 vPaint, vFacet, vOwn; out vec4 o;
+void main() {
+  vec3 nn = normalize(vN), f = normalize(vFacet.xyz);
+  if (vFacet.w > 1.5 && vFacet.w < 2.5 && dot(nn, _Eye - vW) < 0.) nn = -nn;
+  vec3 c = CragPaint(vW, nn, f, vUv, vPaint, vFacet.w, vOwn.x, vOwn.z);
+  o = vec4(Fogged(Foreground(c, vW), vW), 1.);
+}`), window.ROCKS.v, [3, 3, 2, 4, 4, 4], window.ROCKS.i);
+
+  // Water, see-through at the edge.
+  if (!ask.has('dry')) {
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  const w = 300;
+  mesh(program('water', `
+${CAMERA}
+layout(location = 0) in vec3 p; out vec3 vW;
+void main() { vW = p; gl_Position = project(p); }`, `
+#include <air>
+in vec3 vW; out vec4 o;
+void main() {
+  vec3 d = normalize(vW - _Eye);
+  float wave = fb(vW.xz * vec2(.35, 1.1) + fb(vW.xz * .5) * 1.6);
+  vec3 c = mix(vec3(.05, .28, .42), Air(vec3(d.x, abs(d.y) + .12 + wave * .18, d.z)), .25 + .4 * pow(1. - abs(d.y), 3.));
+  o = vec4(Fogged(c, vW), .92);
+}`), [-w, -.78, -w, -w, -.78, w, w, -.78, w, w, -.78, -w], [3], [0, 1, 2, 0, 2, 3]);
+  }
+  if (gl.getError()) console.error('LOOK-ERROR gl');
+} catch (error) {
+  console.error('LOOK-ERROR ' + (error.message || error));
+  document.body.innerHTML = '<pre style="color:#fff;background:#300;margin:0;padding:16px;white-space:pre-wrap"></pre>';
+  document.body.firstChild.textContent = error.stack || String(error);
+}
+</script>
+</body>
