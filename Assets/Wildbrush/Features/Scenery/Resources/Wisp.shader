@@ -55,6 +55,8 @@ Shader "Wildbrush/Wisp"
                 if (_Air > .5) o.color.rgb = lerp(Air(normalize(float3(w.x - _WorldSpaceCameraPos.x, 0, w.z - _WorldSpaceCameraPos.z) + float3(0, .06, 0))), float3(1, 1, 1), .1);
                 if (_Lit > .5) o.color.rgb = Lit(o.color.rgb);
                 if (_Daytime > .5) o.color.a *= 1. - _Night;
+                // Shafts of light are thinner over the sea, where they washed the sky out.
+                if (_Upright > .5 && _HasSea > .5) o.color.a *= .35;
                 if (_Air > .5) o.color.a = min(o.color.a * _Haze, 1.);
                 if (_Upright > .5) o.color.a *= .8 + .2 * sin(_Now * .23 + seed);
                 // Do not let a puff fill the whole picture when walked into.

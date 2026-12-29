@@ -71,7 +71,9 @@ float3 AirAt(float x, float y)
     float g = exp(-away * 20. - (y - .15) * (y - .15) * 18.);
     float halo = exp(-away * 4.5 - y * y * 7.);
     c = lerp(c, _Halo.rgb, halo * .34);
-    return lerp(c, _SunGlow.rgb, g * _SunGlow.a);
+    // By the sea the low sun is rose and gentler, so what stands against it keeps its shape.
+    float3 rose = _HasSea > .5 ? float3(.99, .90, .99) : float3(1, 1, 1);
+    return lerp(c * lerp(float3(1, 1, 1), rose, halo), _SunGlow.rgb * rose * rose * rose, g * _SunGlow.a * (_HasSea > .5 ? .5 : 1.));
 }
 
 float3 Air(float3 d) { return AirAt(AirX(d), d.y); }

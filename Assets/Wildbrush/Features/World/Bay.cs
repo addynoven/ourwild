@@ -23,6 +23,19 @@ namespace Wildbrush.World
             return line[line.Length - 1].x;
         }
 
+        /// <summary>The thick, flowery grass of the dunes in front of the cabin: a recipe like any other.</summary>
+        private static readonly BrushRecipe Dunes = new BrushRecipe
+        {
+            Id = "bay-dunes", Name = "Dune flowers", Maker = "Wildbrush", Icon = "flower", Ground = GroundLook.Meadow,
+            Voice = NoteVoice.Chime, Step = 15, Volume = .12f,
+            Attracts = Draws.Rabbit | Draws.Songbird | Draws.Butterfly,
+            Grows = new[]
+            {
+                new Growth(GrowKind.Flower, .34f) { Clump = .5f }, new Growth(GrowKind.Grass, .85f) { Taller = .2f },
+                new Growth(GrowKind.Bush, .04f) { Gold = .6f }
+            }
+        };
+
         public static WorldData Make()
         {
             var world = new WorldData(4711) { Hour = Hour };
@@ -44,8 +57,8 @@ namespace Wildbrush.World
             Stroke(brush, Tool.Forest, 11f, -34f, -34f, -30f, -6f, -30f, 22f, -28f, 40f, -40f, 62f, -62f, 82f);
             Stroke(brush, Tool.Forest, 13f, -50f, -20f, -46f, 14f, -48f, 44f, -66f, 66f);
             Stroke(brush, Tool.Meadow, 7f, -10f, -1f, -13f, 8f, -18f, 16f, -22f, 30f);
-            Stroke(brush, Tool.Meadow, 6f, -6f, 1f, -8f, 9f);
-            Stroke(brush, Tool.Meadow, 5f, -3.5f, -.5f, -6f, 5f, -4.5f, 12f);
+            Stroke(brush, Tool.Grow(Dunes), 8f, -6f, 1f, -8f, 9f, -13f, 13f);
+            Stroke(brush, Tool.Grow(Dunes), 6f, -3.5f, -2f, -4.5f, 5f, -4.5f, 12f);
 
             world.Cabins.Add(new Cabin { X = -13.5f, Z = 19f, Yaw = -26f });
             world.Things.Add(new Thing { Kind = ThingKind.Pier, X = -.2f, Z = 11.5f, Yaw = 64f, Length = 17f });

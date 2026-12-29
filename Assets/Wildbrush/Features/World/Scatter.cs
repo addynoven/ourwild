@@ -209,7 +209,7 @@ namespace Wildbrush.World
         }
 
         /// <summary>Sand reaches this many metres inland from the sea; only dune grass grows on the upper part.</summary>
-        private const float Sand = 8f, BareSand = 4.5f, Dunes = 11.5f;
+        private const float Sand = 7f, BareSand = 4.5f, Dunes = 11.5f;
 
         private static bool Dry(WorldData world, float x, float z, float above, out float height, float sand = Sand)
         {
@@ -355,15 +355,15 @@ namespace Wildbrush.World
                 float patch = .5f + .5f * (float)(Math.Sin(s.X * .5 + Math.Cos(s.Z * .6) * 2) * Math.Cos(s.Z * .45 + s.X * .1));
                 Mix mix = Weigh(world, grid, s.X, s.Z, 0f, 0f);
                 float inland = -world.Shore(s.X, s.Z);
-                bool dune = inland < Dunes + patch * 3f;
+                bool dune = inland < Dunes + patch * 3f && mix.Chance < .25f;
                 // Dune grass stands in tufts with sand between them.
-                if (s.Next() > (dune ? Noise.Smooth(.5f, .8f, Noise.Value(s.X * .4f, s.Z * .4f)) * .9f + mix.Chance * .5f : .3f + patch * .7f + mix.Chance)) continue;
+                if (s.Next() > (dune ? Noise.Smooth(.36f, .66f, Noise.Value(s.X * .4f, s.Z * .4f)) * .95f + mix.Chance : .3f + patch * .7f + mix.Chance)) continue;
                 if (!Dry(world, s.X, s.Z, rules.AboveWater, out float y, BareSand) || !Clear(world, s.X, s.Z, rules.FromCabin)) continue;
                 float h = (.2f + .5f * patch + mix.Tall * mix.TallBy + mix.TallRest) * s.Range(.65f, 1.25f);
-                if (dune) h = s.Range(.3f, .75f);
+                if (dune) h = s.Range(.35f, .85f);
                 Plant p = Make(PlantKind.Grass, (int)(s.Next() * rules.Looks), s, y - .06f, s.Range(.9f, 1.6f), h);
                 p.Yaw = s.Range(-.5f, .5f);
-                if (dune)
+                if (inland < Dunes + 5f)
                 {
                     // Pale gold, the colour of grass that stands in salt wind.
                     p.R = 2.3f;
@@ -386,6 +386,12 @@ namespace Wildbrush.World
                 // A few stones also lie along the water.
                 float water = grid.Own ? world.Sample(Layer.Water, s.X, s.Z) / 255f : 0f;
                 float chance = mix.Chance + (water > .08f && water < .6f ? .12f : 0f);
+                // Rocks that fell from a cliff lie at its foot.
+                if (grid.Own)
+                {
+                    float foot = world.CliffAt(s.X, s.Z);
+                    if (foot > .1f && foot <= .34f) chance += .3f;
+                }
                 if (chance <= 0f || s.Next() > chance) continue;
                 if (!Clear(world, s.X, s.Z, g.CabinMin) || world.OnWall(s.X, s.Z)) continue;
                 float big = mix.Strongest > .3f && s.Next() < .18f ? s.Range(g.BigMin, g.BigMax) : s.Range(g.SizeMin, g.SizeMax);

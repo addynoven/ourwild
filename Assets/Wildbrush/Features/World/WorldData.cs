@@ -194,11 +194,14 @@ namespace Wildbrush.World
                 h = beach + (h - beach) * Noise.Smooth(6f, 13f, -shore);
             }
             float cliff = CliffAt(x, z);
-            if (cliff > .25f)
+            if (cliff > .08f)
             {
-                float top = Math.Max(h, WaterLevel) + CliffHeight + Noise.Value(x * .12f, z * .12f) * 1.4f;
-                float ledge = Noise.Smooth(.27f, .42f, cliff) * .16f;
-                h += (top - h) * (ledge + (1f - ledge) * Noise.Smooth(.42f, .6f, cliff));
+                // Broad strength, so that ends come out round and tops fall away towards them.
+                float broad = (cliff + CliffAt(x - 3.5f, z) + CliffAt(x + 3.5f, z) + CliffAt(x, z - 3.5f) + CliffAt(x, z + 3.5f)) * .2f;
+                float top = Math.Max(h, WaterLevel) + CliffHeight * (.62f + .38f * Noise.Smooth(.45f, .92f, broad)) + Noise.Value(x * .09f, z * .09f) * 2f - .6f;
+                // Scree sloping into the land, then the wall, then a rounded brow.
+                float shape = Noise.Smooth(.08f, .44f, cliff) * .24f + Noise.Smooth(.42f, .58f, cliff) * .6f + Noise.Smooth(.55f, .95f, cliff) * .16f;
+                h += (top - h) * shape;
             }
             // The banks wander a little, so a straight drag does not leave a ruled edge.
             float wx = x + (Noise.Value(x * .16f, z * .16f) - .5f) * 4.5f, wz = z + (Noise.Value(z * .16f + 40f, x * .16f) - .5f) * 4.5f;

@@ -42,7 +42,10 @@ Shader "Wildbrush/Water"
             float3 Sea(float3 river, float3 w, float3 v, float d, float shore, float above)
             {
                 float2 q = w.xz;
-                float n = fb(q * float2(.35, 1.1) + fb(q * .5 - _Now * .06) * 1.6 - float2(_Now * .09, 0));
+                // From high up the strokes are larger, softer and fewer, and calmer far out.
+                float wide_ = lerp(1., .34, above);
+                float calm = 1. - above * (.55 + .35 * smoothstep(4., 18., shore));
+                float n = fb((q * float2(.35, 1.1) + fb(q * .5 - _Now * .06) * 1.6 - float2(_Now * .09, 0)) * wide_);
                 float deep = smoothstep(0., 17., shore + 5. * (fb(q * .18) - .5));
                 float3 c = lerp(lerp(float3(.46, .80, .74), float3(.64, .84, .75), fb(q * .7)), float3(.10, .34, .50), deep);
                 c = lerp(float3(.80, .72, .62), c, smoothstep(-.2, 2.4, shore));
@@ -55,15 +58,16 @@ Shader "Wildbrush/Water"
                 float x = AirX(v);
                 float3 sky = AirAt(x, abs(v.y) + .05 + n * .18);
                 c = lerp(c, sky, (lerp(.16, .38, deep) + .42 * pow(1. - abs(v.y), 4.)) * (1. - above * .75));
-                c = lerp(c, float3(.05, .28, .46), smoothstep(.45, .64, fb(float2(q.x * .55 - _Now * .05, q.y * .30) + 4.)) * .38 * deep);
-                c = lerp(c, float3(.85, .98, .96), smoothstep(.57, .63, n) * smoothstep(.75, .66, n) * .42 * smoothstep(90., 8., d * (1. - above)));
-                c = lerp(c, float3(1., .86, .68), smoothstep(.60, .70, fb(float2(q.x * 2.0, q.y * .5) + 11.)) * .45 * smoothstep(.45, -.15, x));
+                c = lerp(c, float3(.05, .28, .46), smoothstep(.45, .64, fb(float2(q.x * .55 - _Now * .05, q.y * .30) * wide_ + 4.)) * .38 * deep * calm);
+                c = lerp(c, float3(.85, .98, .96), smoothstep(.57, .63, n) * smoothstep(.75, .66, n) * .42 * smoothstep(90., 8., d * (1. - above)) * calm);
+                c = lerp(c, float3(1., .86, .68), smoothstep(.60, .70, fb(float2(q.x * 2.0, q.y * .5) * wide_ + 11.)) * .45 * smoothstep(.45, -.15, x) * calm * (1. - above * .7));
                 // Waves roll slowly in: a line every few metres, sharper as it nears the sand.
                 float e = shore + 1.3 * (fb(q * float2(.55, .9)) - .5) + .4 * (ns(q * 2.7) - .5);
                 float lace = _WaterDetail > .5 ? smoothstep(.28, .62, fb(q * 2.6 + float2(_Now * .05, 2.))) : .7;
                 float phase = frac(e / 4.2 + _Now * .11 + ns(q * .05) * .9);
-                float roll = smoothstep(.13, .02, abs(phase - .5)) * smoothstep(12., 2., e) * smoothstep(.34, .55, fb(q * .13 + 7.));
-                float wash = smoothstep(.95, .2, abs(e - .5 - .35 * sin(_Now * .6 + ns(q * .08) * 7.)));
+                float roll = smoothstep(.13, .02, abs(phase - .5)) * smoothstep(12., 2., e) * smoothstep(.34, .55, fb(q * .13 + 7.)) * (1. - above * .45);
+                // Seen close, the edge of the foam is the swash on the sand (Ground.shader); here only its haze.
+                float wash = smoothstep(.95, .2, abs(e - .5 - .35 * sin(_Now * .6 + ns(q * .08) * 7.))) * lerp(.3, 1., above);
                 float foam = max(wash * (.6 + .4 * lace), roll * lace * 1.2);
                 return lerp(c, float3(1., .97, .95), saturate(foam) * .92);
             }
@@ -116,7 +120,7 @@ Shader "Wildbrush/Water"
                 }
                 if (_RippleCount > .5) c = lerp(c, float3(.90, .97, .98), Rings(i.w.xz) * .55);
                 // The near shallows share the sand's foreground shade, so the waterline has no hard edge.
-                if (sea > 0.) c = lerp(c, Foreground(c, i.w), sea * .6 * smoothstep(4., 0., Shore(i.w.xz)));
+                if (sea > 0.) c = lerp(c, Foreground(c, i.w), sea * smoothstep(7., 0., Shore(i.w.xz)));
                 float3 done = Fogged(c, i.w);
                 // A broken path of light under the moon, and a warmer one under the low sun.
                 float2 ahead = normalize(v.xz + float2(1e-5, 0));
