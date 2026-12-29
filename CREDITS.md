@@ -14,6 +14,8 @@ Recordings, all CC0 (public domain). They are in `Assets/Wildbrush/Features/Soun
 | `gull_1.ogg` to `gull_3.ogg` (trimmed, filtered) | Solo Seagull Sound Effects | Rango Mango | https://opengameart.org/content/solo-seagull-sound-effects | CC0 |
 | `oar_1.ogg`, `oar_2.ogg` (from `splash_02`, `splash_07`, filtered) | 40 CC0 water / splash / slime SFX | rubberduck | https://opengameart.org/content/40-cc0-water-splash-slime-sfx | CC0 |
 | `door_open.ogg`, `door_close.ogg`, `creak1.ogg` to `creak3.ogg` | 50 RPG sound effects | Kenney | https://opengameart.org/content/50-rpg-sound-effects | CC0 |
+| `wind_balcony.ogg` (8 s mono cut of `wind woosh loop.ogg`, quieter, faded at both ends) | Wind whoosh loop | SketchMan3 | https://opengameart.org/content/wind-whoosh-loop | CC0 |
+| `sand01.ogg`, `sand02.ogg` (single steps, `Fantozzi-SandL1` and `Fantozzi-SandR2`, mono, quieter) | Fantozzi's Footsteps (Grass/Sand & Stone) | Fantozzi (uploaded by Raassh) | https://opengameart.org/content/fantozzis-footsteps-grasssand-stone | CC0 |
 
 Wind, piano, pads, chimes, bells and plops are made in code (`Features/Sound/Synth.cs`), wing beats
 and the owl in `Features/Studio/StudioSounds.cs`. The mixer in `Features/Sound` is shared with our
