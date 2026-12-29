@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Always the same twelve pictures of a Linux build, and one sheet of them. Silent, and off the screen.
 #   tools/shots.sh Builds/next /tmp/shots-next
+# TOWER=1 adds seven pictures of the lighthouse, inside and out (tower-*.png, not on the sheet).
 set -eu
 [ $# -eq 2 ] || { echo "usage: shots.sh <build folder> <picture folder>" >&2; exit 2; }
 game="$(readlink -f "$1")/Wildbrush.x86_64"
 [ -x "$game" ] || { echo "shots: no game at $game" >&2; exit 2; }
 mkdir -p "$2"
 out="$(readlink -f "$2")"
-rm -f "$out"/[01][0-9]-*.png "$out/sheet.jpg"
+rm -f "$out"/[01][0-9]-*.png "$out"/tower-*.png "$out/sheet.jpg"
 
 # No sound server to talk to, and the game mutes itself as well. gamescope draws into memory, no window.
 run() {
@@ -18,6 +19,7 @@ run() {
 }
 run coast ""
 run bay -bay
+if [ -n "${TOWER:-}" ]; then run tower -tower; fi
 
 count=$(find "$out" -maxdepth 1 -name '[01][0-9]-*.png' | wc -l)
 ffmpeg -nostdin -loglevel error -y -pattern_type glob -i "$out/[01][0-9]-*.png" \
