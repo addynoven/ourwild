@@ -255,7 +255,7 @@ namespace Wildbrush.Scenery
             // Paint is drawn brighter than it is mixed (the shader multiplies by the wood picture's 1.75).
             Color white = C(.55f, .52f, .50f), red = C(.47f, .15f, .15f), dark = C(.17f, .14f, .21f), cap = C(.38f, .12f, .14f),
                 brass = C(.50f, .36f, .18f);
-            const float foot = Plan.Ground, top = Plan.Top - .28f;
+            const float foot = Plan.PaintFrom, top = Plan.Top - .28f;
             const int bands = 5;
 
             var heights = new List<float>();
@@ -379,24 +379,41 @@ namespace Wildbrush.Scenery
                     R = r.Range(.40f, .56f), G = r.Range(.35f, .46f), B = r.Range(.46f, .52f), Turn = r.Range(0, 6.28f)
                 };
                 // Nothing pokes up into the rooms, and the way in from the water stays clear.
-                if (q < 4f) rock.Sy = Mathf.Min(rock.Sy, Plan.Ground - .3f - rock.Y);
+                if (q < 4f) rock.Sy = Mathf.Min(rock.Sy, Plan.PaintFrom - .3f - rock.Y);
                 if (rock.Z < 0f && Mathf.Abs(rock.X) - rock.Sx < .9f) rock.Sy = Mathf.Min(rock.Sy, .12f - rock.Y);
                 m.Boulder(rock, 2);
             }
             var foot = C(.45f, .41f, .47f);
-            Band(m, 0, 360, Plan.Out(0f) + .18f, -1.6f, Plan.Out(0f) + .08f, Plan.Ground - .12f, foot);
-            Band(m, 0, 360, Plan.Out(0f) + .08f, Plan.Ground - .12f, Plan.Out(Plan.Ground) - .05f, Plan.Ground - .02f, foot);
-            // The landing and the steps, stone on stone.
-            for (int i = 0; i < Plan.Steps.Length - 1; i++)
+            Band(m, 0, 360, Plan.Out(0f) + .18f, -1.6f, Plan.Out(0f) + .08f, Plan.PaintFrom - .12f, foot);
+            Band(m, 0, 360, Plan.Out(0f) + .08f, Plan.PaintFrom - .12f, Plan.Out(Plan.PaintFrom) - .05f, Plan.PaintFrom - .02f, foot);
+            // The landing and the stair up to it, stone on stone, with a rail each side.
+            const int steps = 9;
+            float deep = (Plan.LandingEdge - Plan.StairFootZ) / steps;
+            for (int i = 0; i <= steps; i++)
             {
-                var s = Plan.Steps[i];
-                float z1 = i == 0 ? -2.75f : s.z1;
+                float z0 = i < steps ? Plan.StairFootZ + i * deep : Plan.LandingEdge, z1 = i < steps ? z0 + deep : -2.85f;
+                float high = Plan.Approach(0f, i < steps ? z0 + deep * .65f : z0 + .1f);
                 for (int k = 0; k < 3; k++)
-                    Box(m, new Vector3((k - 1) * s.half * .66f, (s.top - 1.2f) / 2f - .008f * (k % 2), (s.z0 + z1) / 2f),
-                        new Vector3(s.half * .66f - .025f, s.top + 1.2f, z1 - s.z0 - .02f), Quaternion.identity,
+                    Box(m, new Vector3((k - 1) * Plan.LandingHalf * .66f, (high - 1.2f) / 2f - .008f * (k % 2), (z0 + z1) / 2f),
+                        new Vector3(Plan.LandingHalf * .66f - .025f, high + 1.2f, z1 - z0 - .02f), Quaternion.identity,
                         C(r.Range(.46f, .58f), r.Range(.42f, .50f), r.Range(.48f, .55f)));
             }
             return m.Build();
+        }
+
+        /// <summary>The wooden posts and rails beside the stair to the door.</summary>
+        private static void StairRails(SolidMesh m)
+        {
+            var wood = C(.30f, .22f, .28f);
+            float[] at = { Plan.StairFootZ + .1f, (Plan.StairFootZ + Plan.LandingEdge) / 2f, Plan.LandingEdge, -3.05f };
+            foreach (float side in new[] { -Plan.LandingHalf, Plan.LandingHalf })
+                for (int i = 0; i < at.Length; i++)
+                {
+                    var foot = new Vector3(side, Plan.Approach(0f, at[i]) - .1f, at[i]);
+                    Log(m, foot, foot + Vector3.up * 1.05f, .045f, wood, -1f, 6);
+                    if (i + 1 < at.Length)
+                        Log(m, foot + Vector3.up * 1f, new Vector3(side, Plan.Approach(0f, at[i + 1]) + .9f, at[i + 1]), .035f, wood, -1f, 6);
+                }
         }
 
         /// <summary>The jetty the boat comes to, of old planks on posts.</summary>
@@ -404,7 +421,7 @@ namespace Wildbrush.Scenery
         {
             var m = new SolidMesh();
             var r = new Lcg(77);
-            var s = Plan.Steps[Plan.Steps.Length - 1];
+            var s = (half: Plan.JettyHalf, z0: Plan.JettyEnd, z1: Plan.StairFootZ, top: Plan.JettyY);
             for (float z = s.z0 + .2f; z < s.z1; z += .34f)
                 Box(m, new Vector3(r.Range(-.04f, .04f), s.top - .04f + r.Range(-.008f, .008f), z), new Vector3(s.half * 2f + r.Range(-.08f, .1f), .07f, .3f),
                     Quaternion.Euler(0, r.Range(-2f, 2f), 0), Color.Lerp(C(.46f, .34f, .36f), C(.70f, .50f, .44f), r.Next()));
@@ -415,6 +432,7 @@ namespace Wildbrush.Scenery
                 for (float z = s.z0 + .25f; z < s.z1; z += 1.45f)
                     Log(m, new Vector3(side * (s.half + .06f), -1.8f, z), new Vector3(side * (s.half + .05f), s.top + (z < s.z0 + .5f ? .55f : .06f), z), .09f, wood, .08f);
             }
+            StairRails(m);
             return m.Build();
         }
 

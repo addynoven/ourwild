@@ -42,12 +42,14 @@ namespace Wildbrush.World
     /// </summary>
     public static class LighthousePlan
     {
-        public const float Ground = 1.2f, Room = 8.4f, Top = 12f, CapY = 14.7f, CapTop = 16.9f;
+        public const float Ground = 2.7f, Room = 9.9f, Top = 13.5f, CapY = 16.2f, CapTop = 18.5f;
+        /// <summary>Where the paint starts, on top of the stone foot: well under the ground floor.</summary>
+        public const float PaintFrom = 1.2f;
         public const float Slab = .2f, StairThick = .25f;
         /// <summary>Inner face of the wall; inner edge of the stairs.</summary>
         public const float In = 2.2f, StairIn = 1.2f, Walkline = 1.7f;
-        public const float OutFoot = 2.9f, OutTop = 2.6f;
-        public const float Glass = 2.35f, BalconyOut = 3.5f, RailTop = Top + 1.05f, CapOut = 2.85f;
+        public const float OutFoot = 3.15f, OutTop = 2.43f;
+        public const float Glass = 2.35f, BalconyOut = 3.35f, RailTop = Top + 1.05f, CapOut = 2.8f;
         public const float LensRadius = .55f, LampY = Top + 1.45f;
 
         public const float DoorHalf = .55f, DoorTop = Ground + 2.05f;
@@ -63,18 +65,27 @@ namespace Wildbrush.World
         /// <summary>As the cabin's: what a walker steps up, and how tall one is when ducking.</summary>
         public const float Step = CabinPlan.Step, Body = CabinPlan.Body;
         /// <summary>Nothing of a lighthouse is farther than this from its middle.</summary>
-        public const float Reach = 9.5f;
+        public const float Reach = 11f;
 
-        public const float JettyY = .35f, JettyHalf = .8f, JettyEnd = -8.4f;
+        public const float JettyY = .35f, JettyHalf = .8f, JettyEnd = -9.6f;
+        /// <summary>The landing before the door and the stone stair up to it from the jetty.</summary>
+        public const float LandingHalf = .9f, LandingEdge = -3.75f, StairFootZ = -5.8f;
 
-        /// <summary>Stone steps and the landing before the door, and the jetty: x half width, z from, z to, top.</summary>
-        public static readonly (float half, float z0, float z1, float top)[] Steps =
+        /// <summary>
+        /// The landing, stair and jetty under this spot, or minus infinity. The stair is a slope to the feet,
+        /// whatever its steps look like.
+        /// </summary>
+        public static float Approach(float x, float z)
         {
-            (.95f, -3.85f, -2.7f, Ground),
-            (.85f, -4.2f, -3.85f, .92f),
-            (.85f, -4.55f, -4.2f, .64f),
-            (JettyHalf, JettyEnd, -4.55f, JettyY)
-        };
+            if (z > -2.7f) return float.NegativeInfinity;
+            if (z >= StairFootZ)
+            {
+                if (Math.Abs(x) > LandingHalf) return float.NegativeInfinity;
+                if (z >= LandingEdge) return Ground;
+                return JettyY + (Ground - JettyY) * (z - StairFootZ) / (LandingEdge - StairFootZ);
+            }
+            return Math.Abs(x) <= JettyHalf && z >= JettyEnd ? JettyY : float.NegativeInfinity;
+        }
 
         /// <summary>A piece of furniture as a part of a ring: angles, radii and heights.</summary>
         public readonly struct Arc
@@ -107,7 +118,10 @@ namespace Wildbrush.World
         /// <summary>Coil, oar, boots and nets against the wall of the ground room.</summary>
         public static readonly Arc Gear = new Arc(120f, 170f, 1.75f, In, Ground, Ground + .45f);
 
-        public static readonly Arc[] Furniture = { Desk, Chair, Bed, Stove, Stool, Telescope, Gear };
+        /// <summary>Barrel, crate, oar and boots.</summary>
+        public static readonly Arc Stores = new Arc(256f, 336f, 1.72f, In, Ground, Ground + .6f);
+
+        public static readonly Arc[] Furniture = { Desk, Chair, Bed, Stove, Stool, Telescope, Gear, Stores };
 
         public static readonly LightSpot[] Spots =
         {
@@ -155,7 +169,7 @@ namespace Wildbrush.World
 
         /// <summary>On the ground the tower, its steps and jetty take up.</summary>
         public static bool Covers(float x, float z) =>
-            x * x + z * z < 3.8f * 3.8f || (Math.Abs(x) < 1.2f && z < 0f && z > JettyEnd - .2f);
+            x * x + z * z < 3.9f * 3.9f || (Math.Abs(x) < 1.2f && z < 0f && z > JettyEnd - .2f);
 
         /// <summary>The highest thing here that holds up someone whose feet are at this height, or minus infinity.</summary>
         public static float Support(float x, float z, float feet)
@@ -166,9 +180,7 @@ namespace Wildbrush.World
                 if (y <= reach && y > best) best = y;
             }
 
-            foreach (var s in Steps)
-                if (Math.Abs(x) <= s.half && z >= s.z0 && z <= s.z1)
-                    Offer(s.top);
+            Offer(Approach(x, z));
             float out_ = (float)Math.Sqrt(x * x + z * z);
             if (out_ > BalconyOut) return best;
             float angle = AngleOf(x, z);
@@ -199,9 +211,14 @@ namespace Wildbrush.World
             float out_ = (float)Math.Sqrt(x * x + z * z);
             if (out_ > Reach) return false;
             float low = feet + Step, high = feet + Body;
-            foreach (var s in Steps)
-                if (s.z0 > JettyEnd && Spans(-3f, s.top, low, high) && Math.Abs(x) < s.half && z > s.z0 && z < s.z1)
-                    return true;
+            // The stair and landing are solid stone, with a rail down each side.
+            if (z < -2.7f && z > StairFootZ)
+            {
+                float top = Approach(x, z);
+                if (top > float.NegativeInfinity && Spans(-3f, top, low, high)) return true;
+                float edge = Approach(0f, z);
+                if (z < -3.05f && Math.Abs(Math.Abs(x) - LandingHalf) < girth * .6f + .03f && Rail(edge, low, high)) return true;
+            }
             float angle = AngleOf(x, z);
 
             // The front door's leaf, in the outer face of the wall.
@@ -273,7 +290,7 @@ namespace Wildbrush.World
         public static float CeilingAt(float x, float feet, float z)
         {
             float out_ = (float)Math.Sqrt(x * x + z * z), best = float.PositiveInfinity, above = feet + .9f;
-            if (out_ > In + .7f) return best;
+            if (out_ > In + .8f) return best;
             float angle = AngleOf(x, z);
 
             void Offer(float y)

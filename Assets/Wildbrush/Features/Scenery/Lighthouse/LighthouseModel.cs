@@ -40,6 +40,7 @@ namespace Wildbrush.Scenery.Lighthouse
             var r = new Lcg(seed + 71);
             Walls(m, ref r);
             Windows(m, ref r);
+            WallThings(m, ref r);
             Floors(m, ref r);
             Stairs(m, ref r);
             GroundRoom(m, ref r);
@@ -47,6 +48,21 @@ namespace Wildbrush.Scenery.Lighthouse
             LampRoom(m, ref r);
             return m.Build();
         }
+
+        private static Vector4 Foot(float angle, float out_, float y, float radius)
+        {
+            Vector3 p = P(angle, out_, y);
+            return new Vector4(p.x, p.y, p.z, radius);
+        }
+
+        /// <summary>Where things stand on a floor (x, y, z, how wide), for their soft shadows.</summary>
+        public static readonly Vector4[] Feet =
+        {
+            Foot(128f, 1.85f, Plan.Ground, .34f), Foot(303f, 1.84f, Plan.Ground, .14f), Foot(311f, 1.9f, Plan.Ground, .16f),
+            Foot(317f, 1.9f, Plan.Ground, .16f), Foot(268f, 1.85f, Plan.Ground, .3f), Foot(328f, 1.93f, Plan.Ground, .3f),
+            Foot(188f, 1.92f, Plan.Ground + 7.2f, .28f), Foot(84f, 1.42f, Plan.Ground + 7.2f, .26f), Foot(232f, 1.72f, Plan.Ground + 10.8f, .22f),
+            Foot(180f, 1.8f, Plan.Ground + 10.8f, .28f), Foot(0f, 0f, Plan.Ground + 10.8f, .72f), Foot(0f, .66f, Plan.Ground + 10.8f, .12f)
+        };
 
         /// <summary>A flat piece of a ring, its top or (with the radii swapped) its underside.</summary>
         private static void Ring(RoomMesh m, float a0, float a1, float r0, float r1, float y, Color color, int slice)
@@ -86,7 +102,7 @@ namespace Wildbrush.Scenery.Lighthouse
             foreach (LighthouseOpening o in LighthouseOpening.All)
                 holes.Add((o.Angle - o.HalfAt(Plan.In), o.Angle + o.HalfAt(Plan.In), o.Y0, o.Y1));
             var angles = Cuts(0f, 360f, 6f, holes, true);
-            var heights = Cuts(Plan.Ground, Plan.Top, .45f, holes, false);
+            var heights = Cuts(Plan.Ground - .08f, Plan.Top, .45f, holes, false);
             for (int j = 0; j + 1 < heights.Count; j++)
             {
                 float y0 = heights[j], y1 = heights[j + 1];
@@ -108,6 +124,57 @@ namespace Wildbrush.Scenery.Lighthouse
                         (u, v) => Whitewash(angles[from + Mathf.RoundToInt(u * n)], v < .5f ? y0 : y1), Mottle, n * .28f);
                     i = end;
                 }
+            }
+        }
+
+        /// <summary>Old plaster showing through, a crack or two, pictures and a barometer.</summary>
+        private static void WallThings(RoomMesh m, ref Lcg r)
+        {
+            foreach ((float a, float y, float w, float h) in new[]
+            {
+                (112f, Plan.Ground + 1.55f, .34f, .26f), (232f, Plan.Ground + 3.6f, .5f, .3f), (20f, Plan.Ground + 5.4f, .3f, .4f),
+                (118f, Plan.Room + 2.55f, .42f, .24f), (40f, Plan.Room + .7f, .3f, .34f), (262f, Plan.Room + 1.5f, .36f, .3f)
+            })
+            {
+                float seed = a * .13f;
+                Color old = C(.62f, .50f, .44f);
+                m.Sheet(20, 2, (u, v) =>
+                    {
+                        float t = u * Mathf.PI * 2f, ragged = v * (1f + .28f * Mathf.Sin(t * 3f + seed) + .16f * Mathf.Sin(t * 7f + seed * 2f));
+                        return P(a + Mathf.Cos(t) * w * ragged / Plan.In * Mathf.Rad2Deg, Plan.In - .024f, y + Mathf.Sin(t) * h * ragged);
+                    }, (u, v) => Shade(old, v > .9f ? .8f : 1f - .08f * v), Stone, 2f);
+            }
+            foreach ((float a, float y) in new[] { (98f, Plan.Ground + 2.3f), (168f, Plan.Room + 2.7f), (305f, Plan.Ground + 6.9f) })
+            {
+                float at = a, high = y;
+                for (int i = 0; i < 9; i++)
+                {
+                    float next = at + r.Range(-1.6f, 2.2f), down = high - r.Range(.06f, .16f);
+                    m.Rod(P(at, Plan.In - .028f, high), P(next, Plan.In - .028f, down), .006f - i * .0004f, C(.34f, .27f, .30f), Mottle, 4);
+                    at = next;
+                    high = down;
+                }
+            }
+            Painting(m, 56f, Plan.Room + 1.62f, .5f, .38f, RoomPaint.Pictures);
+            Painting(m, 225f, Plan.Ground + 1.7f, .36f, .28f, RoomPaint.Pictures + 2);
+            // The barometer by the desk.
+            Quaternion flat = Facing(108f) * Quaternion.Euler(-90f, 0, 0);
+            Vector3 dial = P(108f, Plan.In - .04f, Plan.Room + 1.55f);
+            m.Turned(dial, Old, Wood, flat, 24, (0, -.02f), (.15f, -.02f), (.15f, .02f), (0, .02f));
+            m.Turned(dial, Brass, Mottle, flat, 24, (.125f, .02f), (.12f, .045f), (.1f, .045f), (.095f, .03f));
+            m.Turned(dial, Cream, Mottle, flat, 24, (0, .03f), (.1f, .03f));
+            m.Box(P(108f, Plan.In - .08f, Plan.Room + 1.57f), new Vector3(.012f, .085f, .008f), Iron, Mottle, .002f, Facing(108f) * Quaternion.Euler(0, 0, 35f));
+        }
+
+        private static void Painting(RoomMesh m, float a, float y, float w, float h, int picture)
+        {
+            Quaternion turn = Facing(a);
+            Vector3 centre = P(a, Plan.In - .05f, y), right = turn * Vector3.right;
+            m.Picture(centre, right * w, Vector3.up * h, picture);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                m.Box(centre + Vector3.up * side * (h / 2 + .02f), new Vector3(w + .08f, .045f, .05f), Dark, Wood, .014f, turn);
+                m.Box(centre + right * side * (w / 2 + .02f), new Vector3(.045f, h + .04f, .05f), Dark, Wood, .014f, turn);
             }
         }
 
@@ -186,7 +253,7 @@ namespace Wildbrush.Scenery.Lighthouse
         private static void Floors(RoomMesh m, ref Lcg r)
         {
             // Flagstones at the bottom, with gaps of dark between.
-            Ring(m, 0f, 360f, 0f, Plan.In, Plan.Ground - .03f, Shade(Flag, .5f), Mottle);
+            Ring(m, 0f, 360f, 0f, Plan.In + .08f, Plan.Ground - .03f, Shade(Flag, .5f), Mottle);
             for (int ring = 0; ring < 4; ring++)
             {
                 float r0 = ring * .55f, r1 = r0 + .53f, turn = r.Range(0, 40f);
@@ -299,17 +366,19 @@ namespace Wildbrush.Scenery.Lighthouse
         {
             float y = Plan.Ground;
             Coil(m, P(128f, 1.85f, y));
-            // An oar leaning on the wall.
-            Vector3 foot = P(148f, 1.75f, y + .03f), tip = P(150f, 2.12f, y + 1.9f);
-            m.Rod(foot, tip, .028f, Pale, Wood);
-            m.Box(Vector3.Lerp(foot, tip, .1f), new Vector3(.17f, .5f, .03f), Red, Wood, .015f,
-                Quaternion.FromToRotation(Vector3.up, tip - foot) * Facing(149f));
+            // An oar leaning on the wall, blade down, where the stair is high.
+            Vector3 foot = P(303f, 1.84f, y + .03f), tip = P(301f, 2.14f, y + 1.95f);
+            Quaternion lean = Quaternion.FromToRotation(Vector3.up, (tip - foot).normalized) * Facing(303f);
+            m.Rod(foot, tip, .035f, Old, Wood);
+            m.Box(Vector3.Lerp(foot, tip, .16f), new Vector3(.2f, .56f, .035f), Red, Wood, .016f, lean);
+            m.Box(Vector3.Lerp(foot, tip, .3f), new Vector3(.205f, .09f, .04f), Cream, Wood, .012f, lean);
+            m.Rod(Vector3.Lerp(foot, tip, .9f), tip, .048f, Dark, Wood);
             // Boots by the gear.
             for (int i = 0; i < 2; i++)
             {
-                Vector3 at = P(161f + i * 6f, 1.95f, y);
+                Vector3 at = P(311f + i * 6f, 1.93f, y);
                 m.Turned(at, Shade(Green, .7f), Mottle, (0, 0), (.075f, 0), (.07f, .1f), (.078f, .34f), (.09f, .36f), (0, .36f));
-                m.Box(at + Facing(163f) * new Vector3(0, .05f, -.09f), new Vector3(.14f, .1f, .2f), Shade(Green, .65f), Mottle, .045f, Facing(163f));
+                m.Box(at + Facing(314f) * new Vector3(0, .05f, .09f), new Vector3(.14f, .1f, .2f), Shade(Green, .65f), Mottle, .045f, Facing(314f));
             }
             // A net hung on the wall, with floats caught in it.
             const float a0 = 205f, a1 = 250f;
@@ -331,11 +400,33 @@ namespace Wildbrush.Scenery.Lighthouse
                 m.Ball(P(210f + i * 8f + r.Range(-2f, 2f), Plan.In - .14f, y + r.Range(1.0f, 1.75f)), Vector3.one * r.Range(.17f, .23f),
                     i % 3 == 0 ? Red : i % 3 == 1 ? Green : Cream, Mottle);
             // A barrel and a crate on the other side.
-            m.Turned(P(262f, 1.85f, y), Old, Wood, (0, 0), (.22f, 0), (.28f, .3f), (.27f, .5f), (.22f, .68f), (0, .68f));
-            m.Box(P(290f, 1.88f, y + .18f), new Vector3(.5f, .36f, .38f), Pale, Wood, .03f, Facing(290f));
-            // The lantern on its bracket.
-            Vector3 lamp = P(195f, 1.85f, y + 2.05f);
-            m.Rod(P(195f, Plan.In, y + 2.35f), lamp + Vector3.up * .3f, .018f, Iron, Mottle);
+            Barrel(m, P(268f, 1.85f, y));
+            m.Box(P(328f, 1.93f, y + .17f), new Vector3(.44f, .34f, .34f), Pale, Wood, .03f, Facing(328f));
+            Lantern(m, 195f, y + 2.05f);
+            Lantern(m, StairLantern, StairLanternY);
+        }
+
+        /// <summary>The second lantern, on the wall up the stairs.</summary>
+        public const float StairLantern = 60f, StairLanternY = Plan.Ground + 5.6f;
+
+        private static void Barrel(RoomMesh m, Vector3 at)
+        {
+            (float r, float y)[] side = { (.21f, 0f), (.255f, .17f), (.27f, .34f), (.255f, .51f), (.21f, .68f) };
+            m.Turned(at, Old, Wood, (0, .01f), side[0], side[1], side[2], side[3], side[4], (.19f, .68f), (.19f, .65f), (0, .65f));
+            for (int i = 0; i < 16; i++)
+            for (int k = 0; k + 1 < side.Length; k++)
+            {
+                Quaternion q = Quaternion.Euler(0, i * 22.5f, 0);
+                m.Rod(at + q * new Vector3(side[k].r, side[k].y, 0), at + q * new Vector3(side[k + 1].r, side[k + 1].y, 0), .006f, Dark, Wood, 4);
+            }
+            foreach ((float r, float y) hoop in new[] { (.228f, .07f), (.267f, .24f), (.267f, .44f), (.228f, .61f) })
+                m.Turned(at + Vector3.up * hoop.y, Iron, Mottle, (hoop.r - .004f, -.025f), (hoop.r + .012f, -.02f), (hoop.r + .012f, .02f), (hoop.r - .004f, .025f));
+        }
+
+        private static void Lantern(RoomMesh m, float angle, float y)
+        {
+            Vector3 lamp = P(angle, 1.93f, y);
+            m.Rod(P(angle, Plan.In, y + .3f), lamp + Vector3.up * .3f, .018f, Iron, Mottle);
             m.Rod(lamp + Vector3.up * .3f, lamp + Vector3.up * .14f, .006f, Iron, Mottle);
             m.Turned(lamp + Vector3.up * .11f, Iron, Mottle, (0, .07f), (.1f, 0), (0, -.005f));
             m.Turned(lamp - Vector3.up * .13f, Iron, Mottle, (0, 0), (.09f, 0), (.09f, .025f), (0, .03f));
@@ -362,8 +453,8 @@ namespace Wildbrush.Scenery.Lighthouse
             for (float a = b.A0 + 1f; a < cover - .1f; a += 5f)
             {
                 Color stripe = ((int)((a - b.A0) / 5f) % 3) == 0 ? Cream : ((int)((a - b.A0) / 5f) % 3) == 1 ? Red : Blue;
-                Ring(m, a, Mathf.Min(cover, a + 5f), b.R0 - .02f, Plan.In - .02f, y + .485f, stripe, Cloth);
-                Face(m, a, Mathf.Min(cover, a + 5f), b.R0 - .02f, y + .2f, y + .485f, Shade(stripe, .9f), Cloth);
+                float from = a, to = Mathf.Min(cover, a + 5f);
+                m.Sheet(5, 16, (u, v) => Blanket(Mathf.Lerp(from, to, u), v), (u, v) => Shade(stripe, v > .76f ? .88f : 1f), Cloth, 1f);
             }
             m.Ball(P(b.A1 - 9f, 1.82f, y + .52f), new Vector3(.46f, .17f, .42f), Cream, Cloth, Facing(b.A1 - 9f));
             End(m, b.A0, b.R0, Plan.In, y, y + .66f, Old, Wood);
@@ -400,6 +491,13 @@ namespace Wildbrush.Scenery.Lighthouse
                     a += 4f;
                 }
             }
+
+            // A small night light at the shelf's end.
+            Vector3 night = P(177f, Plan.In - .13f, shelf);
+            m.Turned(night, Brass, Mottle, (0, 0), (.05f, 0), (.02f, .03f), (0, .03f));
+            m.Glow = .5f;
+            m.Turned(night + Vector3.up * .03f, C(1f, .72f, .40f), Mottle, (0, 0), (.028f, .005f), (.038f, .06f), (.018f, .11f), (0, .115f));
+            m.Glow = 0f;
 
             // The desk under the window, with the sea map open on it.
             Plan.Arc d = Plan.Desk;
@@ -479,6 +577,23 @@ namespace Wildbrush.Scenery.Lighthouse
                 m.Rod(centre + q * new Vector3(side * .315f, .012f, -.2f), centre + q * new Vector3(side * .315f, .012f, .2f), .014f, Cream, Mottle, 7);
         }
 
+        /// <summary>The blanket from the wall (v 0), over the bed's edge and down to its hem (v 1).</summary>
+        private static Vector3 Blanket(float a, float v)
+        {
+            const float bend = .09f;
+            float edge = Plan.Bed.R0 + .06f, top = Plan.Room + .49f;
+            float swell = Mathf.Sin(a * .21f + v * 5f) * .012f + Mathf.Sin(a * .47f) * .007f;
+            if (v < .55f) return P(a, Mathf.Lerp(Plan.In - .02f, edge, v / .55f), top + swell);
+            if (v < .75f)
+            {
+                float t = (v - .55f) / .2f * Mathf.PI / 2f;
+                return P(a, edge - Mathf.Sin(t) * bend, top - (1f - Mathf.Cos(t)) * bend + swell * Mathf.Cos(t));
+            }
+            float down = (v - .75f) / .25f, fold = Mathf.Sin(a * .55f) * .035f * down;
+            float hem = .2f + .03f * Mathf.Sin(a * .31f);
+            return P(a, edge - bend + fold, Mathf.Lerp(top - bend, Plan.Room + hem, down));
+        }
+
         // ---- the lamp room ----
 
         private static void LampRoom(RoomMesh m, ref Lcg r)
@@ -535,10 +650,10 @@ namespace Wildbrush.Scenery.Lighthouse
         public static readonly LighthouseOpening[] All =
         {
             new LighthouseOpening(0f, Plan.Ground, Plan.DoorTop - Plan.Ground, Plan.DoorHalf * 2f, true),
-            new LighthouseOpening(250f, 2.2f, .65f, .55f),
-            new LighthouseOpening(150f, 3.9f, .75f, .55f),
-            new LighthouseOpening(330f, 5.7f, .75f, .55f),
-            new LighthouseOpening(235f, 7.25f, .7f, .5f),
+            new LighthouseOpening(250f, Plan.Ground + 1f, .65f, .55f),
+            new LighthouseOpening(150f, Plan.Ground + 2.7f, .75f, .55f),
+            new LighthouseOpening(330f, Plan.Ground + 4.5f, .75f, .55f),
+            new LighthouseOpening(235f, Plan.Ground + 6.05f, .7f, .5f),
             new LighthouseOpening(84f, Plan.Room + 1.15f, .7f, .7f),
             new LighthouseOpening(140f, Plan.Room + 1.05f, .65f, .65f),
             new LighthouseOpening(300f, Plan.Room + 2.15f, .65f, .45f)
