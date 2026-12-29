@@ -56,9 +56,9 @@ float3 SeaColor(float3 river, float3 w, float3 v, float d, float shore, float ab
 
     // Colour by depth, and the bottom seen through the clear shallows.
     float depth = SeaBedDepth(shore + 2.5 * (fb(p * .18) - .5) * smoothstep(0., 5., shore));
-    float3 body = lerp(float3(.72, .68, .62), float3(.49, .68, .68), smoothstep(.04, .45, depth));
-    body = lerp(body, float3(.23, .53, .62), smoothstep(.35, 1.15, depth));
-    body = lerp(body, float3(.11, .40, .55), smoothstep(1., 2.4, depth));
+    float3 body = lerp(float3(.68, .65, .62), float3(.46, .62, .65), smoothstep(.04, .45, depth));
+    body = lerp(body, float3(.22, .46, .56), smoothstep(.35, 1.15, depth));
+    body = lerp(body, float3(.11, .35, .50), smoothstep(1., 2.4, depth));
     body = lerp(body, float3(.07, .27, .47), smoothstep(2.2, 3.6, depth));
     float steep = max(-v.y, 0.);
     if (fine > .5 && depth < 3.2)
@@ -112,8 +112,8 @@ float3 SeaColor(float3 river, float3 w, float3 v, float d, float shore, float ab
             float back_ = smoothstep(.0, .3, off) * (1. - smoothstep(.7, 3.2, off));
             float power = saturate(risen * 2.2) * (1. - above * .6);
             c = lerp(c, c * float3(.52, .66, .80), trough * power * .9);
-            c = lerp(c, lerp(float3(.08, .40, .48), float3(.34, .66, .62), smoothstep(-.8, 0., off)), face * power * .85);
-            c = lerp(c, float3(.70, .90, .86), lip * power * .7);
+            c = lerp(c, lerp(float3(.09, .33, .43), float3(.32, .55, .58), smoothstep(-.8, 0., off)), face * power * .85);
+            c = lerp(c, float3(.72, .84, .86), lip * power * .7);
             c = lerp(c, c * 1.18 + float3(.03, .05, .06), back_ * power * .8);
         }
         // The wet sand above has its own distance; the same here.
@@ -157,6 +157,10 @@ float3 SeaGlints(float3 done, float3 w, float3 v, float d, float above, float se
 // The same, dying out toward the water's edge so no line shows where the sand begins.
 float3 SeaShine(float3 done, float3 w, float3 v, float d, float above, float sea, float shore)
 {
+    // Far out the sea melts into the sky at the horizon.
+    float x = AirX(v);
+    float3 haze = lerp(AirAt(x, .02), MistTint(x), .25);
+    done = lerp(done, haze, smoothstep(30., 230., d) * .88 * (1. - above) * sea * smoothstep(3., 12., shore));
     float out_ = lerp(1., smoothstep(.2, 3., shore), sea);
     return lerp(done, SeaGlints(done, w, v, d, above, sea), out_);
 }

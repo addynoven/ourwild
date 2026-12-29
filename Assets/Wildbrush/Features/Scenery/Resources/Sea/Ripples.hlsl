@@ -31,8 +31,9 @@ float3 RipplesOver(float3 c, float3 w)
     if (abs(ring.x) + steep < .002) return c;
     float slope = clamp(dot(ring.yz, _SunWay.xy) * 1.6, -.3, .3);
     c += (slope > 0. ? float3(.42, .46, .48) : float3(.30, .32, .28)) * slope;
-    float crest = smoothstep(.0035, .012, ring.x) * (1. - smoothstep(.03, .14, steep));
-    return lerp(c, float3(.90, .96, .98), crest * .6);
+    // A hair of light on the top of each ring, broken here and there, fading with the ring.
+    float crest = smoothstep(.002, .010, ring.x) * (1. - smoothstep(.012, .05, steep)) * smoothstep(.34, .58, ns(w.xz * 3.3));
+    return lerp(c, float3(.90, .95, .97), crest * .42);
 }
 
 #endif
