@@ -90,7 +90,7 @@ namespace Wildbrush.World
         }
 
         /// <summary>A wall of hand-shaped land: metres of rise in a metre from which it is rock.</summary>
-        private const float Wall = 1.2f;
+        private const float Wall = 1.6f;
 
         /// <summary>Does anything grow here? Painted sand and bare rock stay bare, and so do walls.</summary>
         public static bool Grows(WorldData world, float x, float z)
