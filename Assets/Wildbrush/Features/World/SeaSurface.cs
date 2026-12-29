@@ -10,7 +10,7 @@ namespace Wildbrush.World
     /// </summary>
     public static class SeaSurface
     {
-        private const float Period = 5.4f, Pace = 13.5f, Breaker = .32f, Runup = .22f, Slope = .085f;
+        private const float Period = 5.4f, Pace = 13.5f, Breaker = .38f, Runup = .22f, Slope = .085f;
         /// <summary>The shaders' picture of the shore holds no more than this.</summary>
         private const float Held = 16f;
 
@@ -69,10 +69,10 @@ namespace Wildbrush.World
             float at = Front(since - 1f, Run(next, x, z, exposure));
             at += (Noise.Value(x / 6f + next * 13.1f, z / 6f + next * 5.7f) - .5f) * 1.8f * Noise.Smooth(0f, 3.5f, at);
             float power = Math.Min(Strength(next) * exposure, 1.15f) * Noise.Smooth(.1f, .6f, exposure)
-                * (.35f + .65f * Noise.Smooth(.36f, .60f, Noise.Value(x / 13f + next * 3.7f, z / 13f + next * 9.2f)));
-            float far = Math.Max(3f, Math.Min(.92f * Pace, 11.5f * power));
+                * (.5f + .5f * Noise.Smooth(.36f, .60f, Noise.Value(x / 13f + next * 3.7f, z / 13f + next * 9.2f)));
+            float far = Math.Max(6f, Math.Min(.92f * Pace, 17f * power));
             // Rises out at sea, stands, and falls away at the waterline.
-            float env = Noise.Smooth(far, far * .4f, at) * Noise.Smooth(0f, 2.2f, at);
+            float env = Noise.Smooth(far, far * .6f, at) * Noise.Smooth(0f, 1.3f, at);
             float d = shore - at;
             float face = .7f + 1.1f * Noise.Smooth(.5f, 7f, at);
             float shape = d < 0f ? 1f - Noise.Smooth(0f, face, -d) : (float)Math.Exp(-d / 2.2f);

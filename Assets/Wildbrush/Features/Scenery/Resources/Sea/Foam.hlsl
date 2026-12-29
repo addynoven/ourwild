@@ -86,14 +86,38 @@ float3 SeaColor(float3 river, float3 w, float3 v, float d, float shore, float ab
     float3 sky = _Quality > 1.5 && d < 140. ? SkyColor(normalize(r)) : AirAt(AirX(r), r.y);
     float fresnel = .10 + .78 * pow(1. - saturate(dot(-v, n)), 4.);
     c = lerp(c, sky, saturate(fresnel * (1. - above * .7)) * lerp(.55, 1., smoothstep(.1, 1.5, depth)));
-    c = lerp(c, float3(1., .86, .68), smoothstep(.60, .70, fb(float2(q.x * 2.0, q.y * .5) * wide_ + 11.)) * .34 * smoothstep(.45, -.15, x) * calm * (1. - above * .7));
+    c = lerp(c, float3(1., .86, .68), smoothstep(.62, .72, fb(float2(q.x * 2.0, q.y * .5) * wide_ + 11.)) * .22 * smoothstep(.45, -.15, x) * calm * (1. - above * .7) * smoothstep(45., 12., d));
 
     // The water's edge turns clear into the wet sand.
     float ragged = shore + (ns(p * .55) - .5) * .55 + (ns(p * 1.9) - .5) * .18;
-    c = lerp(float3(.66, .60, .60), c, smoothstep(-.3, .9, ragged));
+    float thin = 1. - smoothstep(.1, 2.2, ragged);
+    if (thin > 0.)
+    {
+        float graze = 1. - saturate(steep);
+        float3 wetSand = SeaSand(p) * float3(.835, .82, .925);
+        c = lerp(c, SeaFilm(wetSand, AirAt(x, steep * .6 + .06), p, max(ragged, 0.), graze * graze, d), thin);
+    }
 
     if (shore < 15.)
     {
+        // The breaker on its way in, painted as one shape: a dark trough before it, a green face that
+        // leans over toward the sand, a pale lip, and a slope falling away behind.
+        float phase = SeaClock(p, _Now), k = floor(phase);
+        float2 crest = SeaCrest(p, exposure, k, phase - k);
+        float risen = CrestLift(crest.x, crest) / SEA_BREAKER * smoothstep(.6, 2., shore);
+        if (risen > .01)
+        {
+            float off = shore - crest.x + (ns(p * .9) - .5) * .3;
+            float trough = smoothstep(-4.2, -2.4, off) * (1. - smoothstep(-2., -.9, off));
+            float face = smoothstep(-1.9, -.8, off) * (1. - smoothstep(-.05, .1, off));
+            float lip = smoothstep(-.55, -.1, off) * (1. - smoothstep(.02, .4, off));
+            float back_ = smoothstep(.0, .3, off) * (1. - smoothstep(.7, 3.2, off));
+            float power = saturate(risen * 2.2) * (1. - above * .6);
+            c = lerp(c, c * float3(.52, .66, .80), trough * power * .9);
+            c = lerp(c, lerp(float3(.08, .40, .48), float3(.34, .66, .62), smoothstep(-.8, 0., off)), face * power * .85);
+            c = lerp(c, float3(.70, .90, .86), lip * power * .7);
+            c = lerp(c, c * 1.18 + float3(.03, .05, .06), back_ * power * .8);
+        }
         float px = max(length(ddx(p)), length(ddy(p)));
         float2 foam = SeaFoam(p, Seaward(p), ragged, Openness(p), px, _Now);
         // Stones and the steep edge of a sheltered bay keep a soft pale wash.
@@ -105,13 +129,37 @@ float3 SeaColor(float3 river, float3 w, float3 v, float d, float shore, float ab
     return c;
 }
 
-// Kept for shaders that only want foam laid over a colour of their own.
-float3 FoamOver(float3 c, float3 w, float shore)
+// The low sun and the moon on the water, after the fog: a broken path far out, and near the eye
+// their light lying on the waves themselves. sea: 0 on a river, 1 on the sea.
+float3 SeaGlints(float3 done, float3 w, float3 v, float d, float above, float sea)
 {
-    if (shore > 15.) return c;
-    float2 p = w.xz;
-    float2 foam = SeaFoam(p, Seaward(p), shore, Openness(p), .03, _Now);
-    return lerp(c, SeaFoamColor(foam.y), foam.x);
+    float2 ahead = normalize(v.xz + float2(1e-5, 0.));
+    float glint = smoothstep(.62, .92, ns(float2(w.x * 2.1 + _Now * .5, w.z * 2.1 - _Now * .35)) * .7 + ns(w.xz * 7. + _Now) * .4);
+    float open_ = smoothstep(6., 30., d) * (1. - above);
+    float2 rough = RippleAt(w.xz).yz + (SEA_TEX(_SeaNet, w.xz * .29 + _Now * .013).ba
+        + SEA_TEX(_SeaNet, w.xz * .17 - _Now * .009).ab - 1.) * .13;
+    float3 mirrored = reflect(v, normalize(float3(-rough.x, 1., -rough.y)));
+    float near_ = (1. - smoothstep(20., 60., d)) * (1. - above) * step(.5, _Quality);
+    if (_MoonDisc.w > .01)
+    {
+        float path = pow(saturate(dot(ahead, normalize(_MoonDisc.xz))), 160.);
+        done += float3(.55, .66, .85) * path * (.12 + glint) * _MoonDisc.w * open_;
+        done += float3(.70, .80, 1.) * pow(saturate(dot(mirrored, normalize(_MoonDisc.xyz))), 260.) * _MoonDisc.w * near_;
+    }
+    if (_SunDisc.w > .01)
+    {
+        float path = pow(saturate(dot(ahead, normalize(_SunDisc.xz))), 90.);
+        done += float3(.50, .36, .22) * path * glint * _SunDisc.w * open_ * sea;
+        done += float3(.70, .50, .30) * pow(saturate(dot(mirrored, normalize(_SunDisc.xyz))), 220.) * _SunDisc.w * near_;
+    }
+    return done;
+}
+
+// The same, dying out toward the water's edge so no line shows where the sand begins.
+float3 SeaShine(float3 done, float3 w, float3 v, float d, float above, float sea, float shore)
+{
+    float out_ = lerp(1., smoothstep(.2, 3., shore), sea);
+    return lerp(done, SeaGlints(done, w, v, d, above, sea), out_);
 }
 
 #endif

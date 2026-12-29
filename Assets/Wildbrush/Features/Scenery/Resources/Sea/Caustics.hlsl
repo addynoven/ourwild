@@ -28,13 +28,13 @@ float3 CausticsAt(float2 p, float depth, float d)
     // Two webs crossing: ribbons that swell where they meet, with a soft wash round them.
     float strand = pow(1. - smoothstep(.0, .26, a), 2.) * .8 + pow(1. - smoothstep(.0, .20, b), 2.) * .45;
     float veil = (1. - smoothstep(.1, .7, a)) * .14;
-    float3 light = float3(.52, .46, .28) * (strand + veil);
+    float3 light = float3(.34, .32, .21) * (strand + veil);
     float near_ = smoothstep(11., 4., d);
     if (_Quality > 2.5 && near_ > 0.)
     {
         float fine = SEA_TEX(_SeaNet, q * 3.3 + warp2 * .35 + _Now * .004).g;
         float hair = SEA_TEX(_SeaNet, q.yx * 7.9 - warp * .8 - _Now * .006).r;
-        light += float3(.42, .40, .28) * near_ * (pow(1. - smoothstep(.0, .16, fine), 2.) * .55 + pow(1. - smoothstep(.0, .11, hair), 2.) * .22);
+        light += float3(.28, .27, .19) * near_ * (pow(1. - smoothstep(.0, .16, fine), 2.) * .55 + pow(1. - smoothstep(.0, .11, hair), 2.) * .22);
     }
     return light * fade * lerp(1., .35, _Night);
 }

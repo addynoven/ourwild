@@ -117,28 +117,7 @@ Shader "Wildbrush/Water"
                 // The near shallows share the sand's foreground shade, so the waterline has no hard edge.
                 if (sea > 0.) c = lerp(c, Foreground(c, i.w), sea * smoothstep(7., 0., Shore(i.w.xz)));
                 float3 done = Fogged(c, i.w);
-                // A broken path of light under the moon, and a warmer one under the low sun.
-                float2 ahead = normalize(v.xz + float2(1e-5, 0));
-                float glint = smoothstep(.62, .92, ns(float2(i.w.x * 2.1 + _Now * .5, i.w.z * 2.1 - _Now * .35)) * .7 + ns(i.w.xz * 7. + _Now) * .4);
-                float open_ = smoothstep(6., 30., d) * (1. - above);
-                // Near the eye the low sun and the moon lie on the water itself, broken by its waves.
-                float3 bent = RippleAt(i.w.xz);
-                float2 rough = bent.yz + (SEA_TEX(_SeaNet, i.w.xz * .29 + _Now * .013).ba
-                    + SEA_TEX(_SeaNet, i.w.xz * .17 - _Now * .009).ab - 1.) * .13;
-                float3 mirrored = reflect(v, normalize(float3(-rough.x, 1., -rough.y)));
-                float near_ = (1. - smoothstep(20., 60., d)) * (1. - above) * step(.5, _Quality);
-                if (_MoonDisc.w > .01)
-                {
-                    float path = pow(saturate(dot(ahead, normalize(_MoonDisc.xz))), 160.);
-                    done += float3(.55, .66, .85) * path * (.12 + glint) * _MoonDisc.w * open_;
-                    done += float3(.70, .80, 1.) * pow(saturate(dot(mirrored, normalize(_MoonDisc.xyz))), 260.) * _MoonDisc.w * near_;
-                }
-                if (_SunDisc.w > .01)
-                {
-                    float path = pow(saturate(dot(ahead, normalize(_SunDisc.xz))), 90.);
-                    done += float3(.50, .36, .22) * path * glint * _SunDisc.w * open_ * sea;
-                    done += float3(.70, .50, .30) * pow(saturate(dot(mirrored, normalize(_SunDisc.xyz))), 220.) * _SunDisc.w * near_;
-                }
+                done = SeaShine(done, i.w, v, d, above, sea, Shore(i.w.xz));
                 return float4(done, 1);
             }
             ENDHLSL

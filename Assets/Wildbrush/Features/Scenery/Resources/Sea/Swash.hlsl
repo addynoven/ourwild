@@ -11,7 +11,7 @@
 #define SEA_PERIOD 5.4
 // Metres a crest covers in one period (2.5 m/s).
 #define SEA_PACE 13.5
-#define SEA_BREAKER .32
+#define SEA_BREAKER .38
 // Height a strong wave climbs above the still sea, and how steep the beach is (WorldData.Height).
 #define SEA_RUNUP .22
 #define SEA_SLOPE .085
@@ -64,7 +64,7 @@ float2 SeaCrest(float2 p, float exposure, float k, float x)
     float at = FrontAt(x - 1., SeaRun(next, p, exposure));
     at += (ns(p / 6. + float2(next * 13.1, next * 5.7)) - .5) * 1.8 * smoothstep(0., 3.5, at);
     float power = min(SeaStrength(next) * exposure, 1.15) * smoothstep(.1, .6, exposure)
-        * lerp(.35, 1., smoothstep(.36, .60, ns(p / 13. + float2(next * 3.7, next * 9.2))));
+        * lerp(.5, 1., smoothstep(.36, .60, ns(p / 13. + float2(next * 3.7, next * 9.2))));
     return float2(at, power);
 }
 
@@ -72,8 +72,8 @@ float2 SeaCrest(float2 p, float exposure, float k, float x)
 // falls into the swash at the waterline. crest.x, crest.y from SeaCrest.
 float CrestLift(float shore, float2 crest)
 {
-    float far = clamp(11.5 * crest.y, 3., .92 * SEA_PACE);
-    float env = smoothstep(far, far * .4, crest.x) * smoothstep(0., 2.2, crest.x);
+    float far = clamp(17. * crest.y, 6., .92 * SEA_PACE);
+    float env = smoothstep(far, far * .6, crest.x) * smoothstep(0., 1.3, crest.x);
     float d = shore - crest.x;
     float face = lerp(.7, 1.8, smoothstep(.5, 7., crest.x));
     float shape = d < 0. ? 1. - smoothstep(0., face, -d) : exp(-d / 2.2);
@@ -165,14 +165,14 @@ float2 SeaFoam(float2 p, float2 seaward, float coord, float exposure, float px, 
     float d = coord - crest.x;
     if (d > -.5 && d < 2.5 && crest.x < 8.)
     {
-        float rise = smoothstep(8., 2.5, crest.x) * crest.y;
+        float rise = smoothstep(9., 4., crest.x) * saturate(crest.y * 1.3);
         float4 n = SEA_TEX(_SeaNet, p * .11 + float2(k * .71, k * .29));
-        float dash = smoothstep(.62 - .30 * rise, .70 - .24 * rise, n.a * .6 + n.b * .4);
-        float wide = .08 + .45 * rise * n.b;
+        float dash = smoothstep(.56 - .34 * rise, .64 - .28 * rise, n.a * .6 + n.b * .4);
+        float wide = .14 + .75 * rise * n.b;
         float lip = (1. - smoothstep(wide * .5, wide, abs(d - wide * .4 + (ns(p * 2.7) - .5) * .25))) * dash * smoothstep(.2, .6, rise);
         float2 net = SEA_TEX(_SeaNet, p * .23 + float2(k * .41, 0.)).rg * .5;
         float trail = _Quality > .5 ? SeaThread(net.x, .06 * (1. - saturate(d / 2.3)), px * .23) * smoothstep(4., 1.5, crest.x) * step(0., d) * dash : 0.;
-        float white = max(lip, trail * .8) * saturate(crest.y * 1.4);
+        float white = max(lip, trail * .8) * saturate(crest.y * 1.8);
         if (white > foam.x) foam = float2(white, .8);
     }
     return foam;
@@ -181,6 +181,24 @@ float2 SeaFoam(float2 p, float2 seaward, float coord, float exposure, float px, 
 float3 SeaFoamColor(float thick)
 {
     return lerp(float3(.72, .77, .88), float3(1., .97, .95), smoothstep(.15, .85, thick));
+}
+
+// The thin water at the edge, over wet sand: the same from the sea's side and the sand's, so no
+// line shows between them. under: metres inside the water's edge.
+float3 SeaFilm(float3 wetSand, float3 sky, float2 p, float under, float graze, float d)
+{
+    float3 c = lerp(wetSand, lerp(float3(.56, .72, .70), sky, .25 + .45 * graze), saturate(.18 + under * .22) * .8);
+    return c + CausticsAt(p, .1 + saturate(under * .2) * .3, d) * .55;
+}
+
+// The beach's sand as the ground paints it (Air.hlsl's GroundColor).
+float3 SeaSand(float2 p)
+{
+    float2 q = float2(p.x, -p.y);
+    float3 sand = lerp(float3(.62, .48, .46), float3(.93, .73, .54), smoothstep(.25, .7, fb(q * float2(.35, .9) + 3.)));
+    // At the water's edge it is the ground's darker strip.
+    sand = lerp(float3(.66, .52, .50), sand, .03);
+    return sand * (1. + (ns(float2(q.x * .7 + ns(q * .2) * 3., q.y * 3.)) - .5) * .16);
 }
 
 // The waves running up the sand: called in Ground.shader near the sea. Wet sand that dries behind
@@ -213,11 +231,12 @@ float3 SwashOver(float3 c, float3 w, float shore)
     float sheen = w0 * (1. - smoothstep(.5, .95, x)) * .5 + w1 * .2 * (1. - x);
     float graze = 1. - saturate(-v.y);
     c = lerp(c, sky, saturate(sheen * (.25 + .75 * graze * graze)) * (1. - Above() * .7));
+    // The sand right at the still waterline never dries.
+    under = max(under, coord + .25);
     float film = smoothstep(-.04, .12, under);
     if (film > 0.)
     {
-        c = lerp(c, lerp(float3(.62, .74, .72), sky, .25 + .4 * graze), film * saturate(.25 + under * .35) * .75);
-        c += CausticsAt(p, .1 + under * .08, d) * film * .7;
+        c = lerp(c, SeaFilm(c, sky, p, under, graze, d), film);
     }
     float2 foam = SeaFoam(p, Seaward(p), coord, exposure, px, _Now);
     // Only where the water has been; the foam casts a little shade under its front.
