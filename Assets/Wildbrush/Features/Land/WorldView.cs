@@ -60,6 +60,7 @@ namespace Wildbrush.Land
         private bool cabinsStale;
         private readonly CoastView coast = new CoastView();
         private readonly ThingsView things;
+        private readonly BeachFindsView finds;
         private float horizonAt = -1f;
 
         public int TreeCount { get; private set; }
@@ -78,7 +79,8 @@ namespace Wildbrush.Land
             Shader.SetGlobalVector("_ShadeRect", new Vector4(-WorldData.Half, -WorldData.Half, 1f / WorldData.Size, 0));
             Shader.SetGlobalFloat("_SunPatch", 0f);
             things = new ThingsView(kit, root);
-            Kit.Show(root, "Water", Meshes.Sheet(-Outer, -Outer, Outer, Outer, WorldData.WaterLevel), kit.Water);
+            finds = new BeachFindsView(kit, root);
+            Kit.Show(root, "Water", CoastView.SeaMesh(WorldData.WaterLevel), kit.Water);
             specks = Kit.Show(root, "Specks", Specks(), kit.Speck);
             rays = Kit.Show(root, "Rays", Rays(), kit.Ray);
             Load(world);
@@ -91,6 +93,7 @@ namespace Wildbrush.Land
             foreach (GameObject go in frame) Discard(go);
             frame.Clear();
             coast.Load(world);
+            finds.Load(world);
             horizonAt = -1f;
             for (int i = 0; i < patches.Length; i++)
             {
@@ -117,6 +120,7 @@ namespace Wildbrush.Land
             const float spill = 2f; // plants look a little beyond their own cell
             if (coast.Touch(area, out Area moved)) horizonAt = Time.time + .4f;
             area.Add(moved);
+            finds.Touch(area);
             Mark(area, spill, Chunk, Chunks, i => dirty.Add(i));
             Mark(area, spill, GrassChunk, GrassChunks, i => lawns[i].Stale = true);
             Shade(area);
@@ -167,6 +171,7 @@ namespace Wildbrush.Land
                 Frame();
             }
             Grass(focus, budget);
+            finds.Tick(focus);
             specks.transform.position = new Vector3(camera.transform.position.x, 0, camera.transform.position.z);
             rays.transform.position = specks.transform.position;
             specks.SetActive(onGround && !indoors);

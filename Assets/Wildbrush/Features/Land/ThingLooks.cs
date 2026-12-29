@@ -44,6 +44,7 @@ namespace Wildbrush.Land
         /// <summary>The boat being rowed, its number plus one; 0 on foot.</summary>
         public int Rowing;
         public float Stroke, Pull, Beacon, Now;
+        public Coast Coast;
     }
 
     /// <summary>
@@ -117,7 +118,8 @@ namespace Wildbrush.Land
             var oars = (Oars)shown.Parts;
             float seed = shown.At * 2.1f, now = moment.Now;
             shown.Root.transform.SetPositionAndRotation(
-                new Vector3(thing.X, WorldData.WaterLevel + .07f + Mathf.Sin(now * 1.3f + seed) * .03f, thing.Z),
+                new Vector3(thing.X, WorldData.WaterLevel + .07f + Mathf.Sin(now * 1.3f + seed) * .03f
+                    + SeaSurface.Height(moment.Coast, thing.X, thing.Z, now), thing.Z),
                 Quaternion.Euler(Mathf.Sin(now * .9f + seed) * .9f, thing.Yaw, Mathf.Sin(now * 1.1f + seed * 3f) * 1.6f));
             bool held = moment.Rowing == shown.At + 1;
             float turn = moment.Stroke * Mathf.PI * 2f;

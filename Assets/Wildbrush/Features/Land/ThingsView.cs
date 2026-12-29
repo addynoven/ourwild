@@ -39,7 +39,7 @@ namespace Wildbrush.Land
         public void Live(WorldData world, int rowing, float stroke, float pull, float beacon)
         {
             Shader.SetGlobalFloat("_Beacon", beacon);
-            var moment = new Moment { Rowing = rowing, Stroke = stroke, Pull = pull, Beacon = beacon, Now = Time.time };
+            var moment = new Moment { Rowing = rowing, Stroke = stroke, Pull = pull, Beacon = beacon, Now = Time.time, Coast = world.Coast };
             foreach (Shown s in shown)
                 if (s.At < world.Things.Count)
                     s.Look.Live(s, world.Things[s.At], moment);

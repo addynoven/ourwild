@@ -166,7 +166,8 @@ namespace Wildbrush.Studio
                     mix.StepOn(under);
                 }
             }
-            mix.Move(moved / dt, (at.y - world.Height(at.x, at.z)) / 30f, walker.Flying, step ? moved * StrideScale : 0f);
+            bool windy = walker.OnBalcony;
+            mix.Move(windy ? 6f : moved / dt, (at.y - world.Height(at.x, at.z)) / 30f, walker.Flying || windy, step ? moved * StrideScale : 0f);
         }
 
         private string Underfoot(Vector3 at)
