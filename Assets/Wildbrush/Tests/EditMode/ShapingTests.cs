@@ -212,6 +212,41 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void RaisingOnABeachShowsAtOnce()
+        {
+            var world = new WorldData(11);
+            byte[] sea = world.Maps[(int)Layer.Sea];
+            for (int z = 0; z < WorldData.Size; z++)
+            for (int x = 222; x < WorldData.Size; x++)
+                sea[WorldData.Cell(x, z)] = 255;
+            world.Coast.Dirty();
+            float at = 36f;
+            while (world.Shore(at, 0f) > -4f) at -= .25f;
+            float before = world.Height(at, 0f);
+            var brush = new Painting(world);
+            brush.Begin(Tool.Raise, 3f, at, 0f);
+            brush.End();
+            Assert.Greater(world.Height(at, 0f), before + .2f);
+            brush.Undo();
+            Assert.AreEqual(before, world.Height(at, 0f), 1e-5f);
+        }
+
+        [Test]
+        public void TheShoreIsExactAgainWhenTheStrokeEnds()
+        {
+            var world = new WorldData(11);
+            byte[] sea = world.Maps[(int)Layer.Sea];
+            for (int z = 0; z < WorldData.Size; z++)
+            for (int x = 222; x < WorldData.Size; x++)
+                sea[WorldData.Cell(x, z)] = 255;
+            world.Coast.Dirty();
+            var brush = new Painting(world);
+            Press(brush, Tool.Raise, 36f, 0f, 14f, 1f);
+            WorldData fresh = world.Clone();
+            for (float x = 10f; x < 60f; x += 3f) Assert.AreEqual(fresh.Shore(x, 0f), world.Shore(x, 0f), x.ToString());
+        }
+
+        [Test]
         public void BuildingsKeepTheirGround()
         {
             var world = new WorldData(11);

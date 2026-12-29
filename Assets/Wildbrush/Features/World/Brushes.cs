@@ -176,7 +176,7 @@ namespace Wildbrush.World
             // Towards the ground it was is rounded down, away from it to the nearest.
             float size = Math.Abs(next);
             int left = Math.Sign(next) * (size < Math.Abs(high) ? (int)size : (int)(size + .5f));
-            dab.SetLand(x, z, left * unit);
+            dab.SetLand(x, z, unit == 1 ? Shaping.Mark(left) : left * unit);
         }
 
         /// <summary>Things and cabins under the brush go too.</summary>

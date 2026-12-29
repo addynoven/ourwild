@@ -104,6 +104,7 @@ namespace Wildbrush.World
         public void End()
         {
             if (open == null) return;
+            World.Coast.Lazy = false;
             if (open.Before.Count > 0 || open.Cabins != null || open.Things != null)
             {
                 done.AddLast(open);
