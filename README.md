@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="docs/media/gameplay.mp4"><img src="docs/media/banner.jpg" alt="Wildbrush. Paint a forest. Then walk into it. A log cabin with lit windows in a misty pine forest at sunset."></a>
+  <a href="https://addynoven.github.io/wildbrush/"><img src="docs/media/banner.jpg" alt="Wildbrush. Paint a forest. Then walk into it. A log cabin with lit windows in a misty pine forest at sunset."></a>
 </p>
 
 <p align="center">
@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/media/gameplay.mp4"><b>▶ Watch the gameplay video</b> (71 s, with sound)</a> ·
+  <a href="https://addynoven.github.io/wildbrush/"><b>▶ Watch the gameplay video</b> (71 s, with sound)</a> ·
   <a href="#play-it">Play it</a> ·
   <a href="#controls">Controls</a>
 </p>
