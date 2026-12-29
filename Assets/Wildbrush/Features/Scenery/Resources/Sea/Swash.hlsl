@@ -114,6 +114,20 @@ float SeaHeight(float2 p, float time, float swellNear, float crestNear)
 // The lace: threads of the net texture, w metres wide, seen with pixels px metres across.
 float SeaThread(float off, float wide, float px) { return saturate((wide - off) / max(px, .015) + .5) * saturate(wide / .012); }
 
+// Soft bubbles, one to a cell of size metres; busy 0 to 1 is how many cells have one. Gone where
+// they would be smaller than a pixel.
+float SeaBeads(float2 p, float size, float busy, float px)
+{
+    float2 g = p / size, id = floor(g);
+    float h = Hash21(int2(id)), h2 = Hash21(int2(id) + int2(31, 57));
+    float2 off = g - id - .5 - (float2(h, h2) - .5) * .4;
+    float radius = .3 * step(h2, busy) * (.4 + .6 * h);
+    float away = length(off);
+    // A thin wall, brighter than what is inside it.
+    float wall = .4 + .6 * smoothstep(radius * .4, radius * .85, away);
+    return saturate((radius - away) * size / px + .5) * wall * step(.02, radius) * saturate(size / px * .3 - .3);
+}
+
 // One front and the lace it drags: x how much foam, y how thick it is.
 float2 SeaFront(float2 p, float2 seaward, float coord, float front, float age, float k, float strength, float px)
 {
@@ -128,7 +142,13 @@ float2 SeaFront(float2 p, float2 seaward, float coord, float front, float age, f
     if (behind < 0.) return none;
     float fresh = 1. - smoothstep(.35, 1.05, age);
     float lip = (.08 + .40 * saturate(strength) * wear.a) * (.35 + .65 * fresh);
-    float roll = 1. - smoothstep(lip * .55, lip, behind);
+    // Heaped here, a mere thread there.
+    float heap = ns(q * 1.1 + k * 3.7) * .7 + ns(q * 3.6 - k) * .3;
+    lip *= .15 + 2.8 * heap * heap * heap + .5 * heap;
+    float roll = 1. - smoothstep(lip * .35, lip, behind);
+    // Small holes, where the pixels are fine enough to show them.
+    float holes = smoothstep(.56, .74, ns(q * 7.5 + k)) * .7 + smoothstep(.62, .78, ns(q * 17. - k)) * .5;
+    roll *= 1. - saturate(holes) * saturate(1.5 - px * 18.) * smoothstep(.01, .06, behind);
     float reach = 1.3 + 1.6 * strength;
     float edge = saturate(behind / reach);
     float cover = roll * smoothstep(-.05, .2, fresh + .25 * wear.a - .1);
@@ -143,6 +163,10 @@ float2 SeaFront(float2 p, float2 seaward, float coord, float front, float age, f
         cover = max(cover, max(large, small * .8) * torn * (1. - edge * .5));
     }
     else cover = max(cover, (1. - edge) * .25 * fresh);
+    // Bubbles left just behind the lip.
+    float near_ = (1. - smoothstep(lip, lip + .5, behind)) * fresh;
+    if (_Quality > .5 && near_ > 0.)
+        cover = max(cover, max(SeaBeads(q, .12, near_ * heap * heap, px), SeaBeads(q.yx + 3.7, .065, near_ * .6, px)) * .8);
     return float2(cover, lerp(.35, 1., roll * fresh + .4 * (1. - edge)));
 }
 
@@ -180,14 +204,17 @@ float2 SeaFoam(float2 p, float2 seaward, float coord, float exposure, float px, 
 
 float3 SeaFoamColor(float thick)
 {
-    return lerp(float3(.72, .77, .88), float3(1., .97, .95), smoothstep(.15, .85, thick));
+    return lerp(float3(.79, .78, .84), float3(1., .97, .95), smoothstep(.15, .85, thick));
 }
+
+// The foam takes the colour of the low sky.
+float3 SeaFoamLit(float thick, float3 v) { return lerp(SeaFoamColor(thick), saturate(AirAt(AirX(v), .1) * 1.2), .3); }
 
 // The thin water at the edge, over wet sand: the same from the sea's side and the sand's, so no
 // line shows between them. under: metres inside the water's edge.
 float3 SeaFilm(float3 wetSand, float3 sky, float2 p, float under, float graze, float d)
 {
-    float3 c = lerp(wetSand, lerp(float3(.55, .66, .68), sky, .25 + .45 * graze), saturate(.18 + under * .22) * .8);
+    float3 c = lerp(wetSand, lerp(float3(.53, .60, .66), sky, .25 + .45 * graze), saturate(.18 + under * .22) * .8);
     return c + CausticsAt(p, .1 + saturate(under * .2) * .3, d) * .55;
 }
 
@@ -223,13 +250,14 @@ float3 SwashOver(float3 c, float3 w, float shore)
     float w2 = smoothstep(-.6, .6, coord + run2);
     float wet = max(w0, max(w1 * lerp(1., .55, x), w2 * .55 * (1. - x)));
     wet = max(wet, smoothstep(-.7, .1, coord));
-    c = lerp(c, c * float3(.78, .76, .90), wet * .75);
-    // A mirror film on the freshest sand, fading as it soaks in.
+    // Wet sand is the beach's sand, a little darker and cooler, smooth, with the sky faintly in it.
     float3 sky = AirAt(AirX(v), abs(v.y) * .6 + .06);
+    float graze = 1. - saturate(-v.y);
+    c = lerp(c, lerp(lerp(SeaSand(p), float3(.82, .63, .50), .4) * float3(.91, .90, .97), sky, .14 + .28 * graze * graze), wet * .9);
+    // A mirror film on the freshest sand, fading as it soaks in.
     float edge = min(min(FrontAt(x, run0), FrontAt(x + 1., run1)), FrontAt(x - 1., SeaRun(k + 1., p, exposure)));
     float under = coord - edge;
     float sheen = w0 * (1. - smoothstep(.5, .95, x)) * .5 + w1 * .2 * (1. - x);
-    float graze = 1. - saturate(-v.y);
     c = lerp(c, sky, saturate(sheen * (.25 + .75 * graze * graze)) * (1. - Above() * .7));
     // The sand right at the still waterline never dries.
     under = max(under, coord + .25);
@@ -242,13 +270,24 @@ float3 SwashOver(float3 c, float3 w, float shore)
     // Only where the water has been; the foam casts a little shade under its front.
     float there = smoothstep(-.1, .1, under);
     c *= 1. - .14 * foam.x * (1. - there);
-    c = lerp(c, SeaFoamColor(foam.y), saturate(foam.x * there) * .92);
-    // What the last wave left near its highest reach: here and there a soft rest of foam, torn into
-    // pieces, fading as the sand drinks it.
-    float line0 = coord + run1 + (ns(p * 1.3 + k * 5.1) - .5) * .7;
-    float rest = smoothstep(.45, .0, abs(line0)) * smoothstep(.56, .80, ns(p * .55 + float2(k * 3.3, k * 1.7)))
-        * smoothstep(.40, .68, fb(p * 3.4 + k)) * smoothstep(.40, .55, x) * (1. - smoothstep(.55, 1., x)) * (1. - Above());
-    return lerp(c, float3(.90, .90, .93), rest * .55);
+    c = lerp(c, SeaFoamLit(foam.y, v), saturate(foam.x * there) * .9);
+    // What the last wave left at its highest reach: a thin, broken line of old foam and fine
+    // bubbles, fading as the sand drinks it.
+    float old = smoothstep(.40, .55, x) * (1. - smoothstep(.55, 1., x)) * (1. - Above());
+    float left = 0.;
+    if (old > 0.)
+    {
+        float line0 = coord + run1 + (ns(p * 1.3 + k * 5.1) - .5) * .35 + (ns(p * 5.3) - .5) * .09;
+        float thread_ = saturate((.002 + .013 * ns(p * 2.3 + k) - abs(line0)) / max(SeaPixel, .008) + .5)
+            * smoothstep(.48, .68, ns(p * .9 + float2(k * 3.3, k * 1.7)));
+        float near_ = 1. - smoothstep(.03, .2, abs(line0));
+        float beads = max(SeaBeads(p, .07, near_ * .28, SeaPixel), SeaBeads(p.yx + 5.3, .035, near_ * .35, SeaPixel));
+        left = max(thread_ * .5, beads * .5) * old;
+        c = lerp(c, SeaFoamLit(.6, v), left);
+    }
+    // The dark foreground is for the land: it must not turn wet sand and foam to night.
+    float shaded = smoothstep(11., 3., d) * _NearShade * max(wet, max(foam.x * there, left));
+    return c / lerp(float3(1., 1., 1.), float3(.42, .64, .84), shaded * (.6 + .25 * foam.x * there));
 }
 
 #endif

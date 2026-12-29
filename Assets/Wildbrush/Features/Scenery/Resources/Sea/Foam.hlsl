@@ -56,10 +56,12 @@ float3 SeaColor(float3 river, float3 w, float3 v, float d, float shore, float ab
 
     // Colour by depth, and the bottom seen through the clear shallows.
     float depth = SeaBedDepth(shore + 2.5 * (fb(p * .18) - .5) * smoothstep(0., 5., shore));
-    float3 body = lerp(float3(.68, .65, .62), float3(.46, .62, .65), smoothstep(.04, .45, depth));
-    body = lerp(body, float3(.22, .46, .56), smoothstep(.35, 1.15, depth));
-    body = lerp(body, float3(.11, .35, .50), smoothstep(1., 2.4, depth));
-    body = lerp(body, float3(.07, .27, .47), smoothstep(2.2, 3.6, depth));
+    float3 body = lerp(float3(.67, .63, .62), float3(.46, .57, .62), smoothstep(.04, .45, depth));
+    body = lerp(body, float3(.25, .41, .51), smoothstep(.35, 1.15, depth));
+    body = lerp(body, float3(.15, .31, .46), smoothstep(1., 2.4, depth));
+    body = lerp(body, float3(.09, .24, .43), smoothstep(2.2, 3.6, depth));
+    // Looking away from the sun the sea is grey-blue and dusty teal under the evening, never bright.
+    float away = smoothstep(-.2, .6, AirX(v));
     float steep = max(-v.y, 0.);
     if (fine > .5 && depth < 3.2)
     {
@@ -69,13 +71,13 @@ float3 SeaColor(float3 river, float3 w, float3 v, float d, float shore, float ab
         body = lerp(body, body * bed, saturate(clear * 1.5));
         body += CausticsAt(b, depth, d) * (1. - above * .6) * (1. - body * .5);
     }
-    float3 c = body;
+    float3 c = lerp(body, dot(body, float3(.3, .55, .15)) * float3(.96, .93, 1.08), away * .4 * (1. - above));
 
     // Painted strokes, fewer and softer out and from above.
     float stroke = fb((q * float2(.35, 1.1) + fb(q * .5 - _Now * .06) * 1.6 - float2(_Now * .09, 0.)) * wide_);
     float deep = smoothstep(.9, 2.6, depth);
     c = lerp(c, float3(.05, .26, .45), smoothstep(.46, .66, fb(float2(q.x * .55 - _Now * .05, q.y * .30) * wide_ + 4.)) * .34 * deep * calm);
-    c = lerp(c, float3(.62, .86, .88), smoothstep(.57, .63, stroke) * smoothstep(.75, .66, stroke) * .26 * calm * smoothstep(1., 3., shore));
+    c = lerp(c, float3(.60, .74, .80), smoothstep(.57, .63, stroke) * smoothstep(.75, .66, stroke) * .26 * (1. - away * .5) * calm * smoothstep(1., 3., shore));
     // Swell light: the sides toward the sun lift, the far sides sink.
     float lit = clamp(dot(slope, -_SunWay.xy), -.3, .3) * calm;
     c += (lit > 0. ? float3(.30, .42, .40) : float3(.30, .34, .26)) * lit;
@@ -112,8 +114,8 @@ float3 SeaColor(float3 river, float3 w, float3 v, float d, float shore, float ab
             float back_ = smoothstep(.0, .3, off) * (1. - smoothstep(.7, 3.2, off));
             float power = saturate(risen * 2.2) * (1. - above * .6);
             c = lerp(c, c * float3(.52, .66, .80), trough * power * .9);
-            c = lerp(c, lerp(float3(.09, .33, .43), float3(.32, .55, .58), smoothstep(-.8, 0., off)), face * power * .85);
-            c = lerp(c, float3(.72, .84, .86), lip * power * .7);
+            c = lerp(c, lerp(float3(.13, .28, .39), float3(.33, .48, .55), smoothstep(-.8, 0., off)), face * power * .85);
+            c = lerp(c, float3(.73, .79, .84), lip * power * .7);
             c = lerp(c, c * 1.18 + float3(.03, .05, .06), back_ * power * .8);
         }
         // The wet sand above has its own distance; the same here.
@@ -122,7 +124,7 @@ float3 SeaColor(float3 river, float3 w, float3 v, float d, float shore, float ab
         // Stones and the steep edge of a sheltered bay keep a soft pale wash.
         float wash = smoothstep(.9, .15, abs(ragged - .25 - .2 * sin(_Now * .7 + ns(p * .2) * 7.))) * .5;
         foam.x = max(foam.x, wash * lerp(.2, .8, above) * (.5 + .5 * ns(p * 2.6)));
-        c = lerp(c, SeaFoamColor(foam.y), saturate(foam.x * (1. - above * .35)) * .94 * (1. - thin * .7));
+        c = lerp(c, SeaFoamLit(foam.y, v), saturate(foam.x * (1. - above * .35)) * .94 * (1. - thin * .7));
     }
     return c;
 }
