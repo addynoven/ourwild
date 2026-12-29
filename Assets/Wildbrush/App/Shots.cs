@@ -165,7 +165,7 @@ namespace Wildbrush.App
             studio.Walker.Put(new Vector3(endX, Things.DeckHeight, endZ), towards, -2f, false);
             for (int i = 1; i <= 3; i++)
             {
-                yield return Wait(1.7f);
+                yield return Wait(.7f); // and a second in Picture: three stills over some 5 s
                 yield return Picture("life-4-spray-" + i);
             }
 
