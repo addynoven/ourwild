@@ -11,6 +11,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 import leaves
+import pack
 import preview
 import shapes
 
@@ -18,11 +19,9 @@ OUT = sys.argv[sys.argv.index("--") + 1]
 
 
 def save_png(path, rgba):
-    h, w = rgba.shape[:2]
-    img = bpy.data.images.new(os.path.basename(path), w, h, alpha=True)
-    img.pixels.foreach_set(rgba.astype(np.float32).ravel())
-    img.filepath_raw, img.file_format = path, "PNG"
-    img.save()
+    pack.save_png(path, rgba)
+    img = bpy.data.images.load(path)
+    img.pack()
     return img
 
 
@@ -130,6 +129,7 @@ def check(path, obs):
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     os.makedirs(OUT, exist_ok=True)
+    pack.shrink_fbx()
     leaf_img = save_png(os.path.join(OUT, "TreesLeaves.png"), leaves.atlas())
     solid = bpy.data.materials.new("Solid")
     leaf = bpy.data.materials.new("Leaf")
@@ -147,6 +147,7 @@ def main():
         check(path, obs)
         tris = [sum(len(p.vertices) - 2 for p in o.data.polygons) for o in obs]
         print(f"MODEL {name} tris={tris} bytes={os.path.getsize(path)}")
+    print("TOTAL", sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT) if not f.startswith("preview-")))
     preview.render_all(OUT, objects, leaf_img, far_img)
 
 
