@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Wildbrush.Core;
 
 namespace Wildbrush.World
@@ -46,9 +47,6 @@ namespace Wildbrush.World
             float u = w / 1024f;
             Compass(w * .918f, MapY + 62f * u, 40f * u);
 
-            for (int i = 0; i < Legend.Length; i++)
-                Swatch(i, w * LegendLeft + 12f * u, w * (LegendTop + LegendRow * i), u);
-
             float bar = ScaleBar(out _);
             float bx = MapX + 4f * u, by = MapY + MapSide + 17f * u;
             for (int i = 0; i < 4; i++)
@@ -89,7 +87,7 @@ namespace Wildbrush.World
             ground.Dot(cx, cy, r * .07f, MapColours.Paper);
         }
 
-        private void Swatch(int i, float x, float y, float u)
+        private void Swatch(Raster ground, int i, float x, float y, float u)
         {
             var blob = new float[24];
             for (int k = 0; k < 12; k++)
@@ -138,6 +136,42 @@ namespace Wildbrush.World
                 case 11: Plank(ground, x - 12f * u, y + 4f * u, x + 12f * u, y - 4f * u, 5f * u, 1f); break;
                 default: Sign(ground, SignKind.Boat, x, y, 19f * u, 0f, 1f); break;
             }
+        }
+
+        /// <summary>The legend's rows (indices into <see cref="Legend"/>) for what can be seen on this drawing.</summary>
+        private List<int> OnTheMap()
+        {
+            var count = new int[Legend.Length];
+            float half = Options.Half;
+            for (float z = Options.CentreZ - half + 1f; z < Options.CentreZ + half; z += 2f)
+            for (float x = Options.CentreX - half + 1f; x < Options.CentreX + half; x += 2f)
+            {
+                if (SeenAt(x, z) < .5f) continue;
+                if (MapField.At(Field.Wet, x, z) > 0f)
+                {
+                    count[4]++;
+                    continue;
+                }
+                float woods = MapField.At(Field.Woods, x, z), meadow = MapField.At(Field.Meadow, x, z), grass = MapField.At(Field.Grass, x, z);
+                float sand = MapField.At(Field.Sand, x, z), rock = MapField.At(Field.Rock, x, z), high = MapField.At(Field.Smooth, x, z);
+                if (woods > .66f) count[1]++;
+                else if (woods > .22f) count[0]++;
+                if (meadow > .18f || grass > .15f) count[2]++;
+                if (sand > .26f) count[5]++;
+                if (rock > .22f) count[6]++;
+                if (woods <= .22f && meadow <= .18f && grass <= .15f && sand <= .26f && rock <= .22f) count[3]++;
+                if (high >= ContourStep && Math.Abs(high - MapField.At(Field.Smooth, x + 2f, z)) + Math.Abs(high - MapField.At(Field.Smooth, x, z + 2f)) > .1f)
+                    count[7]++;
+            }
+            var rows = new List<int>();
+            for (int i = 0; i < 8; i++)
+                if (count[i] >= 6)
+                    rows.Add(i);
+            if (paths.Count > 0 && pathShows) rows.Add(8);
+            foreach ((SignKind kind, int row) in new[] { (SignKind.Cabin, 9), (SignKind.Lighthouse, 10), (SignKind.Pier, 11), (SignKind.Boat, 12) })
+                if (Signs.Exists(s => s.Kind == kind && s.X > MapX && s.X < MapX + MapSide && s.Y > MapY && s.Y < MapY + MapSide))
+                    rows.Add(row);
+            return rows;
         }
 
         private static void Plank(Raster on, float ax, float ay, float bx, float by, float width, float alpha)
@@ -258,6 +292,7 @@ namespace Wildbrush.World
             sheet.Clip(MapX + 4, MapY + 4, MapX + MapSide - 4, MapY + MapSide - 4);
             float u = Math.Max(.6f, Unit);
 
+            pathShows = false;
             foreach (float[] path in paths)
             {
                 float left = 0f;
@@ -271,6 +306,7 @@ namespace Wildbrush.World
                         float x = ax + dx * left / length, y = ay + dy * left / length;
                         ToWorld(x, y, out float wx, out float wz);
                         float seen = SeenAt(wx, wz);
+                        pathShows |= seen > .5f && x > MapX && x < MapX + MapSide && y > MapY && y < MapY + MapSide;
                         sheet.Dot(x, y, 2.9f * u, MapColours.Paper, .6f * seen);
                         sheet.Dot(x, y, 1.9f * u, MapColours.Rust, .95f * seen);
                     }
@@ -302,6 +338,15 @@ namespace Wildbrush.World
                 Mark(SignKind.Cabin, x, y, 27f * u);
             }
             sheet.Unclip();
+
+            List<int> legend = OnTheMap();
+            if (Options.Frame)
+            {
+                float w = Width, unit = w / 1024f;
+                for (int row = 0; row < legend.Count; row++)
+                    Swatch(sheet, legend[row], w * LegendLeft + 12f * unit, w * (LegendTop + LegendRow * row), unit);
+            }
+            SheetNotes(legend);
 
             void Mark(SignKind kind, float x, float y, float size, bool halo = true)
             {

@@ -39,6 +39,12 @@ namespace Wildbrush.World
             return ix < 0 || iz < 0 || ix >= W || iz >= W ? -1 : iz * W + ix;
         }
 
+        internal static void Middle(int cell, out float x, out float z)
+        {
+            x = X(cell);
+            z = Z(cell);
+        }
+
         private static float X(int cell) => (cell % W + .5f) * Step - WorldData.Half;
         private static float Z(int cell) => (cell / W + .5f) * Step - WorldData.Half;
 
@@ -190,6 +196,8 @@ namespace Wildbrush.World
             var found = new List<Feature>();
             if (anyWater) Waters(water, found);
             Areas(woods, PlaceKind.Wood, 600f, found);
+            FarWoods(field, found);
+            if (anySea) Areas(sea, PlaceKind.Sea, 4000f, found);
             Areas(meadow, PlaceKind.Meadow, 500f, found);
             Hills(field, height, found);
             if (anySea) Coasts(sea, land, found);
@@ -198,6 +206,24 @@ namespace Wildbrush.World
             found.Sort((a, b) => a.Kind != b.Kind ? a.Kind.CompareTo(b.Kind)
                 : b.Area != a.Area ? b.Area.CompareTo(a.Area) : a.X.CompareTo(b.X));
             return found;
+        }
+
+        /// <summary>The wooded hills past the walking ground, one wood to each quarter of the sky.</summary>
+        private static void FarWoods(MapField field, List<Feature> found)
+        {
+            for (int quarter = 0; quarter < 4; quarter++)
+            {
+                var mask = new bool[W * W];
+                for (int i = 0; i < mask.Length; i++)
+                {
+                    float x = X(i), z = Z(i), r = x * x + z * z;
+                    if (r < 170f * 170f) continue;
+                    // North, east, south, west.
+                    int at = Math.Abs(z) >= Math.Abs(x) ? z > 0f ? 0 : 2 : x > 0f ? 1 : 3;
+                    mask[i] = at == quarter && MapField.At(field.Wet, x, z) <= 0f && MapField.At(field.Woods, x, z) > .45f;
+                }
+                Areas(mask, PlaceKind.Wood, 1500f, found);
+            }
         }
 
         private static IEnumerable<int> Around(int c)
@@ -471,10 +497,11 @@ namespace Wildbrush.World
                 int wet = sum[(z + R + 1) * (W + 1) + x + R + 1] - sum[(z - R) * (W + 1) + x + R + 1]
                     - sum[(z + R + 1) * (W + 1) + x - R] + sum[(z - R) * (W + 1) + x - R];
                 float share = wet / (float)((2 * R + 1) * (2 * R + 1));
-                bay[c] = sea[c] && share < .42f && share > .08f;
+                // The sea on a straight shore has about .52 of sea round it: well under that, land holds it.
+                bay[c] = sea[c] && share < .48f && share > .08f;
                 cape[c] = land[c] && share > .68f;
             }
-            Areas(bay, PlaceKind.Bay, 250f, found);
+            Areas(bay, PlaceKind.Bay, 150f, found);
             Areas(cape, PlaceKind.Cape, 100f, found);
         }
 

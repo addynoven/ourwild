@@ -63,6 +63,7 @@ namespace Wildbrush.World
         private List<float[]> paths = new List<float[]>();
         private List<Feature> features = new List<Feature>();
         private int coast;
+        private bool pathShows;
 
         public int Width => sheet.Width;
         public int Height => sheet.Height;

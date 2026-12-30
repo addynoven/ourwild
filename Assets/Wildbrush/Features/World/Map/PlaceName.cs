@@ -16,7 +16,8 @@ namespace Wildbrush.World
         Meadow,
         Bay,
         Island,
-        Cape
+        Cape,
+        Sea
     }
 
     /// <summary>A named place. Own is a name the player typed: it is never changed or taken away.</summary>

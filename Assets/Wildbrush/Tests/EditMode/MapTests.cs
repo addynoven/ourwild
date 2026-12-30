@@ -168,6 +168,72 @@ namespace Wildbrush.Tests
             }
         }
 
+        private static List<string> Notes(MapPainter painter) => painter.Labels.Where(l => l.Kind == LabelKind.Note).Select(l => l.Text).ToList();
+
+        [Test]
+        public void TheLegendListsOnlyWhatIsOnTheMap()
+        {
+            var world = new WorldData(5);
+            var painter = new MapPainter(world, new MapOptions { Width = 384, Half = 128f });
+            painter.Paint();
+            Assert.That(Notes(painter), Does.Contain("Open ground"));
+            foreach (string absent in new[] { "Meadow", "Water", "Sand", "Cabin", "Lighthouse", "Pier", "Boat", "Footpath" })
+                Assert.That(Notes(painter), Does.Not.Contain(absent));
+            var brush = new Painting(world);
+            Area area = brush.Begin(Tool.Water, 14f, 0f, 0f);
+            brush.End();
+            painter.Update(area);
+            Assert.That(Notes(painter), Does.Contain("Water"));
+
+            var bay = new MapPainter(Bay.Make());
+            bay.Paint();
+            foreach (string there in new[] { "N", "Deep woods", "Water", "Sand", "Cabin", "Lighthouse", "Pier", "Boat", "Footpath" })
+                Assert.That(Notes(bay), Does.Contain(there));
+        }
+
+        [Test]
+        public void TheSeaAndTheFarWoodsAreNamed()
+        {
+            var painter = new MapPainter(Bay.Make());
+            painter.Paint();
+            PlaceName sea = painter.Names.Single(n => n.Kind == PlaceKind.Sea);
+            Assert.That(painter.Labels.Select(l => l.Text), Does.Contain(sea.Text));
+            Assert.That(painter.Names.Count(n => n.Kind == PlaceKind.Wood && n.X * n.X + n.Z * n.Z > 165f * 165f), Is.GreaterThanOrEqualTo(1));
+        }
+
+        [Test]
+        public void AnInletIsABayAndAHeadlandACape()
+        {
+            var world = new WorldData(9);
+            // Sea east of x = 20, but for a narrow tongue of land out into it and a round bite out of the land.
+            for (int cz = 0; cz < WorldData.Size; cz++)
+            for (int cx = 0; cx < WorldData.Size; cx++)
+            {
+                float x = cx + .5f - WorldData.Half, z = cz + .5f - WorldData.Half;
+                bool sea = x > 20f && !(x < 70f && Math.Abs(z - 40f) < 8f) || (x - 16f) * (x - 16f) + (z + 40f) * (z + 40f) < 26f * 26f;
+                if (sea) world.Maps[(int)Layer.Sea][WorldData.Cell(cx, cz)] = 255;
+            }
+            world.Coast.Dirty();
+            var painter = new MapPainter(world);
+            painter.Paint();
+            foreach (PlaceKind kind in new[] { PlaceKind.Bay, PlaceKind.Cape, PlaceKind.Sea })
+            {
+                Assert.That(painter.Names.Any(n => n.Kind == kind), Is.True, kind.ToString());
+                Assert.That(painter.Labels.Select(l => l.Text).Intersect(painter.Names.Where(n => n.Kind == kind).Select(n => n.Text)), Is.Not.Empty, kind.ToString());
+            }
+        }
+
+        [Test]
+        public void AStraightShoreHasNeitherBayNorCape()
+        {
+            var world = new WorldData(9);
+            for (int cz = 0; cz < WorldData.Size; cz++)
+            for (int cx = WorldData.Size / 2 + 20; cx < WorldData.Size; cx++)
+                world.Maps[(int)Layer.Sea][WorldData.Cell(cx, cz)] = 255;
+            world.Coast.Dirty();
+            Assert.That(Named(world).Select(n => n.Kind), Has.None.EqualTo(PlaceKind.Bay).And.None.EqualTo(PlaceKind.Cape));
+        }
+
         [Test]
         public void WhereTheWalkerHasNotBeenThereIsOnlyPencil()
         {
