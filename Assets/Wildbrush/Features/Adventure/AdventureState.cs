@@ -29,7 +29,6 @@ namespace Wildbrush.Adventure
         public const string Block = "adventure";
         private const int Version = 1, MostPlayers = 4;
         public const int TowerParts = 3, FirstSeeds = 4;
-        private const double LongestKindness = 30;
 
         /// <summary>The map's code: the same code always makes the same map.</summary>
         public string Code = "";
@@ -154,7 +153,9 @@ namespace Wildbrush.Adventure
             string name = "kind." + kindness.Id;
             // The weaker meal never takes away from the better one.
             float much = Math.Max(kindness.Much, Kind(kindness.Id, hour));
-            Numbers[name + ".till"] = Day * 24.0 + hour + kindness.Hours * (Known.Contains("long_table") ? 1.5 : 1);
+            double hours = kindness.Hours * (Known.Contains("long_table") ? 1.5 : 1);
+            Numbers[name + ".till"] = Day * 24.0 + hour + hours;
+            Numbers[name + ".hours"] = hours;
             Numbers[name] = much;
             return kindness;
         }
@@ -164,7 +165,7 @@ namespace Wildbrush.Adventure
         {
             double left = Number("kind." + id + ".till") - (Day * 24.0 + hour);
             // Staying up past midnight does not count a day on.
-            if (left > LongestKindness) left -= 24;
+            if (left > Number("kind." + id + ".hours")) left -= 24;
             return left > 0 ? (float)Number("kind." + id) : 0f;
         }
 
