@@ -111,13 +111,15 @@ Shader "Wildbrush/Model"
                 // The player's own hands are lit by the room the eye is in.
                 float4 room = 0;
                 if (_RoomCount > .5) room = RoomAt(_Hand < .5 ? i.w : _WorldSpaceCameraPos);
-                L = lerp(L, RoomLight(room, n), room.x);
+                // Fill and lamps are one light there, so that no wall burns out.
+                float3 lamps = SpotGlow(i.w, n);
+                L = lerp(L, SoftLight(RoomLight(room, n) + lamps), room.x);
                 float3 done = c * L;
                 // In the dark front an edge keeps its light, so shapes stay readable: warm from the low sun,
                 // pale from the moon, which also lies on what looks up at it.
                 // Lamps and fires light the thing's own colour, however dark the hour has made it.
-                if (_Hand < .5) done = Fronted(done, i.w) + Firelight(c, i.w, n) + c * (rim * 2. * _LookRim.rgb + (rim * 2. + saturate(n.y) * .6) * _LookMoon.rgb) * (1. - room.x);
-                else done = done * lerp(float3(.72, .80, .95), float3(1, 1, 1), room.x) + c * SpotGlow(i.w, n);
+                if (_Hand < .5) done = Fronted(done, i.w) + Firelight(c, i.w, n) * (1. - room.x) + c * (rim * 2. * _LookRim.rgb + (rim * 2. + saturate(n.y) * .6) * _LookMoon.rgb) * (1. - room.x);
+                else done = done * lerp(float3(.72, .80, .95), float3(1, 1, 1), room.x) + c * SoftLight(lamps) * (1. - room.x);
                 done = _Hand < .5 ? Fogged(done, i.w) : lerp(Lit(done), done, room.x);
                 if (_Kind > 2.5)
                 {

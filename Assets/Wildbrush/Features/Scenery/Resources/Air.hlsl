@@ -324,16 +324,10 @@ float3 Fogged(float3 c, float3 w)
 // n = 0 for something lit from every side.
 float3 Firelight(float3 c, float3 w, float3 n)
 {
-    float3 glow = SpotGlow(w, n);
+    float3 glow = SoftLight(SpotGlow(w, n));
     float3 keep = lerp(float3(1, 1, 1), 1. / max(_LandTint.rgb, .2), saturate(_LookFire.x));
-    if (_RoomCount > .5)
-    {
-        // In a room the hour's light is not laid over it afterwards: nothing to make up for. And several
-        // lamps close together add up softly there, on top of the room's fill, so that no wall burns out.
-        float room = RoomAt(w).x;
-        keep = lerp(keep, float3(1, 1, 1), room);
-        glow = lerp(glow, glow / (1. + .5 * glow), room);
-    }
+    // In a room the hour's light is not laid over it afterwards: nothing to make up for.
+    if (_RoomCount > .5) keep = lerp(keep, float3(1, 1, 1), RoomAt(w).x);
     return (c + .03 * saturate(_LookFire.x)) * glow * keep;
 }
 
