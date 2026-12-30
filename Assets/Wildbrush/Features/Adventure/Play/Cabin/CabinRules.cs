@@ -112,6 +112,13 @@ namespace Wildbrush.Adventure.Play
             return true;
         }
 
+        /// <summary>Burnt out while nobody looked: after a night's sleep.</summary>
+        public void Out()
+        {
+            Wood = 0f;
+            Glow = 0f;
+        }
+
         public void Tick(float step)
         {
             Wood = Mathf.Max(0f, Wood - step);

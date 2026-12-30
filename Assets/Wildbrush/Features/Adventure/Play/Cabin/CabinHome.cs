@@ -14,7 +14,7 @@ namespace Wildbrush.Adventure.Play
     /// built, and is lived in: the door, the lamps, the stove, the seats and the beds. The rules are in
     /// CabinRules.cs; this file is what one sees and does.
     /// </summary>
-    public sealed partial class CabinHome : Part, ICabin
+    public sealed class CabinHome : Part, ICabin
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Join() => Parts.Add("cabin", 20, () => new CabinHome());
@@ -327,7 +327,10 @@ namespace Wildbrush.Adventure.Play
 
         public override void Heard(in Happening what)
         {
-            if (!there || what.What != "built") return;
+            if (!there) return;
+            // Nobody fed it through the night: the morning finds it cold.
+            if (what.What == "morning") fire.Out();
+            if (what.What != "built") return;
             string room = CabinRooms.Of(what.Which);
             if (room == null) return;
             growing = room;
@@ -365,7 +368,7 @@ namespace Wildbrush.Adventure.Play
                 }
                 if (inner.gameObject.activeSelf != near < 140f) inner.gameObject.SetActive(near < 140f);
             }
-            if (growth.Running || holding) Growing(step, me);
+            if (growing != null || holding) Growing(step, me);
             if (near > 120f) return;
             Door(step);
             Glows(step);
@@ -403,9 +406,9 @@ namespace Wildbrush.Adventure.Play
             else if (!house.DoorShut)
             {
                 // It only counts as shut once nobody stands in the doorway.
-                bool free = house.Blocked(Play.Walker.Position, Girth, false);
+                bool stuck = house.Blocked(Play.Walker.Position, Girth, false);
                 house.DoorShut = true;
-                if (!free && house.Blocked(Play.Walker.Position, Girth, false)) house.DoorShut = false;
+                if (!stuck && house.Blocked(Play.Walker.Position, Girth, false)) house.DoorShut = false;
             }
         }
 
@@ -538,7 +541,9 @@ namespace Wildbrush.Adventure.Play
         private void Feed() => Hands("pickup", stoveAt, () =>
         {
             if (!fire.Takes || !Play.State.Pay(Play.Me, OneLog, false)) return;
+            bool cold = !fire.Burning;
             fire.Add();
+            if (cold) Play.Tell("lit", "stove", 1f, stoveAt);
             Play.Say("crackle", 1.6f);
         });
 
