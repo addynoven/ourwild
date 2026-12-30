@@ -3,13 +3,16 @@
 #   tools/models/mac.sh <part>      runs tools/models/<part>/build.py
 # The script gets one argument, a folder to write into. *.fbx and textures *.png go to
 # Assets/Wildbrush/Features/Scenery/Models/Resources/Models/, preview-*.png to /storage/tmp-wildbrush/previews/<part>/.
-# At most two run at once: the Mac has 16 GB.
+# At most four run at once: the Mac has 16 GB.
 set -euo pipefail
 part="${1:?which part}"; [[ "$part" =~ ^[a-z]+$ ]] || { echo "part: small letters only" >&2; exit 2; }
 root="$(cd "$(dirname "$0")/../.." && pwd)"; mac=neon@macbook-air; far="wb-models/$part"
 [ -f "$root/tools/models/$part/build.py" ] || { echo "no tools/models/$part/build.py" >&2; exit 2; }
-exec 8>/storage/tmp-wildbrush/mac-slot-1; exec 9>/storage/tmp-wildbrush/mac-slot-2
-until flock -n 8 || flock -n 9; do sleep 3; done
+slot=
+until [ -n "$slot" ]; do
+  for n in 1 2 3 4; do exec 8>"/storage/tmp-wildbrush/mac-slot-$n"; if flock -n 8; then slot=$n; break; fi; done
+  [ -n "$slot" ] || sleep 2
+done
 ssh "$mac" "mkdir -p $far/src $far/out"
 rsync -a --delete "$root/tools/models/$part/" "$mac:$far/src/"
 [ -d "$root/tools/models/common" ] && rsync -a --delete "$root/tools/models/common/" "$mac:wb-models/common/"
