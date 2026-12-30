@@ -6,11 +6,28 @@ namespace Wildbrush.World
     /// </summary>
     public static class NameLists
     {
-        public static string[] Of(PlaceKind kind) => All[(int)kind];
+        public static string[] Of(PlaceKind kind)
+        {
+            switch (kind)
+            {
+                case PlaceKind.Land: return All[0];
+                case PlaceKind.Lake: return All[1];
+                case PlaceKind.Pond: return All[2];
+                case PlaceKind.River: return All[3];
+                case PlaceKind.Wood: return All[4];
+                case PlaceKind.Hill: return All[5];
+                case PlaceKind.Meadow: return All[6];
+                case PlaceKind.Bay: return All[7];
+                case PlaceKind.Island: return All[8];
+                case PlaceKind.Cape: return All[9];
+                case PlaceKind.Sea: return All[10];
+                default: return null; // the map gives the other kinds no names of its own
+            }
+        }
 
         private static string[] Split(string list) => list.Split('|');
 
-        // In the order of PlaceKind.
+        // World, lake, pond, river, wood, hill, meadow, bay, island, cape, sea.
         private static readonly string[][] All =
         {
             // World

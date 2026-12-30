@@ -48,7 +48,7 @@ namespace Wildbrush.World
 
         private static readonly PlaceKind[] Order =
         {
-            PlaceKind.Sea, PlaceKind.Lake, PlaceKind.Bay, PlaceKind.River, PlaceKind.Wood, PlaceKind.Island, PlaceKind.Hilltop,
+            PlaceKind.Sea, PlaceKind.Lake, PlaceKind.Bay, PlaceKind.River, PlaceKind.Wood, PlaceKind.Island, PlaceKind.Hill,
             PlaceKind.Cape, PlaceKind.Pond, PlaceKind.Meadow
         };
 
@@ -71,7 +71,7 @@ namespace Wildbrush.World
             Feature[] places = PlaceNames.Match(Names, features);
             var order = new List<int>();
             for (int i = 0; i < Names.Count; i++)
-                if (Names[i].Kind != PlaceKind.World)
+                if (Names[i].Kind != PlaceKind.Land)
                     order.Add(i);
             // Typed names first, then by kind, then the larger.
             order.Sort((a, b) =>
@@ -83,13 +83,13 @@ namespace Wildbrush.World
                 return aa != ab ? ab.CompareTo(aa) : a.CompareTo(b);
             });
 
-            var ofKind = new int[(int)PlaceKind.Sea + 1];
+            var ofKind = new int[WorldData.PlaceKinds];
             int most = (int)(20 * Math.Min(1.25f, Math.Max(.4f, Unit))), placed = 0;
             foreach (int i in order)
             {
                 PlaceName name = Names[i];
                 int kind = (int)name.Kind;
-                int cap = name.Kind == PlaceKind.Lake || name.Kind == PlaceKind.Wood ? 6 : name.Kind == PlaceKind.Sea ? 2 : name.Kind == PlaceKind.Hilltop || name.Kind == PlaceKind.Pond ? 4 : 3;
+                int cap = name.Kind == PlaceKind.Lake || name.Kind == PlaceKind.Wood ? 6 : name.Kind == PlaceKind.Sea ? 2 : name.Kind == PlaceKind.Hill || name.Kind == PlaceKind.Pond ? 4 : 3;
                 if (!name.Own && (placed >= most || ofKind[kind] >= cap)) continue;
                 if (!Place(name, places[i], taken)) continue;
                 ofKind[kind]++;
@@ -102,7 +102,7 @@ namespace Wildbrush.World
             if (!Options.Frame) return;
             float w = Width, u = w / 1024f;
             foreach (PlaceName n in Names)
-                if (n.Kind == PlaceKind.World)
+                if (n.Kind == PlaceKind.Land)
                     Labels.Add(new MapLabel { Text = n.Text, X = MapX + MapSide * .5f, Y = 40f * u, Size = 46f * u, Tracking = .04f, Kind = LabelKind.Title });
             Labels.Add(new MapLabel { Text = "painted by hand, walked on foot", X = MapX + MapSide * .5f, Y = 73f * u, Size = 13f * u, Tracking = .22f, Kind = LabelKind.Subtitle, Caps = true });
         }
@@ -146,7 +146,7 @@ namespace Wildbrush.World
                     label.Kind = LabelKind.River;
                     break;
                 case PlaceKind.Wood: label.Size = 13.5f * u; break;
-                case PlaceKind.Hilltop: label.Size = 11.5f * u; break;
+                case PlaceKind.Hill: label.Size = 11.5f * u; break;
                 default: label.Size = 12f * u; break;
             }
 
@@ -266,7 +266,7 @@ namespace Wildbrush.World
                 label.X = sx;
                 label.Y = sy;
                 label.Angle = turn;
-                bool dry = name.Kind == PlaceKind.Wood || name.Kind == PlaceKind.Meadow || name.Kind == PlaceKind.Hilltop;
+                bool dry = name.Kind == PlaceKind.Wood || name.Kind == PlaceKind.Meadow || name.Kind == PlaceKind.Hill;
                 float off = Straddles(label, place, dry, out bool own);
                 float far = (float)Math.Sqrt((sx - nearX) * (sx - nearX) + (sy - nearY) * (sy - nearY)) / Math.Max(.5f, Unit);
                 // Beside its wood or meadow a name must still be near it.

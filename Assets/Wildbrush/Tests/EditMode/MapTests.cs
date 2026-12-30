@@ -38,6 +38,8 @@ namespace Wildbrush.Tests
             foreach (PlaceKind kind in Enum.GetValues(typeof(PlaceKind)))
             {
                 string[] list = NameLists.Of(kind);
+                if (list == null) continue;
+                foreach (string name in list) Assert.That(name.Length, Is.LessThanOrEqualTo(WorldData.LongestName - 3), name);
                 Assert.That(list.Length, Is.GreaterThanOrEqualTo(40), kind.ToString());
                 foreach (string name in list) Assert.That(all.Add(name), Is.True, name);
             }
@@ -50,7 +52,7 @@ namespace Wildbrush.Tests
             Stroke(world, Tool.Water, 24f, -60f, 0f, -52f, 0f);
             Stroke(world, Tool.Water, 9f, 50f, 0f);
             List<PlaceName> names = Named(world);
-            Assert.That(names.Count(n => n.Kind == PlaceKind.World), Is.EqualTo(1));
+            Assert.That(names.Count(n => n.Kind == PlaceKind.Land), Is.EqualTo(1));
             Assert.That(Near(names, -56f, 0f).Kind, Is.EqualTo(PlaceKind.Lake));
             Assert.That(Near(names, 50f, 0f).Kind, Is.EqualTo(PlaceKind.Pond));
             Assert.That(NameLists.Of(PlaceKind.Lake), Does.Contain(Near(names, -56f, 0f).Text));

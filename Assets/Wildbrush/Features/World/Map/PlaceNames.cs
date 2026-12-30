@@ -66,9 +66,9 @@ namespace Wildbrush.World
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (PlaceName n in names) used.Add(n.Text);
             bool changed = false;
-            if (!names.Exists(n => n.Kind == PlaceKind.World))
+            if (!names.Exists(n => n.Kind == PlaceKind.Land))
             {
-                names.Insert(0, new PlaceName { Kind = PlaceKind.World, Text = Pick(PlaceKind.World, seed, 0f, 0f, used) });
+                names.Insert(0, new PlaceName { Kind = PlaceKind.Land, Text = Pick(PlaceKind.Land, seed, 0f, 0f, used) });
                 changed = true;
             }
 
@@ -82,7 +82,7 @@ namespace Wildbrush.World
             {
                 PlaceName n = names[i];
                 Feature f = claimed[i];
-                if (!n.Own && n.Kind != PlaceKind.World)
+                if (!n.Own && n.Kind != PlaceKind.Land && NameLists.Of(n.Kind) != null)
                 {
                     if (f == null)
                     {
@@ -107,7 +107,7 @@ namespace Wildbrush.World
 
             foreach (Feature f in features)
             {
-                if (f.Small || taken.Contains(f)) continue;
+                if (f.Small || taken.Contains(f) || names.Count >= WorldData.MostNames) continue;
                 names.Add(new PlaceName { Kind = f.Kind, X = f.X, Z = f.Z, Text = Pick(f.Kind, seed, f.X, f.Z, used) });
                 changed = true;
             }
@@ -124,7 +124,7 @@ namespace Wildbrush.World
             for (int i = 0; i < names.Count; i++)
             {
                 PlaceName n = names[i];
-                if (n.Kind == PlaceKind.World || claimed[i] != null || (pass == 0) != n.Own && pass < 2) continue;
+                if (n.Kind == PlaceKind.Land || claimed[i] != null || (pass == 0) != n.Own && pass < 2) continue;
                 Feature best = null;
                 float score = float.MaxValue;
                 foreach (Feature f in features)
@@ -473,7 +473,7 @@ namespace Wildbrush.World
                     int n = cell + dz * W + dx;
                     if (n >= 0 && n < height.Length && dx * dx + dz * dz <= 25 && height[n] > high - 3f) cells.Add(n);
                 }
-                found.Add(new Feature { Kind = PlaceKind.Hilltop, Area = high * 100f, X = X(cell), Z = Z(cell), Cells = cells });
+                found.Add(new Feature { Kind = PlaceKind.Hill, Area = high * 100f, X = X(cell), Z = Z(cell), Cells = cells });
             }
         }
 
