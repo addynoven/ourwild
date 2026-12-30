@@ -16,7 +16,8 @@ namespace Wildbrush.Land
         private readonly ForestView forest = new ForestView();
         /// <summary>The far woods' cards, square by square of 96 m, with the corner each begins at.</summary>
         private readonly List<(GameObject shown, float x, float z)> woodCards = new List<(GameObject, float, float)>();
-        private bool afoot;
+        /// <summary>On foot at all, and on foot with the woods as models (not on a phone).</summary>
+        private bool walking, afoot;
         private float cardsAt;
 
         /// <summary>Models standing on foot, those drawn last frame and the draw calls they took.</summary>
@@ -26,19 +27,21 @@ namespace Wildbrush.Land
 
         private void Forest(Vector3 focus, Camera camera, bool onGround, bool all)
         {
+            bool stepped = onGround != walking;
+            walking = onGround;
             // A phone keeps the painted cards on foot as well: the models are millions of triangles.
             onGround &= !PhoneLook.On;
-            bool turned = onGround != afoot;
+            bool turned = onGround != afoot || stepped;
             afoot = onGround;
             // Plant.shader and Model.shader: the grass leans away from these feet, and on foot the carpet of
             // cards is whole to 20 m and thins out, card by card, into the painted ground by 50 m.
-            Shader.SetGlobalVector("_Walker", new Vector4(focus.x, focus.y, focus.z, afoot ? 1f : 0f));
+            Shader.SetGlobalVector("_Walker", new Vector4(focus.x, focus.y, focus.z, walking ? 1f : 0f));
             ForestRules.CarpetEdge(GrassFar, out float whole, out float gone, out float spread);
-            Shader.SetGlobalVector("_GrassEdge", afoot ? new Vector4(whole, gone, spread, 0f) : Vector4.zero);
+            Shader.SetGlobalVector("_GrassEdge", walking ? new Vector4(whole, gone, spread, 0f) : Vector4.zero);
             if (afoot) forest.Tick(focus, camera, all);
             if (!turned && !all && Time.time < cardsAt) return;
             cardsAt = Time.time + .25f;
-            if (turned) StaleLawns();
+            if (stepped) StaleLawns();
             Cards(focus);
         }
 
