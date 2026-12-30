@@ -1,0 +1,241 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+using UnityEngine;
+using Wildbrush.Adventure.Play;
+using Wildbrush.Explore;
+
+namespace Wildbrush.Tests
+{
+    public class CavesTests
+    {
+        private const float Girth = .23f, Sub = .07f, Pace = .2f, Deep = -4.8f;
+
+        /// <summary>A gentle hill, as the map leaves it round a cave.</summary>
+        private static float Hill(float x, float z) => 12f + .04f * (x - 100f) + .03f * (z + 50f);
+
+        /// <summary>A made-up cave: a ramp of three metres' width going down to a hall, rock all round.</summary>
+        private static CavePlan MadeUp()
+        {
+            var plan = new CavePlan { X0 = -6f, Z0 = -21f, Step = .5f, Nx = 25, Nz = 45, HoleX0 = -2f, HoleX1 = 2f, HoleZ0 = -8f, HoleZ1 = .75f };
+            plan.Floor = new float[plan.Nx * plan.Nz];
+            plan.Ceiling = new float[plan.Nx * plan.Nz];
+            for (int iz = 0; iz < plan.Nz; iz++)
+            for (int ix = 0; ix < plan.Nx; ix++)
+            {
+                float x = plan.X0 + ix * plan.Step, z = plan.Z0 + iz * plan.Step, floor = float.NaN;
+                if (Math.Abs(x) <= 1.5f && z >= -14f && z <= .5f) floor = Math.Max(Deep, .6f * Math.Min(z, 0f));
+                else if (Math.Abs(x) <= 5f && z >= -20f && z < -14f) floor = Deep;
+                plan.Floor[iz * plan.Nx + ix] = floor;
+                plan.Ceiling[iz * plan.Nx + ix] = z <= -2f ? floor + 2.4f : float.NaN;
+            }
+            return plan;
+        }
+
+        private static CaveBuilding Cave(float yaw) => new CaveBuilding(MadeUp(), new Vector3(100f, Hill(100f, -50f), -50f), yaw, Hill);
+
+        /// <summary>Walks as the Explorer does: a little at a time, one direction at a time, then down onto the ground.</summary>
+        private sealed class FakeWalker
+        {
+            private readonly List<Building> all = new List<Building>();
+            private readonly CaveBuilding cave;
+            private readonly float sin, cos;
+            public Vector3 At;
+
+            public FakeWalker(CaveBuilding cave, Vector3 local)
+            {
+                this.cave = cave;
+                all.Add(cave);
+                sin = (float)Math.Sin(cave.Yaw * Math.PI / 180.0);
+                cos = (float)Math.Cos(cave.Yaw * Math.PI / 180.0);
+                At = cave.Out(local);
+                At.y = Hill(At.x, At.z);
+            }
+
+            public float Ground(float x, float z, float height) => Building.Land(all, x, z, height, Hill(x, z));
+
+            private bool Try(float bx, float bz, bool stuck)
+            {
+                if (bx * bx + bz * bz < 1e-10f) return true;
+                var next = new Vector3(At.x + bx, At.y, At.z + bz);
+                next.y = Math.Max(At.y, Ground(next.x, next.z, At.y));
+                if (!stuck && cave.Blocked(next, Girth, false)) return false;
+                At = next;
+                return true;
+            }
+
+            /// <summary>One frame towards this point of the cave's own plan.</summary>
+            public void Towards(float lx, float lz)
+            {
+                Vector3 to = cave.Out(new Vector3(lx, 0f, lz));
+                float dx = to.x - At.x, dz = to.z - At.z, far = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (far < .05f) return;
+                float by = Math.Min(Pace, far);
+                dx *= by / far;
+                dz *= by / far;
+                int steps = (int)Math.Ceiling(by / Sub);
+                for (int i = 0; i < steps; i++)
+                {
+                    float px = dx / steps, pz = dz / steps;
+                    float along = px * cos - pz * sin, across = px * sin + pz * cos;
+                    bool stuck = cave.Blocked(At, Girth, false);
+                    Try(cos * along, -sin * along, stuck);
+                    Try(sin * across, cos * across, stuck);
+                }
+                float ground = Ground(At.x, At.z, At.y);
+                At.y = At.y - ground < .45f ? ground : Math.Max(ground, At.y - .25f);
+            }
+        }
+
+        [Test]
+        public void TheFloorLiesBetweenItsHeightsAndNullIsRock()
+        {
+            CavePlan cave = CavePlan.Of(Plan.Read("{\"hole\":{\"x0\":-1,\"x1\":1,\"z0\":-2,\"z1\":0.5}," +
+                "\"grid\":{\"x0\":-1,\"z0\":-1,\"step\":0.5,\"nx\":3,\"nz\":3,\"floor\":[0,-1,null,0,-1,-2,0,-1,-2],\"ceiling\":[2,2,null,2,2,2,2,2,2]}," +
+                "\"water\":{\"y\":-1.5,\"x0\":-1,\"x1\":1,\"z0\":-1,\"z1\":0}," +
+                "\"glows\":[{\"x\":0,\"y\":1,\"z\":-1,\"r\":0.2,\"g\":0.9,\"b\":0.7,\"radius\":4}]," +
+                "\"spots\":[{\"kind\":\"crystal\",\"x\":0.5,\"y\":-1,\"z\":0,\"yaw\":90}]}"));
+            Assert.AreEqual(-.5f, cave.FloorAt(-.75f, -.25f), 1e-4f);
+            Assert.AreEqual(-1.5f, cave.FloorAt(-.25f, -.1f), 1e-4f);
+            Assert.IsTrue(float.IsNaN(cave.FloorAt(-.25f, -.75f)), "one corner of rock makes the square rock");
+            Assert.AreEqual(-1f, cave.FloorNear(-.2f, -.95f), 1e-4f);
+            Assert.IsTrue(float.IsNaN(cave.FloorAt(3f, 0f)));
+            Assert.IsTrue(cave.HasWater);
+            Assert.AreEqual(4f, cave.Glows[0].Radius);
+            Assert.AreEqual("crystal", cave.Spots[0].Kind);
+            Assert.IsTrue(cave.InHole(0f, -1.9f));
+            Assert.IsFalse(cave.InHole(0f, .6f));
+        }
+
+        [Test]
+        public void GoingInAndOutAHundredTimesNeverDropsThroughTheGround()
+        {
+            int rounds = 0;
+            foreach (float yaw in new[] { 0f, 55f, 180f })
+            {
+                CaveBuilding cave = Cave(yaw);
+                bool wasDeep = false, cameBack = false;
+                foreach (float from in new[] { -2.5f, 0f, 1.2f })
+                foreach (float tx in new[] { -4f, 0f, 1f, 4.5f })
+                foreach (float tz in new[] { -3f, -11f, -17f })
+                {
+                    var walker = new FakeWalker(cave, new Vector3(from, 0f, 4f));
+                    bool deep = false;
+                    for (int frame = 0; frame < 320; frame++)
+                    {
+                        float before = walker.At.y;
+                        // In by the threshold and on to a point inside; then the same way back out.
+                        if (frame < 160) walker.Towards(frame < 30 ? 0f : tx, frame < 30 ? -1f : tz);
+                        else walker.Towards(frame < 290 ? 0f : from, frame < 290 ? 1.5f : 4f);
+                        Vector3 at = walker.At, local = cave.In(at);
+                        string where = $"yaw {yaw} from {from} to {tx} {tz} frame {frame} at {local}";
+                        Assert.IsFalse(float.IsNaN(at.y), where);
+                        Assert.GreaterOrEqual(at.y, walker.Ground(at.x, at.z, at.y) - 1e-3f, where);
+                        Assert.LessOrEqual(Math.Abs(at.y - before), .65f, "a drop or a jump: " + where);
+                        Assert.IsFalse(cave.Blocked(at, Girth, false), "in rock: " + where);
+                        if (cave.Holds(at)) Assert.AreEqual(cave.At.y + cave.Plan.FloorNear(local.x, local.z), at.y, 1e-3f, where);
+                        else Assert.AreEqual(Hill(at.x, at.z), at.y, 1e-3f, where);
+                        deep |= at.y < cave.At.y + Deep + .01f;
+                        if (deep && !cave.Holds(at) && local.z > 1f) cameBack = true;
+                    }
+                    wasDeep |= deep;
+                    rounds++;
+                }
+                Assert.IsTrue(wasDeep, $"yaw {yaw}: nobody came down to the hall");
+                Assert.IsTrue(cameBack, $"yaw {yaw}: nobody came back out");
+            }
+            Assert.GreaterOrEqual(rounds, 100);
+        }
+
+        [Test]
+        public void OneComesInByTheThresholdOnly()
+        {
+            foreach (float yaw in new[] { 0f, 130f })
+            {
+                CaveBuilding cave = Cave(yaw);
+                // Over the hill from behind, and from the side: the rim of the hole stops one, on the land.
+                var behind = new FakeWalker(cave, new Vector3(0f, 0f, -15f));
+                var beside = new FakeWalker(cave, new Vector3(6f, 0f, -4f));
+                for (int frame = 0; frame < 200; frame++)
+                {
+                    behind.Towards(0f, 4f);
+                    beside.Towards(-6f, -4f);
+                    Assert.AreEqual(Hill(behind.At.x, behind.At.z), behind.At.y, 1e-3f);
+                    Assert.AreEqual(Hill(beside.At.x, beside.At.z), beside.At.y, 1e-3f);
+                }
+                Assert.Less(cave.In(behind.At).z, -8f);
+                Assert.Greater(cave.In(beside.At).x, 2f);
+                // Rock stops one inside: the hall is ten metres wide and no more.
+                var inside = new FakeWalker(cave, new Vector3(0f, 0f, 3f));
+                for (int frame = 0; frame < 200; frame++) inside.Towards(0f, -17f);
+                for (int frame = 0; frame < 200; frame++) inside.Towards(9f, -17f);
+                Vector3 local = cave.In(inside.At);
+                Assert.Less(local.x, 5f);
+                Assert.Greater(local.x, 4f, "one walks up to the rock");
+                Assert.AreEqual(cave.At.y + Deep, inside.At.y, 1e-3f);
+                Assert.IsTrue(cave.Indoors(inside.At));
+                Assert.AreEqual(cave.At.y + Deep + 2.4f, cave.CeilingAt(inside.At), 1e-3f);
+            }
+        }
+
+        [Test]
+        public void TheHoleInTheLandTurnsWithTheCave()
+        {
+            foreach (float yaw in new[] { 0f, 90f, 217f })
+            {
+                CaveBuilding cave = Cave(yaw);
+                CaveHole hole = CaveHole.Of(cave);
+                foreach ((float x, float z, bool cut) in new[] { (0f, -4f, true), (1.9f, .7f, true), (-1.9f, -7.9f, true), (2.1f, -4f, false), (0f, .8f, false), (0f, -8.1f, false) })
+                {
+                    Vector3 at = cave.Out(new Vector3(x, 0f, z));
+                    Assert.AreEqual(cut, hole.Cut(at.x, at.z), $"yaw {yaw} at {x} {z}");
+                    // Where the ground is not drawn it does not carry either.
+                    Assert.AreEqual(cut, cave.Hollow(at.x, at.z, Hill(at.x, at.z), out _), $"yaw {yaw} at {x} {z}");
+                }
+            }
+        }
+
+        [Test]
+        public void DaylightGoesOverEightMetresAndTheLanternSeesNine()
+        {
+            CaveBuilding cave = Cave(40f);
+            float Depth(float z) => cave.Depth(cave.Out(new Vector3(0f, cave.Plan.FloorNear(0f, z), z)));
+            Assert.AreEqual(0f, Depth(.2f), 1e-4f);
+            Assert.AreEqual(.5f, Depth(-4f), 1e-3f);
+            Assert.AreEqual(1f, Depth(-8f), 1e-3f);
+            Assert.AreEqual(1f, Depth(-17f), 1e-3f);
+            Assert.AreEqual(0f, cave.Depth(cave.Out(new Vector3(0f, 0f, -17f)) + Vector3.up * 3f), "on the hill above it is day");
+            Assert.AreEqual(0f, CaveLight.Shade(0f));
+            Assert.AreEqual(1f, CaveLight.Shade(1f));
+            Assert.Greater(CaveLight.Seen(2f, 0f), .3f);
+            Assert.Less(CaveLight.Seen(4f, 0f), .05f);
+            Assert.Greater(CaveLight.Seen(5f, 1f), .65f);
+            Assert.Greater(CaveLight.Seen(CaveLight.LanternReach, 1f), .05f);
+            Assert.Less(CaveLight.Seen(CaveLight.LanternReach, 1f), .2f, "the circle ends softly at nine metres");
+            Assert.Less(CaveLight.Seen(12f, 1f), .03f);
+        }
+
+        [Test]
+        public void AMinedCrystalIsBackAfterFourDays()
+        {
+            var veins = new CaveVeins();
+            int crystal = CaveVeins.Key(2, 5), iron = CaveVeins.Key(0, 1);
+            Assert.IsTrue(veins.There(crystal, 3));
+            veins.Mine(crystal, 3);
+            veins.Mine(iron, 1);
+            veins.Take(2);
+            Assert.IsFalse(veins.There(crystal, 6));
+            Assert.IsTrue(veins.There(crystal, 7));
+            var bytes = new MemoryStream();
+            using (var to = new BinaryWriter(bytes)) veins.Write(to, 6);
+            var back = new CaveVeins();
+            back.Read(new BinaryReader(new MemoryStream(bytes.ToArray())));
+            Assert.IsFalse(back.There(crystal, 6));
+            Assert.IsTrue(back.There(crystal, 7));
+            Assert.IsTrue(back.There(iron, 6));
+            Assert.IsTrue(back.Taken(2));
+            Assert.IsFalse(back.Taken(1));
+        }
+    }
+}

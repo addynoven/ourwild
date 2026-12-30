@@ -35,7 +35,9 @@ namespace Wildbrush.Explore
         /// <summary>A made place (the proof spot): its own land in the place of the world's, and its own trunks and rocks.</summary>
         public Func<float, float, float> Land;
         public Func<Vector3, Vector3> Solids;
-        private float LandHeight(float x, float z) => Land?.Invoke(x, z) ?? world.Height(x, z);
+        /// <summary>The ground rule: the land, but where a building is hollow (a cave) its floor and not the hill above.</summary>
+        private float LandHeight(float x, float z) =>
+            Building.Land(Buildings, x, z, feet.y, Land?.Invoke(x, z) ?? world.Height(x, z));
         /// <summary>For the body: where the step is, and how far ducked, 0 to 1.</summary>
         public float Stride => stride;
         public float Ducking => dip / .35f;
