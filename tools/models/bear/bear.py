@@ -262,8 +262,10 @@ def painter(spec, labels, marks):
             c = mix(c, top, (f - 0.78) / 0.14)
             c = mix(c, pale, (f - 0.89) / 0.17)
             fc, zc = -centre.y, centre.z
-            if 0.985 < fc < 1.105 and abs(zc - jaw_line(fc) - 0.004) < 0.007:
-                return srgb("2a1611")
+            # only the planes inside the mouth, not the lips seen from the side: no ragged dark edge
+            inside = 0.083 - (fc - 0.97) * 0.285
+            if 0.985 < fc < 1.075 and abs(centre.x) < inside and abs(zc - jaw_line(fc) - 0.004) < 0.011:
+                return srgb("4a2c1c")
         if kind == "ear":
             fc, zc, xc = -centre.y, centre.z, abs(centre.x)
             c = mix(coat, dark, 0.35)
@@ -403,7 +405,7 @@ def eat(bones, n=120):
     return out
 
 
-SHUT = 8.0  # the mouth is modelled a little open; this turn of the jaw closes it
+SHUT = 10.5  # the mouth is modelled a little open; this turn of the jaw closes it
 ARMS = (("UpperArm", 0), ("Forearm", -30), ("FrontCannon", -28), ("FrontPastern", -42))
 
 
