@@ -139,7 +139,7 @@ namespace Wildbrush.Scenery
             Shader.SetGlobalVector("_LookFloor", new Vector4(Look.Get("floor.strength") * ground, Look.Get("floor.moss"), Look.Get("floor.leaves"), Look.Get("floor.damp")));
             Shader.SetGlobalVector("_LookRim", Mood3("rim") * ground);
             Shader.SetGlobalVector("_LookMoon", Mood3("moon") * ground);
-            Shader.SetGlobalVector("_LookFire", new Vector4(Look.Get("fire.more"), Look.Get("fire.fog"), 0f, 0f) * ground);
+            Shader.SetGlobalVector("_LookFire", new Vector4(Look.Get("fire.warm"), Look.Get("fire.fog"), 0f, 0f) * ground);
             Shader.SetGlobalVector("_LookWater", new Vector4(Look.Get("water.calm"), Look.Get("water.mirror"), Look.Get("water.edge"), 0f) * ground);
             WindowWarm = Look.Mood("window", moods) * ground;
             // The painted filter: its own dark front lifts a little, and what is near the eye stays sharp.

@@ -64,7 +64,7 @@ float4 _LookNear;   // rgb = what the deep front does to a colour, a = looking d
 float4 _LookFloor;  // x = the forest floor, y = moss, z = fallen leaves, w = damp soil by the water
 float4 _LookRim;    // rgb = the warm edge of the low sun on grass and near things
 float4 _LookMoon;   // rgb = the moon's edge on trunks and tree tops
-float4 _LookFire;   // x = how much more a fire warms things, y = its glow in the fog
+float4 _LookFire;   // x = how much a fire keeps its own warm colour in the light of the hour, y = its glow in the fog
 float4 _LookWater;  // x = calmer lakes, y = more mirror, z = a dark edge under the bank
 // Windows glow warm from outside in the evening and at night; 0 while the eye is in a room (Scenery/Weather.cs).
 float _WindowWarm;
@@ -274,16 +274,16 @@ float4 HazeOver(float3 w)
 
 float3 Fogged(float3 c, float3 w) { return Hazed(Lit(c), w); }
 
-// The foreground sinks into blue shade: the darkest thing in the picture is what is nearest.
 // What fires and lamps add to a thing of colour c: warm whatever the hour's own light is, so a night fire
 // is orange on the ground and the trunks, not blue.
 float3 Firelight(float3 c, float3 w)
 {
     float3 glow = SpotGlow(w, float3(0, 0, 0));
-    float3 keep = lerp(float3(1, 1, 1), 1. / max(_LandTint.rgb, .2), saturate(_LookFire.x * 4.));
-    return (c + .03 * saturate(_LookFire.x * 4.)) * glow * keep * (1. + _LookFire.x);
+    float3 keep = lerp(float3(1, 1, 1), 1. / max(_LandTint.rgb, .2), saturate(_LookFire.x));
+    return (c + .03 * saturate(_LookFire.x)) * glow * keep;
 }
 
+// The foreground sinks into blue shade: the darkest thing in the picture is what is nearest.
 float3 Foreground(float3 c, float3 w)
 {
     float3 from = w - _WorldSpaceCameraPos;

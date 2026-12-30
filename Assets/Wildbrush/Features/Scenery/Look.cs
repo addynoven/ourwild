@@ -40,17 +40,17 @@ namespace Wildbrush.Scenery
             Colours("air", new[] { 1f, .86f, .62f, .42f }, new[] { .74f, .86f, .80f, .12f }, new[] { 1f, .56f, .30f, .30f }, new[] { .30f, .40f, .66f, .40f });
             Each("airSun", .3f, 0f, .85f, 0f);                  // 1: only towards the sun
             Colours("rim", new[] { .30f, .22f, .10f }, new[] { .16f, .15f, .06f }, new[] { .36f, .18f, .07f }, new[] { 0f, 0f, 0f });
-            Colours("moon", new[] { 0f, 0f, 0f }, new[] { 0f, 0f, 0f }, new[] { 0f, 0f, 0f }, new[] { .20f, .27f, .42f });
+            Colours("moon", new[] { 0f, 0f, 0f }, new[] { 0f, 0f, 0f }, new[] { 0f, 0f, 0f }, new[] { .35f, .45f, .70f });
 
             Set("floor.strength", 1f);
             Set("floor.moss", .8f);
             Set("floor.leaves", .7f);
             Set("floor.damp", .8f);
             Set("front.down", .8f);       // looking down at the boots lifts the dark front this much
-            Set("fire.more", .3f);        // how much more than plain lamplight a fire warms things
+            Set("fire.warm", .7f);        // firelight keeps its own warm colour in the blue of the night
             Set("fire.fog", .5f);         // its glow in the fog
             Set("fire.reach", 8f);        // metres a fire lights at least
-            Set("lamps.fire", 1.6f);      // strength of the adventure's fires and lamps
+            Set("lamps.fire", 1.7f);      // strength of fires and of lamps
             Set("lamps.lamp", .8f);
             Set("water.calm", .7f);       // lakes: smaller, weaker pale patches
             Set("water.mirror", .35f);    // more of sky and far trees on them

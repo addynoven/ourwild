@@ -20,6 +20,8 @@ namespace Wildbrush.Scenery
         /// <summary>How much more they lift while the eye looks down at its own feet, where all the picture is foreground.</summary>
         public static float DownOpen;
 
+        private static bool Depth => !PhoneLook.On && Application.platform != RuntimePlatform.WebGLPlayer;
+
         private readonly Material material;
 
         private sealed class Data
@@ -45,8 +47,8 @@ namespace Wildbrush.Scenery
                 if (rendering == camera && !Off)
                 {
                     LookFile.Tick();
-                    // A phone's one pass does not read the depth: it is not asked for there.
-                    float near = PhoneLook.On ? 0f : NearClear;
+                    // A phone's one pass does not read the depth, and the web pays too much for it: not asked for there.
+                    float near = Depth ? NearClear : 0f;
                     filter.ConfigureInput(near > 0f ? ScriptableRenderPassInput.Depth : ScriptableRenderPassInput.None);
                     Shader.SetGlobalFloat("_PaintNear", near);
                     float down = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.4f, .85f, -camera.transform.forward.y));
@@ -123,7 +125,7 @@ namespace Wildbrush.Scenery
                 builder.UseTexture(data.Result, AccessFlags.Write);
                 builder.AllowPassCulling(false);
                 builder.AllowGlobalStateModification(true);
-                if (NearClear > 0f && !PhoneLook.On) builder.UseAllGlobalTextures(true);
+                if (NearClear > 0f && Depth) builder.UseAllGlobalTextures(true);
                 builder.SetRenderFunc((Data d, UnsafeGraphContext context) => Run(d, CommandBufferHelpers.GetNativeCommandBuffer(context.cmd), w, h));
                 resources.cameraColor = data.Result;
             }

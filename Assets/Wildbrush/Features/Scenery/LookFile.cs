@@ -33,6 +33,23 @@ namespace Wildbrush.Scenery
         public static void Load()
         {
             read = default;
+            // -writelook: put the look that is built in beside the game, to begin a new one from.
+            string path = Path;
+            if (path != null && Array.IndexOf(Environment.GetCommandLineArgs(), "-writelook") >= 0 && !File.Exists(path))
+            {
+                try
+                {
+                    File.WriteAllText(path, new Look().ToJson());
+                }
+                catch (IOException error)
+                {
+                    Debug.LogWarning("look.json: " + error.Message);
+                }
+                catch (UnauthorizedAccessException error)
+                {
+                    Debug.LogWarning("look.json: " + error.Message);
+                }
+            }
             Check();
         }
 

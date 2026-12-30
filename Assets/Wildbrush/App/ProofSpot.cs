@@ -364,10 +364,10 @@ namespace Wildbrush.App
                 colours[n++].w = fire;
             }
             var warm = new Color(1f, .52f, .2f);
-            Lamp(Ground(SpotPlan.Fire) + Vector3.up * .7f, Mathf.Max(9f, Atmosphere.Look.Get("fire.reach")), warm, 1.7f * dark * flicker, 1f);
+            Lamp(Ground(SpotPlan.Fire) + Vector3.up * .7f, Mathf.Max(9f, Atmosphere.Look.Get("fire.reach")), warm, Atmosphere.Look.Get("lamps.fire") * dark * flicker, 1f);
             // Six of the cabin's lamps; the last place is the lantern's.
             for (int i = 0; i < shape.lamps.Length && i < 6; i++)
-                Lamp(OfCabin(shape.lamps[i].x, shape.lamps[i].y, shape.lamps[i].z), 4.5f, warm, .8f * dark);
+                Lamp(OfCabin(shape.lamps[i].x, shape.lamps[i].y, shape.lamps[i].z), 4.5f, warm, Atmosphere.Look.Get("lamps.lamp") * dark);
             if (body != null && body.Held == 2 && walker != null)
                 Lamp(walker.Eye + Quaternion.Euler(0, walker.Yaw, 0) * new Vector3(.25f, -.35f, .55f), 7f, warm, 1.3f * dark, .4f);
             Shader.SetGlobalVectorArray("_SpotLights", spots);
