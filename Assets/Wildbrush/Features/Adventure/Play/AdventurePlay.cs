@@ -163,10 +163,11 @@ namespace Wildbrush.Adventure.Play
             Current = this;
             Root = new GameObject("Adventure").transform;
             Lamps = new Lamps(Root);
-            foreach (Part part in parts)
+            for (int i = 0; i < parts.Count; i++)
             {
-                if (World.Blocks.TryGetValue("part." + part.Name, out byte[] block))
-                    Safe(part, () => part.Read(new BinaryReader(new MemoryStream(block))), "Read");
+                if (World.Blocks.TryGetValue("part." + parts[i].Name, out byte[] block)) parts[i] = Parts.Read(parts[i], block);
+                Part part = parts[i];
+                part.Play = this;
                 Safe(part, part.Begin, "Begin");
             }
             Goals.Begin(State, World);
