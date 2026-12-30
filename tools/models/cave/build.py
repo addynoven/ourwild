@@ -171,10 +171,15 @@ def reduce(points, faces, want):
     ob = bpy.data.objects.new("r", me)
     bpy.context.collection.objects.link(ob)
     mod = ob.modifiers.new("d", "DECIMATE")
-    mod.ratio = min(1.0, want / (2.0 * len(faces)))
     mod.use_collapse_triangulate = True
-    got = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
-    got.calc_loop_triangles()
+    ratio = min(1.0, want / (2.0 * len(faces)))
+    for _ in range(5):
+        mod.ratio = ratio
+        got = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+        got.calc_loop_triangles()
+        if len(got.loop_triangles) <= want * 1.04:
+            break
+        ratio *= .97 * want / len(got.loop_triangles)
     v = np.array([p.co for p in got.vertices])
     t = np.array([l.vertices for l in got.loop_triangles])
     out = v[t]
@@ -199,11 +204,11 @@ def light_on(cave, p, n):
     for x, y, z, col, radius in cave.lights():
         d = np.array((x, y, z)) - p
         far = np.linalg.norm(d, axis=-1)
-        facing = np.clip((d * n).sum(-1) / np.maximum(far, .05), 0, 1) * .8 + .2
+        facing = np.clip((d * n).sum(-1) / np.maximum(far, .05), 0, 1) * .7 + .3
         fall = np.clip(1 - far / radius, 0, 1) ** 1.5 * 5.0
         if col is DAY:          # a shaft: it falls straight down and lies on what is below
             side = np.hypot((p[..., 0] - x) * .8, p[..., 2] - z)
-            fall = np.clip(1 - side / 5.0, 0, 1) ** 1.3 * np.where(n[..., 1] > .2, 3.6, 1.7)
+            fall = np.clip(1 - side / 7.0, 0, 1) ** 1.5 * np.where(n[..., 1] > .2, 7.5, 3.0)
             facing = np.ones(far.shape)
         out += (fall * facing)[..., None] * np.array(col)
     day = np.clip(1 + (p[..., 2] - .5) / 9.5, 0, 1) ** 2 * (.45 + .55 * np.clip(n[..., 2] * .7 + n[..., 1] * .4 + .3, 0, 1))
@@ -215,7 +220,7 @@ def rock_part(cave, tris, seed):
     n, c = normals(tris), tris.mean(axis=1)
     floor, s, _, group = cave.ground(c[:, 0], c[:, 2])
     deep = np.clip((-c[:, 2] - 3) / 14, 0, 1)
-    deeper = np.clip((-c[:, 2] - 20 - .3 * c[:, 0]) / 18, 0, 1)
+    deeper = np.clip((-c[:, 2] - 20 - .3 * c[:, 0]) / 18, 0, 1) * (.25 if cave.water else 1)
     base = mixed(mixed((.215, .195, .175), (.105, .150, .235), deep), (.135, .105, .235), deeper)
     bed = layers(c[:, 1] + .10 * c[:, 0] + .06 * c[:, 2], cave.seed)
     r = np.random.default_rng(seed)
@@ -223,13 +228,13 @@ def rock_part(cave, tris, seed):
     up = n[:, 1] > .72
     low = c[:, 1] < floor + .6
     base[up & low] = base[up & low] * (1.30, 1.22, 1.10)
-    base[n[:, 1] < -.5] *= .92
+    base[n[:, 1] < -.3] *= 1.55
     moss = up & (c[:, 2] > -6.5) & (s > -.9) & (broken(c[:, 0], c[:, 1], c[:, 2], 1.3, 77) > -.1)
     base[moss] = (.075, .135, .045)
     if cave.water:
         wet = (c[:, 1] < cave.water["y"] + .22) & (c[:, 2] < -20)
-        base[wet] *= .55
-        base[wet & (c[:, 1] < cave.water["y"] - .4)] *= (.45, .9, 1.1)
+        base[wet] *= (.55, .72, .72)
+        base[wet & (c[:, 1] < cave.water["y"] - .3)] *= (.40, 1.25, 1.35)
     p, nn = tris.reshape(-1, 3), np.repeat(n, 3, axis=0)
     open_ = np.clip(-cave.rock(*(p + nn * .75).T) / .62, 0, 1)
     shade = (.45 + .55 * open_)[:, None]
@@ -397,7 +402,7 @@ def furnish(cave, seed):
 
     for i, (x, z, rad, h) in enumerate(cave.blocks):
         y = float(cave.ground(x, z)[0])
-        of(x, z).rock((x, y + h * .5 - .14, z), (rad * 1.9, h + .28, rad * 1.7), (.135, .15, .205), 13, top=(.19, .20, .25), yaw=r.uniform(0, 3))
+        of(x, z).rock((x, y + h * .5 - .14, z), (rad * 1.9, h + .28, rad * 1.7), (.135, .15, .205), 21, top=(.19, .20, .25), yaw=r.uniform(0, 3))
     # drip stones where the ceiling is high, and their partners on the floor beside the walls
     for v in cave.volumes:
         if not hasattr(v, "c") or min(v.r) < 3:
@@ -415,9 +420,9 @@ def furnish(cave, seed):
         if cave.crack:
             ok &= np.hypot(x - cave.crack[0], z - cave.crack[1]) > 4.6
         for a, b, f, t2, one in zip(x[ok], z[ok], floor[ok], top[ok], first[ok]):
-            l = min(r.uniform(.35, 1.0) * (1.7 if one else 1), t2 - f - 2.1)
+            l = min(r.uniform(.35, 1.0) * (1.7 if one else 1), t2 - f - 2.3)
             stalactite(of(a, b), (a, t2 + .22, b), l + .22, r.uniform(.10, .17) * (1.6 if one else 1), (.12, .135, .20), (.27, .30, .40), n=6 if one else 5)
-    for x, z, h in getattr(cave, "stones", ()):
+    for x, z, h in cave.stones:
         stalactite(of(x, z), (x, float(cave.ground(x, z)[0]) - .1, z), h, h * .20 + .07, (.125, .14, .205), (.30, .32, .42), True, 6)
     # what glows: shelves of mushrooms on the wall, or druses of crystal
     for g in cave.glows:
@@ -436,13 +441,13 @@ def furnish(cave, seed):
                 part.bracket(q + n * .03, n, r.uniform(.09, .24) * (.7 + .4 * big), (.10, .80, .58))
         else:
             violet = g[3] == VIOLET
-            crystals(part, p - n * .1, n + (0, .55, 0), 1.35 * big, (.34, .16, .95) if violet else (.10, .36, .95), (.80, .62, 1.0) if violet else (.60, .85, 1.0))
+            crystals(part, p - n * .1, n + (0, 1.1, 0), 1.35 * big, (.34, .16, .95) if violet else (.10, .36, .95), (.80, .62, 1.0) if violet else (.60, .85, 1.0))
             for j in range(3):
                 q = p + (a * r.uniform(-1, 1) + b * r.uniform(-1, 1)) * big * 1.1 + n * .5
                 q = to_wall(cave, q, n)
                 if q is None:
                     continue
-                crystals(part, q, n + (r.uniform(-.4, .4), .5, 0), .55 * big, (.34, .16, .95) if violet else (.10, .36, .95), (.80, .62, 1.0) if violet else (.60, .85, 1.0), 4)
+                crystals(part, q, n + (r.uniform(-.4, .4), 1.0, 0), .55 * big, (.34, .16, .95) if violet else (.10, .36, .95), (.80, .62, 1.0) if violet else (.60, .85, 1.0), 4)
     # roots of the wood above, near the entrance
     way = cave.volumes[0]
     part = parts.setdefault(1, Part(seed + 1))
@@ -543,7 +548,7 @@ def lake(cave):
     pt = np.stack([gx, np.full(gx.shape, w["y"]), gz], axis=-1)
     lit = light_on(cave, pt, np.broadcast_to((0., 1., 0.), pt.shape))
     deep = np.clip((w["y"] - floor) / 1.5, 0, 1)
-    col = mixed((.035, .135, .165), (.010, .035, .085), deep) + lit * (.055, .075, .075)
+    col = mixed((.030, .200, .250), (.008, .050, .130), deep) + lit * (.020, .085, .100)
     for i in range(len(xs) - 1):
         for k in range(len(zs) - 1):
             q = [(i, k), (i, k + 1), (i + 1, k + 1), (i + 1, k)]
@@ -570,12 +575,9 @@ def halves(part, most):
 
 
 WANT = {"CaveSmall": 9500, "CaveWater": 18000, "CaveDeep": 16500}
-STONES = {"CaveSmall": [(1.4, -20.3, .7), (8.0, -15.9, .9)], "CaveWater": [(-8.9, -29.8, 1.5), (-6.4, -39.0, 1.2), (12.4, -36.2, 1.9), (13.4, -31.8, 1.4), (4.2, -41.6, 1.1), (4.0, -24.2, 1.0)],
-          "CaveDeep": [(-7.6, -24.2, 1.6), (-.4, -30.4, 1.2), (-4.5, -20.9, 1.1), (3.6, -24.4, .9), (-15.0, -39.6, 1.3), (-22.6, -32.6, 1.5), (-25.2, -37.0, .9)]}
 
 
 def inside(name, cave):
-    cave.stones = STONES[name]
     points, faces = cave.mesh()
     extras = furnish(cave, 7)
     tris = reduce(points, faces, min(WANT[name], 23600 - sum(len(e.pts) for e in extras.values())))
@@ -706,6 +708,9 @@ def dress(part, mound, air, seed, lod, lean):
     for i, (x, z) in enumerate(places[:(14, 8)[lod]]):
         x, z = x + r.uniform(-.25, .25), z + r.uniform(-.2, .2)
         y = on_top(x, z)
+        around = np.array([(x + a, y - .30, z + b) for a in (-.3, 0, .3) for b in (-.3, 0, .3)])
+        if y > .05 and (mound(*around.T) > .05).any():
+            continue
         size = r.uniform(.55, .95) * (1 if y > .4 else 1.15)
         part.fern((x, y - .05, z), (0, .9, 0), (7, 4)[lod], size, r.choice(((.060, .150, .045), (.075, .165, .040), (.045, .125, .055))), (6, 2)[lod])
     for i in range((9, 4)[lod]):
@@ -718,15 +723,16 @@ def dress(part, mound, air, seed, lod, lean):
         low = r.uniform(.25, .9) if abs(x) > 1.25 else r.uniform(2.0, 2.3)
         mid = (edge + .2) / 2
         path = [(x * .97, top - .03, .2), (x, on_top(x, mid) + .02, mid), (x + r.uniform(-.1, .1), top - .35, edge + .06)]
-        steps = (4, 2)[lod]
+        steps = (5, 2)[lod]
+        sway = r.uniform(-.55, .55) if abs(x) > 1.6 else math.copysign(r.uniform(.0, .3), x)
         for k in range(1, steps + 1):
             y = top - .35 - (top - .35 - low) * k / steps
             zs = np.arange(2.6, .1, -.05)
             xx, yy = np.full(zs.shape, x), np.full(zs.shape, y)
             solid = np.maximum(mound(xx, yy, zs), -air(xx, yy, zs)) < 0
             face = zs[np.argmax(solid)] if solid.any() else edge
-            path.append((x + r.uniform(-.13, .13), y, max(face, edge - .35) + .07))
-        part.root((x * .9, on_top(x * .9, -.7) - .08, -.7), path, r.uniform(.05, .10), (.075, .050, .036), (3, 0)[lod], (5, 3)[lod], .05)
+            path.append((x + sway * k / steps + r.uniform(-.17, .17), y + r.uniform(-.12, .12) * (k < steps), max(face, edge - .35) + .06))
+        part.root((x * .9, on_top(x * .9, -.7) - .08, -.7), path, r.choice((.035, .055, .08, .12)), (.075, .050, .036), (5, 0)[lod], (5, 3)[lod], .05)
 
 
 # ---------------------------------------------------------------- previews
@@ -758,7 +764,7 @@ def shot(name, eye, look, lens):
 
 
 LOOKS = {   # eye (x, z), what it looks at (x, height over the eye's floor, z), lens
-    "CaveSmall": [("way", (0, .3), (.4, -2.4, -7.5), 18), ("hall", (2.6, -13.2), (5.4, .9, -19.5), 15), ("back", (6.0, -18.6), (1.0, 1.4, -14.5), 15)],
+    "CaveSmall": [("way", (0, .3), (.4, -2.4, -7.5), 18), ("hall", (2.6, -13.2), (5.4, .9, -19.5), 15), ("back", (6.0, -18.0), (1.0, 1.4, -14.5), 15)],
     "CaveWater": [("way", (0, .3), (-.6, -2.4, -7.5), 18), ("tunnel", (-4.4, -14.6), (-3.2, -.4, -20), 17), ("enter", (-1.8, -23.9), (5.0, 1.4, -34), 14),
                   ("path", (-6.8, -36.6), (6.5, 1.6, -31.5), 15), ("island", (5.6, -33.0), (-6, 2.2, -30), 15)],
     "CaveDeep": [("way", (0, .3), (.3, -2.4, -7.5), 18), ("one", (.6, -21.4), (-4.4, 1.2, -27.5), 14), ("squeeze", (-7.0, -28.5), (-11.5, .6, -30.6), 16),

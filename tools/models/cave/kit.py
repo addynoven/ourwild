@@ -97,12 +97,12 @@ class Part:
         """A broken block: a box with its corners and edges struck off by planes."""
         from itertools import combinations
         r = self.r
-        planes = [(unit((a, 0, b)), .5 + r.uniform(-.06, .04)) for a, b in ((1, r.uniform(-.25, .25)), (-1, r.uniform(-.25, .25)),
+        planes = [(unit((a, r.uniform(-.1, .38), b)), .5 + r.uniform(-.06, .04)) for a, b in ((1, r.uniform(-.25, .25)), (-1, r.uniform(-.25, .25)),
                   (r.uniform(-.25, .25), 1), (r.uniform(-.25, .25), -1))]
-        planes += [(unit((r.uniform(-.22, .22), 1, r.uniform(-.22, .22))), .5), (np.array((0, -1.0, 0)), .5)]
+        planes += [(unit((r.uniform(-.34, .34), 1, r.uniform(-.34, .34))), .47), (np.array((0, -1.0, 0)), .5)]
         for _ in range(cuts - 6):
             d = unit((r.uniform(-1, 1), r.uniform(-.1, 1), r.uniform(-1, 1)))
-            planes.append((d, r.uniform(.5, .62)))
+            planes.append((d, r.uniform(.50, .60)))
         pts = [[] for _ in planes]
         for i, j, k in combinations(range(len(planes)), 3):
             m = np.array([planes[i][0], planes[j][0], planes[k][0]])

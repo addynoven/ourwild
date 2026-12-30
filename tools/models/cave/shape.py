@@ -104,6 +104,7 @@ class Hall:
 
 class Cave:
     def __init__(self, name, volumes, pillars=(), blocks=(), water=None, glows=(), spots=(), crack=None, fire=None, seed=1, shelves=()):
+        self.stones = STONES[name]
         self.name, self.volumes, self.pillars, self.blocks = name, volumes, pillars, blocks
         self.water, self.glows, self.spots, self.crack, self.fire, self.seed, self.shelves = water, glows, spots, crack, fire, seed, shelves
 
@@ -201,6 +202,8 @@ class Cave:
         out = np.zeros(np.shape(x), bool)
         for bx, bz, r, *_ in self.blocks:
             out |= np.hypot(x - bx, z - bz) < r * 0.92 + more
+        for sx, sz, h in self.stones:
+            out |= np.hypot(x - sx, z - sz) < h * .2 + .1 + more
         if self.fire:
             out |= np.hypot(x - self.fire[0], z - self.fire[1]) < .5 + more
         return out
@@ -282,6 +285,10 @@ def nets(value, origin, step):
 
 
 # ---------------------------------------------------------------- the three caves
+
+# standing drip stones: x, z, height
+STONES = {"CaveSmall": [(1.4, -20.3, .7), (8.0, -15.9, .9)], "CaveWater": [(-8.9, -29.8, 1.5), (-6.4, -39.0, 1.2), (12.4, -36.2, 1.9), (13.4, -31.8, 1.4), (4.2, -41.6, 1.1), (4.0, -24.2, 1.0)],
+          "CaveDeep": [(-7.6, -24.2, 1.6), (-.4, -30.4, 1.2), (-4.5, -20.9, 1.1), (3.6, -24.4, .9), (-15.0, -39.6, 1.3), (-22.6, -32.6, 1.5), (-25.2, -37.0, .9)]}
 
 TEAL, BLUE, VIOLET, AMBER, DAY = (0.10, 0.95, 0.75), (0.15, 0.55, 1.0), (0.62, 0.28, 1.0), (1.0, 0.50, 0.16), (0.55, 0.80, 1.0)
 
