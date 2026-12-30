@@ -99,6 +99,22 @@ float4 RoomAt(float3 w)
     return best;
 }
 
+// 1 in the open, 0 on the ground under a room's floor: no lamp shines through the boards.
+float UnderFloor(float3 w)
+{
+    float lit = 1.;
+    for (int r = 0; r < (int)_RoomCount; r++)
+    {
+        float3 p = w - _Rooms[r].xyz;
+        float s, c;
+        sincos(_RoomSizes[r].w, s, c);
+        p.xz = float2(p.x * c - p.z * s, p.x * s + p.z * c);
+        float2 in2 = _RoomSizes[r].xz - abs(p.xz);
+        lit *= 1. - smoothstep(-.45, .05, min(in2.x, in2.y)) * smoothstep(-.02, -.14, p.y + _RoomSizes[r].y);
+    }
+    return lit;
+}
+
 // The light in a room on a face that looks along n: windows by day, lamps when they are on.
 float3 RoomLight(float4 room, float3 n)
 {
@@ -326,8 +342,12 @@ float3 Firelight(float3 c, float3 w, float3 n)
 {
     float3 glow = SoftLight(SpotGlow(w, n));
     float3 keep = lerp(float3(1, 1, 1), 1. / max(_LandTint.rgb, .2), saturate(_LookFire.x));
-    // In a room the hour's light is not laid over it afterwards: nothing to make up for.
-    if (_RoomCount > .5) keep = lerp(keep, float3(1, 1, 1), RoomAt(w).x);
+    if (_RoomCount > .5)
+    {
+        // In a room the hour's light is not laid over it afterwards: nothing to make up for.
+        keep = lerp(keep, float3(1, 1, 1), RoomAt(w).x);
+        glow *= UnderFloor(w);
+    }
     return (c + .03 * saturate(_LookFire.x)) * glow * keep;
 }
 
