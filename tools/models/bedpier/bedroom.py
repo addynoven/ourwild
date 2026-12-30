@@ -148,12 +148,16 @@ def roof(m, fine, bev):
                     m.beam((s * 0.02, ceil_y(0) + 0.25, z), (s * 4.63, ceil_y(4.63) + 0.25, z), 0.045, 0.05, METAL, 0.0)
                 z += 0.52 + rng.uniform(-0.01, 0.01)
         m.beam((0.0, ceil_y(0) + 0.13, Z_ROOF - 0.02), (s * 4.67, ceil_y(4.67) + 0.13, Z_ROOF - 0.02), 0.06, 0.25, METAL, bev)
+        tip = (-s * 0.34, ceil_y(0) + 0.50, Z_ROOF - 0.05 - 0.012 * s)
+        m.beam((s * 0.02, ceil_y(0) + 0.20, tip[2]), tip, 0.05, 0.13, METAL, bev)
+        m.face([(tip[0] + s * 0.05, tip[1] + 0.04, tip[2]), (tip[0] - s * 0.04, tip[1] - 0.06, tip[2]), (tip[0] - s * 0.15, tip[1] + 0.13, tip[2])],
+               METAL, "Solid", (0, 4, 0))
         for x in (0.12, 2.3, 3.86):  # purlins carrying the gable overhang
             m.beam((s * x, ceil_y(x) - 0.03, Z_ROOF + 0.06), (s * x, ceil_y(x) - 0.03, BACK + 0.02), 0.10, 0.16, BEAM, bev)
-        for x in (1.02, 2.3) if fine else ():  # beams one sees inside
+        for x in (0.75, 2.3) if fine else ():  # beams one sees inside
             m.beam((s * x, ceil_y(x) - 0.045, AZ), (s * x, ceil_y(x) - 0.045, FRONT - 0.01), 0.10, 0.11, BEAM, bev)
         for z in (-6.40, -3.85) if fine else ():  # rafters
-            m.beam((s * 0.02, ceil_y(0.02) - 0.05, z), (s * 2.83, ceil_y(2.83) - 0.05, z), 0.11, 0.10, BEAM, bev)
+            m.beam((s * 0.02, ceil_y(0.02) - 0.02, z), (s * 2.83, ceil_y(2.83) - 0.02, z), 0.11, 0.06, BEAM, bev)
         gx, gy = 4.72, ceil_y(4.65) + 0.05
         for dx, dy, w, h in ((-0.055, 0.03, 0.02, 0.09), (0.0, -0.02, 0.12, 0.02), (0.055, 0.03, 0.02, 0.09)):
             x = s * gx + s * dx
@@ -356,14 +360,14 @@ def wardrobe(m, x0, x1, z0, z1, fine, bev):
 
 def night_table(m, name, x, z, fine, bev):
     m.begin()
-    for dx in (-0.14, 0.14):
+    for dx in (-0.11, 0.11):
         for dz in (-0.13, 0.13):
-            m.beam((x + dx * 1.15, F, z + dz * 1.15), (x + dx, F + 0.44, z + dz), 0.035, 0.035, FRAME, 0.006 if fine else 0)
-    m.box(x - 0.19, x + 0.19, F + 0.43, F + 0.475, z - 0.17, z + 0.17, WOOD, bev)
-    m.box(x - 0.15, x + 0.15, F + 0.2, F + 0.22, z - 0.13, z + 0.13, BEAM, 0.006 if fine else 0)
+            m.beam((x + dx * 1.15, F, z + dz * 1.15), (x + dx, F + 0.70, z + dz), 0.035, 0.035, FRAME, 0.006 if fine else 0)
+    m.box(x - 0.16, x + 0.16, F + 0.69, F + 0.735, z - 0.17, z + 0.17, WOOD, bev)
+    m.box(x - 0.12, x + 0.12, F + 0.2, F + 0.22, z - 0.13, z + 0.13, BEAM, 0.006 if fine else 0)
     books(m, x, F + 0.22, z, 2)
-    m.lathe((x, F + 0.475, z), [(0.06, 0.0), (0.03, 0.05), (0.014, 0.17)], BLUE, 7 if fine else 5)
-    shade_lamp(m, x, F + 0.60, z, 0.13, ORANGE, name, fine)
+    m.lathe((x, F + 0.735, z), [(0.06, 0.0), (0.03, 0.05), (0.014, 0.17)], BLUE, 7 if fine else 5)
+    shade_lamp(m, x, F + 0.89, z, 0.16, CREAM, name, fine)
     block(name, m.end())
 
 
@@ -378,11 +382,11 @@ def window_curtains(m, fine, col):
 def step2(m, fine, bev):
     quilts = (((BLUE, CREAM, BLUE_D, ORANGE), ORANGE), ((RUST, CREAM, ORANGE, BLUE_D), BLUE),
               ((GREEN, CREAM, BLUE_D, RUST), ORANGE), ((ORANGE, BLUE_D, CREAM, BLUE), RUST))
-    for i, x in enumerate((-2.34, -1.26, 1.26, 2.34)):
+    for i, x in enumerate((-2.40, -1.22, 1.22, 2.40)):
         cols, accent = quilts[i]
         bed_made(m, "bed_%d" % (i + 1), x, -6.66, -4.72, cols, accent, fine, bev)
-    night_table(m, "lamp_left", -1.80, -6.52, fine, bev)
-    night_table(m, "lamp_right", 1.80, -6.52, fine, bev)
+    night_table(m, "lamp_left", -1.81, -6.52, fine, bev)
+    night_table(m, "lamp_right", 1.81, -6.52, fine, bev)
     rug(m, 0.0, -4.9, 0.68, 1.35, (BLUE_D, ORANGE, CREAM), fine)
     wardrobe(m, -1.85, -0.85, -3.46, -3.05, fine, bev)
     window_curtains(m, fine, ORANGE)
@@ -512,15 +516,14 @@ def hanging_chair(m, fine, bev):
 
 def lamp_string(m, fine):
     """Little lights on a sagging cord, along the two beams and across."""
-    runs = (((-1.05, 4.50, -6.70), (-1.05, 4.50, -4.60)), ((-1.05, 4.50, -4.60), (-1.05, 4.50, -3.15)),
-            ((1.05, 4.50, -6.70), (1.05, 4.50, -4.90)), ((1.05, 4.50, -4.90), (1.05, 4.50, -3.15)),
-            ((-1.05, 4.50, -3.20), (1.05, 4.50, -3.20)))
+    runs = (((-0.55, 4.72, -6.70), (-0.55, 4.72, -4.60)), ((-0.55, 4.72, -4.60), (-0.55, 4.72, -3.15)),
+            ((0.55, 4.72, -6.70), (0.55, 4.72, -4.90)), ((0.55, 4.72, -4.90), (0.55, 4.72, -3.15)))
     for a, b in runs:
-        pts = cord(m, a, b, 0.16, 0.005, METAL, 6 if fine else 2)
+        pts = cord(m, a, b, 0.07, 0.005, METAL, 6 if fine else 2)
         for p in pts[1:-1]:
             gem(m, p[0], p[1] - 0.05, p[2], 0.028 if fine else 0.04, 0.085, (1.0, 0.58, 0.18))
-    lamp("string_left", (-1.05, 4.30, -5.0))
-    lamp("string_right", (1.05, 4.30, -5.0))
+    lamp("string_left", (-0.55, 4.55, -5.0))
+    lamp("string_right", (0.55, 4.55, -5.0))
 
 
 def chest(m, x0, x1, z0, z1, fine, bev):
@@ -585,10 +588,10 @@ def build_step(step, lod=0):
 # name, x, z, yaw (0 looks to +z), lying place (x, z, head towards -z)
 def sleepers(step):
     if step == 1:
-        return [("sleep_%d" % (i + 1), x * 0.76, -4.45, 180, x, -5.7, F + 0.44) for i, x in enumerate((-1.90, 1.90))]
+        return [("sleep_%d" % (i + 1), x * 0.6, -4.45, 180, x, -5.7, F + 0.44) for i, x in enumerate((-1.90, 1.90))]
     if step == 2:
         return [("sleep_%d" % (i + 1), sx, sz, 180, x, -5.7, F + 0.50)
-                for i, (x, sx, sz) in enumerate(((-2.34, -1.40, -4.40), (-1.26, -0.65, -4.40), (1.26, 0.65, -4.40), (2.34, 1.40, -4.40)))]
+                for i, (x, sx, sz) in enumerate(((-2.40, -1.15, -4.40), (-1.22, -0.55, -4.40), (1.22, 0.55, -4.40), (2.40, 1.15, -4.40)))]
     return [("sleep_%d" % (i + 1), sx, sz, yaw, x, -5.68, F + 0.57)
             for i, (x, sx, sz, yaw) in enumerate(((-2.45, -1.08, -5.55, -90), (-1.80, -1.08, -4.95, -90),
                                                   (1.80, 1.08, -4.95, 90), (2.45, 1.08, -5.55, 90)))]

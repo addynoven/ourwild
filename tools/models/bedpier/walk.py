@@ -54,7 +54,7 @@ def bedroom_plan():
             "walls": [box("bed_wall_left", -3.0, -2.83, F, 4.1, -7.0, -3.03), box("bed_wall_right", 2.83, 3.0, F, 4.1, -7.0, -3.03),
                       box("bed_wall_back", -3.0, 3.0, F, top, -7.0, -6.83),
                       box("bed_wall_front_left", -3.0, -0.45, F, top, -3.03, -2.8), box("bed_wall_front_right", 0.45, 3.0, F, top, -3.03, -2.8),
-                      box("eave_left", -2.83, -1.75, 4.2, top, -6.83, -3.03), box("eave_right", 1.75, 2.83, 4.2, top, -6.83, -3.03)],
+                      box("eave_left", -2.83, -1.5, 4.2, top, -6.83, -3.03), box("eave_right", 1.5, 2.83, 4.2, top, -6.83, -3.03)],
             "furniture": [], "lamps": [], "sit": [],
             "openings": [box("main_back_gable", -0.45, 0.45, F, 4.75, -3.03, -2.8)],
             "plugs": [box("CabinPlugLoft", -0.45, 0.45, F, 4.75, -3.03, -2.8)],

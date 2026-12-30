@@ -110,7 +110,7 @@ def lantern_post(m, name, x, z, fine, bev, side=1):
             m.box(lx + dx - 0.009, lx + dx + 0.009, ly - 0.01, ly + 0.18, z + dz - 0.009, z + dz + 0.009, METAL, 0)
     for y0, y1, r0, r1 in ((ly - 0.04, ly - 0.01, 0.07, 0.10), (ly + 0.18, ly + 0.27, 0.13, 0.02)):
         m.lathe((lx, y0, z), [(r0, 0.0), (r1, y1 - y0)], METAL, 4, turn=math.pi / 4)
-    block(name, [x - 0.09, x + 0.09, D, D + 1.8, z - 0.09, z + 0.09])
+    block(name, [min(x - 0.09, lx - 0.09), max(x + 0.09, lx + 0.09), D, D + 1.8, z - 0.09, z + 0.09])
     lamp(name, (lx, ly + 0.08, z), (x, D + 1.1, z))
 
 
@@ -249,9 +249,7 @@ def ladder(m, x, z, side, fine, bev):
     """Down the side into the water; `side` is which way is off the pier."""
     for dz in (-0.24, 0.24):
         m.beam((x + side * 0.20, -1.15, z + dz), (x + side * 0.05, D + 0.05, z + dz), 0.07, 0.09, FRAME, bev)
-        m.beam((x + side * 0.05, D, z + dz), (x + side * 0.02, D + 0.68, z + dz), 0.05, 0.05, METAL, bev)
-        m.beam((x + side * 0.02, D + 0.68, z + dz), (x - side * 0.28, D + 0.62, z + dz), 0.05, 0.05, METAL, bev)
-        m.beam((x - side * 0.28, D + 0.62, z + dz), (x - side * 0.30, D, z + dz), 0.05, 0.05, METAL, bev)
+        log(m, x + side * 0.05, z + dz, D - 0.3, D + 0.62 + rng.uniform(-0.04, 0.06), 0.055, BEAM, 5, knots=fine)
     for i in range(6):
         y = D - 0.14 - i * 0.26
         px = x + side * (0.05 + 0.15 * (D + 0.05 - y) / (D + 1.2))
@@ -280,8 +278,8 @@ def step2(m, fine, bev):
     piles(m, (-2.15, 0.1, 2.35), (10.6, 12.0, 13.35), fine, bev)
     rail(m, "rail_left", [(-2.33, 13.45), (-2.33, 11.9), (-2.33, 10.45), (-0.85, 10.45)], fine, bev)
     rail(m, "rail_walk", [(1.05, 8.6), (1.05, 10.45), (2.53, 10.45)], fine, bev)
-    lantern_post(m, "lantern_left", -2.33, 13.45, fine, bev, 1)
-    lantern_post(m, "lantern_right", 2.53, 13.45, fine, bev, -1)
+    lantern_post(m, "lantern_left", -2.33, 13.45, fine, bev, -1)
+    lantern_post(m, "lantern_right", 2.53, 13.45, fine, bev, 1)
     lantern_post(m, "lantern_walk", -0.85, 8.5, fine, bev, -1)
     rod_rack(m, 2.25, 10.95, 12.55, fine, bev)
     bench(m, "bench", -1.75, 11.7, math.pi / 2, fine, bev)
@@ -303,6 +301,8 @@ def canopy(m, fine, bev):
     for x, y in ((x0, 2.30), (x1, 1.99)):
         m.beam((x, D + y, z0 - 0.15), (x, D + y, z1 + 0.15), 0.09, 0.10, BEAM, bev)
     top = lambda x: D + 2.37 - 0.146 * (x - x0)
+    under = {(i, j, k): (x, top(x) - 0.085 + j * 0.085, z) for i, x in enumerate((x0 - 0.22, x1 + 0.22)) for j in (0, 1) for k, z in enumerate((z0 - 0.2, z1 + 0.2))}
+    m.hexa(under, BEAM, bev)
     rows, n = 5, 10 if fine else 1
     wid = (x1 - x0 + 0.5) / rows
     for r in range(rows):
@@ -312,7 +312,7 @@ def canopy(m, fine, bev):
             za = z0 - 0.25 + i * span
             drop = rng.uniform(-0.05, 0.09) if fine else 0
             c = shade((0.035, 0.050, 0.085), 0.3 if fine else 0)
-            lift = 0.045
+            lift = 0.06
             pts = [(a, top(a) + lift * 0.2, za + 0.006), (a, top(a) + lift * 0.2, za + span - 0.006),
                    (a + wid + 0.05 + drop, top(a + wid + drop) + lift, za + span - 0.01),
                    (a + wid + 0.12 + drop, top(a + wid + drop) + lift, za + span / 2),
@@ -347,6 +347,7 @@ def hammock(m, fine):
         for p in row:
             m.beam(p, knot, 0.008, 0.008, ROPE, 0.0)
         cord(m, knot, (-2.86, D + 1.55, z_post), 0.03, 0.012, ROPE, 3 if fine else 1)
+    block("hammock", [cx - 0.45, cx + 0.45, D + 0.5, D + 1.2, za, zb])
     pillow = (cx, D + 0.74, za + 0.42)
     m.pillow(pillow, (0.42, 0.13, 0.28), BLUE, tilt=-0.3, n=3 if fine else 2)
 
@@ -426,11 +427,11 @@ def step3(m, fine, bev):
     crate(m, 1.55, 10.05, D, 0.55, 0.12, fine, bev)
     crate(m, 2.12, 10.0, D, 0.42, -0.3, fine, bev, "crate_small")
     crate(m, 1.6, 10.05, D + 0.55, 0.36, 0.5, fine, bev, "crate_top")
-    lantern_post(m, "lantern_entry", -0.98, 9.6, fine, bev, 1)
+    lantern_post(m, "lantern_entry", -0.98, 9.6, fine, bev, -1)
     m.begin()
     for i in range(3):
         fishing_rod(m, 2.75 - i * 0.02, 12.35 + i * 0.12, 0.3, 0.05 * i, fine)
-    net(m, (3.02, D + 1.55, 10.05), (3.02, D + 1.45, 12.15), 0.75, fine, 0.3, 9, 4)
+    net(m, (3.24, D + 0.04, 9.9), (3.24, D + 0.04, 12.3), 0.8, fine, 0.04, 9, 4)
     bucket(m, 2.35, 13.0, fine)
     buoy(m, -3.0 - 0.0, 8.6, (-2.98, D + 0.4, 9.6), fine)
 
