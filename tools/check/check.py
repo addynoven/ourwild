@@ -3,6 +3,7 @@
 The assemblies and their references come from the .asmdef files, so a new one needs no change here.
 Unity's own DLLs come from the Editor, package DLLs from the main folder's Library.
 """
+import fcntl
 import glob
 import json
 import os
@@ -149,7 +150,22 @@ def run_tests(done, refs, nunit, work):
     return ran.returncode
 
 
+def turn():
+    """Wait for one of two places: many workers check at once and this PC must stay cool."""
+    os.makedirs("/storage/tmp-wildbrush", exist_ok=True)
+    while True:
+        for n in (1, 2):
+            place = open(f"/storage/tmp-wildbrush/check-slot-{n}", "w")
+            try:
+                fcntl.flock(place, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return place
+            except OSError:
+                place.close()
+        time.sleep(1)
+
+
 def main():
+    place = turn()  # kept open until the end
     os.environ.update(DOTNET_PROCESSOR_COUNT="1", DOTNET_gcServer="0", DOTNET_CLI_TELEMETRY_OPTOUT="1",
                       DOTNET_ROOT=SDK)
     main_root = main_folder()
