@@ -248,10 +248,7 @@ def legs(b, s, lod):
             # three claws with the web cut in between
             v, fs, _ = kit.bridge(rings, P(ff - .008, fz, x), P(ff + toe * 0.82, .002, x))
             b.add(v, fs, lin("e06a10"), bone)
-            spread = (-0.55, 0.0, 0.55)
-        else:
-            spread = (-0.55, 0.0, 0.55)
-        for a in spread:
+        for a in (-0.55, 0.0, 0.55):
             long = toe * (1.0 if a == 0 else 0.85) * (1.12 if l["web"] else 1)
             end = P(ff + long * math.cos(a), r * 0.2 if not l["web"] else .002, x + long * math.sin(a))
             mid = ankle.lerp(end, 0.55) + Z * r * 0.5
@@ -283,8 +280,6 @@ def build_mesh(name, lod):
             if normal.x * sign < 0:
                 normal = -normal
             kit.eye(b, hit, normal, r, lin(iris), "Head", sides=10 if lod == 0 else 5)
-            if name == "Duck" and lod == 0:
-                continue
     beak(b, s["beak"], lod)
     if name == "Owl":
         owl_face(b, lod)
@@ -370,9 +365,10 @@ def wing_pose(s, rig_bones, lod_list, u, flap, tip_flap, pitch):
     """Where every feather goes when the wing is u open (0 folded, 1 spread)."""
     out = {}
     mid = body_centre(s)
-    unpitch = kit.rot_about(mid, X, -pitch)
     for sign, side in ((1, "L"), (-1, "R")):
         sh = shoulder(s, sign)
+        # the shoulder rides on the pitched body; the spread wing itself stays level
+        ride = Matrix.Translation((kit.rot_about(mid, X, pitch) @ sh - sh) * u)
         for fname, kind, root, tip, width, layer, at, angle, length, wide in lod_list:
             bone = f"{fname}.{side}"
             of = rig_bones[bone][1].copy()
@@ -394,7 +390,7 @@ def wing_pose(s, rig_bones, lod_list, u, flap, tip_flap, pitch):
                 wrist = sh + Vector((sign * s["arm"] * 0.92, 0, 0))
                 m = kit.rot_about(wrist, Y, -sign * tip_flap * u) @ m
             m = kit.rot_about(sh, Y, -sign * flap * u) @ m
-            out[bone] = unpitch.copy().lerp(Matrix.Identity(4), 1 - u) @ m if False else kit.rot_about(mid, X, -pitch * u) @ m
+            out[bone] = kit.rot_about(mid, X, -pitch * u) @ ride @ m
     return out
 
 
@@ -408,7 +404,7 @@ def motions(name, s, bones):
 
     def pose(u=0.0, flap=0.0, tip=0.0, lift=0.0, pitch=0.0, head=(0.0, 0.0, 0.0), legs=(0.0, 0.0), tail=0.0,
              fan=None, roll=0.0, forward=0.0):
-        out = wing_pose(s, bones, feathers, u, flap, tip, pitch / u if u > 0.001 else 0) if u > 0.001 else {}
+        out = wing_pose(s, bones, feathers, u, flap, tip, pitch) if u > 0.001 else {}
         body = Matrix.Translation(Vector((0, -forward, lift))) @ kit.rot_about(mid, X, pitch) @ kit.rot_about(mid, Y, roll)
         out["Body"] = body
         yaw, nod, tilt = head
@@ -418,8 +414,8 @@ def motions(name, s, bones):
         root = bones["Tail"][1]
         out["Tail"] = kit.rot_about(root, X, tail)
         spread = s["tail"]["spread"] * (u if fan is None else fan)
-        out["Tail.L"] = kit.rot_about(root, X, tail) @ kit.rot_about(root, Z, spread)
-        out["Tail.R"] = kit.rot_about(root, X, tail) @ kit.rot_about(root, Z, -spread)
+        out["Tail.L"] = kit.rot_about(root, X, tail) @ kit.rot_about(root, Z, -spread)
+        out["Tail.R"] = kit.rot_about(root, X, tail) @ kit.rot_about(root, Z, spread)
         return out
 
     def pulse(t, at, width):
