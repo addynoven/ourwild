@@ -5,12 +5,12 @@ namespace Wildbrush.Explore
     /// <summary>
     /// One thing in the hand. How it lies in the fist is taken once, from the pose in which it is held at rest;
     /// from then on it goes with the fist, so a blade follows its swing and a mug tilts when one drinks.
+    /// The origin of every model is where the fist holds it.
     /// </summary>
     internal sealed class HeldThing
     {
-        /// <summary>The far end of the rod's line lies past its tip: the tip as a share of the whole.</summary>
-        private const float RodTip = .842f;
-        private const float RodGrip = .08f, HaftGrip = .2f;
+        /// <summary>Degrees from straight ahead to where the fingers round a mug's handle point: there is the cup.</summary>
+        private const float CupYaw = -46f;
 
         private readonly Transform holder;
         private readonly Bounds size;
@@ -73,7 +73,12 @@ namespace Wildbrush.Explore
 
         private Quaternion AtRest(Vector3 up, Quaternion eye)
         {
-            if (how == Carry.Upright) return Quaternion.Euler(0f, eye.eulerAngles.y + 90f, 0f);
+            if (how == Carry.Upright)
+            {
+                // What is wider to one side of the fist, as a cup beside its handle, points along the fingers.
+                Vector3 wide = Mathf.Abs(along.y) > .5f ? side : along;
+                return Quaternion.Euler(0f, eye.eulerAngles.y + CupYaw, 0f) * Quaternion.Inverse(Quaternion.LookRotation(wide, Vector3.up));
+            }
             Vector3 face = eye * (how == Carry.Haft ? new Vector3(.15f, -.35f, .9f) : Vector3.down);
             return Quaternion.LookRotation(Vector3.ProjectOnPlane(face, up), up) * Quaternion.Inverse(Quaternion.LookRotation(side, along));
         }
@@ -86,22 +91,18 @@ namespace Wildbrush.Explore
             Quaternion lies = turn * inFist;
             switch (how)
             {
-                case Carry.Haft:
-                case Carry.Rod:
-                    holder.SetPositionAndRotation(fist - lies * along * (butt + length * (how == Carry.Rod ? RodGrip : HaftGrip)), lies);
-                    break;
-                case Carry.Upright:
-                    holder.SetPositionAndRotation(fist - lies * size.center, lies);
-                    break;
                 case Carry.Hang:
                     lies = Quaternion.Euler(0f, eye.eulerAngles.y, 0f) * Quaternion.Euler(swing.x, 0f, swing.y);
-                    holder.SetPositionAndRotation(fist - lies * Vector3.up * size.max.y, lies);
+                    holder.SetPositionAndRotation(fist, lies);
                     break;
-                default:
+                case Carry.Sheet:
                     Vector3 middle = (fist + other) * .5f + eye.up * .06f;
                     Vector3 face = (eye.position - middle).normalized;
                     lies = Quaternion.LookRotation(Vector3.ProjectOnPlane(eye.up, face), face);
                     holder.SetPositionAndRotation(middle - lies * size.center, lies);
+                    break;
+                default:
+                    holder.SetPositionAndRotation(fist, lies);
                     break;
             }
         }
@@ -114,9 +115,9 @@ namespace Wildbrush.Explore
         {
             get
             {
-                float share = how == Carry.Rod ? RodTip : 1f;
+                // The rod is bowed by its own weight: its tip is as far down as its bounds go.
                 Vector3 bent = size.center - along * Vector3.Dot(size.center, along);
-                return holder.TransformPoint(along * (butt + length * share) + (how == Carry.Rod ? bent * 1.4f : Vector3.zero));
+                return holder.TransformPoint(along * (butt + length) + (how == Carry.Rod ? bent * 2f : Vector3.zero));
             }
         }
     }
