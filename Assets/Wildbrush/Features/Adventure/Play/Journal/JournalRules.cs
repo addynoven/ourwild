@@ -113,7 +113,9 @@ namespace Wildbrush.Adventure.Play
             return string.IsNullOrEmpty(own) ? PlaceName(world.Spots[index].Type) : own;
         }
 
-        private static bool Seen(AdventureState state, int spot) => state.Known.Contains("been_" + spot) || state.Find("place_" + spot) != null;
+        /// <summary>Been there, or looked down on it from the mended tower.</summary>
+        private static bool Seen(AdventureState state, int spot) =>
+            state.Known.Contains("been_" + spot) || state.Known.Contains("seen_" + spot) || state.Find("place_" + spot) != null;
 
         /// <summary>All drawings of the book, chapter by chapter.</summary>
         public static List<Sketch> Pages(AdventureState state, WorldData world = null)
