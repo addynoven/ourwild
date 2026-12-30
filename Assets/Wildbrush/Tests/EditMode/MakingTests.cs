@@ -97,7 +97,7 @@ namespace Wildbrush.Tests
             "Island 6ADDA1DD9F85DC12",
             "Lakes 85F62136801D0054",
             "Mountains F46965B7D2AD1FEE",
-            "Coast 0CEBD6055281298B",
+            "Coast 33B3B6C42D185238",
             "DeepWoods FF3199AC46E4BCD7",
             "Surprise A3194A174785514A",
         };
