@@ -57,7 +57,7 @@ BIRDS = {
         rows=[(-.235, .192, .022, .008), (-.19, .172, .062, .038), (-.10, .148, .100, .082), (0, .142, .115, .092),
               (.08, .155, .096, .090), (.13, .195, .056, .062), (.142, .245, .030, .034), (.148, .285, .036, .037),
               (.168, .318, .042, .043), (.198, .318, .034, .035), (.218, .308, .022, .023)],
-        sides=20, steps=3, colour=duck_body, neck=(.14, .25), neck_axis=(0, 1), neck_soft=.05,
+        sides=18, steps=3, colour=duck_body, neck=(.14, .25), neck_axis=(0, 1), neck_soft=.05,
         eye=(.182, .328, .0085, "7a4a12"), beak="duck",
         shoulder=(.065, .205), arm=.19, chord=.11, flight=dict(sec=.14, prim=.23, wsec=.062, wprim=.048),
         folded=dict(arm=((.09, .208), (-.075, .185), .115), sec=((.04, .19), (-.14, .17), .06),
@@ -70,7 +70,7 @@ BIRDS = {
         rows=[(-.070, .078, .022, .014), (-.050, .112, .062, .052), (-.016, .155, .092, .082), (0, .210, .100, .090),
               (0, .258, .084, .076), (0, .300, .090, .082), (.002, .342, .096, .088), (0, .385, .076, .068),
               (-.004, .408, .040, .032)],
-        sides=20, steps=3, colour=owl_body, neck=(0, .26), neck_axis=(1, 0), neck_soft=.05,
+        sides=18, steps=3, colour=owl_body, neck=(0, .26), neck_axis=(1, 0), neck_soft=.05,
         eye=None, beak="owl",
         shoulder=(-.01, .238), arm=.19, chord=.13, flight=dict(sec=.165, prim=.25, wsec=.075, wprim=.058),
         folded=dict(arm=((.01, .255), (-.040, .135), .095), sec=((-.02, .225), (-.078, .095), .062),
@@ -100,7 +100,7 @@ def feather_list(s, lod):
     out = []
     a0, a1, aw = fo["arm"]
     out.append(("Wing", "arm", a0, a1, aw, 3.0, (-0.012 * arm / .19, chord * 0.30), 90, arm * 1.08, chord * 0.85))
-    for kind, count in (("sec", 4 if lod == 0 else 2), ("prim", 5 if lod == 0 else 3)):
+    for kind, count in (("sec", 4), ("prim", 5)):
         r, t, w = fo[kind]
         for i in range(count):
             u = i / (count - 1)
@@ -108,26 +108,30 @@ def feather_list(s, lod):
             drop = (u - 0.5) * w * 0.85
             root = (r[0] + drop * 0.2, r[1] - drop)
             tip = (t[0] + abs(u - (1 if kind == "prim" else 0.5)) * (r[0] - t[0]) * 0.18, t[1] - drop * 0.7)
-            wide = 1.0 if lod == 0 else 1.7
             if kind == "sec":
                 at = (arm * (0.08 + 0.80 * u), chord * 0.42)
-                angle, length, width = 3 + 18 * u, fl["sec"], fl["wsec"] * wide
+                angle, length, width = 3 + 18 * u, fl["sec"], fl["wsec"]
                 layer = 2.0 - u * 0.5
             else:
                 at = (arm * (0.90 + 0.14 * u), chord * (0.42 - 0.30 * u))
                 angle, length = 26 + 62 * u, fl["prim"] * (0.82 + 0.18 * math.sin(math.pi * (0.2 + 0.7 * u)))
-                width = fl["wprim"] * wide
+                width = fl["wprim"]
                 layer = 1.2 - u * 0.8
             out.append((f"{kind}{i}", kind, root, tip, w, layer, at, angle, length, width))
+    if lod:  # the same bones as up close: fewer, wider feathers
+        out = [(*f[:4], f[4] * 1.8, *f[5:9], f[9] * 1.8) if f[1] != "arm" else f
+               for f in out if f[0] in ("Wing", "sec1", "prim1", "prim3")]
     return out
 
 
-def blade(b, root, tip, width, thick, normal, colour, tipcolour, weight, lod, conform=None):
+def blade(b, root, tip, width, thick, normal, colour, tipcolour, weight, lod, conform=None, fine=False):
     """A closed feather: root to jagged tip. Blender points; normal is the outer face."""
     d = tip - root
     n = (normal - d.normalized() * normal.dot(d.normalized())).normalized()
     side = n.cross(d.normalized())
     plan = [(0, .30, .30), (.30, .52, .48), (.66, .46, .36), (.76, .50, .46)] if lod == 0 else [(0, .35, .35), (.7, .5, .45)]
+    if fine and lod == 0:  # wide coverts bend round the body in more steps
+        plan = [plan[0], (.15, .42, .40), plan[1], (.48, .50, .43), plan[2], plan[3]]
     rings = []
     for t, up, down in plan:
         c = root + d * t
@@ -188,7 +192,7 @@ def beak(b, kind, lod):
 def owl_face(b, lod):
     sides = 20 if lod == 0 else 8
     # (radius across, radius up, forward) of the dish, from its hidden back to the middle of the face
-    plan = [(.066, .062, .050), (.083, .076, .082), (.075, .069, .100), (.064, .059, .093), (.032, .030, .096)]
+    plan = [(.087, .080, .020), (.077, .071, .080), (.068, .063, .097), (.058, .054, .092), (.030, .028, .096)]
     if lod:
         plan = [plan[0], plan[2], plan[3]]
     rings = []
@@ -222,9 +226,9 @@ def owl_face(b, lod):
         tv, tf = kit.tube(pts, [.024, .013, .003], 5 if lod == 0 else 3)
         b.add(tv, tf, lambda c, i: lin("3e2410" if c.z > 0.425 else "8a5a2c"), "Head")
         # a pale brow running into the tuft
-        brow = [P(.096, .356, sign * .006), P(.096, .388, sign * .034), P(.07, .400, sign * .062)]
+        brow = [P(.097, .354, sign * .005), P(.098, .377, sign * .028), P(.084, .386, sign * .051)]
         if lod == 0:
-            tv, tf = kit.tube(brow, [.004, .007, .004], 4)
+            tv, tf = kit.tube(brow, [.003, .0055, .0025], 4)
             b.add(tv, tf, lin("edd8b2"), "Head")
 
 
@@ -248,7 +252,7 @@ def legs(b, s, lod):
             # three claws with the web cut in between
             v, fs, _ = kit.bridge(rings, P(ff - .008, fz, x), P(ff + toe * 0.82, .002, x))
             b.add(v, fs, lin("e06a10"), bone)
-        for a in (-0.55, 0.0, 0.55):
+        for a in (-0.55, 0.0, 0.55) if lod == 0 else (() if l["web"] else (0.0,)):
             long = toe * (1.0 if a == 0 else 0.85) * (1.12 if l["web"] else 1)
             end = P(ff + long * math.cos(a), r * 0.2 if not l["web"] else .002, x + long * math.sin(a))
             mid = ankle.lerp(end, 0.55) + Z * r * 0.5
@@ -299,7 +303,7 @@ def build_mesh(name, lod):
     for sign, side in ((1, "L"), (-1, "R")):
         for fname, kind, root, tip, width, layer, *_ in feather_list(s, lod):
             bone = f"{fname}.{side}"
-            lift = (0.0012 + layer * 0.0026) * size
+            lift = (0.0012 + layer * 0.0048) * size
 
             def conform(p, i, lift=lift, sign=sign):
                 extra = (0.0024, 0.0042, 0.0024, 0.0004)[i] * size
@@ -309,7 +313,7 @@ def build_mesh(name, lod):
             tipc = mark if (kind == "sec" or (kind == "arm" and name != "Duck")) else None
             if name == "Owl" and kind == "prim" and int(fname[-1]) % 2 == 0:
                 colour = "7a4e26"
-            blade(b, P(*root), P(*tip), width, 0.0026 * size, X * sign, colour, tipc, bone, lod, conform)
+            blade(b, P(*root), P(*tip), width, 0.0026 * size, X * sign, colour, tipc, bone, lod, conform, kind == "arm")
 
     t = s["tail"]
     for i, bone in ((0, "Tail"), (1, "Tail.L"), (-1, "Tail.R")):
@@ -317,7 +321,9 @@ def build_mesh(name, lod):
         tip = root.lerp(tip, 1.0 - 0.06 * abs(i))
         root.z -= abs(i) * t["width"] * 0.06
         tip.z -= abs(i) * t["width"] * 0.10
-        blade(b, root, tip, t["width"] * 0.72, t["width"] * 0.07, Z, t["colour"],
+        if lod and i:
+            continue
+        blade(b, root, tip, t["width"] * (1.5 if lod else 0.72), t["width"] * 0.12, Z, t["colour"],
               None if name == "Duck" else "3c2a18", bone, lod)
     if name == "Duck" and lod == 0:
         for dx in (-.008, .008):
@@ -482,7 +488,7 @@ def build_all(out, start):
 
         studio = kit.Studio()
         lod0 = meshes[0]
-        length = {"Duck": 0.62, "Owl": 0.56, "Songbird": 0.17}[name]
+        length = {"Duck": 0.62, "Owl": 0.82, "Songbird": 0.17}[name]
         mid = P(0, {"Duck": 0.19, "Owl": 0.23, "Songbird": 0.072}[name])
         side = mid + Vector((3, 0, 0))
         near = mid + Vector((0.75, -0.62, 0.28)).normalized() * 2.0 * length

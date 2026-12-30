@@ -173,7 +173,7 @@ def body(b, name, s, L, lod, weight):
             col = s["belly"]
         colours.append(tuple(x * (0.35 if seam else 1.0) for x in lin(col)))
 
-    spots = {"FishPike": ("d6dc8a", 44, 0.6), "FishTrout": ("d4230f", 34, 0.7), "FishChar": ("f0b9a0", 24, 0.55)}
+    spots = {"FishPike": ("d6dc8a", 36, 0.64), "FishTrout": ("d4230f", 34, 0.7), "FishChar": ("f0b9a0", 24, 0.55)}
     if lod == 0 and name in spots:
         verts, faces, colours = add_spots(verts, faces, tags, colours, sides, L, *spots[name], name)
     b.add(verts, faces, colours, weight)

@@ -182,6 +182,12 @@ def eye(builder, centre, normal, radius, iris, weight, sides=10):
     if b.z < 0:
         b = -b
     front = a if a.y < 0 else -a
+    if sides <= 5:  # far away: a dark bead is enough
+        r = radius * 1.2
+        builder.add([centre + a * r, centre + b * r, centre - a * r, centre - b * r, centre + n * r * 0.5, centre - n * r],
+                    [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (1, 0, 5), (2, 1, 5), (3, 2, 5), (0, 3, 5)],
+                    lin("140e0c"), weight)
+        return
 
     def ring(r, h):
         return [centre + n * h + (a * math.cos(t) + b * math.sin(t)) * r
