@@ -5,7 +5,7 @@ namespace Wildbrush.Adventure.Play
     // Dead wood under the axe, boulders under the pick: one press, three strokes, and it lies there.
     public sealed partial class Gathering
     {
-        private const int Strokes = 3;
+        private const int Strokes = 3, StrongStrokes = 2;
         /// <summary>Without hands a stroke takes this long; with hands one waits at most so long for them.</summary>
         private const float StrokeTime = .55f, Patience = 3f, TooFar = 4.5f;
 
@@ -81,7 +81,8 @@ namespace Wildbrush.Adventure.Play
             back.y = 0f;
             chips.Burst(one.By == GrownBy.Axe ? ChipKind.Wood : ChipKind.Stone, at, back.normalized, feet.y, 9);
             view.Shake(one);
-            if (++one.Hits < Strokes) return;
+            // A strong meal saves a stroke.
+            if (++one.Hits < (Play.Kind("strong") > 0f ? StrongStrokes : Strokes)) return;
             one.Hits = 0;
             work = null;
             Give(one, at, back.normalized);
@@ -93,9 +94,11 @@ namespace Wildbrush.Adventure.Play
             picks.Take(one.Key, Play.State.Day);
             one.Used++;
             Vector3 aside = Vector3.Cross(Vector3.up, back);
-            for (int i = 0; i < one.Count; i++)
+            // A finer axe or pick brings more.
+            int pieces = Mathf.Max(1, Mathf.FloorToInt(one.Count * Perks.Yield(Play.State, one.Item) + (float)Play.Random.NextDouble()));
+            for (int i = 0; i < pieces; i++)
             {
-                Vector3 to = at + back * (.55f + .12f * (i % 2)) + aside * ((i - (one.Count - 1) / 2f) * .5f);
+                Vector3 to = at + back * (.55f + .12f * (i % 2)) + aside * ((i - (pieces - 1) / 2f) * .5f);
                 Drop(one.Item, 1, to, at + Vector3.up * .25f);
             }
             if (one.Used < one.Times) view.Shake(one);

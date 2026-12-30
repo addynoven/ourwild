@@ -74,9 +74,11 @@ namespace Wildbrush.Tests
                 {
                     var home = Around(world, cabin.X, cabin.Z, Growth.HomeReach, rain);
                     Assert.GreaterOrEqual(Sum(home, "stick"), 10, "sticks " + seed);
-                    Assert.GreaterOrEqual(Sum(home, "stone"), 6, "stones " + seed);
+                    Assert.GreaterOrEqual(Sum(home, "reed"), 6, "reeds for a rod " + seed);
+                    // All the first card asks for, one player alone, whatever the card costs.
+                    foreach (Need need in Book.Card("kitchen_1").Needs)
+                        Assert.GreaterOrEqual(Sum(home, need.Item) + Sum(home, need.Item, GrownBy.Axe), need.Count, need.Item + " for the first card " + seed);
                     Assert.GreaterOrEqual(Sum(home, "berry_red"), 6, "berries " + seed);
-                    Assert.GreaterOrEqual(Sum(home, "wood", GrownBy.Axe), 12, "dead wood " + seed);
                     Assert.IsTrue(home.Exists(h => h.thing.Item.StartsWith("mush_")), "a mushroom " + seed);
                 }
             }

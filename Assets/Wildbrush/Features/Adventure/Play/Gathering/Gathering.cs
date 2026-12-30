@@ -15,7 +15,7 @@ namespace Wildbrush.Adventure.Play
     {
         private const byte Version = 1;
         private const int MostDrops = 5000;
-        private const float LookEvery = .1f;
+        private const float LookEvery = .1f, GlintReach = 28f;
         /// <summary>This one hint was given (State.Numbers).</summary>
         private const string DeadOnly = "gather.deadwood";
 
@@ -24,6 +24,7 @@ namespace Wildbrush.Adventure.Play
         private readonly GatherNotes notes = new GatherNotes();
         private readonly GatherSolids solids = new GatherSolids();
         private readonly List<Plant> living = new List<Plant>();
+        private readonly List<Lying> glinting = new List<Lying>();
         private GatherView view;
         private GatherChips chips;
         private Func<Vector3, float, float> aim;
@@ -47,6 +48,7 @@ namespace Wildbrush.Adventure.Play
         {
             looked = null;
             work = null;
+            glinting.Clear();
             view.Day = Play.State.Day;
             view.Rain = Growth.LastRain(Play.World.Seed, view.Day, Play.State.Number("rain"));
             picks.Tidy(view.Day);
@@ -68,7 +70,17 @@ namespace Wildbrush.Adventure.Play
             chips.Tick(step);
             if (looked != null && work == null && looked.By == GrownBy.Hand)
                 chips.Glint(looked.Point(feet) + Vector3.up * .05f, Play.Walker.Eye, looked.Look, now);
+            Glints();
             notes.Tick(step);
+        }
+
+        /// <summary>After a meal that is good for the eyes, berries and mushrooms glint from afar.</summary>
+        private void Glints()
+        {
+            Vector3 eye = Play.Walker.Eye;
+            foreach (Lying one in glinting)
+                if (one != looked && one.Shown && !one.Empty)
+                    chips.Glint(one.At + Vector3.up * Mathf.Min(.8f, one.High), eye, 1f + Vector3.Distance(eye, one.At) * .12f, now + one.At.x * .37f + one.At.z * .61f);
         }
 
         private Vector3 Hand() => Play.Walker.Eye + Play.Camera.transform.rotation * new Vector3(.18f, -.38f, .45f);
@@ -83,6 +95,8 @@ namespace Wildbrush.Adventure.Play
                 if (looked != null) view.Look(looked, true);
             }
             view.Solids(feet, solids.Near);
+            glinting.Clear();
+            if (Play.Kind("eyes") > 0f) view.Eatable(feet, GlintReach, glinting);
             if (looked == null) LivingTree(feet);
         }
 
@@ -172,13 +186,14 @@ namespace Wildbrush.Adventure.Play
         {
             if (one.Empty) return;
             Vector3 at = one.Point(Play.Walker.Position);
-            int got = Play.Gain(one.Item, one.Count, at);
+            // What grew here may bring more with better tools; what was put down is what it is.
+            int got = one.Drop != null ? Play.Gain(one.Item, one.Count, at) : Play.Gather(one.Item, one.Count, at);
             if (got <= 0)
             {
                 view.Shake(one, .6f);
                 return;
             }
-            int left = one.Count - got;
+            int left = Mathf.Max(0, one.Count - got);
             if (one.Drop != null && left > 0)
             {
                 one.Count = one.Drop.Count = left;

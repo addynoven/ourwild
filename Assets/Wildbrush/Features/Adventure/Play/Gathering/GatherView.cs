@@ -343,6 +343,21 @@ namespace Wildbrush.Adventure.Play
                             into.Add(one);
         }
 
+        /// <summary>Berries and mushrooms within this far.</summary>
+        public void Eatable(Vector3 feet, float within, List<Lying> into)
+        {
+            foreach (Patch patch in order)
+            {
+                if (Flat(patch.Cell, feet) > within + Growth.CellSize) continue;
+                foreach (Lying one in patch.All)
+                {
+                    if (one.Empty || one.Drop != null || !one.Shown || Flat(one.At, feet) > within) continue;
+                    ItemKind kind = Items.Of(one.Item).Kind;
+                    if (kind == ItemKind.Food || kind == ItemKind.Mushroom) into.Add(one);
+                }
+            }
+        }
+
         public void Look(Lying one, bool on)
         {
             one.Looked = on;

@@ -47,6 +47,7 @@ namespace Wildbrush.Adventure.Play
             Slot.Stone, Slot.Stone, Slot.Stone, Slot.Stone, Slot.Stone, Slot.Stone, Slot.Stone, Slot.Stone,
             Slot.RedBerry, Slot.RedBerry, Slot.RedBerry,
             Slot.Chanterelle, Slot.Bolete,
+            Slot.Clay, Slot.Clay, Slot.Clay, Slot.Reed, Slot.Reed, Slot.Reed,
             Slot.DeadWood, Slot.DeadWood, Slot.DeadWood
         };
 
@@ -391,11 +392,15 @@ namespace Wildbrush.Adventure.Play
                 Grown one = Make(slot, ref roll);
                 // The last of the dead wood is a whole tree, the others are logs one can clear at once.
                 if (large) SetWood(ref one, i == HomeThings.Length - 1);
+                if (slot == Slot.Stone) one.Count = 2;
                 float inner = Math.Max(9.5f, cabin.Radius) + (large ? 5f : 1.5f);
-                for (int t = 0; t < 400; t++)
+                // Clay and reeds look for the water a good while before they take any other ground.
+                bool water = slot == Slot.Clay || slot == Slot.Reed;
+                const int tries = 900, forWater = 700;
+                for (int t = 0; t < tries; t++)
                 {
                     // Further out the longer it takes, never beyond what "home" means.
-                    float far = inner + (HomeReach - 6f - inner) * Math.Min(1f, (float)Math.Sqrt(roll.Next()) * (.3f + t / 200f));
+                    float far = inner + (HomeReach - 6f - inner) * Math.Min(1f, (float)Math.Sqrt(roll.Next()) * (.3f + t / (water ? 400f : 200f)));
                     double way = roll.Next() * Math.PI * 2;
                     float x = cabin.X + (float)Math.Sin(way) * far, z = cabin.Z + (float)Math.Cos(way) * far;
                     int cx = CellOf(x), cz = CellOf(z);
@@ -409,11 +414,12 @@ namespace Wildbrush.Adventure.Play
                     }
                     else
                     {
-                        if (!Lies(x, z, .15f, close, out float y)) continue;
+                        bool ashore = water && t < forWater;
+                        if (!Lies(x, z, !ashore ? .15f : slot == Slot.Reed ? -.5f : .03f, close, out float y) || (ashore && !Suits(slot, x, z, y))) continue;
                         one.X = x;
                         one.Y = y;
                         one.Z = z;
-                        one.Yaw = roll.Next() * 360f;
+                        one.Yaw = slot == Slot.Clay ? ToWater(x, z) : roll.Next() * 360f;
                     }
                     one.Number = number;
                     if (!Put(all, one, large ? 8f : 2.2f)) continue;
