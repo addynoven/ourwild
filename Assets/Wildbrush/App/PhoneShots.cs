@@ -48,7 +48,7 @@ namespace Wildbrush.App
             Stroke(Tool.Sea, 30f, 75, -150, 62, -60, 48, -10, 46, 40, 30, 90, 10, 140);
             Stroke(Tool.Sea, 30f, 110, -100, 100, 0, 90, 60, 70, 110, 45, 150);
             Stroke(Tool.Sea, 30f, 140, -60, 140, 40, 110, 110);
-            studio.Draw(Tool.Place(ThingKind.Cabin), 8f, new Vector2(-12f, -22f), true);
+            studio.Draw(Tool.Cabin, 8f, new Vector2(-12f, -22f), true);
             studio.Lift();
             Stroke(Tool.Forest, 14f, -44, -30, -50, 20, -34, 50);
             Stroke(Tool.Meadow, 10f, -6, -28, -4, -6, -10, 30);
