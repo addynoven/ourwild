@@ -106,6 +106,7 @@ Shader "Wildbrush/Tree"
                     // The moon's edge down one side of the trunk and on the top of the crown.
                     c += (c + .04) * _LookMoon.rgb * (smoothstep(.5, .1, i.uv.x) + smoothstep(.5, 1., i.uv.y)) * 1.5;
                     // A fire near by warms the trunk.
+                    c = WetOver(c, i.w, float3(0, 0, 0));
                     c += Firelight(c, i.w, float3(0, 0, 0));
                 }
                 else

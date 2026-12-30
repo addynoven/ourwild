@@ -30,7 +30,7 @@ Shader "Wildbrush/SeasonWeather"
                 float3 season = SeasonWeights(), eye = _WorldSpaceCameraPos;
                 // Only down on the land.
                 float ground = saturate(1. - Above() * 4.);
-                float there = kind < .5 ? season.y : kind < 1.5 ? season.x : kind < 2.5 ? season.z : season.y;
+                float there = kind < .5 ? season.y * (1. - _SnowHold) : kind < 1.5 ? season.x : kind < 2.5 ? season.z : season.y;
                 if (kind < 2.5 && _Quality < .5) rank *= 2.;
                 if (rank >= there || ground <= 0.) return o;
 
