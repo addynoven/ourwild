@@ -23,8 +23,8 @@ def skeleton(spec):
         add(f"Neck{i + 1}", f"Neck{i}" if i else "Chest", neck[i], neck[i + 1])
     add("Head", "Neck3", neck[3], j["nose"])
     add("Jaw", "Head", j["jaw"][0], j["jaw"][1])
-    add("Tail1", "Hips", j["tail"][0], j["tail"][1])
-    add("Tail2", "Tail1", j["tail"][1], j["tail"][2])
+    for i in range(len(j["tail"]) - 1):
+        add(f"Tail{i + 1}", f"Tail{i}" if i else "Hips", j["tail"][i], j["tail"][i + 1])
     for side, s in (("L", 1), ("R", -1)):
         ear = j["ear"]
         add(f"Ear.{side}", "Head", (ear[0][0], ear[0][1], ear[0][2] * s), (ear[1][0], ear[1][1], ear[1][2] * s))
@@ -85,7 +85,7 @@ def allowed(part, co, spec):
     if kind == "ear":
         return [f"Ear.{side}", "Head"]
     if kind == "tail":
-        return ["Tail1", "Tail2", "Hips"]
+        return [f"Tail{i + 1}" for i in range(len(spec["joints"]["tail"]) - 1)] + ["Hips"]
     jaw_f, jaw_z = spec["joints"]["jaw"][0]
     tip_f, tip_z = spec["joints"]["jaw"][1]
     f, z = -co.y, co.z
@@ -101,12 +101,15 @@ def skin(ob, rig, bones, labels, spec, smooth=5):
     for v in me.vertices:
         part, _ = labels.at(v.co)
         names = allowed(part, v.co, spec)
-        w = {n: (segment_distance(v.co, bones[n][1], bones[n][2]) + 0.012) ** -5 for n in names}
+        blade_f, blade_z = spec["joints"]["front"][0]
+        if part == "torso" and v.co.z > blade_z - 0.07 * spec.get("scale", 1):
+            names = [n for n in names if not n.startswith("Scapula")]
+        w = {n: (segment_distance(v.co, bones[n][1], bones[n][2]) + 0.012 * spec.get("scale", 1)) ** -5 for n in names}
         base, end = bones["Neck1"][1], bones["Head"][1]
         along = (v.co - base).dot((end - base).normalized())
         for n in w:
             if n.startswith("Neck"):
-                w[n] *= max(0.002, min(1.0, (along + 0.04) / 0.28))
+                w[n] *= max(0.002, min(1.0, (along / spec.get("scale", 1) + 0.04) / 0.28))
         total = sum(w.values())
         weights.append({n: x / total for n, x in w.items()})
     near = [[] for _ in me.vertices]
@@ -123,6 +126,15 @@ def skin(ob, rig, bones, labels, spec, smooth=5):
                     out[n] = out.get(n, 0) + x * 0.5 / len(near[i])
             new.append(out)
         weights = new
+    for centre, radius, rounds in spec.get("soft", []):
+        inside = [v.index for v in me.vertices if (v.co - P(*centre)).length < radius]
+        for _ in range(rounds):
+            for i in inside:
+                out = {n: x * 0.5 for n, x in weights[i].items()}
+                for o in near[i]:
+                    for n, x in weights[o].items():
+                        out[n] = out.get(n, 0) + x * 0.5 / len(near[i])
+                weights[i] = out
     ob.vertex_groups.clear()
     groups = {n: ob.vertex_groups.new(name=n) for n in bones if n != "Root"}
     for i, w in enumerate(weights):
