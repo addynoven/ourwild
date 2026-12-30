@@ -21,6 +21,7 @@ struct CardOut
     float2 uv : TEXCOORD1;
     float4 color : COLOR;
     nointerpolation float4 data : TEXCOORD2;
+    nointerpolation float3 foot : TEXCOORD3; // where it stands: one season for the whole card
 };
 
 float Grown(float birth)
@@ -50,6 +51,7 @@ CardOut Stand(CardIn v, float tilt, float lean, float swayBy, float swayRate)
     o.uv = v.uv;
     o.color = v.color;
     o.data = v.data;
+    o.foot = foot;
     return o;
 }
 

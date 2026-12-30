@@ -79,6 +79,8 @@ Shader "Wildbrush/Solid"
                     float d = length(l);
                     lamp += float3(1., .55, .22) * (.35 + .65 * max(dot(n, l / d), 0.)) * 1.15 / (1. + d * d * .9);
                 }
+                // Snow on roofs, decks, rails and boulders; a cabin's floors and porch stay swept.
+                if (_Door < .5 && (_House < .5 || i.p.y > 2.45)) c = SeasonSnow(c, i.w, n, n.y);
                 float3 done = c * L;
                 if (_Near > .5) done = Foreground(done, i.w);
                 return float4(Hazed(Lit(done) + c * lamp * (1. + .5 * _Lamplight), i.w), 1);

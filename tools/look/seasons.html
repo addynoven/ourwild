@@ -1,0 +1,342 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>body{margin:0;overflow:hidden}#name{position:absolute;left:24px;top:16px;font:300 40px Fraunces,Georgia,serif;color:#fff3e0;text-shadow:0 2px 8px #000a}</style>
+<body><div id="name"></div>
+<!-- A small scene in one season, drawn with Season.hlsl itself: meadow, trees, bushes, cabin, river, sea.
+     First: tools/check.sh --only DumpSeasonPictures; python3 -I tools/look/seasons.py
+     Then:  tools/look/look.sh "seasons.html?season=2" out.jpg   (0 summer, 1 autumn, 2 winter, 3 spring) -->
+<script src="file:///storage/tmp-wildbrush/wm-seasons/look/pictures.js"></script>
+<script type="module">
+import { airAt } from './air.js';
+const SHADELAND = 'file:///storage/programs/games/wildbrush-refs/shadeland/src/';
+const ask = new URLSearchParams(location.search);
+const triple = (name, fallback) => (ask.has(name) ? ask.get(name).split(',').map(Number) : fallback);
+const read = (url) => { const r = new XMLHttpRequest(); r.open('GET', url, false); r.send(); return r.responseText; };
+const fail = (error) => {
+  console.error('LOOK-ERROR ' + (error.message || error));
+  document.body.innerHTML = '<pre style="color:#fff;background:#300;margin:0;padding:16px;white-space:pre-wrap"></pre>';
+  document.body.firstChild.textContent = error.stack || String(error);
+};
+
+try {
+  const { Program, chunk, FULLSCREEN_VS, drawFullscreen, setState } = await import(SHADELAND + 'core/gl.js');
+  const season = Number(ask.get('season') ?? 0);
+  document.getElementById('name').textContent = ['Summer (as today)', 'Autumn', 'Winter', 'Spring'][season] ?? '';
+
+  const hlsl = read('../../Assets/Wildbrush/Features/Scenery/Resources/Season.hlsl');
+  chunk('season', `
+#define float2 vec2
+#define float3 vec3
+#define float4 vec4
+#define lerp mix
+#define frac fract
+#define saturate(x) clamp(x, 0., 1.)
+uniform float _Quality, _Season;
+uniform vec4 _SeasonBlend;
+uniform vec3 _WorldSpaceCameraPos;
+` + hlsl + `
+// Hazed as Air.hlsl now has it: the season's grade and mist.
+vec3 Season_(vec3 c, vec3 w) {
+  c = SeasonGrade(Lit(c));
+  vec3 v = w - _Eye;
+  float d = length(v);
+  v /= max(d, 1e-4);
+  float f = 1. - exp(-pow(max(d - _FogStart, 0.) * _FogDensity, 1.15));
+  float l = exp(-max(w.y + .6, 0.) * .30) * smoothstep(10., 46., d - (_FogStart - 7.)) * min(.62 * _Haze, .9);
+  l = SeasonMist(l, w, d);
+  float x = AirX(v);
+  vec3 a = AirAt(x, max(v.y, 0.) * .7 + .02);
+  vec3 k = mix(a * vec3(.80, .66, .80), a * vec3(.50, .76, .94), smoothstep(-.8, .7, x));
+  if (f > .62) k = mix(k, SkyColor(v), smoothstep(.62, 1., f));
+  c = mix(c, k, f);
+  return mix(c, mix(a, MistTint(x), .25), l * (1. - f * .4));
+}`);
+
+  const canvas = document.body.appendChild(document.createElement('canvas'));
+  canvas.width = Number(ask.get('w') ?? innerWidth);
+  canvas.height = Number(ask.get('h') ?? innerHeight);
+  const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, antialias: true, alpha: false });
+  const ctx = { gl, shared: {} };
+
+  const textures = {};
+  for (const [name, url] of Object.entries(window.PICTURES)) {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const t = gl.createTexture();
+    ctx.shared._fallback = t;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    textures[name] = t;
+  }
+
+  const eye = triple('eye', [0, 2.6, -8]), to = triple('at', [0, 1.6, 8]);
+  const forward = to.map((v, i) => v - eye[i]);
+  const len = Math.hypot(...forward);
+  forward.forEach((v, i) => (forward[i] = v / len));
+  const flat = Math.hypot(forward[2], forward[0]) || 1;
+  const right = [forward[2] / flat, 0, -forward[0] / flat];
+  const up = [forward[1] * right[2] - forward[2] * right[1], forward[2] * right[0] - forward[0] * right[2], forward[0] * right[1] - forward[1] * right[0]];
+  const ty = Math.tan(30 * Math.PI / 180), tx = ty * canvas.width / canvas.height;
+  const uniforms = {
+    ...airAt(Number(ask.get('hour') ?? 17), false), _Now: Number(ask.get('time') ?? 3), _Eye: eye, _WorldSpaceCameraPos: eye,
+    _Forward: forward, _Right: right, _Up: up, _Lens: [tx, ty], _Quality: 3, _Season: season, _SeasonBlend: [0, 0, 0, 0],
+  };
+
+  // Where things stand.
+  let s = 7;
+  const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const trees = [[-9, 7, 'birch', 7.5], [-6.2, 14, 'pine', 9], [-12, 15, 'pine', 10], [-3.4, 18, 'birch', 8], [10.5, 16, 'birch', 7], [13, 20, 'pine', 10],
+    [-16, 22, 'birch', 9], [-9, 24, 'pine', 11], [1, 25, 'pine', 10], [6, 27, 'birch', 9], [16, 28, 'pine', 12], [-20, 30, 'pine', 12], [-2, 32, 'pine', 11],
+    [9, 34, 'birch', 10], [-12, 34, 'pine', 12], [-6.8, 3.4, 'birch', 6]].filter((t) => t[1] !== 0);
+  const SHADOWS = trees.map((t) => `shade = max(shade, smoothstep(${(t[3] * .34).toFixed(2)}, .3, length(w - vec2(${t[0].toFixed(2)}, ${t[1].toFixed(2)}))));`).join('\n');
+
+  const CAMERA = `
+uniform vec3 _Eye, _Forward, _Right, _Up;
+uniform vec2 _Lens;
+vec4 project(vec3 w) {
+  vec3 d = w - _Eye;
+  float z = dot(d, _Forward);
+  return vec4(dot(d, _Right) / _Lens.x, dot(d, _Up) / _Lens.y, z - .4, z);
+}`;
+  const made = new Map();
+  const program = (name, vs, fs) => made.get(name) ?? made.set(name, new Program(gl, name, vs, fs, ctx.shared)).get(name);
+  function mesh(prog, data, layout, index, extra = {}) {
+    gl.bindVertexArray(gl.createVertexArray());
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+    const stride = layout.reduce((a, n) => a + n, 0);
+    let at = 0;
+    layout.forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride * 4, at * 4); at += n; });
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(index), gl.STATIC_DRAW);
+    prog.use().set({ ...uniforms, ...extra });
+    gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_INT, 0);
+  }
+  const quads = (n) => Array.from({ length: n }, (_, i) => [0, 1, 2, 0, 2, 3].map((k) => i * 4 + k)).flat();
+
+  const draw = () => {
+    const sky = program('sky', FULLSCREEN_VS, `
+#include <air>
+#include <season>
+uniform vec3 _Forward, _Right, _Up; uniform vec2 _Lens;
+in vec2 vUv; out vec4 o;
+void main() { vec2 s = vUv * 2. - 1.; o = vec4(SkyColor(normalize(_Forward + _Right * s.x * _Lens.x + _Up * s.y * _Lens.y)), 1.); }`);
+    setState(gl, { depth: false, write: false });
+    sky.use().set(uniforms);
+    drawFullscreen(gl);
+    setState(gl, {});
+    gl.depthMask(true);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.CULL_FACE);
+
+    // The ground, with a river across it and the sea off to the right.
+    mesh(program('ground', `
+${CAMERA}
+layout(location = 0) in vec3 p; out vec3 vW;
+void main() { vW = p; gl_Position = project(p); }`, `
+#include <air>
+#include <season>
+in vec3 vW; out vec4 o;
+void main() {
+  vec2 w = vW.xz, p = vec2(w.x, -w.y);
+  float a = fb(p * .16), b = fb(p * .55 + 9.);
+  vec3 c = mix(vec3(.07, .20, .27), vec3(.13, .33, .30), smoothstep(.3, .65, a));
+  c = mix(c, vec3(.30, .38, .22), smoothstep(.45, .75, b) * .55);
+  float shore = w.x - 17. - w.y * .25 + (fb(p * .2) - .5) * 3.;
+  float shade = 0.;
+  ${SHADOWS}
+  float inland = -shore;
+  if (shore > -6.) c = mix(vec3(.93, .73, .54), c, smoothstep(1.5, 5., inland));
+  c = SeasonGround(c, w, vec3(shade, smoothstep(.5, .75, fb(p * .09)) * .4, 0.), inland);
+  c = mix(c, c * vec3(.42, .50, .72), shade * .8);
+  float river = abs(w.y - 9.5 - sin(w.x * .22) * 1.8 + (fb(p * .4) - .5) * 1.6);
+  float wet = smoothstep(2.3, .4, river);
+  float bank = smoothstep(2.9, 2.2, river) * (1. - wet);
+  c = mix(c, mix(vec3(.24, .17, .26), vec3(.46, .31, .33), fb(p * vec2(1.3, 2.6))), smoothstep(3.2, 2.3, river) * step(shore, -3.));
+  c *= .82 + .36 * fb(p * vec2(2.2, 5.));
+  c = SeasonSnowGround(c, vW, vec3(0., 1., 0.), 1., shade, inland);
+  if ((river < 2.3 && shore < -1.) || shore > 0.) {
+    vec3 v = normalize(vW - _Eye);
+    float wave = fb(w * vec2(.35, 1.1) + fb(w * .5) * 1.6);
+    float x = AirX(v);
+    vec3 water = mix(vec3(.05, .33, .48), AirAt(x, abs(v.y) + .05 + wave * .18), .42 + .45 * pow(1. - abs(v.y), 3.));
+    float sea = smoothstep(-3.5, -.8, shore);
+    c = SeasonIce(water, vW, shore > 0. ? 1. : wet, sea, AirAt(x, abs(v.y) + .12));
+  }
+  o = vec4(Season_(Foreground(c, vW), vW), 1.);
+}`), [-90, 0, -12, -90, 0, 90, 90, 0, 90, 90, 0, -12], [3], [0, 1, 2, 0, 2, 3]);
+
+    // The cabin: walls and a roof, position, normal, colour.
+    const house = [];
+    const face = (corners, colour) => {
+      const [a, b, c] = corners, u = b.map((v, i) => v - a[i]), v = c.map((x, i) => x - a[i]);
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const l = Math.hypot(...n);
+      for (const p of corners) house.push(...p, n[0] / l, n[1] / l, n[2] / l, ...colour);
+    };
+    const [x0, x1, z0, z1] = [3, 8.4, 14, 17], wall = [.52, .33, .25], roof = [.36, .22, .24];
+    face([[x0, 0, z0], [x0, 2.6, z0], [x1, 2.6, z0], [x1, 0, z0]], wall);
+    face([[x0, 0, z1], [x0, 2.6, z1], [x0, 2.6, z0], [x0, 0, z0]], wall);
+    const mid = (x0 + x1) / 2, ridge = 4.6;
+    face([[x0, 2.6, z0 - .01], [mid, ridge, z0 - .01], [x1, 2.6, z0 - .01], [x1, 2.6, z0 - .01]], wall);
+    face([[x0 - .5, 2.4, z0 - .4], [x0 - .5, 2.4, z1 + .4], [mid, ridge + .1, z1 + .4], [mid, ridge + .1, z0 - .4]], roof);
+    face([[mid, ridge + .1, z0 - .4], [mid, ridge + .1, z1 + .4], [x1 + .5, 2.4, z1 + .4], [x1 + .5, 2.4, z0 - .4]], roof);
+    face([[x0 + .8, 1, z0 - .02], [x0 + .8, 1.9, z0 - .02], [x0 + 1.9, 1.9, z0 - .02], [x0 + 1.9, 1, z0 - .02]], [9, 9, 9]);
+    face([[x0 + 3.3, 1, z0 - .02], [x0 + 3.3, 1.9, z0 - .02], [x0 + 4.4, 1.9, z0 - .02], [x0 + 4.4, 1, z0 - .02]], [9, 9, 9]);
+    mesh(program('house', `
+${CAMERA}
+layout(location = 0) in vec3 p; layout(location = 1) in vec3 n; layout(location = 2) in vec3 tint; out vec3 vW, vN, vT;
+void main() { vW = p; vN = n; vT = tint; gl_Position = project(p); }`, `
+#include <air>
+#include <season>
+in vec3 vW, vN, vT; out vec4 o;
+void main() {
+  if (vT.x > 8.) { o = vec4(mix(SeasonGrade(Lit(vec3(.45, .42, .5))), vec3(1., .66, .30), max(.15, SeasonWeights().y * .75)), 1.); return; }
+  vec3 n = normalize(vN);
+  if (dot(n, _Eye - vW) < 0.) n = -n;
+  vec3 c = vT * (.85 + .3 * fb(vec2((vW.x + vW.z) * 1.5, vW.y * 9.)));
+  float sn = smoothstep(-.05, .55, dot(n, _LightDir));
+  vec3 L = mix(vec3(.20, .24, .42), vec3(.52, .62, .80), n.y * .5 + .5) + vec3(1., .62, .38) * sn * .95;
+  if (vW.y > 2.35 && abs(n.y) > .3) c = SeasonSnow(c, vW, n, n.y);
+  o = vec4(Season_(c * L, vW), 1.);
+}`), house, [3, 3, 3], quads(house.length / 36));
+
+    // Cards: foot, corner offset, uv, number. kind: -1 tree, else the plant's.
+    function cards(list, picture, kind) {
+      const data = [];
+      for (const [x, z, high, wide, own] of list) {
+        const d = [eye[0] - x, eye[2] - z], l = Math.hypot(...d), r = [-d[1] / l, d[0] / l];
+        for (const [sx, sy] of [[-1, 0], [-1, 1], [1, 1], [1, 0]])
+          data.push(x + r[0] * sx * wide / 2, sy * high, z + r[1] * sx * wide / 2, x, 0, z, sx > 0 ? 0 : 1, sy, own);
+      }
+      ctx.shared.uPicture = textures[picture];
+      const tree = kind < 0;
+      mesh(program('card' + picture, `
+${CAMERA}
+layout(location = 0) in vec3 p; layout(location = 1) in vec3 foot; layout(location = 2) in vec2 uv; layout(location = 3) in float own;
+out vec3 vW, vFoot; out vec2 vUv; out float vOwn;
+void main() { vW = p; vFoot = foot; vUv = uv; vOwn = own; gl_Position = project(p); }`, `
+#include <air>
+#include <season>
+uniform sampler2D uPicture;
+in vec3 vW, vFoot; in vec2 vUv; in float vOwn; out vec4 o;
+void main() {
+  vec4 t = texture(uPicture, vUv);
+  float a = clamp((t.a - .42) / max(fwidth(t.a), 1e-4) + .5, 0., 1.);
+  vec3 ink = t.rgb / max(t.a, .01), c = ink;
+  vec3 view = normalize(vW - _Eye);
+  ${tree ? `
+  if (${picture === 'birch' ? 'true' : 'false'}) {
+    vec4 turned = SeasonLeafTree(ink, a, vUv, vOwn, vFoot, 0.);
+    c = turned.rgb; a = turned.a;
+  } else c = SeasonPine(c, vUv, texture(uPicture, vUv + vec2(0., .008)).a, vOwn, vFoot, 0.);
+  c *= mix(.62, 1.12, smoothstep(.0, .8, vUv.y));
+  c = mix(c, c * vec3(.55, .62, .95), smoothstep(.45, 1., vUv.x) * .5);
+  c += vec3(.32, .13, .06) * smoothstep(.5, .1, vUv.x) * smoothstep(-.1, -.9, AirX(view) + .1) * .55;` : `
+  if (${kind} < 1) {
+    vec2 p = vec2(vFoot.x, -vFoot.z);
+    vec3 g = mix(vec3(.07, .20, .27), vec3(.13, .33, .30), smoothstep(.3, .65, fb(p * .16)));
+    g = mix(g, vec3(.30, .38, .22), smoothstep(.45, .75, fb(p * .55 + 9.)) * .55);
+    g = SeasonGround(g, vFoot.xz, vec3(0.), 40.) * (.82 + .36 * fb(p * vec2(2.2, 5.)));
+    c = g * mix(1., 1.75 * ink.r + .55, smoothstep(.05, .9, vUv.y));
+  } else c = ink * mix(.45, 1.05, smoothstep(0., .6, vUv.y));
+  vec4 turned = SeasonPlant(c, a, vUv, float(${kind}), vOwn, vFoot);
+  c = turned.rgb; a = turned.a;`}
+  if (a < .5) discard;
+  o = vec4(Season_(${tree ? 'c' : 'Foreground(c, vW)'}, vW), a);
+}`), data, [3, 3, 2, 1], quads(list.length));
+    }
+    for (const kind of ['pine', 'birch']) {
+      const list = trees.filter((t) => t[2] === kind).map((t, i) => [t[0], t[1], t[3], t[3] / 2, ((i + 1) * .37) % 1]);
+      cards(list, kind, -1);
+    }
+    s = 11;
+    const scatter = (n, high, wide, x0, x1, z0, z1) => {
+      const out = [];
+      while (out.length < n) {
+        const x = x0 + rand() * (x1 - x0), z = z0 + rand() * (z1 - z0), h = high * (.7 + rand() * .6);
+        if (Math.abs(z - 9.5 - Math.sin(x * .22) * 1.8) < 3.1 || x - 17 - z * .25 > -4 || (x > 2 && x < 9.5 && z > 13 && z < 18)) continue;
+        out.push([x, z, h, h * wide, rand()]);
+      }
+      return out;
+    };
+    cards(scatter(1700, .34, 2.0, -14, 14, -3, 24), 'clump', 0);
+    cards([...scatter(14, 1.0, 1.4, -13, 13, 1, 22), [-4.6, 2.6, 1.2, 1.7, .1], [6.4, 4.6, 1.1, 1.6, .65], [3.2, 2.2, .8, 1.1, .9]], 'bush', 1);
+    cards(scatter(16, .42, 1.0, -10, 10, -1, 7), 'flowers', 3);
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    // Footprints walking away from the eye, winter only here.
+    if (season === 2) {
+      const data = [];
+      for (let i = 0; i < 12; i++) {
+        const x = .9 - i * .06 + (i % 2 ? .12 : -.12), z = -2.6 + i * .66;
+        for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) data.push(x + u * .12, .02, z + v * .21, u, v, i / 14);
+      }
+      gl.depthMask(false);
+      mesh(program('prints', `
+${CAMERA}
+layout(location = 0) in vec3 p; layout(location = 1) in vec2 uv; layout(location = 2) in float age; out vec3 vW; out vec2 vUv; out float vAge;
+void main() { vW = p; vUv = uv; vAge = age; gl_Position = project(p); }`, `
+#include <air>
+#include <season>
+in vec3 vW; in vec2 vUv; in float vAge; out vec4 o;
+void main() {
+  float grow = mix(1., .7, vAge), ragged = (ns(vW.xz * 23.) - .5) * .22;
+  float d = min(length((vUv - vec2(0., .28)) / vec2(.78, .62)), length((vUv - vec2(0., -.55)) / vec2(.56, .38))) - grow + ragged;
+  float inside = smoothstep(.10, -.14, d), rim = smoothstep(.34, .10, d) * (1. - inside);
+  vec3 hollow = vec3(.30, .43, .74);
+  float lit = clamp(.5 - dot(vUv, normalize(_LightDir.xz)) * .5, 0., 1.);
+  hollow = mix(hollow, vec3(.66, .74, .92), lit * .55);
+  vec3 c = mix(vec3(1., .96, .92), hollow, inside / max(inside + rim, 1e-4));
+  o = vec4(Season_(Foreground(c, vW), vW), max(inside * .82, rim * .55) * (1. - smoothstep(.45, 1., vAge)));
+}`), data, [3, 2, 1], quads(12));
+    }
+    // The air of the season: a simple stand-in for SeasonWeather.shader.
+    if (season > 0) {
+      const data = [], n = [0, 260, 900, 320][season];
+      const tint = season === 1 ? [[.90, .58, .08], [.78, .26, .04], [.52, .07, .09]] : season === 2 ? [[.95, .96, 1]] : [[1, .72, .82], [1, .95, .93]];
+      s = 23;
+      for (let i = 0; i < n; i++) {
+        const z = -5 + rand() * 18, x = (rand() - .5) * 24, y = rand() * 8, own = rand(), c = tint[Math.floor(own * tint.length)];
+        const size = season === 2 ? .014 + .02 * own * own : season === 1 ? .055 + .035 * own : .028 + .016 * own, turn = own * 31;
+        for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          const flat = season === 2 ? 1 : .5;
+          data.push(x + (u * Math.cos(turn) - v * flat * Math.sin(turn)) * size, y + (u * Math.sin(turn) + v * flat * Math.cos(turn)) * size, z, u, v, ...c);
+        }
+      }
+      gl.depthMask(false);
+      mesh(program('air_', `
+${CAMERA}
+layout(location = 0) in vec3 p; layout(location = 1) in vec2 uv; layout(location = 2) in vec3 tint; out vec3 vW, vT; out vec2 vUv;
+void main() { vW = p; vUv = uv; vT = tint; gl_Position = project(p); }`, `
+#include <air>
+#include <season>
+in vec3 vW, vT; in vec2 vUv; out vec4 o;
+void main() { float a = smoothstep(1., .5, length(vUv)); if (a < .01) discard; o = vec4(Season_(vT, vW), a * .92); }`), data, [3, 2, 3], quads(n));
+    }
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    const bad = gl.getError();
+    if (bad) console.error('LOOK-ERROR gl ' + bad);
+  };
+  setState(gl, {});
+  draw();
+  // Reading the picture back waits for the graphics card; a plain screenshot of the canvas may come too soon.
+  const done = new Image();
+  done.style.display = 'block';
+  done.src = canvas.toDataURL();
+  await done.decode();
+  canvas.replaceWith(done);
+} catch (error) {
+  fail(error);
+}
+</script>
+</body>

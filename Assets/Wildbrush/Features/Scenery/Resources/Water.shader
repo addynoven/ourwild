@@ -111,6 +111,7 @@ Shader "Wildbrush/Water"
                     sea = smoothstep(-3.5, -.8, shore);
                     if (sea > 0.) c = lerp(c, SeaColor(c, i.w, v, d, shore, above), sea);
                 }
+                c = SeasonIce(c, i.w, bank, sea, AirAt(x, abs(v.y) + .12));
                 // The slowest machines keep the plain rings; the others get the real ripples.
                 if (_RippleCount > .5 && _Quality < .5) c = lerp(c, float3(.90, .97, .98), Rings(i.w.xz) * .55);
                 if (_Quality > .5) c = RipplesOver(c, i.w);

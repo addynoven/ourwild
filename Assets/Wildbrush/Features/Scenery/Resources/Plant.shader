@@ -43,6 +43,15 @@ Shader "Wildbrush/Plant"
                 {
                     c = ink * i.color.rgb * lerp(.45, 1.05, smoothstep(0., .6, i.uv.y));
                 }
+                // Slots: 4 of grass, 3 of bushes, 2 of ferns, then flowers (Textures.Slot).
+                if (SeasonAny())
+                {
+                    float kind = i.data.w < .5 ? 0. : i.data.x > 8.5 ? 3. : i.data.x > 6.5 ? 2. : 1.;
+                    float4 turned = SeasonPlant(c, a, i.uv, kind, frac(i.data.y * 7.13 + i.data.x * .61), i.foot);
+                    c = turned.rgb;
+                    a = turned.a;
+                    clip(a - .02);
+                }
                 return float4(Fogged(Foreground(c, i.w), i.w), a);
             }
             ENDHLSL

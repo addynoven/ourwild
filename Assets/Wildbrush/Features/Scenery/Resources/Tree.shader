@@ -43,6 +43,7 @@ Shader "Wildbrush/Tree"
                 o.uv = v.uv;
                 o.color = v.color;
                 o.data = v.data;
+                o.foot = foot;
                 if (above < .02 || distance(foot, _WorldSpaceCameraPos) > 170.) o.cs = float4(0, 0, 0, 0);
                 return o;
             }
@@ -59,6 +60,22 @@ Shader "Wildbrush/Tree"
                 float3 hue = lerp(float3(.85, .95, 1.15), float3(1.45, 1.3, .85), frac(kind * 7.31));
                 if (kind > .93) hue = float3(2.3, 1.05, .8);
                 c *= lerp(float3(1, 1, 1), hue * 1.12, above);
+                // The season. Slices 0 to 9 are pines (Textures.PineLooks), the rest are broad-leaved.
+                if (SeasonAny())
+                {
+                    float own = frac(i.data.y * 7.13 + i.data.x * .61);
+                    if (i.data.x > 9.5)
+                    {
+                        float4 turned = SeasonLeafTree(t.rgb / max(t.a, .01), a, i.uv, own, i.foot, above);
+                        c = turned.rgb * i.color.rgb * lerp(float3(1, 1, 1), lerp(float3(1, 1, 1), hue * 1.12, .25), above);
+                        a = turned.a;
+                    }
+                    else
+                    {
+                        float over = SAMPLE_TEXTURE2D_ARRAY(_Pictures, sampler_Pictures, i.uv + float2(0, _Top < .5 ? .008 : .03), i.data.x).a;
+                        c = SeasonPine(c, i.uv, over, own, i.foot, above);
+                    }
+                }
                 if (_Top < .5)
                 {
                     c *= lerp(.62, 1.12, smoothstep(.0, .8, i.uv.y));

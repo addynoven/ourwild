@@ -16,6 +16,7 @@ float _Night, _Lamplight, _Haze;
 // The time of year, 0 to 4: 0 summer (the look there always was), 1 autumn, 2 winter, 3 spring; the
 // fraction blends into the next, and past 3 back into summer. Set by Atmosphere.Season.
 float _Season;
+float4 _SeasonBlend; // autumn, winter, spring, and 1 while a glide sets them (World/Seasons.cs)
 float4 _ShadeRect; // xy = corner, z = 1 / size
 TEXTURE2D(_ShadeMap);
 SAMPLER(sampler_ShadeMap);
@@ -54,6 +55,8 @@ float ns(float2 p)
 }
 
 float fb(float2 p) { return ns(p) * .5 + ns(p * 2.03 + 7.) * .27 + ns(p * 4.1 + 3.) * .15 + ns(p * 8.3) * .08; }
+
+#include "Season.hlsl"
 
 // One time of day all round. How far a direction is from the sun: -0.9 looking at it, +0.9
 // looking away, changing slowly over the whole circle so no view ever splits in two.
@@ -143,7 +146,7 @@ float3 SkyColor(float3 d)
 float3 Lit(float3 c)
 {
     c = lerp(c, dot(c, float3(.3, .55, .15)), _LandTint.a);
-    return c * _LandTint.rgb + _LandLift.rgb;
+    return SeasonGrade(c * _LandTint.rgb + _LandLift.rgb);
 }
 
 float3 Hazed(float3 c, float3 w)
@@ -156,6 +159,7 @@ float3 Hazed(float3 c, float3 w)
     f = max(f, smoothstep(225., 318., length(w.xz)));
     float far = d - (_FogStart - 7.);
     float l = exp(-max(w.y + .6, 0.) * .30) * smoothstep(10., 46., far) * min(.62 * _Haze, .9);
+    l = SeasonMist(l, w, d);
     float x = AirX(v);
     float3 a = AirAt(x, max(v.y, 0.) * .7 + .02);
     float3 deep = lerp(a * float3(.80, .66, .80), a * float3(.50, .76, .94), smoothstep(-.8, .7, x));
@@ -205,11 +209,11 @@ float3 GroundColor(float2 world)
         c = lerp(c, wash, above);
     }
     float3 shade = ShadeAt(world);
-    float shore = Shore(world);
+    float shore = Shore(world), inland = 40.;
     if (shore > -13.)
     {
         // Sand along the sea, running out into the grass in a ragged edge.
-        float inland = -shore + 3. * (fb(p * .45) - .5) + 1.2 * (ns(p * 1.7) - .5);
+        inland = -shore + 3. * (fb(p * .45) - .5) + 1.2 * (ns(p * 1.7) - .5);
         float3 sand = lerp(float3(.62, .48, .46), float3(.93, .73, .54), smoothstep(.25, .7, fb(p * float2(.35, .9) + 3.)));
         sand *= 1. + (ns(float2(p.x * .7 + ns(p * .2) * 3., p.y * 3.)) - .5) * .16 + (ns(p * 9.) - .5) * .10 * saturate(1.4 - fwidth(p.x) * 6.);
         c = lerp(sand, c, smoothstep(6.5, 10.5, inland));
@@ -219,6 +223,7 @@ float3 GroundColor(float2 world)
     c = lerp(c, float3(.66, .52, .28), shade.g * smoothstep(.35, .7, fb(p * .4 + 3.)) * .6);
     c = lerp(c, float3(.25, .22, .30), shade.b * .5);
     c = PaintedGround(c, world);
+    c = SeasonGround(c, world, shade, inland);
     return lerp(c, c * float3(.42, .50, .72), shade.r);
 }
 

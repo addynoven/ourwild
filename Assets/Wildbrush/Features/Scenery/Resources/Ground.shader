@@ -59,6 +59,8 @@ Shader "Wildbrush/Ground"
                     if (above > 0.) face = RowMist(face, i.w, .6);
                     c = lerp(c, face, steep);
                 }
+                // Winter: snow on the land and on the ledges of the rock.
+                c = SeasonSnowGround(c, i.w, n, smooth.y, ShadeAt(i.w.xz).r, _HasSea > .5 ? -Shore(i.w.xz) : 40.);
                 if (_HasSea > .5)
                 {
                     float shore = Shore(i.w.xz);
