@@ -239,7 +239,7 @@ def sit_pose(bones, w, t=0.0):
         motion.reach(p, bones, "Front", side, motion.fetlock(bones, "Front", side) + (-0.075 * w, 0), 0.0,
                      {"Forearm": (0, 3), "FrontCannon": (0, 4)})
     # down, out to the left and round to the front
-    down = [HANG[i] + ((-38, -12, 0, 2)[i] - HANG[i]) * w for i in range(4)]
+    down = [HANG[i] + ((-3, 0, 2, 4)[i] - HANG[i]) * w for i in range(4)]
     motion.tail(p, bones, down, [w * a for a in (45, 105, 150, 188)])
     return p
 
@@ -255,7 +255,7 @@ def lie_pose(bones, w, t=0.0):
     p, full = body(w), body(1)
     blend_legs(bones, p, full, "Front", LIE_FRONT, w)
     blend_legs(bones, p, full, "Hind", LIE_HIND, w)
-    motion.tail(p, bones, [HANG[i] * (1 - w) + (-30, -6, 0, 0)[i] * w for i in range(4)], [w * a for a in (10, 35, 60, 85)])
+    motion.tail(p, bones, [HANG[i] * (1 - w) + (-8, 0, 1, 2)[i] * w for i in range(4)], [w * a for a in (10, 35, 60, 85)])
     return p
 
 
@@ -272,7 +272,7 @@ def curl_pose(bones, t):
     full.shift = Vector(p.shift)
     blend_legs(bones, p, full, "Front", LIE_FRONT, 1)
     blend_legs(bones, p, full, "Hind", LIE_HIND, 1)
-    motion.tail(p, bones, (-22, -4, 2, 5), (50, 100, 145, 185))
+    motion.tail(p, bones, (-7, 0, 2, 4), (50, 100, 145, 185))
     return p
 
 
