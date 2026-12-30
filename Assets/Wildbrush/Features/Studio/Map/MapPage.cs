@@ -12,7 +12,7 @@ namespace Wildbrush.Studio
     /// walked parts in colour. The drawing is <see cref="MapPainter"/>'s and what the pointer does
     /// <see cref="MapDesk"/>'s; this only shows them.
     /// </summary>
-    internal sealed partial class MapPage : IStudioPage, IMapHost
+    internal sealed partial class MapPage : IStudioPage, IMapHost, ITouchTyping
     {
         /// <summary>Set by the world maker's join; null shows no "New world".</summary>
         public static IMapMaker Maker;
@@ -57,6 +57,16 @@ namespace Wildbrush.Studio
 
         public bool Typing => typing || renaming >= 0;
 
+        string ITouchTyping.Field => renaming >= 0 ? "Name" : choosing && building == null ? "Say a world" : null;
+        string ITouchTyping.FieldValue => words;
+
+        void ITouchTyping.Typed(string line)
+        {
+            int longest = renaming >= 0 ? WorldData.LongestName : 120;
+            words = line.Length > longest ? line.Substring(0, longest) : line;
+            if (renaming >= 0) Named();
+        }
+
         Painting IMapHost.Brush => studio.Brush;
         bool IMapHost.Visiting => studio.Visiting;
         void IMapHost.Edited() => studio.Edited();
@@ -84,7 +94,7 @@ namespace Wildbrush.Studio
             studio = screen;
             held = studio.Walker != null || studio.Visiting;
             desk = new MapDesk(this) { Walking = held };
-            page = MapLayout.Of(Screen.width, Screen.height, held);
+            page = MapLayout.Of(Screen.width, Screen.height, held, StudioScreen.Touching);
             serif = Resources.Load<Font>("Fonts/Fraunces-Light");
             sans = Resources.Load<Font>("Fonts/Figtree-Medium");
             ring = Keep(Upload(MapIcons.Ring(), MapIcons.Side, MapIcons.Side));
@@ -351,7 +361,11 @@ namespace Wildbrush.Studio
             close = true;
         }
 
-        private Rect GoRect() => new Rect(going.x - 55f * page.Unit, going.y - 46f * page.Unit, 110f * page.Unit, 32f * page.Unit);
+        private Rect GoRect()
+        {
+            float grow = StudioScreen.Touching ? 1.5f : 1f, u = page.Unit * grow;
+            return new Rect(going.x - 55f * u, going.y - 46f * u, 110f * u, 32f * u);
+        }
 
         private Rect CopyRect() => new Rect(page.Sheet.X + page.Sheet.W * .56f, page.Sheet.Y + page.Sheet.H - 24f * page.Unit, page.Sheet.W * .42f, 22f * page.Unit);
 

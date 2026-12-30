@@ -21,6 +21,7 @@ namespace Wildbrush.App
         private StudioScreen studio;
         private float since, settle = 4f;
         private int frames, step, good;
+        private bool coarse;
 
         private void Start()
         {
@@ -29,6 +30,12 @@ namespace Wildbrush.App
 
         private void Update()
         {
+            // A phone begins coarser; a quick one is soon given the finer picture again.
+            if (!coarse && StudioScreen.OnPhone)
+            {
+                coarse = true;
+                Set(Mathf.Max(step, 2));
+            }
             // Not while the land is still being built, and not across a hidden tab.
             if (settle > 0f)
             {

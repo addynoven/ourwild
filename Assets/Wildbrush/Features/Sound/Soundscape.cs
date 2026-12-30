@@ -200,7 +200,17 @@ namespace Wildbrush.Sound
                 Muted = false;
                 changed = true;
             }
-            if (!changed) return;
+            if (changed) Remembered();
+        }
+
+        public void ToggleMute()
+        {
+            Muted = !Muted;
+            if (Remember) Remembered();
+        }
+
+        private void Remembered()
+        {
             PlayerPrefs.SetFloat(VolumeKey, Volume);
             PlayerPrefs.SetInt(MutedKey, Muted ? 1 : 0);
             PlayerPrefs.Save();

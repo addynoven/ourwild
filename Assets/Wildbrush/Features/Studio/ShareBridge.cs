@@ -145,6 +145,12 @@ namespace Wildbrush.Studio
             Cursor.visible = true;
         }
 
+        /// <summary>From the page's menu, for those without a P key.</summary>
+        public void TakePhoto()
+        {
+            if (studio != null && !studio.PageOpen && !taking) StartCoroutine(Photo());
+        }
+
         private void Update()
         {
             Keyboard keys = Keyboard.current;

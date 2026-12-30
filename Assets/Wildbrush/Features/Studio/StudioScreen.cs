@@ -102,6 +102,7 @@ namespace Wildbrush.Studio
             Frame();
             View.Finish(Orbit.Target, view, false);
             WebPage.OnHide(gameObject.name);
+            WebPage.TouchReady(gameObject.name);
         }
 
         private void Say(string words, float seconds)
@@ -247,6 +248,7 @@ namespace Wildbrush.Studio
         {
             Keyboard keys = Keyboard.current;
             Mouse mouse = Mouse.current;
+            FingerPointer();
             // A page takes the keys and the pointer, and the world holds still behind it.
             bool paged = RunPage(keys, mouse);
             // To the browser nobody walks while a page is up: its "click to go on" would lie over it.
@@ -301,6 +303,7 @@ namespace Wildbrush.Studio
                 if (call.HasValue) sounds.Gull(call.Value, focus, Walker.Yaw);
             }
             if (saveAt >= 0f && Time.unscaledTime >= saveAt && !brush.Stroking) Save();
+            TellPage();
         }
 
         private void Struck(Vector3 from, float strength)
@@ -434,9 +437,11 @@ namespace Wildbrush.Studio
             if (wheel != 0f) Orbit.Zoom(Mathf.Sign(wheel));
             if (Moving) return;
 
-            if (ButtonsTake(mouse, at) || SeasonTakes(at, mouse.leftButton.wasPressedThisFrame)) return;
-            if (PanelTakes(mouse, at)) return;
-            bool onBar = toolbar.Over(at, out Tool picked);
+            // With fingers the page has the buttons, and every touch of the picture is the land's.
+            if (!Touching && (ButtonsTake(mouse, at) || SeasonTakes(at, mouse.leftButton.wasPressedThisFrame))) return;
+            if (!Touching && PanelTakes(mouse, at)) return;
+            Tool picked = default;
+            bool onBar = !Touching && toolbar.Over(at, out picked);
             if (!onBar && OnLand(at, out Vector3 point)) aim = point;
             if (mouse.leftButton.wasPressedThisFrame && !mouse.rightButton.isPressed)
             {
@@ -521,8 +526,7 @@ namespace Wildbrush.Studio
                 : new Explorer(World, aim ?? Orbit.Target, Orbit.Yaw, life);
             ring.Hide();
             Depart(false);
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
+            Hold(true);
         }
 
         public void StepOut()
@@ -584,6 +588,7 @@ namespace Wildbrush.Studio
                 return;
             }
             if (Drive.HasValue) Walker.Step(Drive.Value, Time.deltaTime);
+            else if (Touching) FingerWalk();
             else Walker.Tick(keys, mouse, Time.deltaTime);
             if (keys != null && keys.eKey.wasPressedThisFrame) PressE();
             view.transform.SetPositionAndRotation(Walker.Eye, Quaternion.Euler(Walker.Pitch, Walker.Yaw, 0));
@@ -651,22 +656,27 @@ namespace Wildbrush.Studio
                     boat = true;
                 }
             }
+            use = spot.HasValue || abed || boat || deed != null ? hint : null;
             hintShown = Mathf.MoveTowards(hintShown, spot.HasValue || abed || boat || deed != null ? 1f : 0f, delta * 3f);
         }
 
         private void OnGUI()
         {
             if (DrawPage()) return;
-            DrawButtons();
-            DrawSeason();
-            if (Walker == null && !Moving) toolbar.Draw(Tool);
-            ShapingReadout();
+            if (!Touching)
+            {
+                DrawButtons();
+                DrawSeason();
+                if (Walker == null && !Moving) toolbar.Draw(Tool);
+                ShapingReadout();
+            }
             if (Veil > 0f)
             {
                 GUI.color = new Color(.02f, .02f, .06f, Veil);
                 GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
                 GUI.color = Color.white;
             }
+            if (Touching) return;
             if (!Quiet && Time.unscaledTime < sayUntil)
             {
                 if (small == null) small = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };

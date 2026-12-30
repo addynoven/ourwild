@@ -103,8 +103,7 @@ namespace Wildbrush.Studio
             pageFrom = from;
             page = from();
             if (page == null) return;
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
+            Hold(false);
             page.Open(this);
         }
 
@@ -116,9 +115,7 @@ namespace Wildbrush.Studio
             Soundscape.Typing = false;
             brush.End();
             shut.Close();
-            if (Walker == null) return;
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
+            if (Walker != null) Hold(true);
         }
 
         private bool DrawPage()

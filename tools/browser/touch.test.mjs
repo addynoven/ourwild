@@ -1,0 +1,63 @@
+// The gestures of the page, without a browser:  node --test tools/browser/touch.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const { painter, stick } = createRequire(import.meta.url)('../../Assets/WebGLTemplates/Wildbrush/touch.js');
+
+function hand() {
+  const said = [];
+  return { said, words: () => said.map((s) => s[0]), brush: painter((word, n) => said.push([word, n])) };
+}
+
+test('two fingers coming down one after the other leave no dab', () => {
+  const h = hand();
+  h.brush.down(1, 100, 100, 0);
+  h.brush.move(1, 103, 101, 30);
+  h.brush.down(2, 200, 100, 60);
+  h.brush.move(2, 260, 100, 80);
+  h.brush.up(1, 103, 101);
+  h.brush.move(2, 300, 100, 100);
+  h.brush.up(2, 300, 100);
+  assert.deepEqual([...new Set(h.words())], ['pinch']);
+});
+
+test('spreading two fingers zooms and twisting turns', () => {
+  const h = hand();
+  h.brush.down(1, 100, 100, 0);
+  h.brush.down(2, 200, 100, 1);
+  h.brush.move(2, 300, 100, 20);
+  assert.deepEqual(h.said.at(-1), ['pinch', [50, 0, 2, 0]]);
+  h.brush.move(2, 100, 300, 40);
+  assert.equal(Math.round(h.said.at(-1)[1][3]), 90);
+});
+
+test('one finger paints from where it came down', () => {
+  const h = hand();
+  h.brush.down(1, 100, 100, 0);
+  h.brush.move(1, 130, 100, 20);
+  h.brush.move(1, 160, 100, 40);
+  h.brush.up(1, 160, 100);
+  assert.deepEqual(h.said, [['down', [100, 100]], ['drag', [130, 100]], ['drag', [160, 100]], ['up', [160, 100]]]);
+});
+
+test('a tap is one dab and a held finger paints', () => {
+  const tapped = hand();
+  tapped.brush.down(1, 50, 60, 0);
+  tapped.brush.up(1, 50, 60);
+  assert.deepEqual(tapped.words(), ['down', 'up']);
+  const held = hand();
+  held.brush.down(1, 50, 60, 0);
+  held.brush.tick(100);
+  assert.deepEqual(held.words(), []);
+  held.brush.tick(400);
+  assert.deepEqual(held.words(), ['down']);
+});
+
+test('the stick rests in the middle, walks, and runs far out', () => {
+  assert.deepEqual([stick(3, 3, 64).x, stick(3, 3, 64).y], [0, 0]);
+  const walk = stick(0, -32, 64);
+  assert.deepEqual([walk.x, walk.y, walk.run], [0, 0.5, 0]);
+  const run = stick(0, -200, 64);
+  assert.deepEqual([run.y, run.run, run.knobY], [1, 1, -64]);
+});

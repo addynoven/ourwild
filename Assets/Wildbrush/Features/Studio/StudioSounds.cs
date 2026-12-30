@@ -41,6 +41,9 @@ namespace Wildbrush.Studio
         private Vector3 waterWay, last;
         private string ground = "";
 
+        public bool Muted => mix.Muted;
+        public void ToggleMute() => mix.ToggleMute();
+
         public StudioSounds(WorldData world, bool remember)
         {
             this.world = world;

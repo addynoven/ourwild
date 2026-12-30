@@ -28,14 +28,17 @@ namespace Wildbrush.Studio
 
         private Rect Leaf()
         {
-            float u = page.Unit;
+            float u = LeafUnit;
             return new Rect(Screen.width * .5f - 280f * u, Screen.height * .5f - 210f * u, 560f * u, 420f * u);
         }
+
+        /// <summary>The leaf never larger than the screen it lies on.</summary>
+        private float LeafUnit => Mathf.Min(page.Unit, Screen.height / 430f, Screen.width / 580f);
 
         private Rect Spot(float x, float y, float w, float h)
         {
             Rect on = Leaf();
-            float u = page.Unit;
+            float u = LeafUnit;
             return new Rect(on.x + x * u, on.y + y * u, w * u, h * u);
         }
 
@@ -101,7 +104,7 @@ namespace Wildbrush.Studio
         private void MakingDraw()
         {
             if (!choosing) return;
-            float u = page.Unit;
+            float u = LeafUnit;
             Picture(Leaf(), leaf);
             Words(Spot(0f, 22f, 560f, 44f), "A new world", serif, 34f * u, InkColor, false);
             if (building != null)

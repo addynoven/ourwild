@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Wildbrush: Paint a forest. Then walk into it.</title>
 <meta name="description" content="Paint a world, then walk into it. A calm game that plays in your browser.">
 <meta property="og:type" content="website">
@@ -33,6 +33,7 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
 #resume { background: rgba(43, 26, 38, .45); cursor: pointer; text-shadow: 0 1px 6px #000 }
 </style>
 <link rel="stylesheet" href="share.css">
+<link rel="stylesheet" href="touch.css">
 </head>
 <body>
 <div id="stage">
@@ -43,12 +44,15 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
     <p>Paint a forest. Then walk into it.</p>
     <div class="bar"><i id="fill"></i></div>
     <p id="status" class="small">Fetching the forest…</p>
-    <p class="small">Drag paints · 1 to 6 picks the brush · Space steps in · WASD and mouse walk · E uses ·
+    <p id="keys" class="small">Drag paints · 1 to 6 picks the brush · Space steps in · WASD and mouse walk · E uses ·
       F flies, C sinks · Tab paints again · T time · O season · M map · N sound · P photo</p>
   </div>
+  <div id="step" class="cover" hidden><p>Tap to step in</p></div>
+  <div id="turn" class="cover" hidden><p>Turn your phone on its side</p></div>
   <button id="full" type="button">Full screen</button>
 </div>
 <script src="share.js"></script>
+<script src="touch.js"></script>
 <script>
 (function () {
   // Where shared worlds are kept (server/). On this computer, the local test server.
@@ -59,15 +63,46 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   var canvas = $('game'), stage = $('stage'), status = $('status'), fill = $('fill');
   function stop(message) { status.textContent = message; fill.parentNode.style.display = 'none'; }
 
-  var touchOnly = /Mobi|Android|iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  var phone = /Mobi|Android|iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
-  if (touchOnly) return stop('Wildbrush needs a keyboard and a mouse. Please open this page on a computer; it will wait for you.');
+  // A phone has two or three canvas pixels to each of the page's; half of that is plenty and much quicker.
+  var sharp = phone ? Math.min(window.devicePixelRatio || 1, 1.5) : 1;
+  if (phone) {
+    $('keys').hidden = true;
+    var upright = matchMedia('(orientation: portrait)');
+    var turned = function () { $('turn').hidden = !upright.matches; };
+    if (upright.addEventListener) upright.addEventListener('change', turned); else upright.addListener(turned);
+    turned();
+    // No pinching the page itself (Safari asks in its own way).
+    document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+  }
   if (!document.createElement('canvas').getContext('webgl2'))
     return stop('This browser cannot draw the forest (it has no WebGL 2). A recent Chrome, Edge, Firefox or Safari can.');
 
   var share = window.wildshare(stage, canvas, SHARE_SERVER);
+  var touch = window.wildtouch(stage, canvas, phone, sharp), unity = null;
+  window.wildtouch = touch; // where the game finds it (Touch.jslib)
+  touch.page({
+    photo: function () { if (unity) unity.SendMessage('Share', 'TakePhoto'); },
+    keys: function (game) { if (unity) unity.SendMessage('Share', 'Keys', game); },
+    share: function () { $('share').click(); },
+    mine: function () { $('mine').click(); },
+    full: function () { $('full').click(); }
+  });
+  stage.addEventListener('contextmenu', function (e) { if (touch.on()) e.preventDefault(); });
+  $('step').addEventListener('click', function () {
+    $('step').hidden = true;
+    // Full screen and the turn held, where the browser has them (Safari on an iPhone has neither).
+    var full = stage.requestFullscreen && stage.requestFullscreen();
+    if (full && full.then) full.then(function () {
+      var lock = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape');
+      if (lock) lock.catch(function () {});
+    }).catch(function () {});
+    var title = $('title');
+    if (title) setTimeout(function () { title.classList.add('gone'); }, 6000);
+  });
   var walking = false, started = false;
-  function resume() { $('resume').hidden = !(started && walking && !share.busy() && document.pointerLockElement !== canvas); }
+  function resume() { $('resume').hidden = !(started && walking && !touch.on() && !share.busy() && document.pointerLockElement !== canvas); }
   share.resume = resume;
   function capture() {
     canvas.focus();
@@ -95,6 +130,7 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
     ready: function () {
       started = true;
       $('loading').hidden = true;
+      $('step').hidden = !phone;
       canvas.focus();
       share.started();
       console.log('wildbrush ready ' + Math.round(performance.now()) + ' ms');
@@ -113,7 +149,7 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
       companyName: '{{{ COMPANY_NAME }}}',
       productName: '{{{ PRODUCT_NAME }}}',
       productVersion: '{{{ PRODUCT_VERSION }}}',
-      devicePixelRatio: 1,
+      devicePixelRatio: sharp,
       autoSyncPersistentDataPath: true,
       // The file names carry their own hash, so what was fetched once never needs asking again.
       cacheControl: function () { return 'immutable'; }
@@ -121,7 +157,7 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
       if (painting) return;
       fill.style.width = (progress * 100) + '%';
       if (total) status.textContent = 'Fetching the forest… ' + (Math.min(progress / .9, 1) * total).toFixed(1) + ' of ' + total.toFixed(1) + ' MB';
-    }).then(function (instance) { if (instance) share.instance(instance); })
+    }).then(function (instance) { if (instance) { unity = instance; share.instance(instance); } })
       .catch(function (error) { console.error(error); stop('The forest did not load: ' + error); });
   };
   script.onerror = function () { stop('The forest did not load. Please try again.'); };

@@ -33,17 +33,20 @@ namespace Wildbrush.World
         public readonly List<(MapTool tool, string words, string key, PageRect at)> Tools = new List<(MapTool, string, string, PageRect)>();
         public PageRect Undo, Redo, NewWorld, Explore, Message;
 
-        public static MapLayout Of(float width, float height, bool walking)
+        public static MapLayout Of(float width, float height, bool walking, bool touch = false)
         {
-            var page = new MapLayout { Unit = Math.Min(height / 720f, width / 1180f) };
-            float u = page.Unit, side = walking ? 40f * u : 200f * u;
+            // For fingers the pencils stand four deep in three rows, so that all is drawn much larger.
+            int columns = touch ? 3 : 2;
+            float step = touch ? 74f : 82f;
+            var page = new MapLayout { Unit = touch ? Math.Min(height / 400f, width / 860f) : Math.Min(height / 720f, width / 1180f) };
+            float u = page.Unit, side = walking ? 40f * u : (touch ? 232f : 200f) * u;
             float high = Math.Min(height - (walking ? 56f : 20f) * u, (width - 2f * side) * .92f);
             float wide = high / .92f;
             page.Sheet = new PageRect((width - wide) * .5f, (height - high) * .5f, wide, high);
             page.Message = new PageRect(page.Sheet.X, page.Sheet.Y + high - 62f * u, wide, 34f * u);
             if (walking) return page;
 
-            float left = page.Sheet.X - 176f * u, top = height * .5f - 282f * u;
+            float left = page.Sheet.X - (touch ? 228f : 176f) * u, top = height * .5f - (touch ? 188f : 282f) * u;
             var draw = new (MapTool, string, string)[]
             {
                 (MapTool.Woods, "Woods", "1"), (MapTool.Meadow, "Meadow", "2"), (MapTool.Lake, "Lake", "3"),
@@ -53,7 +56,7 @@ namespace Wildbrush.World
             };
             for (int i = 0; i < draw.Length; i++)
                 page.Tools.Add((draw[i].Item1, draw[i].Item2, draw[i].Item3,
-                    new PageRect(left + (i % 2) * 82f * u, top + i / 2 * 94f * u, 76f * u, 88f * u)));
+                    new PageRect(left + (i % columns) * step * u, top + i / columns * 94f * u, (touch ? 72f : 76f) * u, 88f * u)));
 
             float right = page.Sheet.X + wide + 20f * u;
             var place = new (MapTool, string)[]
@@ -61,7 +64,15 @@ namespace Wildbrush.World
             for (int i = 0; i < place.Length; i++)
                 page.Tools.Add((place[i].Item1, place[i].Item2, "", new PageRect(right + (i % 2) * 82f * u, top + i / 2 * 94f * u, 76f * u, 88f * u)));
 
-            float y = top + 214f * u;
+            float y = top + (touch ? 188f : 214f) * u;
+            if (touch)
+            {
+                page.Undo = new PageRect(right, y, 76f * u, 48f * u);
+                page.Redo = new PageRect(right + 82f * u, y, 76f * u, 48f * u);
+                page.NewWorld = new PageRect(right, y + 60f * u, 158f * u, 52f * u);
+                page.Explore = new PageRect(right, y + 122f * u, 158f * u, 56f * u);
+                return page;
+            }
             page.Undo = new PageRect(right, y, 76f * u, 34f * u);
             page.Redo = new PageRect(right + 82f * u, y, 76f * u, 34f * u);
             page.NewWorld = new PageRect(right, y + 70f * u, 158f * u, 44f * u);

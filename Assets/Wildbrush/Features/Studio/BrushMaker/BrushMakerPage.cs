@@ -12,7 +12,7 @@ namespace Wildbrush.Studio
     /// a few sliders in words. Its second leaf lists the player's brushes and ours.
     /// Everything is laid out in the page's own units, 1560 by 880.
     /// </summary>
-    internal sealed class BrushMakerPage : IStudioPage
+    internal sealed class BrushMakerPage : IStudioPage, ITouchTyping
     {
         private const float PageWide = 1560f, PageTall = 880f, DeskWide = 1776f, DeskTall = 1000f;
         private const string NameField = "brush-name";
@@ -78,6 +78,15 @@ namespace Wildbrush.Studio
 
         public bool Typing => typing;
 
+        string ITouchTyping.Field => leaf == Leaf.Make ? "Brush name" : null;
+        string ITouchTyping.FieldValue => draft.Name;
+        void ITouchTyping.Typed(string words) => draft.Name = words.Length > 40 ? words.Substring(0, 40) : words;
+
+        // With fingers the page is drawn large and slid about under them.
+        private Vector2 slid, fingerAt, fingerFrom;
+        private bool sliding;
+        private const float TouchSize = .95f, Slack = 10f;
+
         public void Open(StudioScreen screen)
         {
             studio = screen;
@@ -100,20 +109,40 @@ namespace Wildbrush.Studio
         public bool Tick(Keyboard keys, Mouse mouse)
         {
             patch.Tick();
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame)
+            if (mouse == null) return !close;
+            Vector2 p = mouse.position.ReadValue();
+            var at = new Vector2(p.x, Screen.height - p.y);
+            if (!StudioScreen.Touching)
             {
-                Vector2 p = mouse.position.ReadValue();
-                var at = new Vector2(p.x, Screen.height - p.y);
-                // The last drawn lies on top.
-                for (int i = presses.Count - 1; i >= 0; i--)
-                    if (presses[i].at.Contains(at))
-                    {
-                        unfocus = true;
-                        presses[i].press();
-                        break;
-                    }
+                if (mouse.leftButton.wasPressedThisFrame) PressAt(at);
+                return !close;
             }
+            // A finger presses when it lifts where it came down; moved, it slides the page.
+            if (mouse.leftButton.wasPressedThisFrame)
+            {
+                fingerFrom = fingerAt = at;
+                sliding = false;
+            }
+            else if (mouse.leftButton.isPressed)
+            {
+                sliding |= (at - fingerFrom).magnitude > Slack * StudioScreen.TouchRatio;
+                if (sliding) slid -= at - fingerAt;
+                fingerAt = at;
+            }
+            if (mouse.leftButton.wasReleasedThisFrame && !sliding) PressAt(at);
             return !close;
+        }
+
+        private void PressAt(Vector2 at)
+        {
+            // The last drawn lies on top.
+            for (int i = presses.Count - 1; i >= 0; i--)
+                if (presses[i].at.Contains(at))
+                {
+                    unfocus = true;
+                    presses[i].press();
+                    break;
+                }
         }
 
         // ---- what the page does ----
@@ -250,6 +279,15 @@ namespace Wildbrush.Studio
             }
             scale = Mathf.Min(Screen.height / DeskTall, Screen.width / DeskWide);
             origin = new Vector2((Screen.width - PageWide * scale) / 2f, (Screen.height - PageTall * scale) / 2f);
+            if (StudioScreen.Touching)
+            {
+                scale = Mathf.Max(scale, TouchSize * StudioScreen.TouchRatio);
+                // Room above for the page's own buttons over the top of the screen.
+                float margin = 56f * StudioScreen.TouchRatio;
+                slid.x = Mathf.Clamp(slid.x, 0f, Mathf.Max(0f, PageWide * scale - Screen.width));
+                slid.y = Mathf.Clamp(slid.y, 0f, Mathf.Max(0f, PageTall * scale + margin - Screen.height));
+                origin = new Vector2(PageWide * scale > Screen.width ? -slid.x : (Screen.width - PageWide * scale) / 2f, margin - slid.y);
+            }
             if (Event.current.type == EventType.Repaint) presses.Clear();
             if (unfocus)
             {
@@ -264,7 +302,7 @@ namespace Wildbrush.Studio
             else if (leaf == Leaf.Brushes) BrushesLeaf();
             else ArrivedLeaf();
             typing = GUI.GetNameOfFocusedControl() == NameField;
-            Text(1110, 836, "B or Esc closes", 17, false, PageArt.Faint);
+            Text(1110, 836, StudioScreen.Touching ? "Slide to see the whole page" : "B or Esc closes", 17, false, PageArt.Faint);
             if (said != null && Time.unscaledTime < saidUntil) Text(450, 842, said, 19, false, PageArt.Brown);
         }
 
