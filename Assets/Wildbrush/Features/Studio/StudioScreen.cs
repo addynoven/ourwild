@@ -287,6 +287,7 @@ namespace Wildbrush.Studio
             }
             bool low = Walker != null;
             Vector3 focus = low ? Walker.Position : Orbit.Target;
+            view.farClipPlane = World.Big ? 4000f : 1500f;
             View.Tick(focus, view, low && !Moving, 6, low && Walker.Indoors);
             if (low) life.Tick(World, focus.x, focus.y, focus.z, Mathf.Min(Time.deltaTime, .05f));
             View.Live(life, focus, low);

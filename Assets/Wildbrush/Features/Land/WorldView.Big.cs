@@ -74,6 +74,8 @@ namespace Wildbrush.Land
                     Object.Destroy(lawn.Mesh);
                     Object.Destroy(lawn.Root);
                 }
+            patches = new Patch[0];
+            lawns = new Lawn[0];
             birches.Clear();
             dirty.Clear();
             craggy.Clear();
@@ -140,6 +142,7 @@ namespace Wildbrush.Land
                 foreach (MeshFilter filter in patch.Root.GetComponentsInChildren<MeshFilter>(true)) filter.sharedMesh.Clear();
             }
             patch.Births.Clear();
+            patch.Before.Clear();
             patch.Built = false;
             patch.Stage = 0;
             pool.Push(patch);

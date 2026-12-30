@@ -28,7 +28,7 @@ namespace Wildbrush.Land
         {
             public GameObject Root;
             public Mesh Ground, Trees, Tops, Plants, Rocks, Shade, Crags;
-            public Dictionary<long, float> Births = new Dictionary<long, float>();
+            public Dictionary<long, float> Births = new Dictionary<long, float>(), Before = new Dictionary<long, float>();
             public bool Built, FarRock;
             // A big world builds a patch in pieces, in full or simpler.
             public bool Stale, Full;
@@ -353,6 +353,8 @@ namespace Wildbrush.Land
             cards.Clear();
             foreach (Plant p in plants) cards.Tree(p, Birth(patch.Births, births, p.Id, patch.Built));
             cards.Apply(patch.Trees);
+            // The plants are built next and ask when they were born before.
+            patch.Before = patch.Births;
             patch.Births = births;
             if (!full) return;
             cards.Clear();
@@ -369,7 +371,7 @@ namespace Wildbrush.Land
             plants.Clear();
             Scatter.Plants(world, x0, z0, Chunk, plants);
             cards.Clear();
-            foreach (Plant p in plants) cards.Plant(p, Birth(patch.Births, births, p.Id, patch.Built));
+            foreach (Plant p in plants) cards.Plant(p, Birth(patch.Before, births, p.Id, patch.Built));
             cards.Apply(patch.Plants);
 
             rocks.Clear();

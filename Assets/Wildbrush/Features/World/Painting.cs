@@ -37,6 +37,8 @@ namespace Wildbrush.World
     {
         public const float MinRadius = 3f, MaxRadius = 30f;
         public const int HistoryLimit = 64;
+        /// <summary>In a big world the steps kept for undo and redo hold at most this many bytes of map, and the newest stays.</summary>
+        public const long BigHistoryBytes = 48L * 1024 * 1024;
         private const int Tile = PaintLayer.Tile;
         /// <summary>Tiles each way in this world.</summary>
         private int Tiles => World.Size / Tile;
@@ -74,6 +76,42 @@ namespace Wildbrush.World
         /// <summary>Did the last undo, redo or <see cref="Replace"/> change the whole world? Then all is to be shown anew.</summary>
         public bool WasWhole { get; private set; }
 
+        private void Trim()
+        {
+            if (done.Count > HistoryLimit) done.RemoveFirst();
+            if (!World.Big) return;
+            long held = HistoryBytes;
+            while (held > BigHistoryBytes && done.Count > 1)
+            {
+                held -= Bytes(done.First.Value);
+                done.RemoveFirst();
+            }
+        }
+
+        /// <summary>Bytes of map held for undo.</summary>
+        public long HistoryBytes
+        {
+            get
+            {
+                long sum = 0;
+                foreach (Step step in done) sum += Bytes(step);
+                return sum;
+            }
+        }
+
+        private static long Bytes(Step step)
+        {
+            long sum = 0;
+            foreach (byte[] tile in step.Before.Values) sum += tile?.Length ?? 0;
+            WorldData whole = step.Whole;
+            if (whole == null) return sum;
+            sum += (long)whole.Size * whole.Size * (2 + WorldData.Layers);
+            foreach (PaintLayer layer in whole.Painted)
+                foreach (byte[] tile in layer.Tiles)
+                    sum += tile?.Length ?? 0;
+            return sum;
+        }
+
         /// <summary>Make the world into that one (the generator), as one step that undo takes back.</summary>
         public Area Replace(WorldData next)
         {
@@ -81,7 +119,7 @@ namespace Wildbrush.World
             var step = new Step { Whole = World.Clone() };
             World.CopyFrom(next);
             done.AddLast(step);
-            if (done.Count > HistoryLimit) done.RemoveFirst();
+            Trim();
             undone.Clear();
             WasWhole = true;
             return Everywhere;
@@ -93,7 +131,7 @@ namespace Wildbrush.World
             End();
             done.AddLast(new Step { Season = World.Season });
             World.Season = season;
-            if (done.Count > HistoryLimit) done.RemoveFirst();
+            Trim();
             undone.Clear();
         }
 
@@ -148,7 +186,7 @@ namespace Wildbrush.World
                     World.MadeFrom += WorldData.DrawnMark;
                 }
                 done.AddLast(open);
-                if (done.Count > HistoryLimit) done.RemoveFirst();
+                Trim();
                 undone.Clear();
             }
             open = null;
