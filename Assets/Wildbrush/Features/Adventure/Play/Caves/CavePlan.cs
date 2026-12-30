@@ -106,9 +106,14 @@ namespace Wildbrush.Adventure.Play
         /// The floor here, or under rock the nearest floor there is. NaN only for a plan without any floor.
         /// Nobody stands in rock; this is for whoever asks anyway, so that the answer is never "nothing".
         /// </summary>
-        public float FloorNear(float x, float z, float within = float.MaxValue)
+        public float FloorNear(float x, float z, float within = float.MaxValue) => Near(Floor, x, z, within);
+
+        /// <summary>The rock overhead here, or the nearest there is within this far: NaN where no cave is near.</summary>
+        public float CeilingNear(float x, float z, float within) => Near(Ceiling, x, z, within);
+
+        private float Near(float[] Floor, float x, float z, float within)
         {
-            float exact = FloorAt(x, z);
+            float exact = At(Floor, x, z);
             if (!float.IsNaN(exact) || Nx < 1 || Nz < 1 || Floor.Length < Nx * Nz) return exact;
             int cx = Clamp((int)Math.Round((x - X0) / Step), 0, Nx - 1), cz = Clamp((int)Math.Round((z - Z0) / Step), 0, Nz - 1);
             int most = (int)Math.Min(Math.Max(Nx, Nz), Math.Ceiling(Math.Min(within, 1e6f) / Step) + 1);

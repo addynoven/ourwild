@@ -14,6 +14,8 @@ namespace Wildbrush.Adventure.Play
     {
         /// <summary>Feet this far under the land are under the hill, in the cave.</summary>
         public const float Under = .8f;
+        /// <summary>Rock this near to a hall or tunnel belongs to the cave.</summary>
+        public const float Beside = 1.5f;
         /// <summary>Steeper than this (metres up for a metre along) is a wall. The models keep to 0.8.</summary>
         public const float Steep = 1.5f;
         /// <summary>Floor and land may differ by this much where they meet.</summary>
@@ -56,8 +58,15 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>In the hole, or under the hill where the plan has its grid.</summary>
-        private bool Within(float lx, float lz, float x, float z, float height) =>
-            Plan.InHole(lx, lz) || (Plan.InGrid(lx, lz) && height < land(x, z) - Under);
+        private bool Within(float lx, float lz, float x, float z, float height)
+        {
+            if (Plan.InHole(lx, lz)) return true;
+            if (!Plan.InGrid(lx, lz)) return false;
+            // Under the cave's own rock, or in the rock right beside it: so nobody on a steep hill above is
+            // taken for someone below, and nobody below comes up through the hill by stepping at a wall.
+            float over = Plan.CeilingNear(lx, lz, Beside);
+            return !float.IsNaN(over) && height < At.y + over && height < land(x, z) - Under;
+        }
 
         /// <summary>
         /// The floor to tread on, NaN for rock. Where the hole reaches a little further than the floor and that
