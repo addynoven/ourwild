@@ -26,6 +26,8 @@ namespace Wildbrush.Land
 
         private void Forest(Vector3 focus, Camera camera, bool onGround, bool all)
         {
+            // A phone keeps the painted cards on foot as well: the models are millions of triangles.
+            onGround &= !PhoneLook.On;
             bool turned = onGround != afoot;
             afoot = onGround;
             if (afoot) forest.Tick(focus, camera, all);
