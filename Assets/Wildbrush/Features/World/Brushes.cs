@@ -106,6 +106,7 @@ namespace Wildbrush.World
     {
         public override ToolKind Kind => ToolKind.Water;
         public override void Cell(Dab dab, int x, int z) => dab.Raise(Layer.Water, x, z, dab.Soft * 255f);
+        public override void After(Dab dab, ref Area area) => Shores.Lower(dab.Painting, dab.X, dab.Z, dab.Radius, ref area);
     }
 
     internal sealed class SeaBrush : Brush

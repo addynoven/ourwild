@@ -47,6 +47,8 @@ namespace Wildbrush.World
             public List<Thing> Things;
             /// <summary>The whole world as it was: a step that replaced everything.</summary>
             public WorldData Whole;
+            /// <summary>Where the world came from, before this stroke marked it as drawn in.</summary>
+            public string MadeFrom;
         }
 
         public readonly WorldData World;
@@ -126,6 +128,11 @@ namespace Wildbrush.World
             World.Coast.Lazy = false;
             if (open.Before.Count > 0 || open.Cabins != null || open.Things != null)
             {
+                if (World.Untouched)
+                {
+                    open.MadeFrom = World.MadeFrom;
+                    World.MadeFrom += WorldData.DrawnMark;
+                }
                 done.AddLast(open);
                 if (done.Count > HistoryLimit) done.RemoveFirst();
                 undone.Clear();
@@ -165,6 +172,12 @@ namespace Wildbrush.World
                 return Everywhere;
             }
             var area = new Area();
+            if (step.MadeFrom != null)
+            {
+                string now = World.MadeFrom;
+                World.MadeFrom = step.MadeFrom;
+                step.MadeFrom = now;
+            }
             foreach (int key in new List<int>(step.Before.Keys))
             {
                 Split(key, out int map, out int tx, out int tz);

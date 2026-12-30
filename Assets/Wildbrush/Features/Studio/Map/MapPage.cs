@@ -267,9 +267,9 @@ namespace Wildbrush.Studio
                     close = true;
                 }
             }
-            if (CopyRect().Contains(at) && studio.World.MadeFrom.Length > 0)
+            if (CopyRect().Contains(at) && studio.World.Code.Length > 0)
             {
-                GUIUtility.systemCopyBuffer = studio.World.MadeFrom;
+                GUIUtility.systemCopyBuffer = studio.World.Code;
                 Say("code copied");
                 return;
             }
@@ -469,7 +469,7 @@ namespace Wildbrush.Studio
 
         private void Code()
         {
-            string code = studio.World.MadeFrom;
+            string code = studio.World.Code;
             if (code.Length > 0) Words(CopyRect(), code + "   copy", sans, 13f * page.Unit, Rust, false);
         }
 
