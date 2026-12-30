@@ -82,7 +82,11 @@ namespace Wildbrush.Adventure.Play
             use = () => asked = true;
             waters = new Waters(Play);
             BeginShow();
-            if (unpacked != null && Play.Me.Bag.Add(unpacked) == 0) Play.State.Store.Add(unpacked);
+            if (unpacked != null)
+            {
+                if (Play.Me.Bag.Add(unpacked) == 0) Play.State.Store.Add(unpacked);
+                Play.State.Note(unpacked);
+            }
             unpacked = null;
         }
 
