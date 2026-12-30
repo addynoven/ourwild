@@ -21,6 +21,7 @@ namespace Wildbrush.Adventure.Play
         private readonly List<Happening> waiting = new List<Happening>();
         private Offer offer;
         private bool offered;
+        private float second;
 
         /// <summary>The adventure now being played, or null.</summary>
         public static AdventurePlay Current { get; private set; }
@@ -58,9 +59,7 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Set out in a made world. <paramref name="path"/>: its file, written over.</summary>
         public static AdventurePlay New(StudioScreen studio, Kit kit, WorldData world, string code, int players, string path)
         {
-            var state = new AdventureState { Code = code };
-            for (int i = 1; i < Mathf.Clamp(players, 1, 4); i++) state.Players.Add(new Player());
-            return Start(studio, kit, world, state, path);
+            return Start(studio, kit, world, AdventureState.Begin(code, players), path);
         }
 
         /// <summary>Go on where it was left. Throws what WorldStore.Load throws for a broken file.</summary>
@@ -121,6 +120,19 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>
+        /// Gain for what is taken from the land and the water: better tools, the basket and bait bring more
+        /// (<see cref="Perks.Yield"/>). Say here what one would get with bare hands.
+        /// </summary>
+        public int Gather(string item, int count = 1, Vector3? at = null)
+        {
+            float more = count * Perks.Yield(State, item);
+            return Gain(item, Mathf.Max(1, Mathf.FloorToInt(more + (float)Random.NextDouble())), at);
+        }
+
+        /// <summary>How much of a meal's kindness there is now: 0, or a share like .1 ("walk", "eyes", "bite", "hands", "strong", "night", "quiet").</summary>
+        public float Kind(string id) => State.Kind(id, World.Hour);
+
+        /// <summary>
         /// How well the walker aims at this: metres, plus more the further it is from the middle of the view.
         /// Infinity beyond <paramref name="within"/> or behind.
         /// </summary>
@@ -157,6 +169,7 @@ namespace Wildbrush.Adventure.Play
                     Safe(part, () => part.Read(new BinaryReader(new MemoryStream(block))), "Read");
                 Safe(part, part.Begin, "Begin");
             }
+            Goals.Begin(State, World);
             Tell("began", State.Code);
         }
 
@@ -165,6 +178,11 @@ namespace Wildbrush.Adventure.Play
             Keys = keys;
             Mouse = mouse;
             State.Played += step;
+            if ((second += step) >= 1f)
+            {
+                second = 0f;
+                Walker.Haste = 1f + Kind("walk");
+            }
             foreach (Part part in parts) Safe(part, () => part.Tick(step), "Tick");
             Props.Draw(Camera);
             Lamps.Tick(Camera.transform.position);
@@ -174,7 +192,12 @@ namespace Wildbrush.Adventure.Play
                 Happening[] now = waiting.ToArray();
                 waiting.Clear();
                 foreach (Happening one in now)
+                {
+                    if (one.What == "lit") State.Numbers["fire"] = 1;
+                    Goals.Heard(State, World, one.What, one.Which, one.At.x, one.At.z);
                     foreach (Part part in parts) Safe(part, () => part.Heard(one), "Heard");
+                }
+                foreach (Goal goal in Goals.Reach(State)) Tell("goal", goal.Id);
             }
             offered = false;
             offer = new Offer { Far = float.PositiveInfinity };
