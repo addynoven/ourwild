@@ -268,9 +268,12 @@ namespace Wildbrush.Adventure.Play
             to.Write(Version);
             picks.Tidy(Play.State.Day);
             picks.Write(to);
-            to.Write(drops.Count);
-            foreach (Dropped drop in drops)
+            // More than anybody carries together; the oldest would be left behind.
+            int from = Math.Max(0, drops.Count - MostDrops);
+            to.Write(drops.Count - from);
+            for (int i = from; i < drops.Count; i++)
             {
+                Dropped drop = drops[i];
                 to.Write(drop.Item);
                 to.Write(drop.Count);
                 to.Write(drop.At.x);

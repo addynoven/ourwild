@@ -57,7 +57,7 @@ namespace Wildbrush.Adventure.Play
         public float FallYaw;
 
         public bool Shown => Model != null && Grow > .001f;
-        public float High => Model.Bounds.size.y * Scale * Size;
+        public float High => Model != null ? Model.Bounds.size.y * Scale * Size : 0f;
         public float WantSize => By == GrownBy.Hand ? 1f : 1f - .06f * Used;
 
         /// <summary>One step further. False when it has come to rest (or, leaving, is gone).</summary>
@@ -140,7 +140,7 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>How far it reaches from its middle, for things too big to walk through.</summary>
-        public float Girth => By == GrownBy.Pick ? Mathf.Min(Model.Bounds.extents.x, Model.Bounds.extents.z) * Scale * Size * .9f : .45f * Scale;
+        public float Girth => Model == null ? 0f : By == GrownBy.Pick ? Mathf.Min(Model.Bounds.extents.x, Model.Bounds.extents.z) * Scale * Size * .9f : .45f * Scale;
 
         /// <summary>Metres from its side to this point on the ground, below 0 inside.</summary>
         public float Away(float x, float z)

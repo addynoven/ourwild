@@ -30,7 +30,8 @@ namespace Wildbrush.Adventure.Play
         private readonly List<Lying> moving = new List<Lying>();
         private readonly List<Grown> grown = new List<Grown>();
         private readonly Instances still = new Instances();
-        private readonly Dictionary<string, (Model model, float fit)> models = new Dictionary<string, (Model, float)>();
+        private readonly Dictionary<string, Model> models = new Dictionary<string, Model>();
+        private Model standIn;
         private Vector2Int middle = new Vector2Int(int.MinValue, 0);
         private readonly List<Vector2Int> wanted = new List<Vector2Int>();
         private int cursor;
@@ -46,16 +47,19 @@ namespace Wildbrush.Adventure.Play
 
         // ---- looks ----
 
-        /// <summary>A model by name. While it is missing a small stone stands in, never nothing.</summary>
-        private Model Find(string name, out float fit)
+        /// <summary>A model by name, or null while its file is missing: that thing is then left out.</summary>
+        private Model Find(string name)
         {
-            if (!models.TryGetValue(name, out (Model model, float fit) had))
-            {
-                Model model = Models.Get(name);
-                models[name] = had = model != null ? (model, 1f) : (StandIns.Make("rock"), .3f);
-            }
-            fit = had.fit;
-            return had.model;
+            if (!models.TryGetValue(name, out Model model)) models[name] = model = Models.Get(name);
+            return model;
+        }
+
+        /// <summary>What was put down must be found again, so a small stone shows it while its model is missing.</summary>
+        private Model FindItem(string name, out float fit)
+        {
+            Model model = Find(name);
+            fit = model != null ? 1f : .3f;
+            return model ?? (standIn ??= StandIns.Make("rock"));
         }
 
         /// <summary>What is left standing when it is picked: the bush without berries, the cut reeds, a stump. Null: nothing.</summary>
@@ -95,14 +99,17 @@ namespace Wildbrush.Adventure.Play
 
         private Lying Make(in Grown one, Vector2Int cell)
         {
+            Model model = Find(one.Model);
+            if (model == null) return null;
             var lying = new Lying
             {
                 Item = one.Item, Count = one.Count, Times = one.Times, By = one.By, Key = Growth.Key(cell.x, cell.y, one.Number), Cell = cell,
                 At = new Vector3(one.X, one.Y, one.Z), Yaw = one.Yaw, Reach = ReachOf(one), Soft = Bends(Items.Of(one.Item).Kind, one.Model)
             };
             lying.Used = picks.Used(lying.Key, Day);
-            lying.Model = Find(one.Model, out float fit);
-            lying.Scale = one.Scale * fit;
+            lying.Model = model;
+            lying.Scale = one.Scale;
+            if (one.Model == Items.Of(one.Item).Model && one.Item != "resin") Rests(lying);
             if (one.Model == "PineFallen" || one.Model == "LogLying")
             {
                 // The trunk runs along its model's length and leans with the ground.
@@ -124,22 +131,23 @@ namespace Wildbrush.Adventure.Play
         {
             lying.Empty = true;
             string rest = Rest(from);
-            if (rest == null)
+            Model left = rest != null ? Find(rest) : null;
+            if (left == null)
             {
                 lying.Want = lying.Grow = 0f;
                 lying.Model = null;
                 return false;
             }
             float high = lying.Model.Bounds.size.y * lying.Scale;
-            lying.Model = Find(rest, out float fit);
+            lying.Model = left;
             if (rest == "Stump" || rest == "RockPile")
             {
-                lying.Scale = fit;
+                lying.Scale = 1f;
                 if (lying.Half > 0f)
                 {
-                    // Where the roots of the lying trunk were.
+                    // Where the roots of the lying trunk were: Unity turns the model's x round.
                     Growth.Along(lying.Yaw, out float ax, out float az);
-                    lying.At -= new Vector3(ax, 0f, az) * lying.Half;
+                    lying.At += new Vector3(ax, 0f, az) * lying.Half;
                     // Still in its own cell: that is where it is drawn and forgotten.
                     lying.At.x = Mathf.Clamp(lying.At.x, lying.Cell.x * Growth.CellSize + .02f, (lying.Cell.x + 1) * Growth.CellSize - .02f);
                     lying.At.z = Mathf.Clamp(lying.At.z, lying.Cell.y * Growth.CellSize + .02f, (lying.Cell.y + 1) * Growth.CellSize - .02f);
@@ -154,9 +162,18 @@ namespace Wildbrush.Adventure.Play
 
         private Lying Make(Dropped drop, Vector2Int cell)
         {
-            Model model = Find(Items.Of(drop.Item).Model, out float fit);
-            return new Lying { Item = drop.Item, Count = drop.Count, Drop = drop, Cell = cell, At = drop.At, Yaw = drop.Yaw, Reach = 45f, Model = model, Scale = fit };
+            Model model = FindItem(Items.Of(drop.Item).Model, out float fit);
+            var lying = new Lying
+            {
+                Item = drop.Item, Count = drop.Count, Drop = drop, Cell = cell, At = drop.At, Yaw = drop.Yaw, Reach = 45f, Model = model,
+                Scale = fit * (drop.Item == "wood" ? 1.7f : Items.Of(drop.Item).Kind == ItemKind.Tool ? 1f : 1.3f)
+            };
+            Rests(lying);
+            return lying;
         }
+
+        /// <summary>Models for the hand have their origin in the grip: on the ground they rest on their lowest point.</summary>
+        private static void Rests(Lying one) => one.At.y -= one.Model.Bounds.min.y * one.Scale * .9f;
 
         // ---- cells ----
 
@@ -166,7 +183,9 @@ namespace Wildbrush.Adventure.Play
             patches[cell] = patch;
             order.Add(patch);
             growth.Fill(cell.x, cell.y, Rain, grown);
-            foreach (Grown one in grown) patch.All.Add(Make(one, cell));
+            foreach (Grown one in grown)
+                if (Make(one, cell) is Lying made)
+                    patch.All.Add(made);
             foreach (Dropped drop in drops)
                 if (Instances.CellOf(drop.At.x, drop.At.z) == cell)
                     patch.All.Add(Make(drop, cell));
@@ -374,7 +393,7 @@ namespace Wildbrush.Adventure.Play
         public void Leave(Lying one, Leaving how, Vector3 from)
         {
             string name = NameOf(one.Model);
-            bool keeps = Rest(name) != null;
+            bool keeps = one.Drop == null && Rest(name) != null && Find(Rest(name)) != null;
             // A bush only loses its berries, a bank gets smaller: it stays itself.
             bool goes = !keeps || one.By != GrownBy.Hand;
             if (goes)
@@ -403,8 +422,8 @@ namespace Wildbrush.Adventure.Play
 
         private string NameOf(Model model)
         {
-            foreach (KeyValuePair<string, (Model model, float fit)> pair in models)
-                if (pair.Value.model == model)
+            foreach (KeyValuePair<string, Model> pair in models)
+                if (pair.Value == model)
                     return pair.Key;
             return model.Name;
         }

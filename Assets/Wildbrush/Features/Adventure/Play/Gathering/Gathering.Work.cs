@@ -12,7 +12,7 @@ namespace Wildbrush.Adventure.Play
         private sealed class Job
         {
             public Lying On;
-            public bool Swinging, Met;
+            public bool Swinging;
             public float Waits;
         }
 
@@ -55,27 +55,23 @@ namespace Wildbrush.Adventure.Play
                 Hit(job);
                 return;
             }
-            // The hands may still be taking the tool: ask again until they are free.
-            job.Met = false;
-            if (hands.Do(job.On.By == GrownBy.Axe ? "chop" : "mine", job.On.Point(feet), () => Hit(job), () => Swung(job)))
-            {
-                // A deed may be over before Do comes back.
-                job.Swinging = !job.Met || hands.Busy;
-                job.Waits = 0f;
-            }
-            else if (job.Waits > Patience) work = null;
+            // The hands may still be taking the tool: ask again until they are free. One deed is all the
+            // strokes: touch comes at each of them, done once at the end, also when it was broken off.
+            job.Swinging = true;
+            if (hands.Do(job.On.By == GrownBy.Axe ? "chop" : "mine", job.On.Point(feet), () => Hit(job), () => Ended(job))) return;
+            job.Swinging = false;
+            if (job.Waits > Patience) work = null;
         }
 
-        private void Swung(Job job)
+        /// <summary>Broken off before it gave: the strokes so far stay in the wood.</summary>
+        private void Ended(Job job)
         {
-            if (!job.Met) Hit(job);
-            job.Swinging = false;
+            if (work == job) work = null;
         }
 
         private void Hit(Job job)
         {
-            if (work != job || job.Met && job.Swinging) return;
-            job.Met = true;
+            if (work != job) return;
             Lying one = job.On;
             Vector3 feet = Play.Walker.Position, at = one.Point(feet), back = feet - at;
             back.y = 0f;
@@ -105,6 +101,7 @@ namespace Wildbrush.Adventure.Play
             else
             {
                 if (looked == one) looked = null;
+                solids.Near.Remove(one);
                 view.Leave(one, one.By == GrownBy.Axe && one.Half <= 0f ? Leaving.Falls : Leaving.Sinks, Play.Walker.Position);
             }
             Play.Studio.KeepSoon();
