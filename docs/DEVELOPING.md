@@ -63,6 +63,10 @@ world is put aside as `world.before.wild` when another one takes its place.
 The server's address is one constant in the template's `index.html`; a game served from localhost uses
 `http://127.0.0.1:8787`.
 
+## Made worlds
+
+`Features/World/Making` makes a world from a code or a sentence; `tools/make/make.sh` draws them from above without Unity.
+
 ## Building and checking
 
 Build: menu `Wildbrush > Build Web` (to `Builds/web`, serve it with any web server) or `Wildbrush > Build Linux`
@@ -77,6 +81,7 @@ The player takes these arguments:
 - `-bay`: visit Lighthouse Bay.
 - `-seastills folder`: scripted pictures, checks and frame rate of a painted coast (with `-bay`, of the bay).
 - `-pages folder`: scripted pictures of the brush maker page and of our twelve brushes on the same land; silent.
+- `-worlds folder`: scripted pictures of six made worlds, from above and from the start; silent.
 - `-time 21.5`: start with the clock standing at this hour.
 - `-stills folder`: scripted pictures of a sample world, and frame rates.
 - `-film out.mp4`: records the game film with its sound (needs `/usr/bin/ffmpeg`), in its own world.

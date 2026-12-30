@@ -236,6 +236,8 @@ namespace Wildbrush.World
             public void Finish(Made made)
             {
                 var world = new WorldData((int)(dice.Raw() % 99999) + 1);
+                world.Season = (Season)code.Season;
+                world.MadeFrom = code.ToString();
                 switch (code.Time)
                 {
                     case CodeTime.Dawn: world.Hour = 6.5f; break;

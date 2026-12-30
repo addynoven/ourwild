@@ -48,6 +48,8 @@ namespace Wildbrush.Studio
                 Cursor.visible = true;
             }
             Took(brush.Replace(next));
+            // A made world comes with its own hour; only undo leaves the clock as it is.
+            World.Hour = next.Hour;
         }
 
         private void Took(Area area)

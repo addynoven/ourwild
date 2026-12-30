@@ -10,6 +10,27 @@ namespace Wildbrush.Tests
     /// <summary>Worlds made from a code or a sentence.</summary>
     public sealed class MakingTests
     {
+        [Test]
+        public void AMadeWorldKeepsItsSeasonAndCodeThroughAFile()
+        {
+            WorldCode code = WorldCode.Of(WorldKind.Valley, 7);
+            code.Season = CodeSeason.Winter;
+            WorldData world = WorldMaker.Make(code);
+            string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wildbrush-made-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                WorldStore.Save(world, path);
+                WorldData read = WorldStore.Load(path);
+                Assert.AreEqual(Season.Winter, read.Season);
+                Assert.AreEqual(code.ToString(), read.MadeFrom);
+                Assert.IsTrue(world.SameAs(read));
+            }
+            finally
+            {
+                System.IO.File.Delete(path);
+            }
+        }
+
         private static readonly WorldKind[] Kinds = (WorldKind[])Enum.GetValues(typeof(WorldKind));
 
         [Test]
