@@ -3,7 +3,11 @@ import math
 from geo import Model, rng, shade
 
 # Colours, linear. Deep blue-black outside, warm wood inside.
-TIMBER = (0.020, 0.015, 0.017)
+TIMBER = (0.072, 0.043, 0.034)
+TRIM = (0.42, 0.25, 0.115)
+SHUTTER = (0.050, 0.135, 0.165)
+PLINTH = (0.115, 0.120, 0.150)
+IVY = (0.040, 0.125, 0.045)
 FRAME = (0.008, 0.008, 0.010)
 ROOF = (0.012, 0.016, 0.026)
 METAL = (0.010, 0.010, 0.012)
@@ -62,8 +66,8 @@ def vertical_boards(m, P, a, b, top, openings, col, step, bevel, proud=True):
         for o0, o1, v0, v1 in openings:
             if o0 - 1e-3 <= u0 and u1 <= o1 + 1e-3:
                 spans = [(F - 0.18, v0), (v1, None)]
-        out = (-0.025 if n % 2 else 0.0) - (rng.uniform(0, 0.006)) if proud else 0.0
-        c = shade(col, 0.22 if proud else 0.0)
+        out = (-0.032, -0.004, -0.018)[n % 3] if proud else 0.0
+        c = shade(col, 0.32 if proud else 0.0)
         for va, vb in spans:
             ta, tb = (top(u0), top(u1)) if vb is None else (vb, vb)
             if min(ta, tb) - va > 0.03:
@@ -228,9 +232,9 @@ def build_shell(lod=0):
 
     # windows in the closed walls
     for P, o in ((back, BACK_WIN), (right, RIGHT_WIN), (left, LEFT_WIN)):
-        frame(m, P, o, FRAME, bars=((o[0] + o[1]) / 2,) if fine else ())
+        frame(m, P, o, TRIM, bars=((o[0] + o[1]) / 2,) if fine else ())
         pane(m, P, o)
-    frame(m, right, door, FRAME, sill=False)
+    frame(m, right, door, TRIM, sill=False)
     m.box(3.80, 4.06, F - 0.05, F + 0.015, DOOR["z0"], DOOR["z1"], FRAME, bev)  # threshold
 
     for s in (-1, 1):  # back corner posts close the joint of the two walls
@@ -242,9 +246,9 @@ def build_shell(lod=0):
     for s in (-1, 1):  # corner posts
         m.box(*sorted((s * 3.78, s * 4.03)), F - 0.18, EAVE + 0.08, 2.79, 3.03, FRAME, bev)
     for u in posts[1:-1]:
-        slab(m, front, u - 0.05, u + 0.05, F, ceil_y(u - 0.05), ceil_y(u + 0.05), -0.03, 0.17, FRAME, bev)
+        slab(m, front, u - 0.05, u + 0.05, F, ceil_y(u - 0.05), ceil_y(u + 0.05), -0.03, 0.17, BEAM, bev)
     slab(m, front, -3.8, 3.8, F - 0.18, F + 0.07, F + 0.07, -0.03, 0.20, FRAME, bev)
-    slab(m, front, -3.8, 3.8, F + 2.38, F + 2.50, F + 2.50, -0.02, 0.15, FRAME, bev)
+    slab(m, front, -3.8, 3.8, F + 2.38, F + 2.50, F + 2.50, -0.02, 0.15, BEAM, bev)
     for a, b in zip(posts, posts[1:]):
         a2, b2 = a + 0.05, b - 0.05
         pane(m, front, (a2, b2, F + 0.07, F + 2.38), 0.07)
@@ -331,8 +335,6 @@ def build_shell(lod=0):
             if not fine and abs(x) < 2:
                 continue
             m.box(x - 0.09, x + 0.09, 0.05, F - 0.08 if z == 0 else F - 0.30, z - 0.09, z + 0.09, shade(TIMBER, 0.2), bev)
-            if fine:
-                m.lathe((x, 0.0, z), [(0.21, 0.0), (0.17, 0.09), (0.12, 0.12)], shade(STONE, 0.2), 7, wob=0.09)
     for x in (-3.86, 3.86):
         m.box(x - 0.08, x + 0.08, F - 0.22, F - 0.08, -2.76, 2.76, FRAME, bev)
 
@@ -340,7 +342,94 @@ def build_shell(lod=0):
         m.box(4.02, 4.10, F + 1.75, F + 2.02, 1.22, 1.34, METAL, 0.01)
         m.box(4.10, 4.16, F + 1.79, F + 1.95, 1.235, 1.325, (1.0, 0.55, 0.18), 0.01, "Glow")
         m.box(4.02, 4.20, F + 1.98, F + 2.01, 1.21, 1.35, METAL, 0.006)
+    outside(m, fine)
     return m
+
+
+# what stands against the house outside; the plan blocks the same boxes
+DOOR_BENCH = (4.05, 4.43, 0.66, 1.38)
+WOOD_PILE = (4.04, 4.46, -2.62, -0.70)
+
+
+def outside(m, fine):
+    bev = 0.012 if fine else 0.0
+    # a plinth of field stones under the walls
+    for side in ("right", "left", "back"):
+        u = -3.0 if side != "back" else -3.9
+        end = 3.0 if side != "back" else 3.9
+        while u < end - 0.05:
+            w = rng.uniform(0.34, 0.62) if fine else 3.0
+            v = min(end, u + w)
+            high, proud = rng.uniform(0.21, 0.48), rng.uniform(0.0, 0.07)
+            a, b = u + 0.012, v - 0.012
+            col = shade(PLINTH, 0.3)
+            if side == "back":
+                m.box(a, b, 0.0, high, -3.03, -2.86, col, bev * 3, jit=0.018 * fine, skip=((1, 0), (2, 1)))
+            else:
+                s = 1 if side == "right" else -1
+                x0, x1 = sorted((s * 3.86, s * (3.98 + proud)))
+                m.box(x0, x1, 0.0, high, a, b, col, bev * 3, jit=0.018 * fine, skip=((1, 0), (0, 0 if s > 0 else 1)))
+            u = v
+    for z in (-1.9, 0.0, 1.9):  # small lights set into the stones
+        m.box(4.03, 4.075, 0.20, 0.27, z - 0.07, z + 0.07, (1.0, 0.52, 0.16), 0.005, "Glow")
+        m.box(4.02, 4.11, 0.27, 0.30, z - 0.10, z + 0.10, METAL, 0.005)
+    # shutters, folded back beside two windows
+    for s, z0, z1, win in ((1, -0.82, -0.24, RIGHT_WIN), (-1, 1.30, 1.86, LEFT_WIN)):
+        y0, y1 = win[2], win[3]
+        def x(a, b, s=s): return sorted((s * a, s * b))
+        for i in range(3):
+            w = (z1 - z0) / 3
+            m.box(*x(4.035, 4.07), y0, y1, z0 + i * w + 0.006, z0 + (i + 1) * w - 0.006, shade(SHUTTER, 0.18), bev * 0.7)
+        for y in (y0 + 0.10, y1 - 0.16):
+            m.box(*x(4.07, 4.095), y, y + 0.07, z0 + 0.02, z1 - 0.02, shade(SHUTTER, 0.1), bev * 0.7)
+        m.beam((s * 4.082, y0 + 0.19, z0 + 0.06), (s * 4.082, y1 - 0.18, z1 - 0.06), 0.022, 0.055, SHUTTER, bev * 0.5)
+    # a bench by the door
+    x0, x1, z0, z1 = DOOR_BENCH
+    for dx in (0.06, 0.19, 0.32):
+        m.box(x0 + dx - 0.055, x0 + dx + 0.055, DECK_Y + 0.42, DECK_Y + 0.47, z0, z1, shade(BEAM, 0.25), bev)
+    for y in (0.64, 0.80):
+        m.box(x0, x0 + 0.035, DECK_Y + y, DECK_Y + y + 0.11, z0, z1, shade(BEAM, 0.25), bev)
+    for z in (z0 + 0.08, z1 - 0.08):
+        m.box(x0, x0 + 0.05, DECK_Y, DECK_Y + 0.93, z - 0.03, z + 0.03, FRAME, bev)
+        m.box(x1 - 0.07, x1 - 0.02, DECK_Y, DECK_Y + 0.42, z - 0.03, z + 0.03, FRAME, bev)
+    # split wood stacked under the eave, ends out
+    x0, x1, z0, z1 = WOOD_PILE
+    m.box(x0, x1, 0.0, 0.08, z0, z1, FRAME, bev)
+    for z in (z0 + 0.03, z1 - 0.03):
+        m.box(x1 - 0.09, x1 - 0.03, 0.08, 0.92, z - 0.03, z + 0.03, FRAME, bev)
+    sides = 6 if fine else 4
+    for row, count in enumerate((12, 11, 12, 11, 9, 6) if fine else (4, 4)):
+        step = 0.148 if fine else 0.44
+        for i in range(count):
+            r = step / 2 * rng.uniform(0.9, 1.08)
+            z = z0 + 0.15 + i * step + (row % 2) * step / 2
+            y = 0.08 + step / 2 + row * step * 0.86
+            end = x1 + rng.uniform(-0.05, 0.01)
+            turn = rng.uniform(0, 1)
+            ring = [(y + r * math.sin(turn + 6.283 * k / sides), z + r * math.cos(turn + 6.283 * k / sides)) for k in range(sides)]
+            bark = shade((0.085, 0.048, 0.028), 0.3)
+            for k in range(sides):
+                p, q = ring[k], ring[(k + 1) % sides]
+                m.face([(x0, p[0], p[1]), (end, p[0], p[1]), (end, q[0], q[1]), (x0, q[0], q[1])], bark, "Solid", (4.2, y, z))
+            m.face([(end, p[0], p[1]) for p in ring], shade((0.55, 0.33, 0.14), 0.22), "Solid", (4.2, y, z))
+    m.box(x0, x1 + 0.03, 0.93, 0.965, z0, z1, BEAM, bev)
+    # ivy up the corner nearest the reading side of the lake
+    for stem in ((2.86, 0.0), (2.62, 0.3), (2.95, 0.6)):
+        path = [(-4.055, 0.0, stem[0])]
+        for k in range(1, 6 if stem[1] < 0.5 else 4):
+            path.append((-4.06, k * 0.55 + rng.uniform(-0.1, 0.1), stem[0] + rng.uniform(-0.17, 0.12)))
+        m.tube(path, 0.011, (0.070, 0.045, 0.028))
+        for a, b in zip(path, path[1:]):
+            for i in range(11 if fine else 2):
+                t = rng.random()
+                base = (-4.065, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)
+                tip = (base[0] - rng.uniform(0.02, 0.07), base[1] + rng.uniform(-0.15, 0.08), min(3.05, base[2] + rng.uniform(-0.17, 0.17)))
+                m.leaf(base, tip, rng.uniform(0.13, 0.20) * (1 if fine else 2), shade(IVY, 0.45))
+    for i in range(48 if fine else 8):  # round the corner onto the front
+        y = rng.random() ** 1.4 * 2.4
+        base = (rng.uniform(-4.02, -3.82), y + 0.1, 3.04)
+        tip = (base[0] + rng.uniform(-0.13, 0.13), base[1] + rng.uniform(-0.14, 0.07), 3.04 + rng.uniform(0.02, 0.07))
+        m.leaf(base, tip, rng.uniform(0.12, 0.18), shade(IVY, 0.45))
 
 
 DECK_STEPS = [(4.0, 5.4, 0.30, 0.60, 0.373), (4.0, 5.4, 0.0, 0.30, 0.187)]

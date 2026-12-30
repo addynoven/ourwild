@@ -303,6 +303,8 @@ def evening(plan):
         light("POINT", (l["x"], l["y"], l["z"]), power[l["name"]], warm)
     for p in plan["places"]:
         light("POINT", (p["lamp"]["x"], p["lamp"]["y"], p["lamp"]["z"] + 0.02), 6, warm, 0.04)
+    for z in (-1.9, 0.0, 1.9):
+        light("POINT", (4.14, 0.23, z), 3, warm, 0.03)
     light("POINT", (0.0, 3.9, -1.4), 22, warm, 0.6)  # soft bounce under the roof
     light("POINT", (0.0, 2.2, -1.5), 14, warm, 0.6)
 
@@ -338,6 +340,8 @@ def render(plan):
     sky((0.012, 0.030, 0.095), (0.30, 0.22, 0.26))
     shot("lake-evening", (-6.5, 1.5, 15.0), (0.3, 2.1, 1.0), 40)
     shot("near", (9.0, 2.3, 7.5), (0.8, 1.8, 0.8), 34)
+    shot("outside-right", (9.5, 1.8, -1.0), (4.0, 1.4, -0.2), 30)
+    shot("outside-corner", (-8.5, 1.9, 7.5), (-3.6, 1.5, 2.2), 36)
     shot("15m", (10.5, 3.6, -10.5), (0.0, 2.0, 0.0), 42)
     shot("inside-door", (3.45, 2.25, 2.05), (-1.4, 1.35, -0.7), 16)
     shot("sofa-window", (-0.95, 1.85, -0.55), (-0.7, 1.9, 3.0), 17)

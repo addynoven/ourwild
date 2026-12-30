@@ -1,7 +1,7 @@
 """CabinRoom (furniture, stairs, lamps) and the plan the game builds its walking rules from."""
 import math
 from geo import Model, rng, shade, add
-from shell import (OPENINGS, PLUG_NAMES, F, LOFT, DECK_Y, DECK_STEPS, LIGHT, BEAM, METAL, FRAME, DOOR, DOOR_HINGE, ceil_y)
+from shell import (DOOR_BENCH, WOOD_PILE, OPENINGS, PLUG_NAMES, F, LOFT, DECK_Y, DECK_STEPS, LIGHT, BEAM, METAL, FRAME, DOOR, DOOR_HINGE, ceil_y)
 
 BLUE = (0.028, 0.060, 0.135)
 BLUE_D = (0.015, 0.028, 0.070)
@@ -514,6 +514,8 @@ def plan():
         box("loft_low_left", -3.8, -1.50, LOFT + 1.30, high, -2.8, 0.0),
         box("loft_low_right", 1.50, 3.8, LOFT + 1.30, high, -2.8, 0.0),
         box("loft_post_mid", 0.29, 0.43, F, LOFT - 0.24, -0.16, -0.02),
+        box("door_bench", DOOR_BENCH[0], DOOR_BENCH[1], DECK_Y, DECK_Y + 0.93, DOOR_BENCH[2], DOOR_BENCH[3]),
+        box("wood_pile", WOOD_PILE[0], WOOD_PILE[1] + 0.03, 0.0, 0.97, WOOD_PILE[2], WOOD_PILE[3]),
         box("deck_rail", -4.23, -4.07, DECK_Y, DECK_Y + 1.05, 3.04, 6.82),
         box("bench", -3.48, -1.72, DECK_Y, DECK_Y + 0.93, 3.55, 4.11),
     ]
@@ -548,7 +550,8 @@ def plan():
                 {"name": "chair_desk", "x": -1.90, "y": round(F + 0.51, 3), "z": 1.88, "yaw": 13},
                 {"name": "chair_table", "x": -0.04, "y": round(F + 0.51, 3), "z": 1.52, "yaw": -95}]
                + [{"name": s["name"], "x": s["x"], "y": round(F + 0.46, 3), "z": s["z"], "yaw": 0} for s in stools]
-               + [{"name": "deck_bench", "x": -2.60, "y": round(DECK_Y + 0.48, 3), "z": 3.90, "yaw": 4}],
+               + [{"name": "door_bench", "x": 4.24, "y": round(DECK_Y + 0.47, 3), "z": 1.02, "yaw": 90},
+                  {"name": "deck_bench", "x": -2.60, "y": round(DECK_Y + 0.48, 3), "z": 3.90, "yaw": 4}],
         "lamps": list(lamps) + [
             {"name": "door_lamp", "x": 4.20, "y": round(F + 1.87, 3), "z": 1.28, "switch": {"x": 3.77, "y": round(F + 1.28, 3), "z": 1.42}},
             {"name": "deck_lantern", "x": 5.12, "y": round(DECK_Y + 0.15, 3), "z": 6.45, "switch": {"x": 5.12, "y": round(DECK_Y + 0.27, 3), "z": 6.45}}],
