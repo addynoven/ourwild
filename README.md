@@ -36,6 +36,8 @@ along the river. Go back up, paint some more, and return to the very same spot.
 ## Row out to the lighthouse
 
 Paint a sea and the beach and foam come by themselves. Raise cliffs, build a pier, take the boat out.
+Then open the lighthouse door, climb the round stairs past the keeper's room, switch on the big light and step
+out on the balcony. Gulls circle, fish swim below, and shells and driftwood lie on the sand.
 
 **[Walk into Lighthouse Bay](https://addynoven.github.io/wildbrush/play/?world=lighthouse-bay)**
 
@@ -44,7 +46,7 @@ Paint a sea and the beach and foam come by themselves. Raise cliffs, build a pie
 ## Share your world
 
 Press **Share** and send the link. Your friend walks through your world but cannot change it, and can make
-a copy of their own. No account needed. Press **P** for a clean photo.
+a copy of their own. No account needed. You can also save a world as a file and open it again later. Press **P** for a clean photo.
 
 ## Come in, the fire is on
 
@@ -71,7 +73,7 @@ long silences in between.
 
 ## Play it
 
-**[Play Wildbrush in your browser](https://addynoven.github.io/wildbrush/play/).** Nothing to install: about 12 MB
+**[Play Wildbrush in your browser](https://addynoven.github.io/wildbrush/play/).** Nothing to install: about 14 MB
 the first time, then your browser keeps it. You need a computer with a mouse and a keyboard, and a recent
 browser. Your world saves itself in that browser.
 
@@ -85,11 +87,17 @@ To build it yourself, for the browser or for Linux, see [docs/DEVELOPING.md](doc
 | Painting | |
 |---|---|
 | Drag | Paint |
+| **shape** | Raise, lower, push, smooth, flatten or roughen the land |
+| **ground** | Sand, grass, bare rock, or back to natural |
+| **place** | One tree, bush, plant, rock, shell or piece of driftwood at a time |
 | 1 – 6 | Hills, water, forest, flowers, rocks, cabin |
 | 7, 8 | Sea, cliffs |
 | 9 | Pier, rowing boat or lighthouse; Q turns it |
 | E | Smooth or erase |
 | `[` `]` | Brush size |
+| `,` `.` | Strength |
+| `;` `'` | Cliff height |
+| V | Another kind of plant |
 | Right-drag, wheel | Turn, zoom |
 | Middle-drag or WASD | Slide |
 | Ctrl+Z, Ctrl+Y | Undo, redo |
