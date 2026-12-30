@@ -143,7 +143,8 @@ namespace Wildbrush.World
                     }
                     else
                     {
-                        if (!mainland[i] || cliff[i] > 0 || toWater[i] < (anywhere ? 40 : 90) || toSea[i] < (anywhere ? 90 : 180)) continue;
+                        // On a small island the last resort is another island, a row away.
+                        if (!mainland[i] && !(anywhere && boatX >= 0 && !Wet(i)) || cliff[i] > 0 || toWater[i] < (anywhere ? 40 : 90) || toSea[i] < (anywhere ? 90 : 180)) continue;
                         if (!anywhere && InView(x, z) > 0) continue;
                         int rough = Rough(x, z);
                         if (rough > 3 * Metre) continue;

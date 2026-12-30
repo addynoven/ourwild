@@ -271,8 +271,10 @@ namespace Wildbrush.World
                         Kind = ThingKind.Boulder, X = At(rock.x), Z = At(rock.z), Yaw = dice.Below(360),
                         Size = 1f + dice.Below(5) * .25f, Seed = dice.Below(100000)
                     });
-                foreach (var f in finds)
+                foreach (var found in finds)
                 {
+                    var f = found;
+                    if (f.kind == SightKind.Boat) Afloat(world, ref f.x, ref f.z);
                     made.Sights.Add(new Sight { Kind = f.kind, X = At(f.x), Z = At(f.z) });
                     if (f.kind == SightKind.Boat)
                         world.Things.Add(new Thing { Kind = ThingKind.Boat, X = At(f.x), Z = At(f.z), Yaw = dice.Below(360) });
@@ -287,6 +289,7 @@ namespace Wildbrush.World
                         });
                     }
                 }
+                if (boatX >= 0) Afloat(world, ref boatX, ref boatZ);
                 if (boatX >= 0) world.Things.Add(new Thing { Kind = ThingKind.Boat, X = At(boatX), Z = At(boatZ), Yaw = boatYaw });
 
                 int yaw = marked ? Yaw(markX - startX, markZ - startZ) : 0;
@@ -303,6 +306,22 @@ namespace Wildbrush.World
                 made.LandmarkX = At(markX);
                 made.LandmarkZ = At(markZ);
                 made.Lighthouse = lighthouse;
+            }
+
+            /// <summary>A shore can come out a little higher than planned: move a boat to the nearest real water.</summary>
+            private static void Afloat(WorldData world, ref int x, ref int z)
+            {
+                bool Under(int a, int b) => world.Underwater(At(a), At(b));
+                for (int r = 0; r <= 16; r++)
+                for (int b = z - r; b <= z + r; b++)
+                for (int a = x - r; a <= x + r; a++)
+                {
+                    if (Math.Max(Math.Abs(a - x), Math.Abs(b - z)) != r) continue;
+                    if (!Under(a, b) || !Under(a - 1, b) || !Under(a + 1, b) || !Under(a, b - 1) || !Under(a, b + 1)) continue;
+                    x = a;
+                    z = b;
+                    return;
+                }
             }
 
             private static float At(int cell) => cell + .5f - WorldData.Half;
