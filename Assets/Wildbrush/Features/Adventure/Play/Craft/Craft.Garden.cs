@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace Wildbrush.Adventure.Play
 {
@@ -204,10 +203,6 @@ namespace Wildbrush.Adventure.Play
                 float wheel = Play.Mouse.scroll.ReadValue().y;
                 if (wheel != 0f) chosen = (chosen % kinds + (wheel < 0f ? 1 : kinds - 1)) % kinds;
             }
-            if (Play.Keys != null)
-                for (int i = 0; i < kinds; i++)
-                    if (Play.Keys[Key.Digit1 + i].wasPressedThisFrame)
-                        chosen = i;
         }
 
         private void Sow(Patch one)
