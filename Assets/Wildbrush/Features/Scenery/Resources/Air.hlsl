@@ -124,6 +124,10 @@ float Lifted() { return saturate((_WorldSpaceCameraPos.y - 6.) / 18.); }
 
 float3 MistTint(float x) { return lerp(_Mist0.rgb, _Mist1.rgb, smoothstep(-.8, .7, x)); }
 
+// How blurred the treelines' pictures are read: sharp in the sky, smooth where the fog takes its colour
+// from them at a corner (HazeOver), or a silhouette hit or missed there smears across the whole face.
+static float _RidgeLod = 0.;
+
 // A far treeline. Solid all the way down; it thins into the mist by the height of the view ray
 // alone, so it never ends in an edge, whatever height the eye is at.
 float3 Treeline(float3 c, float3 d, TEXTURE2D(map), float far, float height, float k, float shift, float2 fade, float seed)
@@ -139,13 +143,14 @@ float3 Treeline(float3 c, float3 d, TEXTURE2D(map), float far, float height, flo
     float v = (y + 6.) / height + smoothstep(.0, .8, gone) * 1.05;
     if (v > 1. || rise <= fade.x) return c;
     float u = atan2(d.x, d.z) / 6.2831853 * 2. + shift;
-    float a = SAMPLE_TEXTURE2D_LOD(map, sampler_Ridge0, float2(u, max(v, .004)), 0).a;
+    float a = SAMPLE_TEXTURE2D_LOD(map, sampler_Ridge0, float2(u, max(v, .004)), _RidgeLod).a;
     // The slope behind the trees rises a little way up between the trunks, raggedly, in the trees' own
     // colour, and turns to haze only further down: a gap there showed as a pale drip. The foot line is
     // the one Painters.Ridge draws.
     float foot = 1. - (300. - 70. * sin(u * 6.2831853 + seed) - 34. * sin(u * 12.566371 + 1.)) / 512.;
-    float slope = foot + .045 + .05 * ns(float2(u * 260., seed));
-    a = max(a, smoothstep(slope + .012, slope - .012, v));
+    float slope = foot + .045 + .05 * (_RidgeLod > 0. ? .5 : ns(float2(u * 260., seed)));
+    float soft = .012 + .012 * _RidgeLod;
+    a = max(a, smoothstep(slope + soft, slope - soft, v));
     float melt = smoothstep(foot - .24, foot + .02, v);
     float x = AirX(d);
     float3 air = AirAt(x, d.y);
@@ -212,7 +217,9 @@ float4 HazeOver(float3 w)
 {
     float3 k, mist;
     float f, thick;
+    _RidgeLod = 5.;
     HazeParts(w, k, f, mist, thick);
+    _RidgeLod = 0.;
     return float4(lerp(k * f, mist, thick), (1. - f) * (1. - thick));
 }
 
