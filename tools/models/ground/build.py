@@ -321,15 +321,15 @@ def fern(m, lod, nf_hi, nf_lo, flen, arch, np_hi, np_lo, plen, pw):
 
 
 def fern_a(m, lod):
-    fern(m, lod, 8, 5, 0.55, 0.25, 7, 4, 0.22, 0.07)
+    fern(m, lod, 7, 5, 0.55, 0.25, 12, 7, 0.10, 0.04)
 
 
 def fern_b(m, lod):
-    fern(m, lod, 6, 4, 0.45, 0.40, 9, 5, 0.12, 0.05)
+    fern(m, lod, 6, 4, 0.45, 0.40, 16, 9, 0.07, 0.03)
 
 
 def bush(m, lod, berries):
-    nl = pick(lod, 26, 14)
+    nl = pick(lod, 40, 22)
     root, tip = (0.06, 0.17, 0.04), (0.20, 0.40, 0.10)
     with m.part("", "Solid", True):
         for _ in range(pick(lod, 6, 4)):
@@ -340,9 +340,9 @@ def bush(m, lod, berries):
             a = m.rng.uniform(0, TAU)
             r = 0.35 * math.sqrt(m.rng.random())
             base = (r * math.cos(a), r * math.sin(a), m.rng.uniform(0.08, 0.35))
-            ribbon(m, base, a + m.rng.uniform(-0.8, 0.8), m.rng.uniform(0.18, 0.30),
-                   m.rng.uniform(0.02, 0.08), 0.0, m.rng.uniform(0.05, 0.12),
-                   m.rng.uniform(0.12, 0.18), pick(lod, 3, 2), root, tip)
+            ribbon(m, base, a + m.rng.uniform(-0.8, 0.8), m.rng.uniform(0.12, 0.20),
+                   m.rng.uniform(0.10, 0.20), 0.0, m.rng.uniform(0.08, 0.16),
+                   m.rng.uniform(0.08, 0.12), pick(lod, 3, 2), root, tip)
     if berries:
         with m.part("Berries", "Solid", True):
             for _ in range(pick(lod, 16, 9)):
@@ -409,110 +409,8 @@ def ivy(m, lod):
 DOME = [(0.0, 0.08), (0.12, 0.08), (0.13, 0.084), (0.125, 0.096), (0.10, 0.108), (0.05, 0.116), (0.0, 0.118)]
 
 
-def mushroom_stem(m, lod):
-    with m.part("Stem", "Solid", True):
-        lathe(m, [(0, 0, 0.0, 0.0), (0, 0, 0.0, 0.026), (0, 0, 0.05, 0.020), (0, 0, 0.085, 0.018), (0, 0, 0.09, 0.0)],
-              pick(lod, 8, 5), lambda k, s: rgba((0.82, 0.78, 0.66), 0.0))
-
-
-def mushroom_cap(m, lod, sub, top, under):
-    prof = [(0, 0, z, r) for r, z in DOME]
-    with m.part(sub, "Solid", True):
-        lathe(m, prof, pick(lod, 10, 6), lambda k, s: rgba(under if k < 3 else top, 0.0))
-
-
-def mushroom_brown(m, lod):
-    mushroom_stem(m, lod)
-    mushroom_cap(m, lod, "Cap", (0.42, 0.26, 0.14), (0.55, 0.46, 0.34))
-
-
-def mushroom_red(m, lod):
-    mushroom_stem(m, lod)
-    mushroom_cap(m, lod, "Cap", (0.74, 0.10, 0.07), (0.92, 0.88, 0.80))
-    with m.part("Spots", "Solid", True):
-        for _ in range(pick(lod, 9, 5)):
-            a = m.rng.uniform(0, TAU)
-            rr = m.rng.uniform(0.02, 0.10)
-            x, y = rr * math.cos(a), rr * math.sin(a)
-            z = 0.118 - 0.10 * (rr / 0.10) ** 2 + 0.002
-            lathe(m, [(x, y, z, 0.0), (x, y, z + 0.004, 0.011), (x, y, z + 0.008, 0.0)],
-                  pick(lod, 5, 4), lambda k, s: rgba((0.97, 0.95, 0.90), 0.0))
-
-
 # ---------------------------------------------------------------- rocks
-def hull_points_blob(m, rx, ry, rz, n, top_flat):
-    pts = []
-    for _ in range(n):
-        x, y, z = m.rng.gauss(0, 1), m.rng.gauss(0, 1), m.rng.gauss(0, 1)
-        ln = math.sqrt(x * x + y * y + z * z) or 1.0
-        f = m.rng.uniform(0.8, 1.0)
-        x, y, z = x / ln * f, y / ln * f, z / ln * f
-        if z < 0:
-            z *= 0.3
-        z = min(z, top_flat)
-        pts.append((x * rx, y * ry, z * rz))
-    return pts
-
-
-def rock_blob(m, rx, ry, rz, n, top_flat=0.6, mossy=False):
-    pts = hull_points_blob(m, rx, ry, rz, n, top_flat)
-
-    def colf(p):
-        return MOSS if (mossy and p[2] > 0.3 * rz) else SLATE
-
-    with m.part("", "Solid", False):
-        hull_rock(m, pts, colf)
-
-
-def rock_flat(m, lod):
-    rock_blob(m, 0.60, 0.42, 0.16, pick(lod, 14, 9), 0.6, False)
-
-
-def rock_mossy_a(m, lod):
-    rock_blob(m, 0.50, 0.45, 0.35, pick(lod, 16, 10), 0.7, True)
-
-
-def rock_mossy_b(m, lod):
-    rock_blob(m, 0.35, 0.30, 0.50, pick(lod, 14, 9), 0.8, True)
-
-
-def rock_mossy_c(m, lod):
-    rock_blob(m, 0.70, 0.32, 0.22, pick(lod, 14, 9), 0.6, True)
-
-
-def rock_slab(m, lod):
-    n = pick(lod, 7, 5)
-    pts = []
-    for z, rx, ry, cnt in ((-0.05, 1.0, 0.7, n), (0.12, 0.92, 0.66, n - 1), (0.24, 0.6, 0.45, n - 2)):
-        for j in range(cnt):
-            a = TAU * j / cnt + m.rng.uniform(-0.2, 0.2)
-            f = m.rng.uniform(0.85, 1.05)
-            pts.append((math.cos(a) * rx * f, math.sin(a) * ry * f, z + m.rng.uniform(-0.015, 0.015)))
-
-    def colf(p):
-        if p[2] > 0.22:
-            return MOSS
-        return (0.32, 0.33, 0.36) if int(max(0.0, p[2] + 0.1) * 12) % 2 else (0.22, 0.23, 0.26)
-
-    with m.part("", "Solid", False):
-        hull_rock(m, pts, colf)
-
-
 # ---------------------------------------------------------------- logs, roots
-def log_lying(m, lod):
-    S, sides = pick(lod, 12, 6), pick(lod, 9, 6)
-    pts, rad = [], []
-    for i in range(S + 1):
-        t = i / S
-        pts.append((-1.2 + 2.4 * t, 0.03 * math.sin(3.0 * t), 0.16 + 0.025 * math.sin(5.0 * t + 1.0)))
-        rad.append((0.17 - 0.04 * t + (0.012 if i % 4 == 1 else 0.0)) * (1.0 + m.rng.uniform(-0.05, 0.05)))
-    n = len(pts)
-    cut = (0.55, 0.40, 0.25, 0.0)
-    with m.part("", "Solid", True):
-        tube(m, pts, rad, sides,
-             lambda i, s: cut if i in (0, 1, n, n + 1) else rgba(cj(m, (0.22, 0.16, 0.10), 0.03), 0.0))
-
-
 def branches(m, lod):
     sides, n = pick(lod, 6, 4), pick(lod, 4, 3)
     with m.part("", "Solid", True):
@@ -548,24 +446,6 @@ def root_arch(m, lod):
 
 
 # ---------------------------------------------------------------- camp
-def campfire(m, lod):
-    n = pick(lod, 9, 7)
-    for i in range(n):
-        a = TAU * i / n + m.rng.uniform(-0.12, 0.12)
-        r = 0.62 + m.rng.uniform(-0.06, 0.06)
-        with m.frame(r * math.cos(a), r * math.sin(a), m.rng.uniform(0, TAU)):
-            rock_blob(m, 0.20, 0.16, 0.12, pick(lod, 10, 7), 0.6, False)
-    charred = (0.10, 0.07, 0.05)
-    with m.part("Logs", "Solid", True):
-        for yaw, z in ((0.5, 0.05), (0.5 + math.pi / 2 - 0.2, 0.09)):
-            with m.frame(0.0, 0.0, yaw):
-                tube(m, [(-0.6, 0.0, z + 0.02), (-0.2, 0.02, z), (0.2, -0.02, z), (0.6, 0.0, z + 0.02)],
-                     [0.045, 0.04, 0.04, 0.045], pick(lod, 6, 5), lambda i, s: rgba(cj(m, charred, 0.02), 0.0))
-    with m.part("Ember", "Glow", True):
-        lathe(m, [(0, 0, 0.0, 0.0), (0, 0, 0.02, 0.26), (0, 0, 0.03, 0.17), (0, 0, 0.035, 0.0)],
-              pick(lod, 9, 6), lambda k, s: rgba((1.0, 0.45, 0.10), 0.0))
-
-
 def tent(m, lod):
     nx, nv = pick(lod, 8, 4), pick(lod, 5, 3)
     hw, hh, hl = 0.75, 0.95, 1.1
@@ -609,21 +489,6 @@ def tent(m, lod):
                 px, py = end * (hl + 0.9), side * 0.9
                 lathe(m, [(px, py, 0.0, 0.0), (px, py, 0.0, 0.012), (px, py, 0.12, 0.004), (px, py, 0.13, 0.0)],
                       pick(lod, 5, 4), lambda k, s: rgba((0.36, 0.24, 0.14), 0.0))
-
-
-def crate(m, lod):
-    W, D, H, t = 0.6, 0.5, 0.45, 0.04
-    per = pick(lod, 3, 2)
-    wood = (0.50, 0.36, 0.20)
-    with m.part("", "Solid", False):
-        for j in range(per):
-            z0 = 0.03 + j * (H - 0.03) / per
-            z1 = z0 + (H - 0.03) / per - 0.015
-            box(m, -W / 2, W / 2, -D / 2, -D / 2 + t, z0, z1, wood)
-            box(m, -W / 2, W / 2, D / 2 - t, D / 2, z0, z1, wood)
-            box(m, -W / 2, -W / 2 + t, -D / 2 + t, D / 2 - t, z0, z1, wood)
-            box(m, W / 2 - t, W / 2, -D / 2 + t, D / 2 - t, z0, z1, wood)
-        box(m, -W / 2, W / 2, -D / 2, D / 2, 0.0, 0.03, wood)
 
 
 def lantern(m, lod):
@@ -717,6 +582,279 @@ def ground(m, lod):
         for i in range(n):
             for j in range(n):
                 m.quad(grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1])
+
+
+# ---------------------------------------------------------------- round 2: stone, camp, crate, log, mushrooms
+GREY = (0.36, 0.40, 0.46)
+FOOT = (0.14, 0.16, 0.19)
+
+
+def stone_bm(rng, sx, sy, sz, ncut, ox=0.0, oy=0.0, oz=0.0):
+    """A block cut by slanted planes: flat faces, sharp edges, chipped look."""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    for v in bm.verts:
+        v.co = (v.co.x * sx + ox, v.co.y * sy + oy, v.co.z * sz + oz)
+    for _ in range(ncut):
+        # a slanted plane near one face or corner; of the two halves, keep the bigger one
+        n = vnorm((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 0.6)))
+        reach = (abs(n[0]) * sx + abs(n[1]) * sy + abs(n[2]) * sz) / 2.0
+        f = rng.uniform(0.6, 0.92) * reach
+        p = (ox + n[0] * f, oy + n[1] * f, oz + n[2] * f)
+        best = None
+        for keep_outer in (True, False):
+            t = bm.copy()
+            geom = list(t.verts) + list(t.edges) + list(t.faces)
+            bmesh.ops.bisect_plane(t, geom=geom, dist=1e-6, plane_co=p, plane_no=n,
+                                   clear_outer=keep_outer, clear_inner=not keep_outer)
+            bnd = [e for e in t.edges if len(e.link_faces) == 1]
+            if bnd:
+                bmesh.ops.holes_fill(t, edges=bnd, sides=0)
+            if t.faces and (best is None or len(t.verts) > len(best.verts)):
+                if best is not None:
+                    best.free()
+                best = t
+            else:
+                t.free()
+        if best is None:
+            break
+        bm.free()
+        bm = best
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    return bm
+
+
+def bm_to_part(m, bm, colf):
+    if not bm.faces:
+        bm.free()
+        return
+    zs = [v.co.z for v in bm.verts]
+    zmin, zmax = min(zs), max(zs)
+    idx = {}
+    for v in bm.verts:
+        idx[v] = m.V(tuple(v.co), rgba(cj(m, colf(v, zmin, zmax), 0.025)))
+    for f in bm.faces:
+        m.cur.f.append(tuple(idx[v] for v in f.verts))
+    bm.free()
+
+
+def rock_colf(v, zmin, zmax, moss):
+    """Grey-blue stone, darker at the foot. Moss only on faces that point up,
+    with a jagged edge (the cut-off height varies per vertex)."""
+    t = (v.co.z - zmin) / max(1e-6, zmax - zmin)
+    base = mix(FOOT, GREY, min(1.0, t * 1.4))
+    if moss:
+        up = max((f.normal.z for f in v.link_faces), default=0.0)
+        jag = math.sin(v.co.x * 41.3 + v.co.y * 17.7 + v.co.z * 9.1)
+        if up > 0.55 and t > 0.55 + 0.2 * jag:
+            return MOSS
+    return base
+
+
+def stone(m, sx, sy, sz, ncut, moss=False, ox=0.0, oy=0.0, oz=0.0):
+    bm = stone_bm(m.rng, sx, sy, sz, ncut, ox, oy, oz)
+    bm_to_part(m, bm, lambda v, zmin, zmax: rock_colf(v, zmin, zmax, moss))
+
+
+def rock_flat(m, lod):
+    with m.part("", "Solid", False):
+        stone(m, 0.60, 0.42, 0.20, pick(lod, 12, 8), False, oz=0.10)
+
+
+def rock_mossy_a(m, lod):
+    with m.part("", "Solid", False):
+        stone(m, 0.50, 0.45, 0.34, pick(lod, 13, 9), True, oz=0.12)
+
+
+def rock_mossy_b(m, lod):
+    with m.part("", "Solid", False):
+        stone(m, 0.34, 0.30, 0.50, pick(lod, 12, 8), True, oz=0.18)
+
+
+def rock_mossy_c(m, lod):
+    with m.part("", "Solid", False):
+        stone(m, 0.70, 0.32, 0.22, pick(lod, 12, 8), True, oz=0.08)
+
+
+def rock_slab(m, lod):
+    """Two layers with offset edges, the upper one mossy."""
+    with m.part("", "Solid", False):
+        stone(m, 0.95, 0.66, 0.13, pick(lod, 12, 8), False, oz=0.06)
+        stone(m, 0.80, 0.56, 0.12, pick(lod, 10, 7), True, ox=0.06, oy=-0.03, oz=0.19)
+
+
+def campfire(m, lod):
+    n = pick(lod, 11, 9)
+    for i in range(n):
+        a = TAU * i / n + m.rng.uniform(-0.15, 0.15)
+        r = 0.66 + m.rng.uniform(-0.07, 0.07)
+        with m.frame(r * math.cos(a), r * math.sin(a), m.rng.uniform(0, TAU)):
+            with m.part("", "Solid", False):
+                stone(m, m.rng.uniform(0.17, 0.22), m.rng.uniform(0.14, 0.18), m.rng.uniform(0.11, 0.14),
+                      pick(lod, 10, 7), False, oz=0.03)
+    with m.part("Ash", "Solid", False):
+        lathe(m, [(0, 0, 0.0, 0.0), (0, 0, 0.006, 0.34), (0, 0, 0.012, 0.22), (0, 0, 0.014, 0.0)],
+              pick(lod, 10, 7), lambda k, s: rgba((0.30, 0.30, 0.32) if k % 2 else (0.22, 0.22, 0.24), 0.0))
+    charred = (0.09, 0.065, 0.05)
+    with m.part("Logs", "Solid", True):
+        for yaw, z in ((0.5, 0.05), (0.5 + math.pi / 2 - 0.2, 0.09)):
+            with m.frame(0.0, 0.0, yaw):
+                tube(m, [(-0.6, 0.0, z + 0.02), (-0.2, 0.02, z), (0.2, -0.02, z), (0.6, 0.0, z + 0.02)],
+                     [0.045, 0.04, 0.04, 0.045], pick(lod, 6, 5),
+                     lambda i, s: rgba(cj(m, charred, 0.02), 0.0))
+    with m.part("Ember", "Glow", False):
+        for _ in range(pick(lod, 7, 4)):
+            a = m.rng.uniform(0, TAU)
+            r = m.rng.uniform(0.0, 0.28)
+            bm = stone_bm(m.rng, 0.09, 0.07, 0.04, 5, r * math.cos(a), r * math.sin(a), 0.03)
+            bm_to_part(m, bm, lambda v, zmin, zmax: (1.0, 0.45, 0.10))
+
+
+def disc(m, centre, radii, cols, sides):
+    """Concentric rings on a cut end, in the plane x = const (outer ring first, pole last)."""
+    cx, cy, cz = centre
+    rings = []
+    for k, r in enumerate(radii):
+        if r < 1e-6:
+            rings.append([m.V((cx, cy, cz), rgba(cols[k]))])
+            continue
+        rings.append([m.V((cx, cy + r * math.cos(TAU * s / sides), cz + r * math.sin(TAU * s / sides)),
+                          rgba(cols[k])) for s in range(sides)])
+    rings_faces(m, rings)
+
+
+def log_lying(m, lod):
+    S, sides = pick(lod, 12, 6), pick(lod, 16, 8)
+    pts, rad = [], []
+    for i in range(S + 1):
+        t = i / S
+        pts.append((-1.2 + 2.4 * t, 0.03 * math.sin(3 * t), 0.16 + 0.025 * math.sin(5 * t + 1)))
+        rad.append(0.17 - 0.04 * t + (0.010 if i % 3 == 1 else 0.0))
+
+    def bark(i, s):
+        th = TAU * s / sides
+        pu, pv = i // 3, (s * 4) // sides
+        h = ((pu * 37 + pv * 91) % 7) / 7.0
+        if -math.sin(th) > 0.6 and (pu * 13 + pv * 7) % 5 < 2:
+            return rgba((0.22, 0.34, 0.12), 0.0)
+        return rgba(mix((0.20, 0.14, 0.09), (0.30, 0.22, 0.14), h), 0.0)
+
+    with m.part("", "Solid", True):
+        sweep(m, pts, rad, sides, bark)
+    end_cols = [(0.30, 0.20, 0.12), (0.62, 0.46, 0.28), (0.40, 0.28, 0.17), (0.52, 0.38, 0.23), (0.52, 0.38, 0.23)]
+    fr = [1.0, 0.8, 0.6, 0.38, 0.0]
+    with m.part("Cut", "Solid", False):
+        for p, rr in ((pts[0], rad[0]), (pts[-1], rad[-1])):
+            disc(m, p, [rr * f for f in fr], end_cols, sides)
+
+
+def box_chip(m, x0, x1, y0, y1, z0, z1, col, jit=0.006):
+    box(m, x0, x1, y0, y1, z0, z1, col, jit)
+
+
+def crate(m, lod):
+    W, D, H, t, gap = 0.60, 0.50, 0.45, 0.035, 0.025
+    nb = pick(lod, 4, 3)
+    wood = (0.52, 0.37, 0.21)
+    nail = (0.20, 0.20, 0.22)
+    with m.part("", "Solid", False):
+        for i in range(3):  # floor boards with gaps
+            y0 = -D / 2 + i * D / 3 + gap / 2
+            box(m, -W / 2, W / 2, y0, y0 + D / 3 - gap, 0.0, 0.03, wood)
+        for j in range(nb):  # front and back boards
+            x0 = -W / 2 + j * W / nb + gap / 2
+            x1 = x0 + W / nb - gap
+            jit = 0.03 if j == 0 else 0.006  # one chipped corner
+            box_chip(m, x0, x1, -D / 2, -D / 2 + t, 0.03, H, wood, jit)
+            box(m, x0, x1, D / 2 - t, D / 2, 0.03, H, wood)
+        ny = pick(lod, 3, 2)  # side boards, between the front and back boards
+        span = D - 2 * t
+        for j in range(ny):
+            y0 = -D / 2 + t + j * span / ny + gap / 2
+            y1 = y0 + span / ny - gap
+            box(m, -W / 2, -W / 2 + t, y0, y1, 0.03, H, wood)
+            box(m, W / 2 - t, W / 2, y0, y1, 0.03, H, wood)
+        for j in range(nb):  # nails, two per front and back board
+            cx = -W / 2 + (j + 0.5) * W / nb
+            for z in (0.09, H - 0.06):
+                box(m, cx - 0.007, cx + 0.007, -D / 2 - 0.005, -D / 2, z - 0.007, z + 0.007, nail, 0.0008)
+                box(m, cx - 0.007, cx + 0.007, D / 2, D / 2 + 0.005, z - 0.007, z + 0.007, nail, 0.0008)
+    with m.part("Rope", "Solid", True):  # rope handle, fixed to the side boards
+        pts = [(-W / 2 + t / 2 + (W - t) * i / 6, 0.0, H - 0.03 + 0.17 * math.sin(math.pi * i / 6))
+               for i in range(7)]
+        tube(m, pts, 0.009, pick(lod, 6, 4), lambda i, s: rgba((0.55, 0.45, 0.30), 0.0))
+
+
+def one_mushroom(m, lod, x, y, dirn, sc, bend, top, under, stem_col, gill_col, spots):
+    h = 0.10 * sc
+    sides = pick(lod, 8, 5)
+    with m.frame(x, y, dirn):
+        pts = [(bend * t * t, 0.0, h * t) for t in (0.0, 0.5, 1.0)]
+        with m.part("Stem", "Solid", True):
+            tube(m, pts, [0.018 * sc, 0.015 * sc, 0.012 * sc], sides, lambda i, s: rgba(stem_col, 0.0))
+        cx = bend
+        ring_z = h * 0.45
+        ring = [(bend * 0.2 + 0.024 * sc * math.cos(TAU * i / 12), 0.024 * sc * math.sin(TAU * i / 12), ring_z)
+                for i in range(13)]
+        with m.part("Ring", "Solid", True):
+            sweep(m, ring, [0.004 * sc] * len(ring), 4, lambda i, s: rgba(stem_col, 0.0))
+        cap = [(cx, 0.0, h + (z - 0.08) * 2.5 * sc, r * sc) for r, z in DOME]
+        with m.part("Cap", "Solid", True):
+            lathe(m, cap, pick(lod, 10, 6), lambda k, s: rgba(under if k < 3 else top, 0.0))
+        with m.part("Gills", "Solid", False):
+            for g in range(pick(lod, 16, 10)):
+                ribbon(m, (cx, 0.0, h - 0.001), TAU * g / pick(lod, 16, 10), 0.105 * sc, 0.0, 0.0, 0.0,
+                       0.005 * sc, 1, gill_col, gill_col)
+        if spots:
+            with m.part("Spots", "Solid", True):
+                for _ in range(6):
+                    a = m.rng.uniform(0, TAU)
+                    rn = m.rng.uniform(0.2, 0.8)
+                    sx, sy = cx + rn * 0.1 * sc * math.cos(a), rn * 0.1 * sc * math.sin(a)
+                    sz = h + 0.095 * sc * (1 - 0.42 * rn * rn) + 0.002
+                    lathe(m, [(sx, sy, sz, 0.0), (sx, sy, sz + 0.004 * sc, 0.011 * sc), (sx, sy, sz + 0.008 * sc, 0.0)],
+                          pick(lod, 5, 4), lambda k, s: rgba((0.97, 0.95, 0.90), 0.0))
+
+
+def mushroom_group(m, lod, top, under, stem_col, gill_col, spots):
+    """A group of 3 to 5 mushrooms with bent stems, each with a ring and gills."""
+    specs = [(0.0, 0.0, 0.0, 1.0, 0.00), (0.17, 0.08, 1.2, 0.8, 0.03), (-0.12, 0.13, 2.4, 0.62, 0.02),
+             (0.06, -0.16, 0.8, 0.7, 0.04), (0.14, -0.12, 1.0, 0.9, 0.02)]
+    for x, y, d, sc, bend in specs[:pick(lod, 5, 3)]:
+        one_mushroom(m, lod, x, y, d, sc, bend, top, under, stem_col, gill_col, spots)
+
+
+def mushroom_red(m, lod):
+    mushroom_group(m, lod, (0.74, 0.10, 0.07), (0.92, 0.88, 0.80), (0.82, 0.78, 0.66), (0.92, 0.88, 0.80), True)
+
+
+def mushroom_brown(m, lod):
+    mushroom_group(m, lod, (0.42, 0.26, 0.14), (0.55, 0.46, 0.34), (0.82, 0.78, 0.66), (0.35, 0.25, 0.15), False)
+
+
+def preview_each():
+    """One labelled grid with every model alone at LOD0, from above and in front."""
+    clear_scene()
+    bg, co = setup_render()
+    sc = bpy.context.scene
+    sc.render.resolution_x, sc.render.resolution_y = 1920, 1080
+    cols = 6
+    for idx, (fn, name) in enumerate(FBX_MODELS):
+        x = (idx % cols) * 3.2
+        y = -(idx // cols) * 3.2
+        m = Model(zlib.crc32(name.encode()))
+        with m.frame(x, y, 0.0, 1.0):
+            fn(m, 0)
+        to_blender(m, name, 0)
+        cu = bpy.data.curves.new(name + "_label", "FONT")
+        cu.body = name
+        cu.size = 0.28
+        lab = bpy.data.objects.new(name + "_label", cu)
+        sc.collection.objects.link(lab)
+        lab.location = (x - 1.3, y - 1.5, 0.0)
+    rows = (len(FBX_MODELS) + cols - 1) // cols
+    aim(co, ((cols - 1) * 1.6, -(rows - 1) * 1.6 - 20.0, 24.0), ((cols - 1) * 1.6, -(rows - 1) * 1.6 + 0.5, 0.0))
+    shoot("preview-each.png")
 
 
 # ---------------------------------------------------------------- Blender side
@@ -944,11 +1082,14 @@ def run():
             m = Model(zlib.crc32(f"{name}-{lod}".encode()))
             fn(m, lod)
             objs += to_blender(m, name, lod)
+        if not objs:
+            raise SystemExit(f"{name} produced no geometry")
         export(objs, os.path.join(OUT, name + ".fbx"))
         for ob in objs:
             print("TRIS", ob.name, tri_count(ob))
     objs = build_square()
     previews(objs)
+    preview_each()
 
 
 run()
