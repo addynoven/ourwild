@@ -180,6 +180,28 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void StillWaterIsWadedToTheKneeAndNoFurther()
+        {
+            foreach (float over in new[] { .3f, .9f })
+            {
+                CaveBuilding cave = Cave(75f);
+                // A lake over the far half of the hall, this deep over its floor.
+                cave.Plan.HasWater = true;
+                cave.Plan.WaterY = Deep + over;
+                cave.Plan.WaterX0 = -5f;
+                cave.Plan.WaterX1 = 5f;
+                cave.Plan.WaterZ0 = -20f;
+                cave.Plan.WaterZ1 = -17.5f;
+                var walker = new FakeWalker(cave, new Vector3(0f, 0f, 3f));
+                for (int frame = 0; frame < 300; frame++) walker.Towards(0f, -19.5f);
+                float z = cave.In(walker.At).z;
+                if (over < CaveBuilding.Wade) Assert.Less(z, -19.4f, "shallow water is walked through");
+                else Assert.AreEqual(-17.5f, z, .1f, "deep water stops one at its edge");
+                Assert.AreEqual(cave.At.y + Deep, walker.At.y, 1e-3f);
+            }
+        }
+
+        [Test]
         public void TheHoleInTheLandTurnsWithTheCave()
         {
             foreach (float yaw in new[] { 0f, 90f, 217f })

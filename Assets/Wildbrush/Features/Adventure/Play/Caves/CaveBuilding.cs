@@ -14,6 +14,8 @@ namespace Wildbrush.Adventure.Play
     {
         /// <summary>Feet this far under the land are under the hill, in the cave.</summary>
         public const float Under = .8f;
+        /// <summary>One wades this deep into a cave's water.</summary>
+        public const float Wade = .5f;
         /// <summary>Rock this near to a hall or tunnel belongs to the cave.</summary>
         public const float Beside = 1.5f;
         /// <summary>Steeper than this (metres up for a metre along) is a wall. The models keep to 0.8.</summary>
@@ -148,6 +150,8 @@ namespace Wildbrush.Adventure.Play
             }
             float floor = Tread(p.x, p.z);
             if (float.IsNaN(floor)) return true;
+            // Still water is to look at: one wades in to the knee and no further.
+            if (Plan.HasWater && floor < Plan.WaterY - Wade && p.x > Plan.WaterX0 && p.x < Plan.WaterX1 && p.z > Plan.WaterZ0 && p.z < Plan.WaterZ1) return true;
             float over = Plan.CeilingAt(p.x, p.z);
             if (!float.IsNaN(over) && (over - floor < Head || p.y + Head > over)) return true;
             for (int i = 0; i < RoundX.Length; i++)

@@ -168,7 +168,6 @@ namespace Wildbrush.Adventure.Play
                     case "find":
                         spot.Model = "Blueprint";
                         spot.Words = "look closer";
-                        spot.Key = index;
                         spot.Done = () => Found(spot);
                         spot.Do = () => Hand("pickup", spot);
                         break;
