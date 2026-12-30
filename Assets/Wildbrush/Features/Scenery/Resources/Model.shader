@@ -128,7 +128,7 @@ Shader "Wildbrush/Model"
                     // From inside a room every pane is clear.
                     float lit = lerp(_WindowWarm, _RoomGlow * room.y, room.w) * (1. - (_RoomCount > .5 ? RoomAt(_WorldSpaceCameraPos).x : 0.));
                     float warm = saturate(lit * exp(-distance(_WorldSpaceCameraPos, i.w) * .012));
-                    return float4(lerp(lerp(done, Air(reflect(-view, n)), .5), float3(1., .70, .36), warm), saturate(.22 + .5 * rim + .3 * warm));
+                    return float4(lerp(lerp(done, Air(reflect(-view, n)), .5 * (1. - .8 * warm)), float3(1., .66, .32), warm), saturate(.22 + .5 * rim + .3 * warm));
                 }
                 return float4(done, 1);
             }

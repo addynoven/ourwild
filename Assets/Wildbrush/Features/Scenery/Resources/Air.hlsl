@@ -330,10 +330,14 @@ float4 HazeOver(float3 w)
 float3 Fogged(float3 c, float3 w)
 {
     if (_RoomCount < .5) return Hazed(Lit(c), w);
-    float room = RoomAt(w).x;
-    float3 own = lerp(Lit(c), c, room);
-    return lerp(Hazed(own, w), own, room * smoothstep(16., 9., distance(w, _WorldSpaceCameraPos)));
+    float4 room = RoomAt(w);
+    float3 own = lerp(Lit(c), c, room.x);
+    float d = distance(w, _WorldSpaceCameraPos);
+    // A lit room shines through the mist of the evening; a dark one sinks into it like the trees round it.
+    float clear = lerp(smoothstep(16., 9., d), .35 + .65 * smoothstep(90., 24., d), room.y);
+    return lerp(Hazed(own, w), own, room.x * clear);
 }
+
 
 // What fires and lamps add to a thing of colour c: warm whatever the hour's own light is, so a night fire
 // is orange on the ground and the trunks, not blue.

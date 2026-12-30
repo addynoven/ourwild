@@ -11,6 +11,10 @@ namespace Wildbrush.Explore
     {
         /// <summary>Degrees from straight ahead to where the fingers round a mug's handle point: there is the cup.</summary>
         private const float CupYaw = -46f;
+        /// <summary>At rest an axe shows the side of its head, not its edge: turned so far round its haft.</summary>
+        private const float ShowsSide = -58f;
+        /// <summary>A compass lies in the hand tipped towards the eye.</summary>
+        private const float Tipped = -42f;
 
         private readonly Transform holder;
         private readonly Bounds size;
@@ -60,6 +64,10 @@ namespace Wildbrush.Explore
             return best;
         }
 
+        /// <summary>How much higher than the arms' action has it a thing is held to be seen, metres right, up and ahead.</summary>
+        public Vector3 Lift => how == Carry.Hang ? new Vector3(-.03f, .15f, .10f) : how == Carry.Sheet ? new Vector3(0f, .06f, .02f)
+            : how == Carry.Dial ? new Vector3(-.06f, .10f, .02f) : Vector3.zero;
+
         /// <summary>So long that it must be tipped away to be out of sight.</summary>
         public bool Long => how == Carry.Rod;
 
@@ -73,6 +81,7 @@ namespace Wildbrush.Explore
 
         private Quaternion AtRest(Vector3 up, Quaternion eye)
         {
+            if (how == Carry.Dial) return Quaternion.AngleAxis(Tipped, eye * Vector3.right) * Quaternion.Euler(0f, eye.eulerAngles.y, 0f);
             if (how == Carry.Upright)
             {
                 // What is wider to one side of the fist, as a cup beside its handle, points along the fingers.
@@ -86,14 +95,19 @@ namespace Wildbrush.Explore
         /// <param name="fist">Where the fist is and how it is turned.</param>
         /// <param name="other">The other fist, for what both hold.</param>
         /// <param name="swing">Degrees out of the plumb.</param>
-        public void Place(Vector3 fist, Quaternion turn, Vector3 other, Transform eye, Vector2 swing)
+        /// <param name="rest">1 while it is only held, 0 in a deed.</param>
+        public void Place(Vector3 fist, Quaternion turn, Vector3 other, Transform eye, Vector2 swing, float rest)
         {
             Quaternion lies = turn * inFist;
             switch (how)
             {
                 case Carry.Hang:
                     lies = Quaternion.Euler(0f, eye.eulerAngles.y, 0f) * Quaternion.Euler(swing.x, 0f, swing.y);
-                    holder.SetPositionAndRotation(fist, lies);
+                    // What was modelled standing on the ground, as a basket, hangs by its top.
+                    holder.SetPositionAndRotation(fist - lies * new Vector3(0f, size.min.y > -.05f ? size.max.y - .015f : 0f, 0f), lies);
+                    break;
+                case Carry.Haft:
+                    holder.SetPositionAndRotation(fist, lies * Quaternion.AngleAxis(ShowsSide * Mathf.SmoothStep(0f, 1f, rest), along));
                     break;
                 case Carry.Sheet:
                     Vector3 middle = (fist + other) * .5f + eye.up * .06f;

@@ -134,7 +134,8 @@ namespace Wildbrush.Scenery
             float start = Plain ? FogStart : Look.Mood("fogStart", moods), density = Plain ? FogDensity : Look.Mood("fogDensity", moods);
             Shader.SetGlobalFloat("_FogStart", Mathf.Lerp(start, farNow * .75f, above));
             Shader.SetGlobalFloat("_FogDensity", Mathf.Lerp(density, FogDensity * .27f, above));
-            Shader.SetGlobalFloat("_NearShade", 1f - above); // the dark foreground belongs to the ground
+            // The dark foreground belongs to the ground. On foot the look has its own: only a part of the painted one stays.
+            Shader.SetGlobalFloat("_NearShade", (1f - above) * Mathf.Lerp(1f, Look.Get("front.painted"), ground));
 
             Shader.SetGlobalFloat("_DeepNear", Look.Mood("front", moods) * ground);
             Shader.SetGlobalVector("_LookNear", new Vector4(Look.Mood("frontColour", moods, 0), Look.Mood("frontColour", moods, 1),
