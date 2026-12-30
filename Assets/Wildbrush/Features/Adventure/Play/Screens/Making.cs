@@ -35,7 +35,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
             {
                 Recipe recipe = Book.Recipes[i];
                 if (Book.Works(recipe, here) && state.Learned(recipe.Behind) && !Spent(state, recipe))
-                    sorted.Add((Short(state, player, recipe, home), recipe.At == here ? 0 : 1, i, recipe));
+                    sorted.Add((Short(state, player, recipe, home), recipe.At == here ? 0 : recipe.At == Station.Hands ? 2 : 1, i, recipe));
             }
             sorted.Sort((a, b) => (a.missing, a.away, a.at).CompareTo((b.missing, b.away, b.at)));
             return sorted.ConvertAll(one => one.recipe);

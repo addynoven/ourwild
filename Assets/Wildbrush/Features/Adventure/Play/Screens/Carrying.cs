@@ -147,12 +147,12 @@ namespace Wildbrush.Adventure.Play.PaperPages
                 case "hands": what = "quicker hands when making things"; break;
                 case "bite": what = "fish that bite sooner"; break;
                 case "night": what = "a lantern that reaches further"; break;
-                case "eyes": what = "an eye for berries and mushrooms"; break;
+                case "eyes": what = "a sharp eye for berries and mushrooms"; break;
                 case "strong": what = "stronger arms"; break;
                 case "quiet": what = "animals that are less shy"; break;
                 default: what = "a warm belly"; break;
             }
-            return $"{what}, for {Math.Round(kindness.Hours)} hours";
+            return $"{Math.Round(kindness.Hours)} hours of {what}";
         }
 
         private static bool Asks(Need[] needs, string item)

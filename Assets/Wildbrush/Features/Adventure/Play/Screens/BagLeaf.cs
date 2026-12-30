@@ -12,6 +12,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
         private readonly List<Pile> piles = new List<Pile>();
         private static readonly string[] deeds = { Hold, Rest, EatIt, Down };
         private string chosen, usesOf, uses;
+        private float gridEnds;
 
         public override string Foot => "Click or Enter chooses";
 
@@ -36,7 +37,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
             if (chosen != null && Bag.Count(chosen) == 0) chosen = piles.Count > 0 ? piles[0].Item : null;
             Grid();
             int free = Mathf.Max(0, Bag.Places - Bag.Used);
-            Sheet.Text(Sheet.Left, Top + Side + 12f, Side, 28f, free == 0 ? "No free place" : free == 1 ? "1 free place" : free + " free places", 20f,
+            Sheet.Text(Sheet.Left, gridEnds + 4f, Side, 28f, free == 0 ? "No free place" : free == 1 ? "1 free place" : free + " free places", 20f,
                 free == 0 ? Sheet.Rust : Sheet.Soft);
             string item = Shown;
             if (item == null)
@@ -54,6 +55,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
             int places = Mathf.Max(Bag.Places, piles.Count), across = places <= 16 ? 4 : places <= 25 ? 5 : places <= 36 ? 6 : 8;
             int rows = (places + across - 1) / across;
             float cell = (Side + Gap) / Mathf.Max(across, Mathf.Max(rows, 4)) - Gap;
+            gridEnds = Top + rows * (cell + Gap);
             string held = Play.Me.Held;
             string before = null;
             for (int i = 0; i < places; i++)
@@ -71,7 +73,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
                 bool on = pile.Item == chosen;
                 Sheet.Fill(x, y, cell, cell, on ? new Color(Sheet.Gold.r, Sheet.Gold.g, Sheet.Gold.b, .62f) : new Color(Sheet.Ink.r, Sheet.Ink.g, Sheet.Ink.b, .06f), 10f);
                 float icon = cell * .74f;
-                Sheet.Icon(pile.Item, x + (cell - icon) / 2f, y + (cell - icon) / 2f - cell * .04f, icon);
+                Sheet.Icon(pile.Item, x + (cell - icon) / 2f, y + (cell - icon) / 2f - cell * (first && pile.Item == held ? .1f : .04f), icon);
                 if (pile.Count > 1) Sheet.Text(x, y + cell - 32f, cell - 11f, 26f, pile.Count.ToString(), 21f, Sheet.Ink, TextAnchor.MiddleRight);
                 if (first && pile.Item == held) Sheet.Text(x + 10f, y + cell - 31f, cell, 24f, "in the hand", 16f, Sheet.Ink, TextAnchor.MiddleLeft);
                 // A second stack of the same kind chooses the same thing.

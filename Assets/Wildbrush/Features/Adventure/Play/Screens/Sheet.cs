@@ -175,12 +175,16 @@ namespace Wildbrush.Adventure.Play.PaperPages
                 float near = Ui.Still || mark.width <= 0f || markShown < .05f ? 1f : 1f - Mathf.Exp(-step * 28f);
                 mark = new Rect(Vector2.Lerp(mark.position, markTo.position, near), Vector2.Lerp(mark.size, markTo.size, near));
             }
-            if (markShown > 0f)
-            {
-                Ui.Panel(mark, new Color(Ink.r, Ink.g, Ink.b, .1f * markShown), 8f * scale);
-                if (ByKeys) Ui.Panel(new Rect(mark.x, mark.yMax - 3f * scale, mark.width, 3f * scale), new Color(Ink.r, Ink.g, Ink.b, .7f * markShown), 1.5f * scale);
-            }
+            if (markShown > 0f) Ui.Panel(mark, new Color(Ink.r, Ink.g, Ink.b, .1f * markShown), 8f * scale);
             markTo = default;
+        }
+
+        /// <summary>Over everything: a line of ink under the spot, while one goes by keys.</summary>
+        public void Underline()
+        {
+            if (!ByKeys || markShown <= 0f) return;
+            float thick = Mathf.Max(2f, 3f * scale), in_ = 8f * scale;
+            Ui.Panel(new Rect(mark.x + in_, mark.yMax - thick, mark.width - in_ * 2f, thick), new Color(Ink.r, Ink.g, Ink.b, .85f * markShown), thick / 2f);
         }
 
         // ---- drawing ----

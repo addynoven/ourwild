@@ -99,7 +99,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
                 Sheet.NameFit(Sheet.Left + 70f, y + 14f, recipe.Name, 27f, ListWide - 200f, can || on ? Sheet.Ink : Sheet.Soft);
                 bool running = making.Recipe == recipe;
                 int missing = can || running ? 0 : Workshop.Short(State, Play.Me, recipe, Page.Home);
-                Sheet.Text(Sheet.Left + ListWide - 132f, y, 126f, Row, running ? "in the making" : Workshop.Spent(State, recipe) ? "done" : can ? "ready to make" : missing == 1 ? "1 missing" : missing + " missing", 17f,
+                Sheet.Text(Sheet.Left + ListWide - 132f, y, 126f, Row, running ? "in the making" : Workshop.Spent(State, recipe) ? "done" : can ? "" : missing == 1 ? "1 missing" : missing + " missing", 17f,
                     can || running ? Sheet.Ink : Sheet.Soft, TextAnchor.MiddleRight);
                 if (running) Sheet.Filling(Sheet.Left + 70f, y + Row - 9f, ListWide - 80f, making.Share);
             }
@@ -157,8 +157,10 @@ namespace Wildbrush.Adventure.Play.PaperPages
             float icon = Mathf.Min(58f, high - 8f);
             bool enough = have >= count;
             sheet.Icon(item, x, y + (high - icon) / 2f, icon, enough ? 1f : .75f);
-            sheet.Text(x + 78f, y, wide - 220f, high, Items.Of(item).Name, 24f, Sheet.Ink, TextAnchor.MiddleLeft);
-            sheet.Text(x + wide - 200f, y, 192f, high, $"{have} of {count}", 24f, enough ? Sheet.Ink : Sheet.Rust, TextAnchor.MiddleRight);
+            sheet.Text(x + 78f, y, wide - 320f, high, Items.Of(item).Name, 24f, Sheet.Ink, TextAnchor.MiddleLeft);
+            // More than it takes: said quietly beside it.
+            if (have > count) sheet.Text(x + wide - 300f, y, 190f, high, $"{have} there", 18f, Sheet.Soft, TextAnchor.MiddleRight);
+            sheet.Text(x + wide - 100f, y, 92f, high, $"{Mathf.Min(have, count)} of {count}", 24f, enough ? Sheet.Ink : Sheet.Rust, TextAnchor.MiddleRight);
             sheet.Line(x, y + high, x + wide, y + high, new Color(Sheet.Ink.r, Sheet.Ink.g, Sheet.Ink.b, .14f), 1f);
         }
 

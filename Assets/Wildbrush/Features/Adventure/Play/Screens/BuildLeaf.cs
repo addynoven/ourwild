@@ -39,6 +39,9 @@ namespace Wildbrush.Adventure.Play.PaperPages
         public override void Draw()
         {
             Lake();
+            // Fog first: it lies behind the walls that are there.
+            foreach (RoomPlan room in rooms)
+                if (room.Floor.W > 0f && room.Look == RoomLook.Fog) Fog(room);
             // The house that is always there, below and above.
             Main(new Box(-4f, -3f, 8f, 6f), false, "Cabin");
             Deck();
@@ -92,6 +95,13 @@ namespace Wildbrush.Adventure.Play.PaperPages
             Sheet.Ruled(at, Sheet.Soft, 1.6f, 3f);
         }
 
+        private void Fog(RoomPlan room)
+        {
+            const float over = 26f;
+            Box at = Paper(room.Floor, room.Upstairs);
+            Ui.Draw(Sheet.At(at.X - over, at.Y - over, at.W + over * 2f, at.H + over * 2f), "pool", new Color(Mist.r, Mist.g, Mist.b, room == chosen ? .6f : .36f));
+        }
+
         private void Room(RoomPlan room)
         {
             Box at = Paper(room.Floor, room.Upstairs);
@@ -99,8 +109,6 @@ namespace Wildbrush.Adventure.Play.PaperPages
             Rect place = Sheet.At(at.X, at.Y, at.W, at.H);
             if (room.Look == RoomLook.Fog)
             {
-                float over = 26f;
-                Ui.Draw(Sheet.At(at.X - over, at.Y - over, at.W + over * 2f, at.H + over * 2f), "pool", new Color(Mist.r, Mist.g, Mist.b, on ? .62f : .4f));
                 Sheet.Name(at.X, at.MidY - 24f, "?", 36f, on ? Sheet.Ink : Sheet.Soft, TextAnchor.MiddleCenter, at.W);
             }
             else

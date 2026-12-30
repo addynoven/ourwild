@@ -284,6 +284,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
                 Ui.Alpha = shown * turn;
                 leaves[leaf].Draw();
                 Ui.Alpha = shown;
+                Sheet.Underline();
                 Foot();
                 Flying();
             }
