@@ -8,7 +8,7 @@ namespace Wildbrush.Adventure.Play
     public sealed partial class Growth
     {
         /// <summary>A tree this tall is old: a stick always lies under it.</summary>
-        private const float OldTree = 17f, GrownTree = 12f;
+        private const float OldTree = 18f, GrownTree = 12f;
         private const float HalfFallen = 6.8f, HalfLog = 2.2f;
 
         /// <summary>What lies or stands free on the ground, tried this often in every cell.</summary>
@@ -71,6 +71,7 @@ namespace Wildbrush.Adventure.Play
                 case Slot.BlueFlower: return One("flower_blue", "FlowerBlue", 1);
                 case Slot.WhiteFlower: return One("flower_white", "FlowerWhite", 1);
                 case Slot.Reed: return One("reed", "Reeds", 2);
+                case Slot.TreeMoss:
                 case Slot.Moss: return One("moss", "MossPatch", 1);
                 case Slot.Clay: return One("clay", "ClayBank", 2);
                 case Slot.Resin: return One("resin", "ItemResin", 1);
@@ -228,12 +229,13 @@ namespace Wildbrush.Adventure.Play
         private void UnderTree(in Plant tree, int i, int cx, int cz, List<Grown> into)
         {
             Beside(Slot.Stick, tree, i, cx, cz, 0, tree.Height >= OldTree ? 1f : tree.Height >= GrownTree ? .08f : 0f, .9f, 2.2f, into);
-            Beside(Slot.Feather, tree, i, cx, cz, 0, tree.Height >= GrownTree ? .045f : 0f, .6f, 1.8f, into);
+            Beside(Slot.Feather, tree, i, cx, cz, 0, tree.Height >= GrownTree ? .018f : 0f, .6f, 1.8f, into);
+            Beside(Slot.TreeMoss, tree, i, cx, cz, 0, tree.Height >= OldTree ? .06f : 0f, .5f, 1f, into);
             // Amber on the bark of a hurt pine, at the height of the hands.
             if (tree.Look >= Planting.PineLooks || tree.Height < GrownTree) return;
             int number = Number(Slot.Resin, i);
             var roll = new Roll(world.Seed, cx, cz, number, 0);
-            if (roll.Next() >= .06f) return;
+            if (roll.Next() >= .04f) return;
             double turn = roll.Next() * Math.PI * 2;
             float girth = .06f + tree.Height * .017f;
             Grown resin = Make(Slot.Resin, ref roll);
@@ -252,7 +254,12 @@ namespace Wildbrush.Adventure.Play
             bool birch = tree.Look >= Planting.PineLooks, old = tree.Height >= OldTree;
             float wood = In(PlaceType.MushroomWood, tree.X, tree.Z, 8f);
             if (birch) Beside(Slot.Chanterelle, tree, i, cx, cz, rain, (old ? .2f : .1f) + wood * .4f, .5f, 1.9f, into);
-            else Beside(Slot.Bolete, tree, i, cx, cz, rain, (old ? .09f : .025f) + wood * .28f, .6f, 2f, into);
+            else
+            {
+                Beside(Slot.Bolete, tree, i, cx, cz, rain, (old ? .04f : .008f) + wood * .25f, .6f, 2f, into);
+                // Where no birch stands a few chanterelles make do with pines.
+                Beside(Slot.Chanterelle, tree, i, cx, cz, rain, .006f + wood * .1f, .5f, 1.9f, into);
+            }
             Beside(Slot.Fly, tree, i, cx, cz, rain, (birch ? .05f : .015f) + wood * .1f, .6f, 2f, into);
         }
 

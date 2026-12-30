@@ -58,7 +58,7 @@ namespace Wildbrush.Adventure.Play
 
         public bool Shown => Model != null && Grow > .001f;
         public float High => Model != null ? Model.Bounds.size.y * Scale * Size : 0f;
-        public float WantSize => By == GrownBy.Hand ? 1f : 1f - .06f * Used;
+        public float WantSize => By == GrownBy.Hand || Empty ? 1f : 1f - .06f * Used;
 
         /// <summary>One step further. False when it has come to rest (or, leaving, is gone).</summary>
         public bool Tick(float step, Vector3 hand)

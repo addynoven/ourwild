@@ -41,7 +41,7 @@ namespace Wildbrush.Adventure.Play
         private enum Slot
         {
             Stick, Bolete, Chanterelle, Fly, Resin, Feather, RedBerry, BlueBerry, Mint, Yarrow, BlueFlower,
-            WhiteFlower, Reed, Moss, Clay, Stone, Morel, Ink, DeadWood, Boulder, Home
+            WhiteFlower, Reed, Moss, Clay, Stone, Morel, Ink, DeadWood, Boulder, Home, TreeMoss
         }
 
         private readonly WorldData world;

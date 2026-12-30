@@ -5,7 +5,7 @@ namespace Wildbrush.Adventure.Play
     // Dead wood under the axe, boulders under the pick: one press, three strokes, and it lies there.
     public sealed partial class Gathering
     {
-        private const int Strokes = 3, StrongStrokes = 2;
+        private const int Strokes = 3;
         /// <summary>Without hands a stroke takes this long; with hands one waits at most so long for them.</summary>
         private const float StrokeTime = .55f, Patience = 3f, TooFar = 4.5f;
 
@@ -77,8 +77,8 @@ namespace Wildbrush.Adventure.Play
             back.y = 0f;
             chips.Burst(one.By == GrownBy.Axe ? ChipKind.Wood : ChipKind.Stone, at, back.normalized, feet.y, 9);
             view.Shake(one);
-            // A strong meal saves a stroke.
-            if (++one.Hits < (Play.Kind("strong") > 0f ? StrongStrokes : Strokes)) return;
+            // A strong meal saves a stroke, by the same count as the hands have.
+            if (++one.Hits < Mathf.Clamp(Mathf.FloorToInt(Strokes * (1f - Play.Kind("strong")) + .001f), 1, Strokes)) return;
             one.Hits = 0;
             work = null;
             Give(one, at, back.normalized);

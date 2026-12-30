@@ -126,8 +126,8 @@ namespace Wildbrush.Adventure.Play
         /// <summary>The height of the land, set by the part.</summary>
         public Func<float, float, float> Ground;
 
-        /// <summary>Turn it into what is left of it. False when nothing is.</summary>
-        private bool Spend(Lying lying, string from)
+        /// <summary>Turn it into what is left of it, or into nothing.</summary>
+        private void Spend(Lying lying, string from)
         {
             lying.Empty = true;
             string rest = Rest(from);
@@ -136,10 +136,11 @@ namespace Wildbrush.Adventure.Play
             {
                 lying.Want = lying.Grow = 0f;
                 lying.Model = null;
-                return false;
+                return;
             }
             float high = lying.Model.Bounds.size.y * lying.Scale;
             lying.Model = left;
+            lying.Size = 1f;
             if (rest == "Stump" || rest == "RockPile")
             {
                 lying.Scale = 1f;
@@ -157,7 +158,6 @@ namespace Wildbrush.Adventure.Play
             }
             else if (rest == from) lying.Scale *= from == "Reeds" ? .4f : .72f;
             else lying.Scale = high * .94f / Mathf.Max(.05f, lying.Model.Bounds.size.y);
-            return true;
         }
 
         private Lying Make(Dropped drop, Vector2Int cell)
