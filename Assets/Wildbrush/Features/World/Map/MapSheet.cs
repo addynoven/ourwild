@@ -27,13 +27,12 @@ namespace Wildbrush.World
             return minute * share;
         }
 
-        private void PaintSheet()
+        private void PaintPaper(int from, int to)
         {
-            if (!Options.Frame) return;
             ground.Unclip();
             int w = ground.Width, h = ground.Height;
             Ink aged = new Ink(0xcfb184);
-            for (int y = 0; y < h; y++)
+            for (int y = from; y < Math.Min(h, to); y++)
             for (int x = 0; x < w; x++)
             {
                 if (x >= MapX && x < MapX + MapSide && y >= MapY && y < MapY + MapSide) continue;
@@ -43,7 +42,12 @@ namespace Wildbrush.World
                 float grain = Grain(x, y);
                 ground.Set(x, y, ink.R * grain, ink.G * grain, ink.B * grain);
             }
+        }
 
+        private void PaintSheet()
+        {
+            ground.Unclip();
+            int w = ground.Width;
             float u = w / 1024f;
             Compass(w * .918f, MapY + 62f * u, 40f * u);
 
@@ -336,6 +340,18 @@ namespace Wildbrush.World
                 if (SeenAt(c.X, c.Z) < .5f) continue;
                 ToPixel(c.X, c.Z, out float x, out float y);
                 Mark(SignKind.Cabin, x, y, 27f * u);
+            }
+            // What cannot stand where the land now is stays where it is, and is marked.
+            foreach ((float sx, float sz) in MapDesk.Stranded(World))
+            {
+                if (SeenAt(sx, sz) < .5f) continue;
+                ToPixel(sx, sz, out float x, out float y);
+                x += 13f * u;
+                y -= 13f * u;
+                sheet.Dot(x, y, 8f * u, MapColours.Rust);
+                sheet.Dot(x, y, 6f * u, MapColours.Paper);
+                sheet.Line(x, y - 3.6f * u, x, y + .8f * u, 2f * u, MapColours.Rust);
+                sheet.Dot(x, y + 3.6f * u, 1.2f * u, MapColours.Rust);
             }
             sheet.Unclip();
 

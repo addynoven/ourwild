@@ -32,6 +32,8 @@ namespace Wildbrush.World
         /// <summary>Set in capitals (small capitals if the font has them).</summary>
         public bool Caps;
         public bool Left;
+        /// <summary>Which of the world's names these words are; -1 for the sheet's own words.</summary>
+        public int Name = -1;
         /// <summary>A typed name of a place not yet seen: draw it in pencil.</summary>
         public bool Faint;
 
@@ -92,6 +94,7 @@ namespace Wildbrush.World
                 int cap = name.Kind == PlaceKind.Lake || name.Kind == PlaceKind.Wood ? 6 : name.Kind == PlaceKind.Sea ? 2 : name.Kind == PlaceKind.Hill || name.Kind == PlaceKind.Pond ? 4 : 3;
                 if (!name.Own && (placed >= most || ofKind[kind] >= cap)) continue;
                 if (!Place(name, places[i], taken)) continue;
+                Labels[Labels.Count - 1].Name = i;
                 ofKind[kind]++;
                 placed++;
             }
@@ -103,8 +106,8 @@ namespace Wildbrush.World
             float w = Width, u = w / 1024f;
             foreach (PlaceName n in Names)
                 if (n.Kind == PlaceKind.Land)
-                    Labels.Add(new MapLabel { Text = n.Text, X = MapX + MapSide * .5f, Y = 40f * u, Size = 46f * u, Tracking = .04f, Kind = LabelKind.Title });
-            Labels.Add(new MapLabel { Text = "painted by hand, walked on foot", X = MapX + MapSide * .5f, Y = 73f * u, Size = 13f * u, Tracking = .22f, Kind = LabelKind.Subtitle, Caps = true });
+                    Labels.Add(new MapLabel { Name = Names.IndexOf(n), Text = n.Text, X = MapX + MapSide * .5f, Y = 40f * u, Size = 46f * u * Options.Lettering, Tracking = .04f, Kind = LabelKind.Title });
+            Labels.Add(new MapLabel { Text = "painted by hand, walked on foot", X = MapX + MapSide * .5f, Y = 73f * u, Size = 13f * u * Options.Lettering, Tracking = .22f, Kind = LabelKind.Subtitle, Caps = true });
         }
 
         /// <summary>The compass letters, the legend's words and the scale's: they follow every change of the drawing.</summary>
@@ -115,12 +118,12 @@ namespace Wildbrush.World
             float w = Width, u = w / 1024f;
             float cx = w * .918f, cy = MapY + 62f * u;
             foreach ((string letter, float dx, float dy) in new[] { ("N", 0f, -53f), ("E", 53f, 0f), ("S", 0f, 53f), ("W", -53f, 0f) })
-                Labels.Add(new MapLabel { Text = letter, X = cx + dx * u, Y = cy + dy * u, Size = 13f * u, Kind = LabelKind.Note });
+                Labels.Add(new MapLabel { Text = letter, X = cx + dx * u, Y = cy + dy * u, Size = 13f * u * Options.Lettering, Kind = LabelKind.Note });
             for (int row = 0; row < legend.Count; row++)
-                Labels.Add(new MapLabel { Text = Legend[legend[row]], X = w * LegendLeft + 32f * u, Y = w * (LegendTop + LegendRow * row), Size = 12.5f * u, Kind = LabelKind.Note, Left = true });
+                Labels.Add(new MapLabel { Text = Legend[legend[row]], X = w * LegendLeft + 32f * u, Y = w * (LegendTop + LegendRow * row), Size = 12.5f * u * Options.Lettering, Kind = LabelKind.Note, Left = true });
 
             float bar = ScaleBar(out string words);
-            Labels.Add(new MapLabel { Text = words, X = MapX + 4f * u + bar + 14f * u, Y = MapY + MapSide + 17f * u, Size = 13f * u, Kind = LabelKind.Note, Left = true });
+            Labels.Add(new MapLabel { Text = words, X = MapX + 4f * u + bar + 14f * u, Y = MapY + MapSide + 17f * u, Size = 13f * u * Options.Lettering, Kind = LabelKind.Note, Left = true });
         }
 
         private bool Place(in PlaceName name, Feature place, List<Round> taken)
@@ -130,7 +133,7 @@ namespace Wildbrush.World
             // Where one has not been there is nothing to call by name, unless the player did.
             if (faint && !name.Own) return false;
 
-            float u = Math.Max(.7f, Unit);
+            float u = Math.Max(.7f, Unit) * Options.Lettering;
             var label = new MapLabel { Text = name.Text, Kind = LabelKind.Land, Caps = true, Tracking = .14f, Faint = faint };
             switch (name.Kind)
             {

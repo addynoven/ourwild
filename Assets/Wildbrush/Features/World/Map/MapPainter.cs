@@ -17,6 +17,8 @@ namespace Wildbrush.World
         /// <summary>Has the walker been in this eighth metre square of the 48 by 48? (x east, z north).
         /// Null: everywhere. Elsewhere there are only pencil lines.</summary>
         public Func<int, int, bool> Seen;
+        /// <summary>Makes all the words larger or smaller, for a sheet shown small.</summary>
+        public float Lettering = 1f;
     }
 
     public struct PixelRect
@@ -63,7 +65,10 @@ namespace Wildbrush.World
         private List<float[]> paths = new List<float[]>();
         private List<Feature> features = new List<Feature>();
         private int coast;
-        private bool pathShows;
+        private bool pathShows, dirtyAll = true, namesDue;
+        private Area dirty;
+        private PixelRect last;
+        private IEnumerator<bool> job;
 
         public int Width => sheet.Width;
         public int Height => sheet.Height;
@@ -136,13 +141,8 @@ namespace Wildbrush.World
         /// <summary>Draw everything, and bring the names and labels up to date.</summary>
         public void Paint()
         {
-            bool any = World.Coast.Any; // works the shore out if it is stale
-            coast = World.Coast.Version;
-            Field.Read();
-            PaintSheet();
-            PaintGround(MapX, MapY, MapX + MapSide, MapY + MapSide);
-            paths = MapPaths.Find(Field);
-            Relabel();
+            DirtyAll();
+            while (Busy) Work(double.MaxValue);
         }
 
         /// <summary>
@@ -151,14 +151,128 @@ namespace Wildbrush.World
         /// </summary>
         public PixelRect Update(Area changed)
         {
-            if (changed.Empty) return new PixelRect();
+            last = new PixelRect();
+            Dirty(changed);
+            bool names = namesDue;
+            namesDue = false;
+            while (job != null || dirtyAll || !dirty.Empty) Work(double.MaxValue);
+            namesDue |= names;
+            return last;
+        }
+
+        /// <summary>Find the places again, name the new ones, lay the labels out and draw.</summary>
+        public void Relabel()
+        {
+            NamesDue();
+            while (Busy) Work(double.MaxValue);
+        }
+
+        /// <summary>This part of the world changed: <see cref="Work"/> draws it again.</summary>
+        public void Dirty(Area changed) => dirty.Add(changed);
+
+        public void DirtyAll() => dirtyAll = true;
+
+        /// <summary>Places may have come or gone: <see cref="Work"/> names them again when the drawing is done.</summary>
+        public void NamesDue() => namesDue = true;
+
+        public bool Busy => job != null || dirtyAll || namesDue || !dirty.Empty;
+
+        /// <summary>
+        /// Do waiting work for about this many milliseconds, in small pieces, for a screen that has one
+        /// thread. True if the pixels or the labels changed.
+        /// </summary>
+        public bool Work(double milliseconds)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            bool changed = false;
+            do
+            {
+                if (job == null)
+                {
+                    if (dirtyAll)
+                    {
+                        dirtyAll = false;
+                        dirty = new Area();
+                        job = Whole();
+                    }
+                    else if (!dirty.Empty)
+                    {
+                        Area part = dirty;
+                        dirty = new Area();
+                        job = Part(part);
+                    }
+                    else if (namesDue)
+                    {
+                        namesDue = false;
+                        job = Naming();
+                    }
+                    else break;
+                }
+                if (job.MoveNext()) changed |= job.Current;
+                else job = null;
+            } while (watch.Elapsed.TotalMilliseconds < milliseconds);
+            return changed;
+        }
+
+        private const int Band = 8, Strip = 6;
+
+        private IEnumerator<bool> Whole()
+        {
+            bool sea = World.Coast.Any; // works the shore out if it is stale
+            coast = World.Coast.Version;
+            yield return false;
+            for (int z = 0; z < MapField.N; z += Band)
+            {
+                Field.ReadCells(0, z, MapField.N - 1, z + Band - 1);
+                yield return false;
+            }
+            for (int z = 0; z < MapField.N; z += Band * 2)
+            {
+                Field.Blur(0, z, MapField.N - 1, z + Band * 2 - 1);
+                yield return false;
+            }
+            if (Options.Frame)
+            {
+                for (int y = 0; y < Height; y += 24)
+                {
+                    PaintPaper(y, y + 24);
+                    Show(0, y, Width, y + 24);
+                    yield return true;
+                }
+                PaintSheet();
+                Array.Copy(ground.Pixels, sheet.Pixels, ground.Pixels.Length);
+                yield return true;
+            }
+            for (int y = MapY; y < MapY + MapSide; y += Strip)
+            {
+                PaintGround(MapX, y, MapX + MapSide, Math.Min(MapY + MapSide, y + Strip));
+                Show(MapX, y, MapX + MapSide, Math.Min(MapY + MapSide, y + Strip));
+                yield return true;
+            }
+            paths = MapPaths.Find(Field);
+            yield return false;
+            PaintOver();
+            namesDue = true;
+            yield return true;
+        }
+
+        private IEnumerator<bool> Part(Area changed)
+        {
             // The sea's shore says how deep and how sandy it is well away from where it was painted.
-            bool wet = World.Coast.Any; // works the shore out if it is stale
+            bool sea = World.Coast.Any; // works the shore out if it is stale
             float margin = 10f; // a cliff reaches this far past its paint
             if (World.Coast.Version != coast) margin = 30f;
             coast = World.Coast.Version;
-            int Cell(float v) => (int)Math.Floor(v + WorldData.Half);
-            Field.Read(Cell(changed.MinX - margin), Cell(changed.MinZ - margin), Cell(changed.MaxX + margin), Cell(changed.MaxZ + margin));
+            int Cell(float v) => Math.Max(0, Math.Min(MapField.N - 1, (int)Math.Floor(v + WorldData.Half)));
+            int x0 = Cell(changed.MinX - margin), z0 = Cell(changed.MinZ - margin), x1 = Cell(changed.MaxX + margin), z1 = Cell(changed.MaxZ + margin);
+            yield return false;
+            for (int z = z0; z <= z1; z += Band * 2)
+            {
+                Field.ReadCells(x0, z, x1, Math.Min(z1, z + Band * 2 - 1));
+                yield return false;
+            }
+            Field.Blur(x0 - 2, z0 - 2, x1 + 2, z1 + 2);
+            yield return false;
             // What a pixel looks at: the warped spot, the blurred heights, and the marks that reach over.
             float reach = margin + 12f;
             ToPixel(changed.MinX - reach, changed.MaxZ + reach, out float ax, out float ay);
@@ -168,19 +282,35 @@ namespace Wildbrush.World
                 X0 = Math.Max(MapX, (int)Math.Floor(ax)), Y0 = Math.Max(MapY, (int)Math.Floor(ay)),
                 X1 = Math.Min(MapX + MapSide, (int)Math.Ceiling(bx)), Y1 = Math.Min(MapY + MapSide, (int)Math.Ceiling(by))
             };
-            if (rect.X1 > rect.X0 && rect.Y1 > rect.Y0) PaintGround(rect.X0, rect.Y0, rect.X1, rect.Y1);
+            for (int y = rect.Y0; y < rect.Y1 && rect.X1 > rect.X0; y += Strip * 2)
+            {
+                PaintGround(rect.X0, y, rect.X1, Math.Min(rect.Y1, y + Strip * 2));
+                yield return false;
+            }
+            last = rect;
             paths = MapPaths.Find(Field);
+            yield return false;
             PaintOver();
-            return rect;
+            yield return true;
         }
 
-        /// <summary>Find the places again, name the new ones, lay the labels out and draw.</summary>
-        public void Relabel()
+        private IEnumerator<bool> Naming()
         {
-            features = PlaceNames.Find(Field);
+            var found = new List<Feature>();
+            foreach (bool step in PlaceNames.Finding(Field, found)) yield return step;
+            features = found;
             PlaceNames.Refresh(Field, Names, features);
+            yield return false;
             PaintOver();
+            yield return true;
             LayOut();
+            yield return true;
+        }
+
+        private void Show(int x0, int y0, int x1, int y1)
+        {
+            for (int y = Math.Max(0, y0); y < Math.Min(Height, y1); y++)
+                Array.Copy(ground.Pixels, (y * Width + x0) * 4, sheet.Pixels, (y * Width + x0) * 4, (x1 - x0) * 4);
         }
 
         /// <summary>How much of this spot the walker has seen, 0 to 1, with a soft edge.</summary>

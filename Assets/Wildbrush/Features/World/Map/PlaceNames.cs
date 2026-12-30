@@ -171,6 +171,14 @@ namespace Wildbrush.World
         /// <summary>Every place in the world, the largest of each kind first.</summary>
         public static List<Feature> Find(MapField field)
         {
+            var found = new List<Feature>();
+            foreach (bool _ in Finding(field, found)) { }
+            return found;
+        }
+
+        /// <summary><see cref="Find"/> a piece at a time, for a screen that may not stall.</summary>
+        internal static IEnumerable<bool> Finding(MapField field, List<Feature> found)
+        {
             var water = new bool[W * W];
             var sea = new bool[W * W];
             var woods = new bool[W * W];
@@ -193,23 +201,27 @@ namespace Wildbrush.World
                 height[i] = MapField.At(field.Smooth, x, z);
             }
 
-            var found = new List<Feature>();
+            yield return false;
             if (anyWater) Waters(water, found);
+            yield return false;
             Areas(woods, PlaceKind.Wood, 600f, found);
-            FarWoods(field, found);
-            if (anySea) Areas(sea, PlaceKind.Sea, 4000f, found);
             Areas(meadow, PlaceKind.Meadow, 500f, found);
+            yield return false;
+            foreach (bool step in FarWoods(field, found)) yield return step;
+            if (anySea) Areas(sea, PlaceKind.Sea, 4000f, found);
+            yield return false;
             Hills(field, height, found);
+            yield return false;
             if (anySea) Coasts(sea, land, found);
+            yield return false;
             if (anyWater) Islands(land, found);
 
             found.Sort((a, b) => a.Kind != b.Kind ? a.Kind.CompareTo(b.Kind)
                 : b.Area != a.Area ? b.Area.CompareTo(a.Area) : a.X.CompareTo(b.X));
-            return found;
         }
 
         /// <summary>The wooded hills past the walking ground, one wood to each quarter of the sky.</summary>
-        private static void FarWoods(MapField field, List<Feature> found)
+        private static IEnumerable<bool> FarWoods(MapField field, List<Feature> found)
         {
             for (int quarter = 0; quarter < 4; quarter++)
             {
@@ -223,6 +235,7 @@ namespace Wildbrush.World
                     mask[i] = at == quarter && MapField.At(field.Wet, x, z) <= 0f && MapField.At(field.Woods, x, z) > .45f;
                 }
                 Areas(mask, PlaceKind.Wood, 1500f, found);
+                yield return false;
             }
         }
 

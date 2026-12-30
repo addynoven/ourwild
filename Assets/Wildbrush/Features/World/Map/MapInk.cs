@@ -101,6 +101,16 @@ namespace Wildbrush.World
             if (alpha <= 0f || x < ClipX0 || y < ClipY0 || x >= ClipX1 || y >= ClipY1) return;
             if (alpha > 1f) alpha = 1f;
             int i = (y * Width + x) * 4;
+            if (Pixels[i + 3] < 255)
+            {
+                // Onto clear paper: the colour keeps its strength and the pixel grows more solid.
+                float had = Pixels[i + 3] / 255f * (1f - alpha), all = alpha + had;
+                Pixels[i] = (byte)((ink.R * alpha + Pixels[i] * had) / all + .5f);
+                Pixels[i + 1] = (byte)((ink.G * alpha + Pixels[i + 1] * had) / all + .5f);
+                Pixels[i + 2] = (byte)((ink.B * alpha + Pixels[i + 2] * had) / all + .5f);
+                Pixels[i + 3] = (byte)(all * 255f + .5f);
+                return;
+            }
             Pixels[i] = (byte)(Pixels[i] + (ink.R - Pixels[i]) * alpha + .5f);
             Pixels[i + 1] = (byte)(Pixels[i + 1] + (ink.G - Pixels[i + 1]) * alpha + .5f);
             Pixels[i + 2] = (byte)(Pixels[i + 2] + (ink.B - Pixels[i + 2]) * alpha + .5f);

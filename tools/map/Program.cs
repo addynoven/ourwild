@@ -21,6 +21,12 @@ namespace Wildbrush.MapTool
     {
         public static int Main(string[] args)
         {
+            // page OUT.html [WIDTH HEIGHT]: a picture of the game's map page, laid out by the same code.
+            if (args.Length >= 2 && args[0] == "page")
+            {
+                Mock(args[1], args.Length > 3 ? int.Parse(args[2]) : 1280, args.Length > 3 ? int.Parse(args[3]) : 720);
+                return 0;
+            }
             if (args.Length < 2)
             {
                 Console.Error.WriteLine("usage: map bay|valley|woods|FILE.wild OUT.png [--size N] [--half M] [--centre X Z] [--all] [--seen R] [--bare] [--time]");
@@ -80,6 +86,57 @@ namespace Wildbrush.MapTool
             using (FileStream file = File.Create(args[1])) data.SaveTo(file);
             foreach (PlaceName n in painter.Names) Console.WriteLine($"  {n.Kind,-8} {n.X,6:0} {n.Z,6:0}  {n.Text}");
             return 0;
+        }
+
+        private static string Data(byte[] rgba, int width, int height)
+        {
+            using var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul));
+            Marshal.Copy(rgba, 0, bitmap.GetPixels(), rgba.Length);
+            using var image = SKImage.FromBitmap(bitmap);
+            using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+            return "data:image/png;base64," + Convert.ToBase64String(data.ToArray());
+        }
+
+        private static string Font(string name) =>
+            "data:font/ttf;base64," + Convert.ToBase64String(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fonts", name + ".ttf")));
+
+        private static void Mock(string path, int width, int height)
+        {
+            MapLayout page = MapLayout.Of(width, height, false);
+            WorldData world = Bay.Make();
+            var painter = new MapPainter(world, new MapOptions { Width = (int)page.Sheet.W, Names = world.Names, Lettering = MapLayout.Lettering });
+            painter.Paint();
+            using var bitmap = new SKBitmap(new SKImageInfo(painter.Width, painter.Height, SKColorType.Rgba8888, SKAlphaType.Opaque));
+            Marshal.Copy(painter.Pixels, 0, bitmap.GetPixels(), painter.Pixels.Length);
+            using (var canvas = new SKCanvas(bitmap)) Letter(canvas, painter.Labels);
+            var sheet = new byte[painter.Pixels.Length];
+            Marshal.Copy(bitmap.GetPixels(), sheet, 0, sheet.Length);
+
+            var html = new System.Text.StringBuilder();
+            string N(float v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+            string At(PageRect r) => $"position:absolute;left:{N(r.X)}px;top:{N(r.Y)}px;width:{N(r.W)}px;height:{N(r.H)}px";
+            float u = page.Unit;
+            html.Append("<!doctype html><meta charset=utf-8><style>@font-face{font-family:F;src:url(" + Font("Fraunces-300") + ")}@font-face{font-family:G;src:url(" + Font("Figtree-600") + ")}");
+            html.Append($"body{{margin:0;width:{width}px;height:{height}px;overflow:hidden;position:relative;background:radial-gradient(#33445c,#141b2e);color:#f3ead9;font-family:G}}div{{text-align:center}}</style>");
+            html.Append($"<img style='{At(page.Sheet)};filter:drop-shadow(0 10px 22px #0009)' src='{Data(sheet, painter.Width, painter.Height)}'>");
+            string ring = Data(MapIcons.Ring(), MapIcons.Side, MapIcons.Side), stroke = Data(MapIcons.Stroke(), MapIcons.StrokeWide, MapIcons.StrokeHigh);
+            foreach ((World.MapTool tool, string words, string key, PageRect at) in page.Tools)
+            {
+                bool chosen = tool == World.MapTool.Woods;
+                html.Append($"<div style='{At(at)};font-size:{N(14 * u)}px;text-shadow:0 1px 3px #000'>");
+                if (chosen) html.Append($"<img style='position:absolute;left:{N(6 * u)}px;top:0;width:{N(64 * u)}px' src='{ring}'>");
+                html.Append($"<img style='position:absolute;left:{N(10 * u)}px;top:{N(4 * u)}px;width:{N(56 * u)}px' src='{Data(MapIcons.Tool(tool), MapIcons.Side, MapIcons.Side)}'>");
+                html.Append($"<span style='position:absolute;left:-10px;right:-10px;top:{N(66 * u)}px;color:{(chosen ? "#f7cf8b" : "#f3ead9")}'>{words}</span></div>");
+            }
+            void Words(PageRect at, string words, bool marked)
+            {
+                html.Append($"<div style='{At(at)};font:{N(22 * u)}px/{N(at.H)}px F;{(marked ? $"background:url({stroke}) center/100% 100%;color:#2a211a" : "text-shadow:0 1px 3px #000")}'>{words}</div>");
+            }
+            Words(page.Undo, "Undo", false);
+            Words(page.Redo, "Redo", false);
+            Words(page.NewWorld, "New world", false);
+            Words(page.Explore, "Explore", true);
+            File.WriteAllText(path, html.ToString());
         }
 
         private static void Time(MapPainter painter)

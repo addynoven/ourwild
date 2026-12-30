@@ -30,6 +30,13 @@ namespace Wildbrush.World
         /// <summary>Read these cells (both ends included) again.</summary>
         public void Read(int x0, int z0, int x1, int z1)
         {
+            ReadCells(x0, z0, x1, z1);
+            Blur(x0 - 2, z0 - 2, x1 + 2, z1 + 2);
+        }
+
+        /// <summary>All of <see cref="Read(int, int, int, int)"/> but the blur, which needs the neighbours read too.</summary>
+        internal void ReadCells(int x0, int z0, int x1, int z1)
+        {
             x0 = Math.Max(0, x0);
             z0 = Math.Max(0, z0);
             x1 = Math.Min(N - 1, x1);
@@ -86,13 +93,12 @@ namespace Wildbrush.World
                 Sand[i] = sand;
                 Grass[i] = grass;
             }
-            Blur(x0 - 2, z0 - 2, x1 + 2, z1 + 2);
         }
 
         private const int Reach = 2;
         private readonly float[] row = new float[N * N];
 
-        private void Blur(int x0, int z0, int x1, int z1)
+        internal void Blur(int x0, int z0, int x1, int z1)
         {
             x0 = Math.Max(0, x0);
             z0 = Math.Max(0, z0);

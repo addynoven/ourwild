@@ -26,7 +26,7 @@ const SEASONS = 4;
 const MOST_NAMES = 64;
 const LONGEST_NAME = 32;
 const LONGEST_MADE_FROM = 64;
-const PLACE_KINDS = 17;
+const PLACE_KINDS = 16;
 const SEEN_BYTES = (48 * 48) / 8;
 /** A little more than the largest world the format allows: 16 full brushes and 4096 cabins. */
 export const MOST_UNPACKED = 4 * 1024 * 1024;
