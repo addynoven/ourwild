@@ -136,6 +136,16 @@ def build_shell(lod=0):
         seat(m, fine)
     else:
         m.box(X0 + T, SEAT_X, F, SEAT_TOP, WIN[0] - 0.12, WIN[1] + 0.12, BEAM, 0)
+    # outside: a little hood on braces over the big window, and a flower box under it
+    m.hexa({(i, j, k): ((X0 - 0.36, X0 + 0.02)[i], (2.66, 2.80)[i] + j * 0.06, (WIN[0] - 0.22, WIN[1] + 0.22)[k]) for i in (0, 1) for j in (0, 1) for k in (0, 1)}, ROOF, 0.012 if fine else 0)
+    for z in (WIN[0] - 0.14, WIN[1] + 0.14):
+        m.beam((X0 + 0.01, 2.30, z), (X0 - 0.28, 2.66, z), 0.06, 0.06, FRAME, 0)
+    m.box(X0 - 0.22, X0 + 0.02, 0.84, 1.03, WIN[0] + 0.15, WIN[1] - 0.15, BEAM, 0.01 if fine else 0)
+    if fine:
+        for i in range(9):
+            z = WIN[0] + 0.28 + i * 0.30
+            leaves(m, (X0 - 0.11, 1.07, z), 5, 0.06, 0.13, LEAF, 0.6)
+            clod(m, X0 - 0.13, 1.11 + 0.03 * (i % 2), z + 0.08, 0.035, ORANGE if i % 3 else CREAM)
     # floor boards, running towards the house
     n = 17 if fine else 1
     w = (Z1 - Z0 - 2 * T) / n
@@ -338,7 +348,10 @@ def stove(m, x, z, yaw, fine):
     for px in (-0.04, 0.0, 0.04):
         m.beam(at(px, 0.30, 0.234), at(px, 0.47, 0.234), 0.011, 0.008, iron, 0)
     m.tube([door[i] for i in (0, 1, 2, 3, 4, 5, 0)], 0.014, iron)
-    m.lathe(at(0.10, 0.62, 0.02), [(0.05, 0.0), (0.075, 0.04), (0.06, 0.09), (0.025, 0.11)], ORANGE, n)
+    # a squat kettle keeping warm
+    m.lathe(at(0.09, 0.62, 0.02), [(0.075, 0.0), (0.08, 0.035), (0.05, 0.075), (0.012, 0.09)], ORANGE, n)
+    path(m, [at(0.15, 0.65, 0.02), at(0.20, 0.69, 0.02), at(0.23, 0.72, 0.02)], 0.014, 0.008, ORANGE)
+    m.tube([at(0.03, 0.68, 0.02), at(0.04, 0.75, 0.02), at(0.13, 0.75, 0.02), at(0.15, 0.68, 0.02)], 0.008, iron)
 
 
 def desk(m, fine):
@@ -446,16 +459,16 @@ def ladder(m, fine):
 
 
 def telescope(m, fine):
-    x, z = -6.82, -2.02
+    x, z = -7.38, -2.12
     n = 9 if fine else 6
-    head = (x, F + 1.02, z)
+    head = (x, F + 0.93, z)
     for i in range(3):
         a = i * 2.094 + 0.2
-        m.beam((x + 0.27 * math.cos(a), F, z + 0.27 * math.sin(a)), head, 0.028, 0.028, BEAM, 0.006 if fine else 0)
-    m.lathe((x, F + 0.99, z), [(0.04, 0.0), (0.035, 0.10)], BRASS, n)
+        m.beam((x + 0.17 * math.cos(a), SEAT_TOP + 0.04, z + 0.17 * math.sin(a)), head, 0.028, 0.028, BEAM, 0.006 if fine else 0)
+    m.lathe((x, F + 0.90, z), [(0.04, 0.0), (0.035, 0.10)], BRASS, n)
     # a tube pointing out of the window, up into the evening
     d = (-0.94, 0.33, 0.08)
-    c = (x, F + 1.14, z)
+    c = (x, F + 1.05, z)
 
     def ring(t, r):
         u = (0.33, 0.944, 0.0)
@@ -500,7 +513,7 @@ def record_player(m, fine):
         for z in (z0 + 0.06, z1 - 0.06):
             path(m, [(x + (-0.03 if x < -5 else 0.03), F, z), (x, F + 0.13, z)], 0.014, 0.024, FRAME)
     x = x0 + 0.06
-    while x < x1 - 0.07:   # records standing in the open front
+    while fine and x < x1 - 0.07:   # records standing in the open front
         m.box(x, x + 0.022, F + 0.19, F + 0.19 + rng.uniform(0.27, 0.31), z0 - 0.008, z0 + 0.02, rng.choice(BOOKS), 0)
         x += 0.034 if fine else 0.1
     m.box(x0 + 0.08, x1 - 0.08, top, top + 0.085, z0 + 0.03, z1 - 0.04, WOOD, bev)
@@ -551,12 +564,12 @@ def build_step(step, lod=0):
     if step == 2:
         rug(m, -5.85, -1.05, 2.0, 1.45, fine)
         bookshelf(m, -6.95, -5.05, [F + 0.10, F + 0.50, F + 0.90, F + 1.30], lambda x: F + 1.68, fine)
-        stove(m, -4.45, -2.32, -0.6, fine)
+        stove(m, -4.39, -2.32, -0.6, fine)
         desk(m, fine)
         desk_chair(m, fine)
         armchair(m, -6.20, -1.48, 1.05, (0.17, 0.050, 0.020), fine)
-        side_table(m, -5.42, -1.45, fine)
-        floor_lamp(m, -6.95, -0.75, fine)
+        side_table(m, -5.45, -1.30, fine)
+        floor_lamp(m, -7.00, 0.76, fine)
         for x, yy, art in ((-4.95, 1.55, "fish"), (-4.55, 1.30, "plant")):
             picture(m, lambda u, v, d, x=x, yy=yy: (x - u, F + yy + v, Z1 - T - d), 0.28, 0.36, art, fine)
     if step == 3:
@@ -569,10 +582,10 @@ def build_step(step, lod=0):
         globe(m, -7.02, 0.70, fine)
         record_player(m, fine)
         stove(m, -4.38, -0.95, -1.5708, fine)
-        armchair(m, -6.15, -1.20, 0.85, (0.17, 0.050, 0.020), fine)
+        armchair(m, -6.10, -1.20, 0.85, (0.17, 0.050, 0.020), fine)
         armchair(m, -5.05, -1.55, -0.75, BLUE, fine)
         side_table(m, -5.60, -1.40, fine)
-        floor_lamp(m, -6.98, -0.45, fine)
+        floor_lamp(m, -4.22, 0.78, fine, lean=-0.14)
         floor_lamp(m, -4.45, -0.80 - 0.9, fine, h=1.35, shade_col=ORANGE, lean=-0.14)
         for x, yy, w, h, art in ((-7.30, 1.55, 0.34, 0.44, "plant"), (-5.20, 1.55, 0.50, 0.38, "deer"), (-4.60, 1.62, 0.34, 0.34, "fox"), (-5.15, 1.95, 0.30, 0.24, "fish"), (-6.15, 1.92, 0.42, 0.26, "fish"), (-4.55, 2.08, 0.28, 0.34, "plant")):
             picture(m, lambda u, v, d, x=x, yy=yy: (x - u, F + yy + v, Z1 - T - d), w, h, art, fine)
@@ -587,7 +600,8 @@ def plan():
               box_dict("wall_house_a", X1, -3.85, 0, 3.3, Z0, DOOR[0]), box_dict("wall_house_b", X1, -3.85, 0, 3.3, DOOR[1], Z1)]
     floors = [{"name": "reading", "x0": X0 + T, "x1": X1, "z0": round(Z0 + T, 3), "z1": round(Z1 - T, 3), "y": F},
               {"name": "reading_door", "x0": -4.15, "x1": -3.75, "z0": DOOR[0], "z1": DOOR[1], "y": F}]
-    furniture = [box_dict("window_seat", X0 + T, SEAT_X, F, SEAT_TOP + 0.05, WIN[0] - 0.22, WIN[1] + 0.22)]
+    furniture = [box_dict("window_seat", X0 + T, SEAT_X, F, SEAT_TOP + 0.05, WIN[0] - 0.22, WIN[1] + 0.22),
+                 box_dict("flower_box", X0 - 0.22, X0, 0.84, 1.15, WIN[0] + 0.15, WIN[1] - 0.15)]
 
     def f(step, name, x0, x1, z0, z1, h):
         furniture.append(box_dict(name, x0, x1, F, F + h, z0, z1, step))
@@ -598,42 +612,41 @@ def plan():
     f(1, "crate_shelf", -5.90, -4.38, -2.74, -2.32, 0.8)
     f(1, "books_floor", -6.34, -5.86, -0.98, -0.60, 0.22)
     f(2, "bookshelf", -6.98, -5.02, Z0 + T, -2.40, 1.7)
-    f(2, "stove", -4.75, -4.15, -2.62, -2.02, 0.75)
+    f(2, "stove", -4.69, -4.09, -2.62, -2.02, 0.75)
     f(2, "armchair", -6.60, -5.80, -1.88, -1.08, 1.08)
-    f(2, "side_table", -5.66, -5.18, -1.69, -1.21, 0.55)
-    f(2, "lamp", -7.09, -6.81, -0.89, -0.61, 1.55)
+    f(2, "side_table", -5.69, -5.21, -1.54, -1.06, 0.55)
+    f(2, "lamp", -7.14, -6.86, 0.62, 0.90, 1.55)
     for s in (2, 3):
         f(s, "desk", -6.75, -5.40, 0.45, 1.02, 0.8)
         f(s, "desk_chair", -6.27, -5.83, 0.02, 0.44, 0.92)
     f(3, "bookshelf", -7.09, -4.05, Z0 + T, -2.40, 2.4)
     f(3, "ladder", -5.45, -4.99, -2.40, -1.96, 1.8)
-    f(3, "telescope", -7.10, -6.55, -2.30, -1.74, 1.3)
     f(3, "globe", -7.24, -6.80, 0.48, 0.92, 1.1)
     f(3, "record_player", -5.22, -4.50, 0.60, 1.02, 0.66)
     f(3, "stove", -4.68, -4.08, -1.25, -0.65, 0.75)
-    f(3, "armchair_a", -6.55, -5.75, -1.60, -0.80, 1.08)
+    f(3, "armchair_a", -6.50, -5.70, -1.60, -0.80, 1.08)
     f(3, "armchair_b", -5.45, -4.65, -1.95, -1.15, 1.08)
     f(3, "side_table", -5.84, -5.36, -1.64, -1.16, 0.55)
-    f(3, "lamp", -7.12, -6.84, -0.59, -0.31, 1.55)
+    f(3, "lamp", -4.36, -4.08, 0.64, 0.92, 1.55)
     f(3, "lamp_corner", -4.59, -4.31, -1.84, -1.56, 1.35)
 
     def chair_sit(name, cx, cz, yaw, step):
         return place(name, cx + 0.05 * math.sin(yaw), F + 0.44, cz + 0.05 * math.cos(yaw), round(math.degrees(yaw)), step)
 
-    sit = [place("window_seat_a", -7.45, SEAT_TOP + 0.05, -1.60, 90), place("window_seat_b", -7.45, SEAT_TOP + 0.05, -0.15, 90),
+    sit = [place("window_seat_a", -7.45, SEAT_TOP + 0.05, -1.15, 90), place("window_seat_b", -7.45, SEAT_TOP + 0.05, 0.05, 90),
            chair_sit("armchair_worn", -6.15, -1.55, 1.15, 1), chair_sit("armchair", -6.20, -1.48, 1.05, 2),
-           chair_sit("armchair_a", -6.15, -1.20, 0.85, 3), chair_sit("armchair_b", -5.05, -1.55, -0.75, 3),
+           chair_sit("armchair_a", -6.10, -1.20, 0.85, 3), chair_sit("armchair_b", -5.05, -1.55, -0.75, 3),
            place("desk_chair", -6.05, F + 0.50, 0.22, 9, 2), place("desk_chair", -6.05, F + 0.50, 0.22, 9, 3)]
     stations = [place("armchair", -5.35, F, -1.10, -119, 1, kind="read"), place("book_crates", -4.75, F, -2.0, 180, 1, kind="store"),
                 place("desk", -5.55, F, -0.02, -20, 2, kind="read"), place("bookshelf", -5.48, F, -2.08, 180, 2, kind="store"),
-                place("desk", -5.55, F, -0.02, -20, 3, kind="read"), place("bookshelf", -5.80, F, -2.08, 180, 3, kind="store")]
+                place("desk", -5.55, F, -0.02, -20, 3, kind="read"), place("bookshelf", -6.15, F, -2.08, 180, 3, kind="store")]
     door = (-4.05, F + 1.3, 0.55)
     lamps = [lamp_dict("reading_lamp", (-6.50, F + 1.20, -2.45), (-6.75, F + 0.9, -2.45), 1),
-             lamp_dict("reading_lamp", (-6.67, F + 1.25, -0.75), (-6.95, F + 0.9, -0.75), 2),
+             lamp_dict("reading_lamp", (-6.72, F + 1.25, 0.76), (-7.00, F + 0.9, 0.76), 2),
              lamp_dict("reading_stove", (-4.62, F + 0.4, -2.12), (-4.62, F + 0.4, -2.12), 2),
              lamp_dict("desk_lamp", (-5.70, F + 1.04, 0.73), (-5.55, F + 0.8, 0.82), 2),
              lamp_dict("desk_lamp", (-5.70, F + 1.04, 0.73), (-5.55, F + 0.8, 0.82), 3),
-             lamp_dict("reading_lamp", (-6.70, F + 1.25, -0.45), (-6.98, F + 0.9, -0.45), 3),
+             lamp_dict("reading_lamp", (-4.36, F + 1.25, 0.78), (-4.22, F + 0.9, 0.78), 3),
              lamp_dict("reading_corner_lamp", (-4.59, F + 1.06, -1.70), (-4.45, F + 0.8, -1.70), 3),
              lamp_dict("reading_stove", (-4.62, F + 0.4, -0.95), (-4.62, F + 0.4, -0.95), 3)]
     return {"space": "Unity axes, metres, origin of the cabin: x right, y up, z forward to the lake",

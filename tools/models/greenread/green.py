@@ -180,23 +180,25 @@ def bed(m, b, fine):
             m.box(x - 0.035, x + 0.035, F, BED_TOP - rng.uniform(0, 0.04), z - 0.035, z + 0.035, shade(BARK, 0.3), 0.012 if fine else 0, jit=0.01 if fine else 0)
     # raked soil: furrows along the long side
     long_x = x1 - x0 > z1 - z0
-    nu, nv = (7, 8) if fine else (1, 2)
+    nu, nv = (5, 7) if fine else (1, 2)
     grid = []
     for i in range(nu + 1):
         row = []
         for k in range(nv + 1):
             u, v = i / nu, k / nv
             a, c = (u, v) if long_x else (v, u)
-            y = SOIL_Y + (0.028 if k % 2 else -0.012) + (rng.uniform(-0.008, 0.008) if 0 < i < nu else 0)
+            y = SOIL_Y + (rng.uniform(-0.008, 0.022) if 0 < i < nu and 0 < k < nv else -0.006)
             row.append((x0 + 0.04 + a * (x1 - x0 - 0.08), y if fine else SOIL_Y, z0 + 0.04 + c * (z1 - z0 - 0.08)))
         grid.append(row)
     for i in range(nu):
         for k in range(nv):
-            col = shade(SOIL, 0.25)
+            col = SOIL
             q = [grid[i][k], grid[i + 1][k], grid[i + 1][k + 1], grid[i][k + 1]]
             below = ((x0 + x1) / 2, 0, (z0 + z1) / 2)
             m.face(q[:3], col, "Solid", below)
             m.face([q[0], q[2], q[3]], col, "Solid", below)
+    for i in range(16 if fine else 0):
+        clod(m, rng.uniform(x0 + 0.09, x1 - 0.09), SOIL_Y, rng.uniform(z0 + 0.09, z1 - 0.09), rng.uniform(0.022, 0.05), shade((0.075, 0.038, 0.020), 0.35))
 
 
 def watering_can(m, x, z, yaw, fine, y=0.0):
@@ -410,6 +412,10 @@ def build_step(step, lod=0):
         sack(m, -5.02, -6.52, 0.62, -0.35, fine)
         sack(m, -4.62, -5.98, 0.46, 0.9, fine, True)
         spill(m, -4.95, -5.85, 0.3, fine)
+        for i in range(3):   # spare boards and a bucket waiting for the next bed
+            m.obox((-6.35 + i * 0.06, F + 0.02 + i * 0.038, -3.42 + i * 0.03), (1.25, 0.035, 0.17), shade(OLD, 0.35), 0.06 * (i - 1), 0.006 if fine else 0)
+        m.lathe((-6.55, F, -6.45), [(0.11, 0.0), (0.15, 0.27), (0.162, 0.29)], STEEL, 9 if fine else 6, cap_top=SOIL)
+        m.tube([(-6.70, F + 0.27, -6.45), (-6.65, F + 0.41, -6.45), (-6.45, F + 0.41, -6.45), (-6.40, F + 0.27, -6.45)], 0.008, METAL)
         # an old crate with a few pots, a leaning spade and fork
         for h in (0.02, 0.14, 0.26):
             for z in (-3.72, -3.30):
@@ -434,11 +440,11 @@ def build_step(step, lod=0):
         round_table(m, fine)
         watering_can(m, -6.98, -5.07, 0.7, fine)
         e = EAVE - 0.06
-        vine(m, [(-7.75, SOIL_Y, -6.72), (-7.84, 1.9, -6.75), (-7.82, e, -6.6), (-7.0, roof_y(-7.0) - 0.08, -6.55), (-6.0, RIDGE - 0.1, -6.4), (-6.0, RIDGE - 0.12, -5.3)], fine, 8, (0.55, 0.05, 0.015))
-        vine(m, [(-4.30, SOIL_Y, -6.72), (-4.16, 1.9, -6.76), (-4.2, e, -6.5), (-5.0, roof_y(-5.0) - 0.08, -5.8), (-5.96, RIDGE - 0.1, -5.0), (-6.0, RIDGE - 0.1, -4.0)], fine, 8)
-        vine(m, [(-7.75, SOIL_Y, -3.32), (-7.84, 2.0, -3.28), (-7.7, e, -3.4), (-6.9, roof_y(-6.9) - 0.08, -3.3), (-6.0, RIDGE - 0.12, -3.35)], fine, 8, (0.65, 0.22, 0.02))
-        vine(m, [(-7.80, SOIL_Y, -5.3), (-7.86, 1.8, -5.1), (-7.83, 2.4, -4.4), (-7.82, e, -3.7)], fine, 7)
-        vine(m, [(-4.28, SOIL_Y, -3.3), (-4.14, 1.9, -3.26), (-4.4, 2.45, -3.24), (-5.3, 2.62, -3.25)], fine, 7, (0.55, 0.05, 0.015))
+        vine(m, [(-7.75, SOIL_Y, -6.72), (-7.84, 1.9, -6.75), (-7.82, e, -6.6), (-7.0, roof_y(-7.0) - 0.08, -6.55), (-6.0, RIDGE - 0.1, -6.4), (-6.0, RIDGE - 0.12, -5.3)], fine, 11, (0.55, 0.05, 0.015))
+        vine(m, [(-4.30, SOIL_Y, -6.72), (-4.16, 1.9, -6.76), (-4.2, e, -6.5), (-5.0, roof_y(-5.0) - 0.08, -5.8), (-5.96, RIDGE - 0.1, -5.0), (-6.0, RIDGE - 0.1, -4.0)], fine, 11)
+        vine(m, [(-7.75, SOIL_Y, -3.32), (-7.84, 2.0, -3.28), (-7.7, e, -3.4), (-6.9, roof_y(-6.9) - 0.08, -3.3), (-6.0, RIDGE - 0.12, -3.35)], fine, 11, (0.65, 0.22, 0.02))
+        vine(m, [(-7.80, SOIL_Y, -5.3), (-7.86, 1.8, -5.1), (-7.83, 2.4, -4.4), (-7.82, e, -3.7)], fine, 9)
+        vine(m, [(-4.28, SOIL_Y, -3.3), (-4.14, 1.9, -3.26), (-4.4, 2.45, -3.24), (-5.3, 2.62, -3.25)], fine, 9, (0.55, 0.05, 0.015))
         hanging_pot(m, -6.95, -5.95, 2.12, fine)
         hanging_pot(m, -5.0, -3.9, 2.30, fine)
         hanging_pot(m, -6.9, -4.0, 2.28, fine)

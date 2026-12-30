@@ -16,7 +16,7 @@ from cabin_bg import build_shell as cabin_shell, build_deck as cabin_deck
 from geo import Model, rng
 
 OUT = sys.argv[sys.argv.index("--") + 1]
-ONLY = os.environ.get("GREENREAD_ONLY", "")
+ONLY = os.environ.get("GREENREAD_ONLY", "green-step1 green-step3 read-step3 green-inside read-inside read-desk 15m silhouette")
 
 
 def bl(p):
@@ -214,6 +214,7 @@ def light(kind, pos, energy, col, size=0.08):
     if kind == "POINT":
         d.shadow_soft_size = size
     o = bpy.data.objects.new("l", d)
+    d.use_shadow = energy > 8
     o.location = bl(pos)
     bpy.context.collection.objects.link(o)
     return o
@@ -234,7 +235,7 @@ def evening(plans, step, inside=1.0):
 
 
 def shot(name, eye, look, lens):
-    if ONLY and ONLY not in name:
+    if ONLY and name not in ONLY.split():
         return
     cam = bpy.data.cameras.new(name)
     cam.lens = lens
@@ -270,7 +271,7 @@ def render():
     sc = bpy.context.scene
     engines = [e.identifier for e in type(sc.render).bl_rna.properties["engine"].enum_items]
     sc.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
-    sc.eevee.taa_render_samples = 24
+    sc.eevee.taa_render_samples = 12
     sc.render.resolution_x, sc.render.resolution_y = 1280, 720
     sc.view_settings.view_transform = "Standard"
     plans = [green.plan(), reading.plan()]
@@ -313,6 +314,5 @@ def render():
     shot("silhouette", (-18.0, 2.5, 6.0), (-5.5, 1.8, -2.5), 42)
 
 
-if not ONLY:
-    export()
+export()
 render()
