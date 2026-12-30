@@ -30,12 +30,12 @@ namespace Wildbrush.Tests
         {
             var world = new WorldData(5);
             byte[] sea = world.Maps[(int)Layer.Sea];
-            for (int z = 0; z < WorldData.Size; z++)
-            for (int x = 0; x < WorldData.Size; x++)
+            for (int z = 0; z < Classic.Size; z++)
+            for (int x = 0; x < Classic.Size; x++)
             {
                 bool open = x > 292; // east of x = 100
                 bool pond = Math.Abs(x - 100) < 4 && Math.Abs(z - 192) < 4;
-                if (open || pond) sea[WorldData.Cell(x, z)] = 255;
+                if (open || pond) sea[Classic.Cell(x, z)] = 255;
             }
             world.Coast.Dirty();
             Assert.IsTrue(world.Coast.Seaward(96f, 0f, out float dx, out _));

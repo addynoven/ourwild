@@ -97,25 +97,34 @@ namespace Wildbrush.World
     /// </summary>
     public sealed class WorldData : ILand
     {
-        public const int Size = 384;           // cells each way
-        public const float Half = Size / 2f;   // the grid runs from -Half to +Half
-        public const float WalkRadius = 165f;  // about two minutes on foot across
+        /// <summary>The two sizes a world comes in, in one metre cells each way.</summary>
+        public const int SmallSize = 384, BigSize = 1536;
+        /// <summary>Between the walking ground and the edge of the grid, in metres.</summary>
+        public const float WalkMargin = 27f;
+        /// <summary>Cells each way.</summary>
+        public int Size { get; private set; }
+        /// <summary>The grid runs from -Half to +Half.</summary>
+        public float Half { get; private set; }
+        /// <summary>165 m in a small world, about two minutes on foot across; 741 m in a big one.</summary>
+        public float WalkRadius { get; private set; }
+        public bool Big => Size > SmallSize;
         public const float WaterLevel = -.78f, Bed = -1.7f;
         public const int Layers = 4;
         public const float CliffHeight = 6f;
         public const int MostPainted = 16;
         public const int MostNames = 64, LongestName = 32, LongestMadeFrom = 80;
         public const int PlaceKinds = (int)PlaceKind.Cape + 1;
-        /// <summary><see cref="Seen"/> has this many squares each way, each <see cref="SeenCell"/> metres.</summary>
-        public const int SeenSize = 48, SeenCell = Size / SeenSize;
+        /// <summary><see cref="Seen"/> has <see cref="SeenSize"/> squares each way, each this many metres.</summary>
+        public const int SeenCell = 8;
+        public int SeenSize => Size / SeenCell;
 
         /// <summary>Land raised or lowered, in sixteenths of a metre. The hills brush stops at
         /// <see cref="HillsTop"/>; the other brushes may go as far down as up.</summary>
-        public readonly short[] Land = new short[Size * Size];
+        public short[] Land { get; private set; }
         public const float LandStep = 1f / 16f;
         public const int HillsTop = 255 * 4;
         /// <summary>Water, sea and cliff 0 to 255; ground as <see cref="GroundPaint"/> packs it.</summary>
-        public readonly byte[][] Maps = new byte[Layers][];
+        public byte[][] Maps { get; } = new byte[Layers][];
         /// <summary>Where the brushes that grow things were, in the order they were first used.</summary>
         public readonly List<PaintLayer> Painted = new List<PaintLayer>();
         public readonly List<Cabin> Cabins = new List<Cabin>();
@@ -142,16 +151,28 @@ namespace Wildbrush.World
         /// Where the walker has been, one bit a square, row by row from -Half (bit i: byte i / 8, bit i % 8).
         /// Like <see cref="Left"/> it is not part of the painting.
         /// </summary>
-        public readonly byte[] Seen = new byte[SeenSize * SeenSize / 8];
+        public byte[] Seen { get; private set; }
 
-        public WorldData(int seed)
+        public WorldData(int seed, int size = SmallSize)
         {
             Seed = seed;
             Coast = new Coast(this);
-            for (int i = 0; i < Layers; i++) Maps[i] = new byte[Size * Size];
+            Shape(size);
         }
 
-        public static int Cell(int x, int z) => z * Size + x;
+        /// <summary>Empty maps of this size.</summary>
+        private void Shape(int size)
+        {
+            if (size != SmallSize && size != BigSize) throw new ArgumentOutOfRangeException(nameof(size));
+            Size = size;
+            Half = size / 2f;
+            WalkRadius = Half - WalkMargin;
+            Land = new short[size * size];
+            for (int i = 0; i < Layers; i++) Maps[i] = new byte[size * size];
+            Seen = new byte[SeenSize * SeenSize / 8];
+        }
+
+        public int Cell(int x, int z) => z * Size + x;
 
         /// <summary>How far round the walker the land counts as seen, in metres.</summary>
         public const float SeenReach = 24f;
@@ -373,7 +394,7 @@ namespace Wildbrush.World
 
         public WorldData Clone()
         {
-            var copy = new WorldData(Seed) { Hour = Hour, Stopped = Stopped };
+            var copy = new WorldData(Seed, Size) { Hour = Hour, Stopped = Stopped };
             copy.CopyFrom(this);
             return copy;
         }
@@ -383,6 +404,7 @@ namespace Wildbrush.World
         {
             if (other == this) return;
             Seed = other.Seed;
+            if (Size != other.Size) Shape(other.Size);
             for (int i = 0; i < Layers; i++) Array.Copy(other.Maps[i], Maps[i], Maps[i].Length);
             Array.Copy(other.Land, Land, Land.Length);
             Painted.Clear();
@@ -403,7 +425,7 @@ namespace Wildbrush.World
 
         public bool SameAs(WorldData other)
         {
-            if (Seed != other.Seed || Cabins.Count != other.Cabins.Count) return false;
+            if (Seed != other.Seed || Size != other.Size || Cabins.Count != other.Cabins.Count) return false;
             if (Season != other.Season || MadeFrom != other.MadeFrom || Names.Count != other.Names.Count) return false;
             for (int i = 0; i < Names.Count; i++)
                 if (!Names[i].Equals(other.Names[i]))

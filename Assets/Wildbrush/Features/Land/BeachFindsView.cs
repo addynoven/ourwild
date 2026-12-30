@@ -15,7 +15,7 @@ namespace Wildbrush.Land
     public sealed class BeachFindsView
     {
         public const float PatchSize = 24f, Keep = 40f, Drop = 52f;
-        private const int Side = (int)(WorldData.Size / PatchSize) + 1;
+        private int side;
         private const float Spill = 2f, GrowTime = 1.2f;
 
         private sealed class Patch
@@ -29,14 +29,13 @@ namespace Wildbrush.Land
 
         private readonly Kit kit;
         private readonly Transform parent;
-        private readonly Patch[] patches = new Patch[Side * Side];
+        private Patch[] patches = new Patch[0];
         private WorldData world;
 
         public BeachFindsView(Kit kit, Transform parent)
         {
             this.kit = kit;
             this.parent = parent;
-            for (int i = 0; i < patches.Length; i++) patches[i] = new Patch();
             Quality.Changed += OnQualityChanged;
         }
 
@@ -56,6 +55,11 @@ namespace Wildbrush.Land
         {
             world = next;
             for (int i = 0; i < patches.Length; i++) Release(i);
+            int across = (int)(next.Size / PatchSize) + 1;
+            if (across == side) return;
+            side = across;
+            patches = new Patch[side * side];
+            for (int i = 0; i < patches.Length; i++) patches[i] = new Patch();
         }
 
         /// <summary>Something in this area was painted: its patches, and the next ring of them, are rebuilt.</summary>
@@ -65,7 +69,7 @@ namespace Wildbrush.Land
             int x0 = Index(area.MinX - Spill), x1 = Index(area.MaxX + Spill), z0 = Index(area.MinZ - Spill), z1 = Index(area.MaxZ + Spill);
             for (int z = z0; z <= z1; z++)
             for (int x = x0; x <= x1; x++)
-                patches[z * Side + x].Stale = true;
+                patches[z * side + x].Stale = true;
         }
 
         /// <summary>Once a frame: build at most one stale patch near <paramref name="focus"/>, and drop those far away.</summary>
@@ -120,11 +124,11 @@ namespace Wildbrush.Land
             foreach (Patch patch in patches) patch.Stale = true;
         }
 
-        private static int Index(float v) => Mathf.Clamp(Mathf.FloorToInt((v + WorldData.Half) / PatchSize), 0, Side - 1);
+        private int Index(float v) => Mathf.Clamp(Mathf.FloorToInt((v + world.Half) / PatchSize), 0, side - 1);
 
-        private static Vector2 Centre(int i) => new Vector2((i % Side + .5f) * PatchSize - WorldData.Half, (i / Side + .5f) * PatchSize - WorldData.Half);
+        private Vector2 Centre(int i) => new Vector2((i % side + .5f) * PatchSize - world.Half, (i / side + .5f) * PatchSize - world.Half);
 
-        private static float Distance(int i, Vector3 focus)
+        private float Distance(int i, Vector3 focus)
         {
             Vector2 c = Centre(i);
             return new Vector2(c.x - focus.x, c.y - focus.z).magnitude;

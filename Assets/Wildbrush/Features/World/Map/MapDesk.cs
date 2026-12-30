@@ -104,7 +104,7 @@ namespace Wildbrush.World
         /// <summary>Where to set off from when the player asks to go there.</summary>
         public Departure GoThere(float x, float z, float yaw)
         {
-            float r = (float)Math.Sqrt(x * x + z * z), most = WorldData.WalkRadius - 2f;
+            float r = (float)Math.Sqrt(x * x + z * z), most = World.WalkRadius - 2f;
             if (r > most)
             {
                 x *= most / r;
@@ -204,7 +204,7 @@ namespace Wildbrush.World
 
         private bool CabinFits(float x, float z, int but)
         {
-            if (x * x + z * z > WorldData.WalkRadius * WorldData.WalkRadius || !Dry(x, z)) return false;
+            if (x * x + z * z > World.WalkRadius * World.WalkRadius || !Dry(x, z)) return false;
             for (int i = 0; i < World.Cabins.Count; i++)
                 if (i != but && (World.Cabins[i].X - x) * (World.Cabins[i].X - x) + (World.Cabins[i].Z - z) * (World.Cabins[i].Z - z) < 9f * 9f)
                     return false;

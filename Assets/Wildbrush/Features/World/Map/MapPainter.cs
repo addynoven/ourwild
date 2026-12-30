@@ -50,8 +50,8 @@ namespace Wildbrush.World
     /// </summary>
     public sealed partial class MapPainter
     {
-        public const int SeenAcross = 48;
-        private const float SeenCell = WorldData.Size / (float)SeenAcross;
+        private int SeenAcross => Field.World.SeenSize;
+        private const float SeenCell = WorldData.SeenCell;
         private const float ContourStep = 2f;
 
         public readonly WorldData World;
@@ -114,26 +114,26 @@ namespace Wildbrush.World
                 z1 = Math.Max(z1, z);
             }
             byte[] water = world.Maps[(int)Layer.Water], cliff = world.Maps[(int)Layer.Cliff], paint = world.Maps[(int)Layer.Ground];
-            for (int cz = 0; cz < WorldData.Size; cz += 2)
-            for (int cx = 0; cx < WorldData.Size; cx += 2)
+            for (int cz = 0; cz < world.Size; cz += 2)
+            for (int cx = 0; cx < world.Size; cx += 2)
             {
-                int i = WorldData.Cell(cx, cz);
+                int i = world.Cell(cx, cz);
                 bool touched = water[i] > 40 || cliff[i] > 40 || paint[i] != 0 || Math.Abs(world.Land[i]) > 16;
                 for (int l = 0; l < world.Painted.Count && !touched; l++) touched = world.Painted[l].At(cx, cz) > 60;
-                float x = cx - WorldData.Half, z = cz - WorldData.Half;
-                if (touched && x * x + z * z < 180f * 180f) Take(x, z);
+                float x = cx - world.Half, z = cz - world.Half;
+                if (touched && x * x + z * z < (world.WalkRadius + 15f) * (world.WalkRadius + 15f)) Take(x, z);
             }
             foreach (Cabin c in world.Cabins) Take(c.X, c.Z);
             foreach (Thing t in world.Things) Take(t.X, t.Z);
             if (x0 > x1)
             {
                 options.CentreX = options.CentreZ = 0f;
-                options.Half = 176f;
+                options.Half = world.Half - 16f;
                 return;
             }
             float half = Math.Max(x1 - x0, z1 - z0) * .5f + 24f;
-            options.Half = Math.Max(96f, Math.Min(176f, (float)Math.Ceiling(half / 16f) * 16f));
-            float most = WorldData.Half - options.Half;
+            options.Half = Math.Max(96f, Math.Min(world.Half - 16f, (float)Math.Ceiling(half / 16f) * 16f));
+            float most = world.Half - options.Half;
             options.CentreX = Math.Max(-most, Math.Min(most, (float)Math.Round((x0 + x1) / 32f) * 16f));
             options.CentreZ = Math.Max(-most, Math.Min(most, (float)Math.Round((z0 + z1) / 32f) * 16f));
         }
@@ -233,14 +233,14 @@ namespace Wildbrush.World
             bool sea = World.Coast.Any; // works the shore out if it is stale
             coast = World.Coast.Version;
             yield return false;
-            for (int z = 0; z < MapField.N; z += Band)
+            for (int z = 0; z < Field.N; z += Band)
             {
-                Field.ReadCells(0, z, MapField.N - 1, z + Band - 1);
+                Field.ReadCells(0, z, Field.N - 1, z + Band - 1);
                 yield return false;
             }
-            for (int z = 0; z < MapField.N; z += Band * 2)
+            for (int z = 0; z < Field.N; z += Band * 2)
             {
-                Field.Blur(0, z, MapField.N - 1, z + Band * 2 - 1);
+                Field.Blur(0, z, Field.N - 1, z + Band * 2 - 1);
                 yield return false;
             }
             if (Options.Frame)
@@ -275,7 +275,7 @@ namespace Wildbrush.World
             float margin = 10f; // a cliff reaches this far past its paint
             if (World.Coast.Version != coast) margin = 30f;
             coast = World.Coast.Version;
-            int Cell(float v) => Math.Max(0, Math.Min(MapField.N - 1, (int)Math.Floor(v + WorldData.Half)));
+            int Cell(float v) => Math.Max(0, Math.Min(Field.N - 1, (int)Math.Floor(v + World.Half)));
             int x0 = Cell(changed.MinX - margin), z0 = Cell(changed.MinZ - margin), x1 = Cell(changed.MaxX + margin), z1 = Cell(changed.MaxZ + margin);
             yield return false;
             for (int z = z0; z <= z1; z += Band * 2)
@@ -332,7 +332,7 @@ namespace Wildbrush.World
             if (seen == null) return 1f;
             x += (MapNoise.At(x * .09f, z * .09f) - .5f) * 7f;
             z += (MapNoise.At(z * .09f + 20f, x * .09f) - .5f) * 7f;
-            float gx = (x + WorldData.Half) / SeenCell - .5f, gz = (z + WorldData.Half) / SeenCell - .5f;
+            float gx = (x + Field.World.Half) / SeenCell - .5f, gz = (z + Field.World.Half) / SeenCell - .5f;
             int ix = (int)Math.Floor(gx), iz = (int)Math.Floor(gz);
             float fx = gx - ix, fz = gz - iz;
             float At(int a, int b) => a >= 0 && b >= 0 && a < SeenAcross && b < SeenAcross && seen(a, b) ? 1f : 0f;

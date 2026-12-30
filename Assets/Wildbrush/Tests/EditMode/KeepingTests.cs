@@ -104,7 +104,7 @@ namespace Wildbrush.Tests
         [Test]
         public void AViewFromNearbyIsWhereTheVisitorFlies()
         {
-            Departure at = Keeping.FromAbove(10f, 30f, -20f, 15f, 35f, 0f, 0f, 0f, 1.65f, 65f);
+            Departure at = Keeping.FromAbove(new WorldData(1), 10f, 30f, -20f, 15f, 35f, 0f, 0f, 0f, 1.65f, 65f);
             Assert.IsTrue(at.Flying);
             Assert.AreEqual(10f, at.X);
             Assert.AreEqual(30f - 1.65f, at.Y, 1e-4f);
@@ -115,8 +115,8 @@ namespace Wildbrush.Tests
         [Test]
         public void AViewFromTooFarIsBroughtInAndStillLooksAtTheSameThing()
         {
-            Departure at = Keeping.FromAbove(0f, 200f, -300f, 0f, 35f, 0f, 0f, 0f, 1.65f, 65f);
-            Assert.LessOrEqual(Math.Abs(at.Z), WorldData.WalkRadius);
+            Departure at = Keeping.FromAbove(new WorldData(1), 0f, 200f, -300f, 0f, 35f, 0f, 0f, 0f, 1.65f, 65f);
+            Assert.LessOrEqual(Math.Abs(at.Z), Classic.WalkRadius);
             Assert.LessOrEqual(at.Y, 65f);
             Assert.AreEqual(0f, at.Yaw, 1e-3f);
             Assert.That(at.Pitch, Is.InRange(1f, 80f), "looking down at it");

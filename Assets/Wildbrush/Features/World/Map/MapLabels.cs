@@ -234,7 +234,7 @@ namespace Wildbrush.World
             {
                 foreach (int c in place.Cells)
                 {
-                    PlaceNames.Middle(c, out float wx, out float wz);
+                    place.Grid.Middle(c, out float wx, out float wz);
                     ToPixel(wx, wz, out float sx, out float sy);
                     left = Math.Min(left, sx);
                     right = Math.Max(right, sx);
@@ -335,7 +335,7 @@ namespace Wildbrush.World
                 var inView = new List<(float x, float y)>();
                 foreach (int c in cells)
                 {
-                    PlaceNames.Middle(c, out float wx, out float wz);
+                    place.Grid.Middle(c, out float wx, out float wz);
                     ToPixel(wx, wz, out float sx, out float sy);
                     if (sx < MapX || sy < MapY || sx > MapX + MapSide || sy > MapY + MapSide) continue;
                     inView.Add((sx, sy));

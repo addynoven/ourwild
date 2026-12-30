@@ -82,7 +82,7 @@ namespace Wildbrush.Studio
             {
                 Orbit.Pose(out Vector3 eye, out Quaternion look);
                 Vector3 angles = look.eulerAngles, at = Orbit.Target;
-                copy.Left = Keeping.FromAbove(eye.x, eye.y, eye.z, angles.y, angles.x, at.x, at.y, at.z, Explorer.EyeHeight, 65f);
+                copy.Left = Keeping.FromAbove(World, eye.x, eye.y, eye.z, angles.y, angles.x, at.x, at.y, at.z, Explorer.EyeHeight, 65f);
             }
             return copy;
         }

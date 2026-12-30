@@ -62,10 +62,10 @@ namespace Wildbrush.App
             {
                 X = Bay.StandX, Y = world.Height(Bay.StandX, Bay.StandZ), Z = Bay.StandZ, Yaw = Bay.StandYaw, Pitch = Bay.StandPitch
             };
-            for (int cz = 0; cz < WorldData.Size; cz++)
-            for (int cx = 0; cx < WorldData.Size; cx++)
-                if (cx + .5f - WorldData.Half < ShoreX(cz + .5f - WorldData.Half) + 110f)
-                    sea[WorldData.Cell(cx, cz)] = 0; // only the far sea stays
+            for (int cz = 0; cz < world.Size; cz++)
+            for (int cx = 0; cx < world.Size; cx++)
+                if (cx + .5f - world.Half < ShoreX(cz + .5f - world.Half) + 110f)
+                    sea[world.Cell(cx, cz)] = 0; // only the far sea stays
             world.Coast.Dirty();
             world.Things.Clear();
             Hour(Painted);

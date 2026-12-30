@@ -8,7 +8,7 @@ namespace Wildbrush.World
     /// </summary>
     internal static class Field
     {
-        public const int N = WorldData.Size, Cells = N * N, Metre = 256;
+        public const int N = WorldData.SmallSize, Cells = N * N, Metre = 256;
 
         public struct Dice
         {

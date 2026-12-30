@@ -15,9 +15,9 @@ namespace Wildbrush.Tests
         {
             var world = new WorldData(Seed);
             byte[] sea = world.Maps[(int)Layer.Sea];
-            for (int z = 0; z < WorldData.Size; z++)
-            for (int x = 0; x < WorldData.Size; x++)
-                if (x - WorldData.Half > 60f) sea[WorldData.Cell(x, z)] = 255;
+            for (int z = 0; z < Classic.Size; z++)
+            for (int x = 0; x < Classic.Size; x++)
+                if (x - Classic.Half > 60f) sea[Classic.Cell(x, z)] = 255;
             world.Coast.Dirty();
             return world;
         }
@@ -46,14 +46,14 @@ namespace Wildbrush.Tests
             List<Find> before = BeachFinds.All(world);
             Find spot = before[before.Count / 2];
             // Grass over one find takes that find away and nothing else.
-            world.Maps[(int)Layer.Ground][WorldData.Cell((int)Math.Floor(spot.X + WorldData.Half), (int)Math.Floor(spot.Z + WorldData.Half))] =
+            world.Maps[(int)Layer.Ground][Classic.Cell((int)Math.Floor(spot.X + Classic.Half), (int)Math.Floor(spot.Z + Classic.Half))] =
                 GroundPaint.Pack(GroundKind.Grass, 40);
             List<Find> after = BeachFinds.All(world);
             var expected = new List<Find>();
             // Only the find in that one cell of ground goes; its neighbours keep theirs.
             foreach (Find find in before)
-                if (Math.Floor(find.X + WorldData.Half) != Math.Floor(spot.X + WorldData.Half)
-                    || Math.Floor(find.Z + WorldData.Half) != Math.Floor(spot.Z + WorldData.Half)) expected.Add(find);
+                if (Math.Floor(find.X + Classic.Half) != Math.Floor(spot.X + Classic.Half)
+                    || Math.Floor(find.Z + Classic.Half) != Math.Floor(spot.Z + Classic.Half)) expected.Add(find);
             Assert.AreEqual(expected.Count, after.Count);
             for (int i = 0; i < expected.Count; i++)
             {

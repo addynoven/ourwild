@@ -326,7 +326,7 @@ namespace Wildbrush.World
                 }
             }
 
-            private static float At(int cell) => cell + .5f - WorldData.Half;
+            private static float At(int cell) => cell + .5f - (N / 2f);
 
             private static void Paint(WorldData world, BrushRecipe recipe, byte[] strength)
             {

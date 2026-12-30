@@ -102,7 +102,7 @@ namespace Wildbrush.Explore
             there = new Vector3(at.x, left.Flying ? Mathf.Max(left.Y, held) : held, at.z);
             // Water painted over the spot: not somewhere to be put down, unless one was wading there.
             if (!left.Flying && held <= ground && ground < WorldData.WaterLevel - Wade && ground < left.Y - .3f) return false;
-            if (new Vector2(at.x, at.z).magnitude > WorldData.WalkRadius) return false;
+            if (new Vector2(at.x, at.z).magnitude > world.WalkRadius) return false;
             return !InCabin(there, true) && (Trunks(there) - there).sqrMagnitude < 1e-6f;
         }
 
@@ -124,7 +124,7 @@ namespace Wildbrush.Explore
         /// <summary>Where someone put down at this point stands: inside the world, not in a cabin or trunk.</summary>
         private Vector3 Standing(Vector3 at)
         {
-            var flat = Vector2.ClampMagnitude(new Vector2(at.x, at.z), WorldData.WalkRadius - 4f);
+            var flat = Vector2.ClampMagnitude(new Vector2(at.x, at.z), world.WalkRadius - 4f);
             for (float far = 0f; far <= 90f; far += .5f)
             {
                 int around = Mathf.Max(1, Mathf.CeilToInt(far * 8f));
@@ -186,7 +186,7 @@ namespace Wildbrush.Explore
                     crouching = 0f;
                 }
                 flight = Motion.Fly(flight, stick, Yaw, Pitch, space && pilot.SpaceReady, sink, shift, dt);
-                flight = Motion.Limit(flight, feet, new Vector3(0, 0, 0), WorldData.WalkRadius, -20f, Ceiling);
+                flight = Motion.Limit(flight, feet, new Vector3(0, 0, 0), world.WalkRadius, -20f, Ceiling);
                 velocity = flight;
             }
             else
@@ -201,7 +201,7 @@ namespace Wildbrush.Explore
                 }
                 else speedY = Motion.Vertical(speedY, grounded, dt);
                 float pace = (shift ? Motion.RunSpeed : Motion.WalkSpeed) * (grounded ? Mathf.Lerp(1f, .5f, deep) : 1f);
-                Vector3 along = Motion.Limit(move * pace, feet, Vector3.zero, WorldData.WalkRadius, -100f, 1000f);
+                Vector3 along = Motion.Limit(move * pace, feet, Vector3.zero, world.WalkRadius, -100f, 1000f);
                 velocity = new Vector3(along.x, speedY, along.z);
             }
 

@@ -86,7 +86,7 @@ Shader "Wildbrush/Water"
                 if (above > 0.)
                 {
                     // Pale at the banks, deep in the middle, with strokes of light drifting down it.
-                    float wet = SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, (i.w.xz - _ShadeRect.xy) * _ShadeRect.z, 0).a;
+                    float wet = SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, WindowUv(i.w.xz), 0).a * InWindow(WindowUv(i.w.xz));
                     float wob = fb(q * .25);
                     float3 top = lerp(float3(.30, .62, .66), float3(.07, .27, .52), smoothstep(.35, .95, wet + (wob - .5) * .35));
                     top = lerp(top, float3(.62, .76, .72), smoothstep(.55, .2, wet + (wob - .5) * .3) * .6);
@@ -98,7 +98,7 @@ Shader "Wildbrush/Water"
                     c = lerp(c, top, above);
                 }
                 // Soft banks: rivers run clear and thin over a pale bed at their edges, with the net of light on it.
-                float bank = SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, (i.w.xz - _ShadeRect.xy) * _ShadeRect.z, 0).a;
+                float bank = SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, WindowUv(i.w.xz), 0).a * InWindow(WindowUv(i.w.xz));
                 float shallow = smoothstep(.62, .22, bank + (fb(q * .8) - .5) * .3) * (1. - above);
                 if (shallow > 0.)
                 {
