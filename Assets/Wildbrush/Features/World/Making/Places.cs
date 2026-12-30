@@ -86,11 +86,12 @@ namespace Wildbrush.World
             /// <summary>Deep enough all round for a boat to lie.</summary>
             private bool Deep(int x, int z)
             {
-                for (int b = -6; b <= 6; b += 3)
-                for (int a = -6; a <= 6; a += 3)
+                // Sea cliffs stand out into the water, so a boat keeps farther from them.
+                for (int b = -9; b <= 9; b += 3)
+                for (int a = -9; a <= 9; a += 3)
                 {
                     int i = (z + b) * Field.N + x + a;
-                    if (!sea[i] && water[i] < 250) return false;
+                    if (cliff[i] > 0 || Math.Abs(a) <= 6 && Math.Abs(b) <= 6 && !sea[i] && water[i] < 250) return false;
                 }
                 return true;
             }
@@ -109,17 +110,19 @@ namespace Wildbrush.World
                     choices.Remove(choice);
                     Seek(choice);
                 }
+                // A small island has little room: then nearer the water, or in sight.
                 if (finds.Count == 0) Seek(SightKind.StoneRing);
+                if (finds.Count == 0) Seek(SightKind.StoneRing, true);
             }
 
-            private void Seek(SightKind what)
+            private void Seek(SightKind what, bool anywhere = false)
             {
                 int best = int.MinValue, fx = 0, fz = 0;
                 for (int z = 40; z < Field.N - 40; z += 4)
                 for (int x = 40; x < Field.N - 40; x += 4)
                 {
                     int i = z * Field.N + x, away = Far(x, z, startX, startZ);
-                    if (away < 65 || Far(Mid, Mid, x, z) > 148 || marked && Far(x, z, markX, markZ) < 30) continue;
+                    if (away < 65 || Far(Mid, Mid, x, z) > (anywhere ? 165 : 148) || !anywhere && marked && Far(x, z, markX, markZ) < 30) continue;
                     bool taken = false;
                     foreach (var f in finds)
                         if (Far(x, z, f.x, f.z) < 50) taken = true;
@@ -140,7 +143,8 @@ namespace Wildbrush.World
                     }
                     else
                     {
-                        if (!mainland[i] || toWater[i] < 90 || toSea[i] < 180 || cliff[i] > 0 || InView(x, z) > 0) continue;
+                        if (!mainland[i] || cliff[i] > 0 || toWater[i] < (anywhere ? 40 : 90) || toSea[i] < (anywhere ? 90 : 180)) continue;
+                        if (!anywhere && InView(x, z) > 0) continue;
                         int rough = Rough(x, z);
                         if (rough > 3 * Metre) continue;
                         score -= rough / 2;

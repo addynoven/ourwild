@@ -167,7 +167,7 @@ namespace Wildbrush.World
                 int treeLine = kind == WorldKind.Mountains ? 17 * Metre : 24 * Metre;
                 int stony = code.Rocks == Amount.Many ? 2500 : 3250;
 
-                if (code.Trees == Amount.Auto) from = Math.Min(from, Enough(treeLine, kind == WorldKind.DeepWoods ? 68 : 17));
+                if (code.Trees == Amount.Auto) from = Math.Min(from, Enough(treeLine, kind == WorldKind.DeepWoods ? 68 : 25));
                 Meadows(treeLine);
 
                 for (int z = 2; z < Field.N - 2; z++)
