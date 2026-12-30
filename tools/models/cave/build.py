@@ -99,6 +99,10 @@ def to_object(part, name):
     keys, index = np.unique(np.round(pts, 4), axis=0, return_inverse=True)
     tri = index.reshape(-1, 3)
     good = (tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])
+    _, one = np.unique(np.sort(tri, axis=1), axis=0, return_index=True)      # a face only once
+    first = np.zeros(len(tri), bool)
+    first[one] = True
+    good &= first
     col, mat = np.array(part.col, float).reshape(-1, 3, 4)[good], [m for m, g in zip(part.mat, good) if g]
     used = [n for n in ORDER if n in mat]
     me = bpy.data.meshes.new(name)
@@ -148,7 +152,7 @@ def export(name, lods):
     back = sorted(bpy.data.objects, key=lambda o: o.name)
     assert [o.name for o in back] == ["%s_LOD%d" % (name, i) for i in range(len(lods))], [o.name for o in back]
     for o, want in zip(back, tris):
-        assert abs(len(o.data.polygons) - want) <= 2, (o.name, len(o.data.polygons), want)
+        assert abs(len(o.data.polygons) - want) <= 3 + want // 100, (o.name, len(o.data.polygons), want)
         assert o.data.color_attributes.get("Col"), o.name + " lost its colour"
     pts = [back[0].matrix_world @ v.co for v in back[0].data.vertices]
     lo, hi = ([round(f(p[i] for p in pts), 2) for i in range(3)] for f in (min, max))
@@ -196,10 +200,10 @@ def light_on(cave, p, n):
         d = np.array((x, y, z)) - p
         far = np.linalg.norm(d, axis=-1)
         facing = np.clip((d * n).sum(-1) / np.maximum(far, .05), 0, 1) * .8 + .2
-        fall = np.clip(1 - far / radius, 0, 1) ** 1.6 * 2.6
+        fall = np.clip(1 - far / radius, 0, 1) ** 1.5 * 5.0
         if col is DAY:          # a shaft: it falls straight down and lies on what is below
             side = np.hypot((p[..., 0] - x) * .8, p[..., 2] - z)
-            fall = np.clip(1 - side / 5.0, 0, 1) ** 1.4 * np.where(n[..., 1] > .2, 3.0, 1.0)
+            fall = np.clip(1 - side / 5.0, 0, 1) ** 1.3 * np.where(n[..., 1] > .2, 3.6, 1.7)
             facing = np.ones(far.shape)
         out += (fall * facing)[..., None] * np.array(col)
     day = np.clip(1 + (p[..., 2] - .5) / 9.5, 0, 1) ** 2 * (.45 + .55 * np.clip(n[..., 2] * .7 + n[..., 1] * .4 + .3, 0, 1))
@@ -215,11 +219,11 @@ def rock_part(cave, tris, seed):
     base = mixed(mixed((.215, .195, .175), (.105, .150, .235), deep), (.135, .105, .235), deeper)
     bed = layers(c[:, 1] + .10 * c[:, 0] + .06 * c[:, 2], cave.seed)
     r = np.random.default_rng(seed)
-    base = base * (1 + .30 * np.round(bed * 2) / 2 + .10 * r.choice((-1, -.3, .3, 1), len(c)))[:, None]
+    base = base * (1 + .42 * np.round(bed * 2) / 2 + .12 * r.choice((-1, -.3, .3, 1), len(c)))[:, None]
     up = n[:, 1] > .72
     low = c[:, 1] < floor + .6
     base[up & low] = base[up & low] * (1.30, 1.22, 1.10)
-    base[n[:, 1] < -.5] *= .72
+    base[n[:, 1] < -.5] *= .92
     moss = up & (c[:, 2] > -6.5) & (s > -.9) & (broken(c[:, 0], c[:, 1], c[:, 2], 1.3, 77) > -.1)
     base[moss] = (.075, .135, .045)
     if cave.water:
@@ -228,10 +232,10 @@ def rock_part(cave, tris, seed):
         base[wet & (c[:, 1] < cave.water["y"] - .4)] *= (.45, .9, 1.1)
     p, nn = tris.reshape(-1, 3), np.repeat(n, 3, axis=0)
     open_ = np.clip(-cave.rock(*(p + nn * .75).T) / .62, 0, 1)
-    shade = (.42 + .58 * open_)[:, None]
+    shade = (.45 + .55 * open_)[:, None]
     lit = light_on(cave, p, nn)
-    col = np.repeat(base, 3, axis=0) * shade * (.50 + lit)
-    col = np.clip(col, 0, .62).reshape(-1, 3, 3)
+    col = np.repeat(base, 3, axis=0) * shade * (.95 + lit)
+    col = np.clip(col, 0, .72).reshape(-1, 3, 3)
     parts = {}
     for g in np.unique(group):
         w = group == g
@@ -251,7 +255,7 @@ def tint(cave, part, amount=1.0):
     n = np.repeat(normals(pts), 3, axis=0)
     lit = light_on(cave, pts.reshape(-1, 3), n).reshape(-1, 3, 3)
     solid = np.array([m == "Solid" for m in part.mat])
-    col[solid, :, :3] = np.clip(col[solid, :, :3] * (.55 + amount * lit[solid]), 0, .62)
+    col[solid, :, :3] = np.clip(col[solid, :, :3] * (.95 + amount * lit[solid]), 0, .62)
     part.col = [tuple(map(tuple, t)) for t in col]
     return part
 
@@ -353,9 +357,9 @@ def prop_bones(lod):
         w = .27 * math.sin(.55 + i * .37)
         for s in (-1, 1):
             if (i, s) in ((3, 1), (5, -1)):
-                p.limb([(x + .05, .02, z + s * w * 1.5), (x + .16, .035, z + s * w * 1.75), (x + .30, .02, z + s * w * 1.7)], (.018, .015, .006), old, n - 1, uneven=.25)
+                p.limb([(x + .05, .02, z + s * w * 1.5), (x + .16, .035, z + s * w * 1.75), (x + .30, .02, z + s * w * 1.7)], (.018, .015, .006), old, max(3, n - 1), uneven=.25)
                 continue
-            p.limb([(x, y + .02, z), (x + .03, y + .14, z + s * w * .75), (x + .05, y + .07, z + s * w * 1.15), (x + .09, .01, z + s * w * 1.0)], (.021, .019, .016, .007), old, n - 1, uneven=.22)
+            p.limb([(x, y + .02, z), (x + .03, y + .14, z + s * w * .75), (x + .05, y + .07, z + s * w * 1.15), (x + .09, .01, z + s * w * 1.0)], (.021, .019, .016, .007), old, max(3, n - 1), uneven=.22)
     # skull: a long head with a brow, eye holes, and two short horns
     sx = .92
     p.rock((sx, .13, .02), (.26, .22, .22), old, 12, yaw=.35)
@@ -379,7 +383,7 @@ def to_wall(cave, q, n):
     """From q against the direction n until the rock begins."""
     line = np.asarray(q)[None] - np.linspace(0, 1.3, 27)[:, None] * np.asarray(n)[None]
     hit = np.nonzero(cave.rock(*line.T) > 0)[0]
-    return line[hit[0]] if len(hit) else line[10]
+    return line[hit[0]] if len(hit) else None
 
 
 def furnish(cave, seed):
@@ -427,6 +431,8 @@ def furnish(cave, seed):
             for j in range(int(5 + 5 * big)):
                 q = p + (a * r.uniform(-.75, .75) + b * r.uniform(-.75, .75)) * big + n * .5
                 q = to_wall(cave, q, n)
+                if q is None:
+                    continue
                 part.bracket(q + n * .03, n, r.uniform(.09, .24) * (.7 + .4 * big), (.10, .80, .58))
         else:
             violet = g[3] == VIOLET
@@ -434,6 +440,8 @@ def furnish(cave, seed):
             for j in range(3):
                 q = p + (a * r.uniform(-1, 1) + b * r.uniform(-1, 1)) * big * 1.1 + n * .5
                 q = to_wall(cave, q, n)
+                if q is None:
+                    continue
                 crystals(part, q, n + (r.uniform(-.4, .4), .5, 0), .55 * big, (.34, .16, .95) if violet else (.10, .36, .95), (.80, .62, 1.0) if violet else (.60, .85, 1.0), 4)
     # roots of the wood above, near the entrance
     way = cave.volumes[0]
@@ -630,15 +638,17 @@ def mouth(name, cave, seed, lean):
     """A back of layered rock that rises towards the opening and covers hole and ramp from every side."""
     def mound(x, y, z):
         t = np.clip((z + 10.0) / 11.0, 0, 1)
-        wide = 2.7 + 2.3 * smooth(0, .55, t) + .35 * np.sin(z * 1.1 + seed)
+        wide = 1.3 + 3.7 * smooth(-.12, .52, t) + .35 * np.sin(z * 1.1 + seed)
         tilt = y - .22 * z - .10 * lean * x                     # the beds rise to the front
         bed = layers(tilt, seed + 3, .95)
         n1, n2 = broken(x, y, z, 2.3, seed + 5), broken(x, y, z, .9, seed + 9)
         push = .55 * bed + .62 * n1 + .16 * n2
-        side = np.abs(x - .25 * lean) - wide + .30 * np.maximum(y, 0) + push
-        front = (z - 1.0 + .30 * np.maximum(0, 1.6 - y) * 0 - .18 * np.clip(y - 1.6, 0, 1.6)) + .45 * push + .05 * x * x
-        back = -9.9 - z + .5 * push
-        high = 1.0 + 3.2 * smooth(0, .92, t) + .25 * lean * np.sin(x * .8) - .075 * (x - .5 * lean) ** 2 * (.5 + t)
+        foot = smooth(1.0, -.4, y)
+        push = push * (1 - .75 * foot)
+        side = np.abs(x - .25 * lean) - wide - .9 * foot + .34 * np.maximum(y, 0) + push
+        front = z - .75 - .34 * np.clip(y - 1.9, 0, 1.7) - .35 * foot + .5 * push + .085 * x * x
+        back = -9.9 - z - 1.2 * foot + .5 * push
+        high = .9 + 3.1 * smooth(0, .92, t) + .30 * lean * x * (.3 + t) - .085 * (x - .5 * lean) ** 2 * (.5 + t)
         roof = (y - high) * .85 + .55 * push
         return np.maximum(np.maximum(side, front), np.maximum(back, roof))
 
@@ -655,7 +665,7 @@ def mouth(name, cave, seed, lean):
     v[v == 0] = 1e-6
     points, faces = nets(v, (xs[0], ys[0], zs[0]), step)
     c = points[faces].mean(axis=1)
-    hidden = (c[:, 2] < -.85) & (mound(*c.T) < -.16)
+    hidden = (c[:, 2] < -.85) & (mound(*c.T) < -.16) & (air(*c.T) < .85)
     faces = faces[~hidden]
     # only what hangs together with the mound
     lods = []
@@ -706,7 +716,8 @@ def dress(part, mound, air, seed, lod, lean):
         solid = mound(np.full(zs.shape, x), np.full(zs.shape, top - .5), zs) < 0
         edge = zs[np.argmax(solid)] if solid.any() else .8
         low = r.uniform(.25, .9) if abs(x) > 1.25 else r.uniform(2.0, 2.3)
-        path = [(x * .97, top - .02, .2 + r.uniform(-.2, .1)), (x, top + .03, (edge + .2) / 2), (x + r.uniform(-.1, .1), top - .35, edge + .10)]
+        mid = (edge + .2) / 2
+        path = [(x * .97, top - .03, .2), (x, on_top(x, mid) + .02, mid), (x + r.uniform(-.1, .1), top - .35, edge + .06)]
         steps = (4, 2)[lod]
         for k in range(1, steps + 1):
             y = top - .35 - (top - .35 - low) * k / steps
@@ -715,7 +726,7 @@ def dress(part, mound, air, seed, lod, lean):
             solid = np.maximum(mound(xx, yy, zs), -air(xx, yy, zs)) < 0
             face = zs[np.argmax(solid)] if solid.any() else edge
             path.append((x + r.uniform(-.13, .13), y, max(face, edge - .35) + .07))
-        part.root((x * .9, top - .12, -.7), path, r.uniform(.05, .10), (.075, .050, .036), (3, 0)[lod], (5, 3)[lod], .05)
+        part.root((x * .9, on_top(x * .9, -.7) - .08, -.7), path, r.uniform(.05, .10), (.075, .050, .036), (3, 0)[lod], (5, 3)[lod], .05)
 
 
 # ---------------------------------------------------------------- previews

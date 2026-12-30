@@ -134,13 +134,13 @@ class Cave:
         bed = layers(y + 0.10 * x + 0.06 * z, self.seed)
         n1 = broken(x, y, z, 1.9, self.seed + 1)
         n2 = broken(x, y, z, 0.8, self.seed + 11)
-        push = rough * (0.20 * bed + 0.50 * n1 + 0.14 * n2)
+        push = rough * (0.32 * bed + 0.56 * n1 + 0.15 * n2)
         out = np.full(np.shape(x), 1e9)
         for v in self.volumes:
             s, _, w, h = v.at(x, z)
             s = s + push - 0.05
             edge = np.clip(1 + s / w, 0, 1.4)
-            top = floor + h * (1 - edge ** v.arch) + 0.35 * push
+            top = floor + h * (1 - edge ** v.arch) + 0.60 * push
             d = np.maximum(s, (y - top) * 0.75)
             k = np.clip(.5 + .5 * (out - d) / .5, 0, 1)
             out = out + (d - out) * k - .5 * k * (1 - k)
@@ -229,11 +229,11 @@ class Cave:
         out = []
         for g in self.glows:
             if g[3] in (DAY, AMBER):
-                out.append(g)
+                out.append((*g[:4], g[4] * 1.3))
             else:
                 p, n = self.lamp(g)
                 q = p + n * .45
-                out.append((round(float(q[0]), 2), round(float(q[1]), 2), round(float(q[2]), 2), g[3], g[4]))
+                out.append((round(float(q[0]), 2), round(float(q[1]), 2), round(float(q[2]), 2), g[3], round(g[4] * 1.35, 1)))
         return out
 
 
@@ -307,8 +307,8 @@ def lake_floor(x, z, s):
     a = np.arctan2(z + 33, x - 3)                                        # 0 = east, pi = west, -pi/2 = the far end
     turn = np.abs(np.arctan2(np.sin(a + 2.55), np.cos(a + 2.55)))        # far from the side with the path
     front = np.abs(np.arctan2(np.sin(a - 2.0), np.cos(a - 2.0)))
-    wide = 3.7 * smooth(2.05, 1.45, np.minimum(turn, front * 1.25)) + .35 * np.sin(5 * a) - .2
-    shelf = -10.3 - .48 * np.maximum(0, -s - wide)
+    wide = 3.1 * smooth(2.05, 1.45, np.minimum(turn, front * 1.25)) + .35 * np.sin(5 * a) - .2
+    shelf = -10.3 - .40 * np.maximum(0, -s - wide)
     island = -10.35 - .48 * np.maximum(0, np.hypot((x - 5.4) / 1.15, z + 33.6) - 1.7 - .25 * np.sin(3 * a * 2))
     t = np.clip((x + 5.0) / 9.0, 0, 1)
     mid = -35.6 + 1.6 * t + .45 * np.sin(x * 1.4)
@@ -317,13 +317,13 @@ def lake_floor(x, z, s):
 
 
 def water():
-    way = Way([(0, 4, 0, 1.6, 2.7), (0, 0, 0, 1.6, 2.7), (0, -4, -2.0, 1.45, 2.5), (-.8, -8, -4.0, 1.5, 2.45), (-3, -11.5, -5.5, 1.5, 2.8),
-               (-4.4, -15, -7.05, 1.4, 2.7), (-3.4, -19, -8.8, 1.45, 2.6), (-2.2, -22, -9.9, 1.6, 2.7), (-1.6, -25, -10.3, 2.0, 3.2)], rough=.6, part=1)
+    way = Way([(0, 4, 0, 1.6, 2.7), (0, 0, 0, 1.6, 2.7), (0, -4, -2.0, 1.45, 2.5), (-.8, -8, -4.0, 1.5, 2.45), (-2.7, -11.5, -5.5, 1.5, 2.8),
+               (-3.8, -15, -7.1, 1.4, 2.7), (-3.3, -19, -8.75, 1.45, 2.6), (-2.2, -22, -9.9, 1.6, 2.7), (-1.6, -25, -10.3, 2.0, 3.2)], rough=.6, part=1)
     hall = Hall(3, -33, 13, 10, lake_floor, 8.6, part=2, seed=4, wob=.055, arch=2.4)
     hall.low = -12.5
     niche = Hall(-10.2, -35.6, 3.0, 2.3, -10.3, 2.9, rough=.5, part=2, wob=.05)
     return Cave("CaveWater", [way, hall, niche], pillars=[(-5.6, -28.6, .75), (-4.4, -39.2, .6)],
-                blocks=[(-8.2, -31.2, .9, 1.2), (-7.4, -32.1, .45, .4), (0.6, -41.3, .8, .9), (6.6, -35.2, .6, .9), (-5.4, -17.0, .45, .5),
+                blocks=[(-8.2, -31.2, .9, 1.2), (-7.4, -32.1, .45, .4), (0.6, -41.3, .8, .9), (6.6, -35.2, .6, .9), (-5.0, -17.2, .45, .5),
                         (2.4, -25.2, .8, 1.0), (12.3, -30.0, 1.5, 2.3), (10.2, -38.0, 1.2, 1.9), (13.6, -34.2, 1.0, 1.6)],
                 water=dict(y=WATER_Y, x0=-10.5, x1=17.5, z0=-44, z1=-22),
                 crack=(5.0, -33.0, 4.2, .75, .5, -1.75),
