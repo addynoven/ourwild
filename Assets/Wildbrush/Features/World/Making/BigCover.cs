@@ -44,7 +44,7 @@ namespace Wildbrush.World
 
             /// <summary>How much a spot wants to be wood: in wide shapes, and ever more towards the mountains.</summary>
             private int Woodiness(int x, int z) =>
-                (Noise(x, z, 150, salt + 102) * 5 + Noise(x, z, 52, salt + 106)) / 6 + (Smooth(330, 560, Far(x, z, Mid, Mid)) * 800 >> 10);
+                (Drift(x, z, 150, salt + 102) * 5 + Drift(x, z, 52, salt + 106)) / 6 + (Smooth(330, 560, Far(x, z, Mid, Mid)) * 800 >> 10);
 
             public IEnumerable<int> Cover()
             {
@@ -68,7 +68,7 @@ namespace Wildbrush.World
                 int dry = shore[i];
                 if (dry < 20) return;
                 int slope = Slope(i), high = h[i], far = Far(x, z, Mid, Mid);
-                int patch = Noise(x, z, 38, salt + 108);
+                int patch = Drift(x, z, 38, salt + 108);
 
                 int bare = Math.Max(Smooth(165, 250, slope), Smooth(64 * M, 84 * M, high + (patch - 2048) * M / 160));
                 rock[i] = patch > 1100 ? 58 * bare >> 10 : 26 * bare >> 10;
@@ -76,8 +76,8 @@ namespace Wildbrush.World
                 stones[i] = Math.Max(scatter * Smooth(20, 60, dry) >> 10, Smooth(120, 200, slope) * 190 >> 10);
 
                 // Meadows lie along the lakes, clearings anywhere in the woods.
-                int meadow = Smooth(440, 240, lake[i] + (Noise(x, z, 60, salt + 109) - 2048) / 12) * Smooth(1900, 2350, Noise(x, z, 118, salt + 104)) >> 10;
-                int glade = Smooth(860, 640, (Noise(x, z, 92, salt + 103) * 5 + Noise(x, z, 30, salt + 107)) / 6);
+                int meadow = Smooth(440, 240, lake[i] + (Drift(x, z, 60, salt + 109) - 2048) / 12) * Smooth(1900, 2350, Drift(x, z, 118, salt + 104)) >> 10;
+                int glade = Smooth(860, 640, (Drift(x, z, 92, salt + 103) * 5 + Drift(x, z, 30, salt + 107)) / 6);
                 int bloom = Math.Max(meadow, glade * 7 / 10) * Smooth(110, 60, slope) >> 10;
                 flowers[i] = bloom * 205 >> 10;
 
@@ -87,8 +87,8 @@ namespace Wildbrush.World
                 tree = tree * Smooth(235, 150, slope) >> 10;
                 tree = tree * Smooth(72 * M, 48 * M, high + (patch - 2048) * M / 160) >> 10;
                 if (tree < 40) return;
-                int light = Smooth(760, 260, dry + (Noise(x, z, 70, salt + 110) - 2048) / 5);
-                int aged = Smooth(300, 480, far + (Noise(x, z, 140, salt + 111) - 2048) / 14);
+                int light = Smooth(760, 260, dry + (Drift(x, z, 70, salt + 110) - 2048) / 5);
+                int aged = Smooth(300, 480, far + (Drift(x, z, 140, salt + 111) - 2048) / 14);
                 int birches = tree * light >> 10, dark = (tree - birches) * aged >> 10;
                 birch[i] = birches * 235 >> 10;
                 old[i] = dark * 250 >> 10;
@@ -224,11 +224,13 @@ namespace Wildbrush.World
                     if (z % 5 == 4) yield return z;
                 }
 
-                foreach (List<(int x, int z)> path in streams)
+                foreach ((List<(int x, int z)> path, bool spring) in streams)
                 {
                     for (int s = 0; s < path.Count; s++)
                     {
-                        Wet(wet, size, path[s].x, path[s].z, 21 + Noise(s, 7, 40, salt + 55) * 12 / 4096);
+                        // A spring is a trickle first.
+                        int wide = 21 + Noise(s, 7, 40, salt + 55) * 12 / 4096;
+                        Wet(wet, size, path[s].x, path[s].z, spring ? wide * (300 + Smooth(0, 90, s) * 724 / 1024) / 1024 : wide);
                         if (s % 200 == 199) yield return s;
                     }
                 }

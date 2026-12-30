@@ -25,10 +25,10 @@ namespace Wildbrush.World
 
             private readonly List<Water> waters = new List<Water>();
             private readonly List<Hill> hills = new List<Hill>();
-            private readonly List<List<(int x, int z)>> streams = new List<List<(int x, int z)>>();
+            private readonly List<(List<(int x, int z)> path, bool spring)> streams = new List<(List<(int x, int z)>, bool)>();
             private int homeX, homeZ, frontX, frontZ, startX, startZ;
             /// <summary>From the cabin's middle to the water in front of its deck, in tenths of a metre.</summary>
-            private const int ToShore = 85;
+            private const int ToShore = 100;
 
             /// <summary>Tenths of a metre from here to this lake's shore, below zero in it.</summary>
             private int ShoreOf(in Water w, int x, int z)
@@ -39,8 +39,9 @@ namespace Wildbrush.World
                 // Far from the shore nobody asks how it runs.
                 if (round > w.Across * 3 + 600) return round - w.Across;
                 int period = Math.Max(24, w.Across / 11);
-                return round - w.Across + (int)((long)(Noise(x, z, period, salt + 41) - 2048) * w.Across * 38 / 204800)
-                       + (Noise(x, z, 27, salt + 42) - 2048) * 40 / 2048;
+                return round - w.Across + (int)((long)(Drift(x, z, period, salt + 41) - 2048) * w.Across * 44 / 204800)
+                       + (int)((long)(Drift(x, z, period / 2, salt + 43) - 2048) * w.Across * 11 / 204800)
+                       + (Drift(x, z, 27, salt + 42) - 2048) * 35 / 2048;
             }
 
             public IEnumerable<int> Lakes()
@@ -57,6 +58,7 @@ namespace Wildbrush.World
                 foreach (int piece in Fill(big)) yield return piece;
                 foreach (int piece in Home()) yield return piece;
                 HomeHill();
+                Islets();
 
                 int more = dice.Between(1, 4);
                 for (int n = 0; n < more; n++)
@@ -74,7 +76,7 @@ namespace Wildbrush.World
 
                 Array.Copy(lake, shore, shore.Length);
                 Join();
-                foreach (List<(int x, int z)> path in streams)
+                foreach ((List<(int x, int z)> path, bool _) in streams)
                     foreach (int piece in Valley(path)) yield return piece;
                 FarHills();
                 yield return 0;
@@ -122,13 +124,13 @@ namespace Wildbrush.World
                     foreach (int d in edge)
                     {
                         int sx = Middle(d % C), sz = Middle(d / C), far = Far(x, z, sx, sz);
-                        if (far < 60 || far > 76) continue;
+                        if (far < 64 || far > 78) continue;
                         int facing = ((sx - x) * fx + (sz - z) * fz) / far;
                         if (facing < 300) continue;
                         int wet = 0;
                         for (int k = 1; k < 12; k++)
                             if (lake[At(x + (sx - x) * k / 12, z + (sz - z) * k / 12)] < -10) wet++;
-                        int score = wet * 100 + Math.Min(facing, 860) - Math.Max(0, Far(x, z, Mid, Mid) - 200) * 3;
+                        int score = wet * 170 + Math.Min(facing, 760) - Math.Max(0, Far(x, z, Mid, Mid) - 200) * 3;
                         if (score <= best) continue;
                         best = score;
                         homeAt = c;
@@ -142,8 +144,8 @@ namespace Wildbrush.World
                 homeX = shoreX + frontX * (lake[homeAt] - ToShore) / 10240;
                 homeZ = shoreZ + frontZ * (lake[homeAt] - ToShore) / 10240;
                 Front(Middle(startAt % C), Middle(startAt / C), out int bx, out int bz);
-                startX = Middle(startAt % C) - bx * 4 / 1024;
-                startZ = Middle(startAt / C) - bz * 4 / 1024;
+                startX = Middle(startAt % C) - bx * 6 / 1024;
+                startZ = Middle(startAt / C) - bz * 6 / 1024;
 
                 for (int z = Clamp(homeZ / Side - 14); z <= Clamp(homeZ / Side + 14); z++)
                 for (int x = Clamp(homeX / Side - 14); x <= Clamp(homeX / Side + 14); x++)
@@ -167,6 +169,24 @@ namespace Wildbrush.World
                 int length = Math.Max(1, Root((long)fx * fx + (long)fz * fz));
                 fx = fx * 1024 / length;
                 fz = fz * 1024 / length;
+            }
+
+            /// <summary>One or two small islands in the big lake, out of the way of the cabin's view: something to row to.</summary>
+            private void Islets()
+            {
+                int wanted = dice.Between(1, 2);
+                for (int t = 0; t < 200 && wanted > 0; t++)
+                {
+                    int r = dice.Between(11, 17), x = waters[0].X + dice.Between(-160, 160), z = waters[0].Z + dice.Between(-160, 160);
+                    if (lake[At(x, z)] > -(r + 22) * 10 || Far(x, z, homeX, homeZ) < 75 + r || Far(x, z, startX, startZ) < 45 + r) continue;
+                    wanted--;
+                    for (int iz = Clamp(z / Side - 10); iz <= Clamp(z / Side + 10); iz++)
+                    for (int ix = Clamp(x / Side - 10); ix <= Clamp(x / Side + 10); ix++)
+                    {
+                        int mx = Middle(ix), mz = Middle(iz), e = (r - Far(mx, mz, x, z)) * 10 + (Drift(mx, mz, 19, salt + 44) - 2048) * 45 / 2048;
+                        if (e > lake[iz * C + ix]) lake[iz * C + ix] = e;
+                    }
+                }
             }
 
             /// <summary>The first hill stands behind the cabin: its flank holds the first cave.</summary>
@@ -217,20 +237,20 @@ namespace Wildbrush.World
                     int near = 0;
                     for (int b = 1; b < a; b++)
                         if (Between(a, b) < Between(a, near)) near = b;
-                    if (Between(a, near) < 460) Run(waters[a].X, waters[a].Z, waters[near].X, waters[near].Z);
+                    if (Between(a, near) < 460) Run(waters[a].X, waters[a].Z, waters[near].X, waters[near].Z, false);
                 }
                 Water big = waters[0];
                 for (int turn = 0; turn < 2; turn++)
                 {
                     int side = turn == 0 == (big.X - Mid) * ax + (big.Z - Mid) * az > 0 ? -1 : 1, far = dice.Between(430, 500);
-                    if (Run(Mid + ax * far * side / 1024, Mid + az * far * side / 1024, big.X, big.Z)) break;
+                    if (Run(Mid + ax * far * side / 1024, Mid + az * far * side / 1024, big.X, big.Z, true)) break;
                 }
             }
 
             private int Between(int a, int b) => Far(waters[a].X, waters[a].Z, waters[b].X, waters[b].Z) - waters[a].Radius - waters[b].Radius;
 
             /// <summary>One stream, if nothing is in its way.</summary>
-            private bool Run(int x0, int z0, int x1, int z1)
+            private bool Run(int x0, int z0, int x1, int z1, bool spring)
             {
                 int length = Math.Max(1, Far(x0, z0, x1, z1));
                 var path = new List<(int x, int z)>();
@@ -243,18 +263,28 @@ namespace Wildbrush.World
                     path.Add((x0 * 10 + (x1 - x0) * 10 * s / length - (z1 - z0) * off / length,
                         z0 * 10 + (z1 - z0) * 10 * s / length + (x1 - x0) * off / length));
                 }
-                int land = 0;
+                int land = 0, wet = 0, joined = 0;
                 foreach ((int x, int z) in path)
                 {
                     int px = x / 10, pz = z / 10;
-                    if (lake[At(px, pz)] < 0) continue;
+                    if (lake[At(px, pz)] < 0)
+                    {
+                        // Into a lake and out again is a ring, and what lies in it cannot be reached.
+                        if (land > 0) wet = 1;
+                        continue;
+                    }
+                    if (wet > 0) return false;
                     land++;
+                    if (lake[At(px, pz)] < 150) continue;
+                    foreach ((List<(int x, int z)> other, bool _) in streams)
+                        for (int k = 0; k < other.Count; k += 8)
+                            if (Far(x, z, other[k].x, other[k].z) < 700) joined++;
                     if (Far(px, pz, homeX, homeZ) < 70 || Far(px, pz, startX, startZ) < 45) return false;
                     foreach (Hill hill in hills)
                         if (Far(px, pz, hill.X, hill.Z) < hill.Radius * 2 / 3) return false;
                 }
-                if (land < 60) return false;
-                streams.Add(path);
+                if (land < 60 || joined > 0) return false;
+                streams.Add((path, spring));
                 return true;
             }
 
@@ -299,15 +329,24 @@ namespace Wildbrush.World
                 land += (int)((long)Fractal(wx, wz, 210, salt + 8) * 16 * M / 4096 * (380 + valley * 644 / 1024) >> 10);
                 land += Noise(x, z, 64, salt + 11) * 3 * M / 4096;
 
-                int d = Far(x, z, Mid, Mid) + (Noise(x, z, 170, salt + 15) - 2048) * 45 / 2048;
-                if (d > 560)
-                {
-                    int ridge = 4095 - Math.Abs(Noise(wx, wz, 130, salt + 16) - 2048) * 2;
-                    int crag = 4095 - Math.Abs(Noise(x, z, 44, salt + 17) - 2048) * 2;
-                    land += (int)((long)Smooth(560, 752, d) * (62 * M + ridge * 46 * M / 4096) >> 10);
-                    land += (int)((long)Smooth(610, 730, d) * (crag * 15 * M / 4096) >> 10);
-                }
                 return land;
+            }
+
+            /// <summary>The far mountains: nearer on both sides of the valley than at its ends, with spurs that reach in.</summary>
+            private int Mountain(int x, int z, int dry)
+            {
+                int far = Far(x, z, Mid, Mid);
+                if (far < 430 || dry < 150) return 0;
+                int aside = Math.Abs(((x - Mid) * az - (z - Mid) * ax) >> 10);
+                int d = far + (Smooth(120, 560, aside) * 60 >> 10) + (Drift(x, z, 210, salt + 15) - 2048) * 75 / 2048;
+                // Whatever the spurs do, the rim itself is closed.
+                int rise = Math.Max(Smooth(560, 752, d), Smooth(640, 752, far));
+                if (rise == 0) return 0;
+                int wx = x + (Drift(x, z, 90, salt + 18) - 2048) * 34 / 2048, wz = z + (Drift(x, z, 90, salt + 19) - 2048) * 34 / 2048;
+                int ridge = 4095 - Math.Abs(Drift(wx, wz, 170, salt + 16) - 2048) * 2;
+                int crag = 4095 - Math.Abs(Drift(wx, wz, 58, salt + 17) - 2048) * 2;
+                int high = 58 * M + ridge * 44 * M / 4096 + (Smooth(200, 800, rise) * (crag * 17 * M / 4096) >> 10);
+                return (int)((long)rise * high >> 10) * Smooth(150, 1000, dry) >> 10;
             }
 
             /// <summary>How high the land may be this far from water, in tenths of a metre: a beach, a meadow, then hills.</summary>
@@ -333,7 +372,7 @@ namespace Wildbrush.World
                             d += (Fractal(mx, mz, 80, salt + 21) - 2048) * 22 / 2048;
                             land += Smooth(hill.Radius, hill.Radius / 9, d) * hill.High * M >> 10;
                         }
-                        h[i] = Math.Min(land, Bank(shore[i]));
+                        h[i] = Math.Min(land, Bank(shore[i])) + Mountain(mx, mz, shore[i]);
                     }
                     if (z % 4 == 3) yield return z;
                 }
@@ -397,7 +436,7 @@ namespace Wildbrush.World
                     int top = int.MaxValue;
                     foreach (Hill hill in hills) top = Math.Min(top, Far(x, z, hill.X, hill.Z));
                     if (dry < 700 || top < 90) continue;
-                    int score = Math.Min(h[At(x, z)], 24 * M) - (most - least) * 2;
+                    int score = Math.Min(h[At(x, z)], 24 * M) - (most - least) * 2 - Math.Max(0, from - 330) * 16;
                     if (score > best)
                     {
                         best = score;

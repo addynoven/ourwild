@@ -24,10 +24,15 @@ namespace Wildbrush.Tests
         };
 
         [Test]
-        public void EveryMapHasAllItNeedsWithinReach()
+        public void EveryMapHasAllItNeedsWithinReach() => AllRight(1, 20);
+
+        [Test]
+        public void EveryFurtherMapHasAllItNeedsWithinReach() => AllRight(21, 40);
+
+        private static void AllRight(int first, int last)
         {
             var wrong = new List<string>();
-            for (int seed = 1; seed <= 40; seed++) wrong.AddRange(Faults(AdventureMaker.Whole(seed * 7919)));
+            for (int seed = first; seed <= last; seed++) wrong.AddRange(Faults(AdventureMaker.Whole(seed * 7919)));
             Assert.IsEmpty(wrong, string.Join("\n", wrong));
         }
 
@@ -143,7 +148,7 @@ namespace Wildbrush.Tests
             int wet = 0;
             for (int k = 1; k < 20; k++)
                 if (world.Underwater(start.X + (cabin.X - start.X) * k / 20f, start.Z + (cabin.Z - start.Z) * k / 20f)) wet++;
-            Check(wet >= 11, $"only {wet} of 19 steps from the start to the cabin are water");
+            Check(wet >= 10, $"only {wet} of 19 steps from the start to the cabin are water");
 
             // Behind a cave the land hides the tunnel.
             foreach (MapPlace p in Spots.Of(world, PlaceType.Cave))

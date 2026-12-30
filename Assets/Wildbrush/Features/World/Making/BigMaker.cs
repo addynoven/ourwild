@@ -78,6 +78,18 @@ namespace Wildbrush.World
 
             private static int Mix(int a, int b, int share) => a + (int)((long)(b - a) * share >> 10);
 
+            /// <summary>
+            /// Noise as <see cref="Field.Noise"/>, 0 to 4095, but of two grids turned against each other, so that
+            /// nothing in the land lies along the compass.
+            /// </summary>
+            private static int Drift(int x, int z, int period, uint salt)
+            {
+                int a = Field.Noise((x * 4 - z * 3) / 5, (x * 3 + z * 4) / 5, period, salt);
+                int b = Field.Noise((x * 5 + z * 12) / 13, (z * 5 - x * 12) / 13, period * 2 / 3, salt + 500);
+                int v = 2048 + ((a - 2048) * 3 + (b - 2048) * 2) * 4 / 15;
+                return v < 0 ? 0 : v > 4095 ? 4095 : v;
+            }
+
             /// <summary>The square this many metres from the corner lies in.</summary>
             private static int At(int x, int z) => Clamp(z / Side) * C + Clamp(x / Side);
 
