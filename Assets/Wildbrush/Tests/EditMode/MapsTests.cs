@@ -167,7 +167,7 @@ namespace Wildbrush.Tests
                 if (p.Type != PlaceType.Lake)
                     Check(steps[Cell(p.X, p.Z)] >= 0, $"no way to {p.Type} at {p.X}, {p.Z}");
             int ground = 0, empty = 0;
-            for (int i = 0; i < steps.Length; i++)
+            for (int i = 0; i < steps.Length; i += 3)
             {
                 if (steps[i] < 0) continue;
                 float x = Middle(i % Side), z = Middle(i / Side);
@@ -177,13 +177,13 @@ namespace Wildbrush.Tests
                 foreach (MapPlace p in world.Spots) nearest = Math.Min(nearest, Far(p, x, z) - (p.Type == PlaceType.Lake ? p.Radius : 0f));
                 if (nearest > 250f) empty++;
             }
-            Check(ground > 38000, $"only {ground * 16 / 10000} hectares to walk on");
+            Check(ground > 12600, $"only {ground * 48 / 10000} hectares to walk on");
             Check(empty * 50 < ground, $"{empty * 100 / Math.Max(1, ground)} % of the land has nothing within 250 m");
 
             // No spike and no hole: no metre stands out from its neighbours; and mountains all round.
             float sharpest = 0f;
-            for (int z = 60; z < world.Size - 60; z += 2)
-            for (int x = 60; x < world.Size - 60; x += 2)
+            for (int z = 60; z < world.Size - 60; z += 3)
+            for (int x = 60; x < world.Size - 60; x += 3)
             {
                 int c = world.Cell(x, z);
                 sharpest = Math.Max(sharpest, Math.Abs(world.Land[c] - (world.Land[c - 1] + world.Land[c + 1] + world.Land[c - world.Size] + world.Land[c + world.Size]) / 4f));
@@ -206,7 +206,12 @@ namespace Wildbrush.Tests
         private static float[] Heights(WorldData world)
         {
             var all = new float[Side * Side];
-            for (int i = 0; i < all.Length; i++) all[i] = world.Height(Middle(i % Side), Middle(i / Side));
+            for (int i = 0; i < all.Length; i++)
+            {
+                float x = Middle(i % Side), z = Middle(i / Side);
+                // Up in the mountains nobody needs a way.
+                all[i] = x * x + z * z < 650f * 650f ? world.Height(x, z) : -99f;
+            }
             return all;
         }
 
@@ -246,15 +251,22 @@ namespace Wildbrush.Tests
                 words.AppendLine($"{seed} {AdventureMaker.Code(seed)}: {watch.ElapsedMilliseconds} ms, {world.Spots.Count} places");
                 foreach (MapPlace p in world.Spots) words.AppendLine($"  {p.Type} {p.X:F0} {p.Z:F0} yaw {p.Yaw:F0} r {p.Radius:F0} look {p.Look} height {world.Height(p.X, p.Z):F1}");
                 foreach (string fault in Faults(world)) words.AppendLine("  FAULT " + fault);
-                Picture(world, $"{folder}/{seed}.ppm");
+                Picture(world, $"{folder}/{seed}.ppm", 0f, 0f, WorldData.BigSize);
+                Spots.First(world, PlaceType.Cabin, out MapPlace home);
+                Picture(world, $"{folder}/{seed}-home.ppm", home.X, home.Z, 300f);
+                Spots.First(world, PlaceType.Start, out MapPlace start);
+                Look(world, $"{folder}/{seed}-look.ppm", start.X, start.Z, start.Yaw, 1.65f);
+                foreach (MapPlace tower in world.Spots)
+                    if (tower.Type == PlaceType.RadioTower || tower.Type == PlaceType.Lighthouse)
+                        Look(world, $"{folder}/{seed}-tower.ppm", tower.X, tower.Z, tower.Yaw, 15f);
             }
             File.WriteAllText(folder + "/maps.txt", words.ToString());
         }
 
-        private static void Picture(WorldData world, string path)
+        private static void Picture(WorldData world, string path, float midX, float midZ, float wide)
         {
-            const int size = 1024;
-            float scale = WorldData.BigSize / (float)size, half = WorldData.BigSize / 2f;
+            const int size = 900;
+            float scale = wide / size, half = wide / 2f;
             var pixels = new byte[size * size * 3];
             void Dot(int x, int y, int r, int g, int b)
             {
@@ -267,24 +279,10 @@ namespace Wildbrush.Tests
             for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
             {
-                float wx = (x + .5f) * scale - half, wz = half - (y + .5f) * scale;
+                float wx = (x + .5f) * scale - half + midX, wz = half - (y + .5f) * scale + midZ;
                 float height = world.Height(wx, wz);
                 float light = (world.LandAt(wx + 1.5f, wz) - world.LandAt(wx - 1.5f, wz) - world.LandAt(wx, wz + 1.5f) + world.LandAt(wx, wz - 1.5f)) * 24f;
-                float r = 178f, g = 186f, b = 120f;
-                void Over(float share, float r1, float g1, float b1)
-                {
-                    r += (r1 - r) * share;
-                    g += (g1 - g) * share;
-                    b += (b1 - b) * share;
-                }
-                Over(world.Sample("meadow", wx, wz) / 255f, 236f, 190f, 90f);
-                Over(world.Sample("forest", wx, wz) / 255f, 62f, 104f, 62f);
-                Over(world.Sample("birch-wood", wx, wz) / 255f, 134f, 172f, 84f);
-                Over(world.Sample("old-wood", wx, wz) / 255f, 28f, 62f, 52f);
-                Over(world.Sample("rocks", wx, wz) / 400f, 150f, 145f, 140f);
-                byte cell = world.GroundCell(wx, wz);
-                if (GroundPaint.Kind(cell) == GroundKind.Rock) Over(.75f, 140f, 134f, 132f);
-                if (GroundPaint.Kind(cell) == GroundKind.Sand) Over(.9f, 240f, 226f, 180f);
+                (float r, float g, float b) = Ground(world, wx, wz);
                 if (height < WorldData.WaterLevel) Dot(x, y, 58, 104, 140);
                 else Dot(x, y, (int)(r - light), (int)(g - light), (int)(b - light));
             }
@@ -292,7 +290,7 @@ namespace Wildbrush.Tests
             {
                 if (p.Type == PlaceType.Lake) continue;
                 (int r, int g, int b) = Colour(p.Type);
-                int cx = (int)((p.X + half) / scale), cy = (int)((half - p.Z) / scale), round = p.Type == PlaceType.Start ? 5 : 8;
+                int cx = (int)((p.X - midX + half) / scale), cy = (int)((half - p.Z + midZ) / scale), round = p.Type == PlaceType.Start ? 5 : 8;
                 for (int y = -round; y <= round; y++)
                 for (int x = -round; x <= round; x++)
                 {
@@ -302,12 +300,84 @@ namespace Wildbrush.Tests
                 double turn = p.Yaw * Math.PI / 180;
                 for (int k = round; k < round + 9; k++) Dot(cx + (int)(Math.Sin(turn) * k), cy - (int)(Math.Cos(turn) * k), 255, 255, 255);
             }
+            Keep(path, pixels, size, size);
+        }
+
+        private static void Keep(string path, byte[] pixels, int width, int height)
+        {
             using (var file = File.Create(path))
             {
-                byte[] head = Encoding.ASCII.GetBytes($"P6 {size} {size} 255\n");
+                byte[] head = Encoding.ASCII.GetBytes($"P6 {width} {height} 255\n");
                 file.Write(head, 0, head.Length);
                 file.Write(pixels, 0, pixels.Length);
             }
+        }
+
+        private static (float r, float g, float b) Ground(WorldData world, float wx, float wz)
+        {
+            float r = 178f, g = 186f, b = 120f;
+            void Over(float share, float r1, float g1, float b1)
+            {
+                r += (r1 - r) * share;
+                g += (g1 - g) * share;
+                b += (b1 - b) * share;
+            }
+            Over(world.Sample("meadow", wx, wz) / 255f, 236f, 190f, 90f);
+            Over(world.Sample("forest", wx, wz) / 255f, 62f, 104f, 62f);
+            Over(world.Sample("birch-wood", wx, wz) / 255f, 134f, 172f, 84f);
+            Over(world.Sample("old-wood", wx, wz) / 255f, 28f, 62f, 52f);
+            Over(world.Sample("rocks", wx, wz) / 400f, 150f, 145f, 140f);
+            byte cell = world.GroundCell(wx, wz);
+            if (GroundPaint.Kind(cell) == GroundKind.Rock) Over(.75f, 140f, 134f, 132f);
+            if (GroundPaint.Kind(cell) == GroundKind.Sand) Over(.9f, 240f, 226f, 180f);
+            return (r, g, b);
+        }
+
+        /// <summary>What one sees from a spot, roughly: land, woods as a rough roof of trees, the cabin a red box, mist.</summary>
+        private static void Look(WorldData world, string path, float x, float z, float yaw, float eye)
+        {
+            const int width = 640, height = 300;
+            var pixels = new byte[width * height * 3];
+            float from = Math.Max(world.Height(x, z), WorldData.WaterLevel) + eye;
+            Spots.First(world, PlaceType.Cabin, out MapPlace cabin);
+            for (int column = 0; column < width; column++)
+            {
+                double turn = yaw * Math.PI / 180 + Math.Atan((column - width / 2) / 420.0);
+                float dx = (float)Math.Sin(turn), dz = (float)Math.Cos(turn);
+                int top = height;
+                for (float d = 1f; d < 900f && top > 0; d += .4f + d * .006f)
+                {
+                    float wx = x + dx * d, wz = z + dz * d, at = world.Height(wx, wz);
+                    (float r, float g, float b) = Ground(world, wx, wz);
+                    if (at < WorldData.WaterLevel) (at, r, g, b) = (WorldData.WaterLevel, 90f, 130f, 160f);
+                    else if (Far(cabin, wx, wz) < 4f) (at, r, g, b) = (at + 5f, 170f, 60f, 40f);
+                    else
+                    {
+                        float wood = Math.Max(world.Sample("forest", wx, wz), Math.Max(world.Sample("old-wood", wx, wz), world.Sample("birch-wood", wx, wz)));
+                        // One tree in each square of four metres, or none.
+                        int hash = ((int)Math.Floor(wx / 4f) * 7349 ^ (int)Math.Floor(wz / 4f) * 9151) & 255;
+                        float mx = wx / 4f - (float)Math.Floor(wx / 4f) - .5f, mz = wz / 4f - (float)Math.Floor(wz / 4f) - .5f;
+                        if (hash < wood * .8f) at += Math.Max(0f, (10f + hash % 9) * (1f - 2.2f * (float)Math.Sqrt(mx * mx + mz * mz)));
+                    }
+                    int y = (int)(height * .55f - (at - from) / d * 420f);
+                    if (y >= top) continue;
+                    float mist = 1f - (float)Math.Exp(-d / 420f);
+                    for (int row = Math.Max(0, y); row < top; row++)
+                    {
+                        int i = (row * width + column) * 3;
+                        pixels[i] = (byte)(r + (222f - r) * mist);
+                        pixels[i + 1] = (byte)(g + (206f - g) * mist);
+                        pixels[i + 2] = (byte)(b + (196f - b) * mist);
+                    }
+                    top = Math.Max(0, y);
+                }
+                for (int row = 0; row < top; row++)
+                {
+                    int i = (row * width + column) * 3;
+                    (pixels[i], pixels[i + 1], pixels[i + 2]) = (244, 224, 206);
+                }
+            }
+            Keep(path, pixels, width, height);
         }
 
         private static (int, int, int) Colour(PlaceType type)

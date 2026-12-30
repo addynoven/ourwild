@@ -124,7 +124,7 @@ namespace Wildbrush.World
                     foreach (int d in edge)
                     {
                         int sx = Middle(d % C), sz = Middle(d / C), far = Far(x, z, sx, sz);
-                        if (far < 64 || far > 78) continue;
+                        if (far < 62 || far > 73) continue;
                         int facing = ((sx - x) * fx + (sz - z) * fz) / far;
                         if (facing < 300) continue;
                         int wet = 0;
@@ -405,8 +405,11 @@ namespace Wildbrush.World
                         if (h[i + 1] < h[low]) low = i + 1;
                         if (h[i - C] < h[low]) low = i - C;
                         if (h[i + C] < h[low]) low = i + C;
+                        // Little by little steeper towards the mountains, so that no line shows where that begins.
                         int over = h[i] - h[low] - Side * M * 45 / 100;
-                        if (over <= 0 || Far(Middle(x), Middle(z), Mid, Mid) > 620) continue;
+                        if (over <= 0) continue;
+                        over -= Math.Max(0, Far(Middle(x), Middle(z), Mid, Mid) - 520) * Side * M / 100;
+                        if (over <= 0) continue;
                         h[i] -= over / 2;
                         h[low] += over / 2;
                     }
