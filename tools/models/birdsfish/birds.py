@@ -4,6 +4,7 @@ import math
 from mathutils import Matrix, Quaternion, Vector
 
 import kit
+import plumage
 from kit import P, lin
 
 X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
@@ -14,50 +15,12 @@ def smooth(t):
     return t * t * (3 - 2 * t)
 
 
-def duck_body(f, z, up):
-    edge = kit.noise(Vector((f, z, up)), 90) * 0.008
-    if z > 0.243 + edge and f > 0.1:
-        return "0d6b3c" if up > -0.2 or f < 0.19 else "0a4a2c"
-    if z > 0.222 and f > 0.1:
-        return "f2eee2"
-    if f > 0.055 + edge and z < 0.235:
-        return "5e2a16"
-    if f < -0.165 + edge:
-        return "101014" if z < 0.2 else "1c1c22"
-    if z > 0.205 + edge:
-        return "4c4038"
-    return "b4b0a6" if z > 0.095 + edge * 2 else "d6d2c8"
-
-
-def owl_body(f, z, up):
-    streak = math.sin(f * 260 + math.sin(z * 70) * 2) > 0.35 and math.sin(z * 190 + f * 90) > -0.2
-    if z > 0.29:
-        return "4e2e14" if kit.noise(Vector((f * 3, z, up)), 60) > 0.25 else "7c4a22"
-    if f > 0.02 and z < 0.27:
-        return "6a3a18" if streak else "c99c64"
-    if kit.noise(Vector((f, z, 0)), 75) > 0.3:
-        return "c09462"
-    return "70441f"
-
-
-def robin_body(f, z, up):
-    edge = kit.noise(Vector((f, z, up)), 320) * 0.003
-    breast = f > 0.004 + edge and z > 0.050 + edge and z < 0.110 - max(0, 0.04 - f) * 1.4
-    if breast and f > 0.012:
-        return "e8641a"
-    if (f > -0.004 + edge and z > 0.05 and z < 0.114 - max(0, 0.04 - f) * 0.8):
-        return "8c949c"
-    if z < 0.058 + edge:
-        return "e9e3d4" if f > -0.015 else "c9bca0"
-    return "6e5636" if z > 0.075 else "826a44"
-
-
 BIRDS = {
     "Duck": dict(
         rows=[(-.235, .192, .022, .008), (-.19, .172, .062, .038), (-.10, .148, .100, .082), (0, .142, .115, .092),
               (.08, .155, .096, .090), (.13, .195, .056, .062), (.142, .245, .030, .034), (.148, .285, .036, .037),
               (.168, .318, .042, .043), (.198, .318, .034, .035), (.218, .308, .022, .023)],
-        sides=18, steps=3, colour=duck_body, neck=(.14, .25), neck_axis=(0, 1), neck_soft=.05,
+        sides=18, steps=3, neck=(.14, .25), neck_axis=(0, 1), neck_soft=.05,
         eye=(.182, .328, .0085, "7a4a12"), beak="duck",
         shoulder=(.065, .205), arm=.19, chord=.11, flight=dict(sec=.14, prim=.23, wsec=.062, wprim=.048),
         folded=dict(arm=((.09, .208), (-.075, .185), .115), sec=((.04, .19), (-.14, .17), .06),
@@ -70,7 +33,7 @@ BIRDS = {
         rows=[(-.070, .078, .022, .014), (-.050, .112, .062, .052), (-.016, .155, .092, .082), (0, .210, .100, .090),
               (0, .258, .084, .076), (0, .300, .090, .076), (0, .342, .096, .078), (0, .385, .076, .066),
               (-.004, .408, .040, .032)],
-        sides=18, steps=3, colour=owl_body, neck=(0, .26), neck_axis=(1, 0), neck_soft=.05,
+        sides=18, steps=3, neck=(0, .26), neck_axis=(1, 0), neck_soft=.05,
         eye=None, beak="owl",
         shoulder=(-.01, .238), arm=.19, chord=.13, flight=dict(sec=.165, prim=.25, wsec=.075, wprim=.058),
         folded=dict(arm=((.01, .255), (-.040, .135), .095), sec=((-.02, .225), (-.078, .095), .062),
@@ -80,9 +43,9 @@ BIRDS = {
         leg=dict(hip=(.0, .095), foot=(.012, .009), x=.042, r=.017, toe=.038, colour="cdaa76", web=False),
         pitch=58, flap=42, fly_frames=20, rise=.14, move="Hop"),
     "Songbird": dict(
-        rows=[(-.036, .064, .010, .008), (-.022, .061, .022, .021), (0, .062, .032, .033), (.015, .069, .031, .032),
-              (.025, .083, .024, .024), (.031, .096, .024, .024), (.042, .099, .017, .017), (.050, .098, .008, .008)],
-        sides=20, steps=4, colour=robin_body, neck=(.024, .083), neck_axis=(.5, .87), neck_soft=.016,
+        rows=[(-.036, .064, .010, .008), (-.022, .061, .022, .021), (0, .062, .032, .033), (.015, .070, .031, .031),
+              (.024, .082, .026, .026), (.032, .092, .0245, .0245), (.041, .098, .018, .018), (.050, .101, .008, .008)],
+        sides=20, steps=4, neck=(.024, .083), neck_axis=(.5, .87), neck_soft=.016,
         eye=(.039, .104, .0048, "2a1408"), beak="songbird",
         shoulder=(.012, .080), arm=.045, chord=.033, flight=dict(sec=.042, prim=.068, wsec=.018, wprim=.014),
         folded=dict(arm=((.019, .083), (-.022, .072), .030), sec=((.005, .078), (-.042, .066), .018),
@@ -124,14 +87,17 @@ def feather_list(s, lod):
     return out
 
 
-def blade(b, root, tip, width, thick, normal, colour, tipcolour, weight, lod, conform=None, fine=False):
-    """A closed feather: root to jagged tip. Blender points; normal is the outer face."""
+def blade(b, root, tip, width, thick, normal, colour, tipcolour, weight, lod, conform=None, fine=False,
+          rounded=False):
+    """A closed feather: root to jagged or rounded tip. Blender points; normal is the outer face."""
     d = tip - root
     n = (normal - d.normalized() * normal.dot(d.normalized())).normalized()
     side = n.cross(d.normalized())
     plan = [(0, .30, .30), (.30, .52, .48), (.66, .46, .36), (.76, .50, .46)] if lod == 0 else [(0, .35, .35), (.7, .5, .45)]
     if fine and lod == 0:  # wide coverts bend round the body in more steps
         plan = [plan[0], (.15, .42, .40), plan[1], (.48, .50, .43), plan[2], plan[3]]
+    if rounded and lod == 0:
+        plan = [(0, .30, .30), (.34, .50, .48), (.72, .50, .48), (.91, .34, .33)]
     rings = []
     for t, up, down in plan:
         c = root + d * t
@@ -140,8 +106,18 @@ def blade(b, root, tip, width, thick, normal, colour, tipcolour, weight, lod, co
     end = conform(tip, 1) if conform else tip
     start = conform(root - d * 0.06, 1) if conform else root - d * 0.06
     verts, faces, tags = kit.bridge(rings, start, end)
-    cols = [lin(tipcolour if tipcolour and r >= len(plan) - 2 else colour) for r, _ in tags]
-    b.add(verts, faces, cols, weight)
+
+    def corner(i, v):
+        t = plan[v // 4][0] if v < len(plan) * 4 else float(v == len(verts) - 1)
+        base = lin(colour)
+        col = plumage.mix(tuple(x * 0.7 for x in base), base, plumage.ss(t, 0.0, 0.4))
+        if tipcolour:
+            col = plumage.mix(col, lin(tipcolour), plumage.ss(t, 0.68, 0.9))
+        if rounded:  # the pale edge that shows each feather
+            col = plumage.mix(col, lin("b48a54"), plumage.ss(t, 0.66, 0.92))
+        return col
+
+    b.add(verts, faces, None, weight, corner=corner)
 
 
 def body_weights(s):
@@ -190,7 +166,7 @@ def beak(b, kind, lod):
 
 
 def owl_face(b, lod):
-    sides = 20 if lod == 0 else 8
+    sides = 18 if lod == 0 else 8
     # (radius across, radius up, forward) of the dish, from its hidden back to the middle of the face
     plan = [(.087, .080, .010), (.077, .071, .068), (.068, .063, .086), (.058, .054, .081), (.030, .028, .085)]
     if lod:
@@ -205,26 +181,23 @@ def owl_face(b, lod):
         rings.append(ring)
     v, fs, tags = kit.bridge(rings, P(.02, .332), P(.087, .332))
 
-    def colour(c, i):
-        r = tags[i][0]
-        if lod:
-            return lin("3a200e" if r < 1 else "dcbc8c")
-        if r < 1:
-            return lin("7c4a22")
-        if r == 1:
-            return lin("32190a")
-        if r == 2:
-            return lin("c89a62")
-        return lin("e6caa0" if c.z < 0.35 else "b98a56")
+    # one colour for each ring: a pale disc that fades out to a darker rim and into the head
+    tones = ["6a421e", "341c0a", "442610", "e0c496", "eed9b4"] if lod == 0 else ["6a421e", "3a200e", "e0c496"]
 
-    b.add(v, fs, colour, "Head")
+    def corner(i, n):
+        if n >= len(plan) * sides:
+            return lin("6a421e" if n == len(v) - 2 else "c49a68")
+        return lin(tones[n // sides])
+
+    b.add(v, fs, None, "Head", corner=corner)
     for sign in (1, -1):
         kit.eye(b, P(.089, .342, sign * .030), Vector((sign * 0.16, -1, 0)), .0170, lin("52240c"), "Head",
-                sides=10 if lod == 0 else 5)
+                sides=8 if lod == 0 else 5)
         # ear tufts
         pts = [P(.012, .390, sign * .050), P(.012, .425, sign * .070), P(.004, .455, sign * .090)]
-        tv, tf = kit.tube(pts, [.024, .013, .003], 5 if lod == 0 else 3)
-        b.add(tv, tf, lambda c, i: lin("3e2410" if c.z > 0.425 else "8a5a2c"), "Head")
+        tv, tf = kit.tube(pts, [.024, .013, .003], 4 if lod == 0 else 3)
+        b.add(tv, tf, None, "Head",
+              corner=lambda i, n: plumage.mix(lin("70461f"), lin("32190a"), plumage.ss(tv[n].z, .40, .445)))
         # a pale brow running into the tuft
         brow = [P(.086, .354, sign * .005), P(.087, .377, sign * .028), P(.073, .386, sign * .051)]
         if lod == 0:
@@ -256,7 +229,8 @@ def legs(b, s, lod):
             long = toe * (1.0 if a == 0 else 0.85) * (1.12 if l["web"] else 1)
             end = P(ff + long * math.cos(a), r * 0.2 if not l["web"] else .002, x + long * math.sin(a))
             mid = ankle.lerp(end, 0.55) + Z * r * 0.5
-            v, f = kit.tube([ankle, mid, end], [r * 0.62, r * 0.45, r * 0.18], 4 if lod == 0 else 3)
+            v, f = kit.tube([ankle, mid, end], [r * 0.62, r * 0.45, r * 0.18],
+                            4 if lod == 0 and s["beak"] != "owl" else 3)
             b.add(v, f, lambda c, i, e=end: lin("2a1c10" if (c - e).length < toe * 0.2 else l["colour"]), bone)
         if lod == 0 and not l["web"]:
             end = P(ff - toe * 0.7, r * 0.2, x)
@@ -266,17 +240,20 @@ def legs(b, s, lod):
 
 def build_mesh(name, lod):
     s = BIRDS[name]
-    b = kit.Builder()
-    sides, steps = (s["sides"], s["steps"]) if lod == 0 else (8, 1)
-    v, faces = kit.path_loft(s["rows"], sides, steps)
+    b = kit.Builder(shade=0.0)
+    n = len(s["rows"])
+    sides, count = (s["sides"], (n - 1) * s["steps"] + 1) if lod == 0 else (8, n)
+    scallop = 0.0
+    if name == "Owl":
+        colour = plumage.owl(fine=lod == 0)
+        if lod == 0:
+            sides, count, scallop = 24, 20, 0.62
+    else:
+        colour = plumage.duck if name == "Duck" else plumage.robin
+        if name == "Duck" and lod:  # a ring on the collar and one above it, or the white runs up the neck
+            count = [0, 1, 2, 3, 4, 5, 5.65, 6.3, 7, 8, 9, 10]
+    v, faces = plumage.body(b, s["rows"], sides, count, body_weights(s), colour, scallop)
     tree = kit.tree_of(v, faces)
-
-    def colour(c, i):
-        f, z = -c.y, c.z
-        up = c.x
-        return lin(s["colour"](f, z, up))
-
-    b.add(v, faces, colour, body_weights(s))
     if s["eye"]:
         ef, ez, r, iris = s["eye"]
         for sign in (1, -1):
@@ -311,9 +288,12 @@ def build_mesh(name, lod):
 
             colour = arm_c if kind == "arm" else sec_c if kind == "sec" else prim_c
             tipc = mark if (kind == "sec" or (kind == "arm" and name != "Duck")) else None
-            if name == "Owl" and kind == "prim" and int(fname[-1]) % 2 == 0:
-                colour = "7a4e26"
-            blade(b, P(*root), P(*tip), width, 0.0026 * size, X * sign, colour, tipc, bone, lod, conform, kind == "arm")
+            if kind == "arm" and lod == 0:
+                plumage.covert(b, P(*root), P(*tip), width, 0.0026 * size, X * sign, conform, bone,
+                               plumage.COVERT[name])
+                continue
+            blade(b, P(*root), P(*tip), width, 0.0026 * size, X * sign, colour, tipc, bone, lod, conform,
+                  kind == "arm", rounded=name == "Owl")
 
     t = s["tail"]
     for i, bone in ((0, "Tail"), (1, "Tail.L"), (-1, "Tail.R")):
@@ -324,7 +304,7 @@ def build_mesh(name, lod):
         if lod and i:
             continue
         blade(b, root, tip, t["width"] * (1.5 if lod else 0.72), t["width"] * 0.12, Z, t["colour"],
-              None if name == "Duck" else "3c2a18", bone, lod)
+              None if name == "Duck" else "3c2a18", bone, lod, rounded=name == "Owl")
     if name == "Duck" and lod == 0:
         for dx in (-.008, .008):
             v, f = kit.tube([P(-.19, .205, dx), P(-.228, .232, dx * 1.3), P(-.222, .252, dx * 1.7), P(-.207, .247, dx * 1.9)],
@@ -477,7 +457,7 @@ def motions(name, s, bones):
 def build_all(out, start):
     import bpy
 
-    shots = {k: [] for k in ("view", "fly", "far", "lod1", "head")}
+    shots = {k: [] for k in ("round", "close", "fly", "lod1")}
     for name, s in BIRDS.items():
         start()
         bones = skeleton(s)
@@ -490,14 +470,15 @@ def build_all(out, start):
         lod0 = meshes[0]
         length = {"Duck": 0.62, "Owl": 0.82, "Songbird": 0.17}[name]
         mid = P(0, {"Duck": 0.19, "Owl": 0.23, "Songbird": 0.072}[name])
-        side = mid + Vector((3, 0, 0))
         near = mid + Vector((0.75, -0.62, 0.28)).normalized() * 2.0 * length
-        shots["view"] += [studio.shot(lod0, side, mid, ortho=length * 1.15),
-                          studio.shot(lod0, near, mid, lens=62),
-                          studio.shot(lod0, mid + Vector((0.12, -1, 0.18)).normalized() * 2.0 * length, mid, lens=62),
-                          studio.shot(lod0, side, mid, ortho=length * 1.15, mode="silhouette")]
+        lens = {"Duck": 80, "Owl": 90, "Songbird": 220}[name]
+        for metres in (2.0, 6.0):
+            for way in ((0.12, -1, 0.2), (1, 0, 0.2), (0.12, 1, 0.3)):
+                shots["round"].append(studio.shot(lod0, mid + Vector(way).normalized() * metres, mid,
+                                                  size=(480, 360), lens=lens))
+        shots["close"] += [studio.shot(lod0, mid + Vector(way).normalized() * 2.0 * length, mid, lens=75)
+                           for way in ((0.3, -1, 0.15), (1, -0.1, 0.15), (0.45, 1, 0.45))]
         shots["lod1"] += [studio.shot(meshes[1], near, mid, lens=62)]
-        shots["far"] += [studio.shot(lod0, Vector((9, -11.5, 1.7)), mid, lens=200)]
         wide = length * 3.0
         kit.use(rig, acts["Fly"])
         frames = s["fly_frames"]
@@ -510,7 +491,7 @@ def build_all(out, start):
         bpy.context.scene.frame_set(8)
         shots["fly"].append(studio.shot(lod0, near * 1.5 - mid * 0.5, mid, lens=62, mode="page"))
         kit.check(out, name)
-    kit.sheet(f"{out}/preview-birds.png", shots["view"], 4)
+    kit.sheet(f"{out}/preview-birds.png", shots["round"], 6)
+    kit.sheet(f"{out}/preview-birds-close.png", shots["close"], 3)
     kit.sheet(f"{out}/preview-birds-fly.png", shots["fly"], 4)
     kit.sheet(f"{out}/preview-birds-lod1.png", shots["lod1"], 3)
-    kit.sheet(f"{out}/preview-birds-15m.png", shots["far"], 3)
