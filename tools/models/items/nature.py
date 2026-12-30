@@ -13,6 +13,9 @@ def stick(m):
     m.sweep(path, [0.017, 0.019, 0.017, 0.0165, 0.015, 0.012, 0.009], BARK, 7, spread=0.16, cap_col=(PALE, PALE))
     m.sweep([(-0.05, -0.004, -0.004), (-0.01, 0.045, -0.035), (-0.008, 0.075, -0.05), (0.018, 0.105, -0.056)], [0.011, 0.008, 0.007, 0.003], BARK, 6, spread=0.14, cap_col=(None, PALE))
     m.sweep([(0.11, 0.022, -0.016), (0.145, 0.012, 0.028), (0.156, 0.02, 0.048)], [0.008, 0.006, 0.0045], BARK_D, 5, cap_col=(None, PALE))
+    m.sweep([(-0.14, 0.004, 0.012), (-0.162, 0.022, 0.044), (-0.158, 0.03, 0.058)], [0.008, 0.006, 0.003], BARK_D, 5, cap_col=(None, PALE))
+    for x, y, z in ((-0.19, -0.004, 0.006), (0.065, 0.008, -0.006)):
+        m.blob((x, y + 0.012, z), (0.016, 0.01, 0.014), BARK_D, 0.2, 0)
     m.leaf((0.018, 0.105, -0.056), (0.066, 0.13, -0.068), 0.026, rgb("#a8862f"))
 
 
@@ -86,7 +89,7 @@ def moss(m):
 
 def feather(m):
     spine = bezier((-0.115, -0.01, 0), (0.0, 0.012, 0.0), (0.118, 0.022, 0.014), 9)
-    m.sweep(spine[:-1], [0.0028, 0.0028, 0.0026, 0.0023, 0.002, 0.0017, 0.0014, 0.001, 0.0007], rgb("#f2e6c8"), 4)
+    m.sweep(spine[:-1], [0.0028, 0.0028, 0.0026, 0.0023, 0.002, 0.0017, 0.0014, 0.001, 0.0007], rgb("#f2e6c8"), 7)
     widths = [0, 0, 0.022, 0.033, 0.037, 0.034, 0.030, 0.022, 0.012, 0]
     cols = [rgb("#e8e4da"), rgb("#e8e4da"), rgb("#2d6fa8"), rgb("#2d6fa8"), rgb("#1f4f86"), rgb("#2d6fa8"), rgb("#1b2a44"), rgb("#1b2a44"), rgb("#e8e4da")]
     for side in (-1, 1):
@@ -95,8 +98,10 @@ def feather(m):
             gap = 0.55 if (i, side) in ((4, 1), (6, -1)) else 1.0
             ea = add(a, (0.016, -0.004, side * widths[i]))
             eb = add(b, (0.016 * gap, -0.004, side * widths[i + 1] * gap)) if i < 8 else b
+            ma, mb = add(lerp(a, ea, 0.55), (0, 0.004, 0)), add(lerp(b, eb, 0.55), (0, 0.004, 0))
             for up, dy in (((0, 1, 0), 0.0), ((0, -1, 0), -0.0005)):
-                m.patch([add(p, (0, dy, 0)) for p in (a, b, eb, ea)], step(cols[i], 0.06), up=up)
+                for q in ((a, b, mb, ma), (ma, mb, eb, ea)):
+                    m.patch([add(p, (0, dy, 0)) for p in q], step(cols[i], 0.06), up=up)
 
 
 def clay(m):
@@ -190,8 +195,7 @@ def herb_yarrow(m):
             a = TAU * i / 5 + tx * 30
             r = 0.0145 if i else 0.0
             c = (tx + r * math.cos(a), ty + rng.uniform(0, 0.007), tz + r * math.sin(a))
-            pts = [add(c, (0.0105 * math.cos(TAU * j / 6), 0.0, 0.0105 * math.sin(TAU * j / 6))) for j in range(6)]
-            m.sweep([add(c, (0, -0.006, 0)), add(c, (0, 0.002, 0))], [0.002, 0.0095], step(rgb("#f3eedc"), 0.05), 5, spread=0.04, cap_col=(None, rgb("#fbf7e8")))
+            m.sweep([add(c, (0, -0.006, 0)), add(c, (0, 0.002, 0))], [0.002, 0.0095], step(rgb("#f3eedc"), 0.05), 4, spread=0.04, cap_col=(None, rgb("#fbf7e8")))
             m.patch([add(c, (0.0035 * math.cos(TAU * j / 3), 0.0026, 0.0035 * math.sin(TAU * j / 3))) for j in range(3)], rgb("#e3b838"))
     for y, a, ln in ((-0.028, 0.2, 0.07), (0.0, 3.4, 0.064), (0.024, 1.5, 0.05)):
         d = (math.cos(a), 0.5, math.sin(a))
@@ -303,11 +307,11 @@ def mush_ink(m):
         start = m.mark()
         m.lathe([(0.013, -0.05), (0.009, -0.03), (0.0075, 0.03)], white, 7)
         prof = [(0.03, 0.0), (0.028, 0.022), (0.027, 0.046), (0.023, 0.068), (0.016, 0.086), (0.004, 0.095)]
-        m.lathe(prof, lambda k, i: step(rgb("#1e1a26") if k == 0 else white, 0.05), 11, shape=lambda k, i, a: 1 + (0.14 if i % 2 and k < 2 else 0),
+        m.lathe(prof, lambda k, i: step(rgb("#1e1a26") if k == 0 else white, 0.05), 9, shape=lambda k, i, a: 1 + (0.14 if i % 2 and k < 2 else 0),
                 cap_col=(rgb("#14111a"), rgb("#b88a5a")))
         for k in (1, 2, 3, 4):
-            for i in range(5):
-                a = TAU * (i + k * .37) / 5
+            for i in range(2 if s < 1 else 3):
+                a = TAU * (i + k * .37) / (2 if s < 1 else 3)
                 r, y = prof[k]
                 p = (r * math.cos(a), y + 0.006, r * math.sin(a))
                 tip = (r * 1.38 * math.cos(a), y - 0.01, r * 1.38 * math.sin(a))

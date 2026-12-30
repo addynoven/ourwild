@@ -1,5 +1,5 @@
-"""Hand items and every icon.    tools/models/mac.sh items
-ref/ holds copies of models other parts made (Axe, Mug, ...), used for their icons only."""
+"""Hand items, the held tools and every icon.    tools/models/mac.sh items
+only.txt (not committed) with ids or model names makes a quick round of just those."""
 import math
 import os
 import random
@@ -13,11 +13,13 @@ from mathutils import Vector
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import held
 import kit
 import made
 import nature
 
 OUT = sys.argv[sys.argv.index("--") + 1]
+ONLY = set(open(os.path.join(HERE, "only.txt")).read().split()) if os.path.exists(os.path.join(HERE, "only.txt")) else None
 TMP = tempfile.mkdtemp()
 
 
@@ -125,11 +127,16 @@ MODELS.update({"MapSheet": made.map_sheet, "Compass": made.compass, "Sketchbook"
 
 def export():
     total = 0
-    for name, fn in MODELS.items():
+    for name, fn in list(MODELS.items()) + list(held.HELD.items()):
+        if ONLY and name not in ONLY:
+            continue
         clear()
         for m in list(bpy.data.materials):
             bpy.data.materials.remove(m)
-        obs = [to_object(build(fn, name), name + "_LOD0")]
+        if name in held.HELD:
+            obs = [to_object(build(lambda m: fn(m, lod), name), "%s_LOD%d" % (name, lod)) for lod in (0, 1)]
+        else:
+            obs = [to_object(build(fn, name), name + "_LOD0")]
         if name == "Compass":
             n = to_object(build(made.needle, "Needle"), "Needle")
             n.location = bl(made.NEEDLE_PIVOT)
@@ -157,6 +164,10 @@ def export():
         kb = os.path.getsize(path) / 1024
         total += kb
         main = want[name + "_LOD0"]
+        if name in held.HELD:
+            pts = [o.matrix_world @ v.co for o in bpy.data.objects if o.name.endswith("LOD0") for v in o.data.vertices]
+            note = "LOD1 %d, Unity x %.3f..%.3f y %.3f..%.3f z %.3f..%.3f" % (want[name + "_LOD1"], -max(p.x for p in pts), -min(p.x for p in pts),
+                    min(p.z for p in pts), max(p.z for p in pts), -max(p.y for p in pts), -min(p.y for p in pts))
         print("MODEL %-20s tris %4d %s %5.0f kB size x %.3f y %.3f z %.3f %s" %
               (name, main, "  " if 200 <= main <= 900 else "!!", kb, size[0], size[2], size[1], note))
     print("TOTAL %d models %.0f kB" % (len(MODELS), total))
@@ -277,9 +288,8 @@ VIEW = {
     "map": (BACK, 0), "compass": ((0.1, 1.0, -0.45), 0), "pick": ((1.0, 0.12, 0.18), -40),
     "fish_minnow": ((0.0, 0.12, 1), 32), "fish_perch": ((0.0, 0.12, 1), 28), "fish_trout": ((0.0, 0.12, 1), 32), "fish_pike": ((0.0, 0.12, 1), 36),
     "fish_char": ((0.0, 0.12, 1), 32), "fish_eel": ((0.0, 0.12, 1), 25),
-    "axe": ((0.2, 0.2, 1), -35), "rod": ((0.1, 0.15, 1), 0), "lantern": ((0.35, 0.3, 1), 0), "basket": ((0.3, 0.6, 1), 0), "mug": ((0.35, 0.6, 1), 0),
+    "axe": ((1.0, 0.18, 0.3), -38), "rod": ((1.0, 0.25, 0.12), 38), "lantern": ((0.35, 0.3, 1), 0), "basket": ((0.3, 0.6, 1), 0), "mug": ((0.35, 0.6, 1), 0),
 }
-REF = {"axe": "Axe", "rod": "FishingRod", "lantern": "Lantern", "basket": "Basket", "mug": "Mug"}
 ICONS = [f.__name__ for f in nature.ITEMS[:16]] + [f.__name__ for f in nature.ITEMS[16:22]] + \
         [f.__name__ for f in made.FISH] + [f.__name__ for f in nature.ITEMS[22:]] + \
         [f.__name__ for f in made.ITEMS[:14]] + ["axe", "rod", "lantern", "basket", "mug", "pick", "map", "compass"] + \
@@ -287,21 +297,13 @@ ICONS = [f.__name__ for f in nature.ITEMS[:16]] + [f.__name__ for f in nature.IT
 
 
 def icon_objects(i):
-    if i in REF:
-        before = set(bpy.data.objects)
-        bpy.ops.import_scene.fbx(filepath=os.path.join(HERE, "ref", REF[i] + ".fbx"), colors_type="LINEAR")
-        obs = []
-        for o in list(set(bpy.data.objects) - before):
-            if o.type != "MESH" or ("_LOD" in o.name and "_LOD0" not in o.name):
-                bpy.data.objects.remove(o)
-                continue
-            for k, m in enumerate(o.data.materials):
-                o.data.materials[k] = material(m.name.split(".")[0], True)
-            obs.append(o)
-        return obs
     fns = {f.__name__: f for f in nature.ITEMS + made.ITEMS + made.FISH}
-    fns.update({"map": made.map_sheet, "compass": made.compass, "pick": made.pick})
-    obs = [to_object(build(fns[i], i), i, True)]
+    fns.update({"map": made.map_sheet, "compass": made.compass, "pick": made.pick, "axe": held.axe, "lantern": held.lantern,
+                "mug": held.mug, "basket": held.basket, "rod": lambda m: held.fishing_rod(m, 0, thick=2.4, short=0.3)})
+    kit.rng.seed(sum(map(ord, i)) * 7)
+    m = kit.Model(i)
+    fns[i](m)
+    obs = [to_object(m, i, True)]
     if i == "compass":
         n = to_object(build(made.needle, "Needle"), "Needle", True)
         n.location = bl(made.NEEDLE_PIVOT)
@@ -313,10 +315,10 @@ def icon_objects(i):
 def icons():
     sheet, missing = [], []
     for i in ICONS:
+        if ONLY and i not in ONLY:
+            continue
         clear()
-        for o in list(bpy.data.materials):
-            bpy.data.materials.remove(o)
-        sc = engine(24, 512, 512, True)
+        engine(16, 384, 384, True)
         sky((0.42, 0.47, 0.66), 0.85)
         obs = icon_objects(i)
         bpy.context.view_layer.update()
@@ -340,8 +342,8 @@ def icons():
         sun(right * 0.9 + up * 0.2 - towards * 0.45, 1.6, (0.45, 0.65, 1.0))
         raw = os.path.join(TMP, i + ".png")
         render(raw)
-        big = outline(pixels(raw), 11)
-        small = shrink(big, 4)
+        big = outline(pixels(raw), 8)
+        small = shrink(big, 3)
         save(small, os.path.join(OUT, "Icon" + camel(i) + ".png"))
         sheet.append((i, shrink(big, 2), small))
     print("ICONS", len(sheet), missing)
@@ -366,17 +368,8 @@ def sheets(sheet):
         save(a, path)
 
     bg = (0.23, 0.25, 0.33)
-    for p in range(3):
-        page([s[1] for s in sheet[p * 24:(p + 1) * 24]] if p < 2 else [s[1] for s in sheet[48:]], 6, 264, bg, os.path.join(OUT, "preview-big%d.png" % (p + 1)))
-    page([s[2] for s in sheet], 9, 136, bg, os.path.join(OUT, "preview-icons.png"))
-    page([shrink(np.pad(s[1], ((0, 0), (0, 0), (0, 0)))[:, :, :], 1) if False else small48(s[1]) for s in sheet], 11, 56, (0.78, 0.72, 0.58), os.path.join(OUT, "preview-icons48.png"))
-
-
-def small48(a):
-    """256 to 48 by area."""
-    h = a.shape[0]
-    up = np.repeat(np.repeat(a, 3, 0), 3, 1)  # 768 = 48 * 16
-    return shrink(up, h * 3 // 48)
+    for p in range(0, len(sheet), 24):
+        page([s[1] for s in sheet[p:p + 24]], 6, 200, bg, os.path.join(OUT, "preview-big%d.png" % (p // 24 + 1)))
 
 
 def table(silhouette):
@@ -428,7 +421,28 @@ def table(silhouette):
     render(os.path.join(OUT, "preview-%s.png" % ("silhouette" if silhouette else "near")))
 
 
+def held_view():
+    """The four tools as one holds them, from half a metre, at dusk."""
+    cells = []
+    for name, eye, look in (("FishingRod", (-0.36, 0.2, -0.36), (0.0, -0.02, 0.06)), ("Axe", (0.95, 0.55, 0.6), (0.0, 0.22, 0.02)),
+                            ("Lantern", (0.3, 0.0, 0.62), (0.0, -0.165, 0.0)), ("Mug", (0.1, 0.2, 0.34), (-0.05, -0.004, 0.0))):
+        clear()
+        engine(32, 640, 360, False)
+        sky((0.05, 0.09, 0.22), 1.1)
+        sun(bl((-0.6, 0.55, 0.35)), 3.2, (1.0, 0.55, 0.26), 8)
+        sun(bl((0.6, 0.4, 0.5)), 1.1, (0.35, 0.55, 1.0))
+        to_object(build(held.HELD[name], name), name)
+        camera(bl(eye), Vector(bl(look)) - Vector(bl(eye)), lens=42)
+        raw = os.path.join(TMP, name + "-held.png")
+        render(raw)
+        cells.append(pixels(raw))
+    save(np.vstack((np.hstack(cells[2:]), np.hstack(cells[:2]))), os.path.join(OUT, "preview-held.png"))
+
+
 export()
+if not ONLY or "held" in ONLY:
+    held_view()
 sheets(icons())
-table(False)
-table(True)
+if not ONLY:
+    table(False)
+    table(True)
