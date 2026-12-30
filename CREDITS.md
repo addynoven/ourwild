@@ -34,3 +34,13 @@ the foam lines, the net of light on the bottom, the rings on the water and the p
 Unity.
 
 Shadeland's licence: permission is hereby granted, free of charge, to any person obtaining a copy of that software to deal in it without restriction, provided that the copyright notice above and this permission notice are included in all copies or substantial portions of it. It is provided "as is", without warranty of any kind.
+
+## Fonts
+
+Small Latin subsets of two fonts, both under the SIL Open Font License 1.1 (the licence files lie beside them in
+`Assets/Wildbrush/Features/Studio/Resources/Fonts`), taken from [google/fonts](https://github.com/google/fonts):
+
+- **Fraunces** (Light), Copyright 2018 The Fraunces Project Authors
+  ([undercasetype/Fraunces](https://github.com/undercasetype/Fraunces)).
+- **Figtree** (Medium), Copyright 2022 The Figtree Project Authors
+  ([erikdkennedy/figtree](https://github.com/erikdkennedy/figtree)).
