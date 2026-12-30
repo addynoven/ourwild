@@ -37,6 +37,41 @@ namespace Wildbrush.World
         public static int Strength(byte cell) => cell & Strongest;
     }
 
+    /// <summary>The time of year. Summer is the look worlds always had.</summary>
+    public enum Season
+    {
+        Summer,
+        Autumn,
+        Winter,
+        Spring
+    }
+
+    /// <summary>What a name on the map belongs to. Saved as a number: add only at the end.</summary>
+    public enum PlaceKind
+    {
+        Land,
+        Sea,
+        Lake,
+        River,
+        Hill,
+        Cliff,
+        Wood,
+        Meadow,
+        Beach,
+        Cabin,
+        Lighthouse,
+        Pier
+    }
+
+    public struct PlaceName
+    {
+        public PlaceKind Kind;
+        public float X, Z;
+        public string Text;
+        /// <summary>Typed by the player.</summary>
+        public bool Own;
+    }
+
     public struct Cabin
     {
         public float X, Z, Yaw; // yaw in degrees
@@ -64,6 +99,10 @@ namespace Wildbrush.World
         public const int Layers = 4;
         public const float CliffHeight = 6f;
         public const int MostPainted = 16;
+        public const int MostNames = 64, LongestName = 32, LongestMadeFrom = 64;
+        public const int PlaceKinds = (int)PlaceKind.Pier + 1;
+        /// <summary><see cref="Seen"/> has this many squares each way, each <see cref="SeenCell"/> metres.</summary>
+        public const int SeenSize = 48, SeenCell = Size / SeenSize;
 
         /// <summary>Land raised or lowered, in sixteenths of a metre. The hills brush stops at
         /// <see cref="HillsTop"/>; the other brushes may go as far down as up.</summary>
@@ -84,6 +123,15 @@ namespace Wildbrush.World
         /// <summary>The time of day, 0 to 24, and whether the clock stands.</summary>
         public float Hour = DayClock.Start;
         public bool Stopped;
+        public Season Season;
+        public readonly List<PlaceName> Names = new List<PlaceName>();
+        /// <summary>The generator's code this world was made from; empty when it was not.</summary>
+        public string MadeFrom = "";
+        /// <summary>
+        /// Where the walker has been, one bit a square, row by row from -Half (bit i: byte i / 8, bit i % 8).
+        /// Like <see cref="Left"/> it is not part of the painting.
+        /// </summary>
+        public readonly byte[] Seen = new byte[SeenSize * SeenSize / 8];
 
         public WorldData(int seed)
         {
@@ -93,6 +141,23 @@ namespace Wildbrush.World
         }
 
         public static int Cell(int x, int z) => z * Size + x;
+
+        /// <summary>The walker stands here.</summary>
+        public void See(float x, float z)
+        {
+            int ix = (int)Math.Floor((x + Half) / SeenCell), iz = (int)Math.Floor((z + Half) / SeenCell);
+            if (ix < 0 || iz < 0 || ix >= SeenSize || iz >= SeenSize) return;
+            int bit = iz * SeenSize + ix;
+            Seen[bit >> 3] |= (byte)(1 << (bit & 7));
+        }
+
+        /// <summary>Has the walker been in this square of <see cref="Seen"/>?</summary>
+        public bool WasSeen(int ix, int iz)
+        {
+            if (ix < 0 || iz < 0 || ix >= SeenSize || iz >= SeenSize) return false;
+            int bit = iz * SeenSize + ix;
+            return (Seen[bit >> 3] & (1 << (bit & 7))) != 0;
+        }
 
         /// <summary>A layer at a point, blended between cells, 0 to 255.</summary>
         public float Sample(Layer layer, float x, float z)
@@ -187,6 +252,8 @@ namespace Wildbrush.World
             foreach (PaintLayer layer in Painted) Array.Clear(layer.Tiles, 0, layer.Tiles.Length);
             Cabins.Clear();
             Things.Clear();
+            Names.Clear();
+            MadeFrom = "";
             Coast.Dirty();
             CliffChanged();
         }
@@ -286,21 +353,41 @@ namespace Wildbrush.World
 
         public WorldData Clone()
         {
-            var copy = new WorldData(Seed);
-            for (int i = 0; i < Layers; i++) Array.Copy(Maps[i], copy.Maps[i], Maps[i].Length);
-            Array.Copy(Land, copy.Land, Land.Length);
-            foreach (PaintLayer layer in Painted) copy.Painted.Add(layer.Clone());
-            copy.Cabins.AddRange(Cabins);
-            copy.Things.AddRange(Things);
-            copy.Left = Left;
-            copy.Hour = Hour;
-            copy.Stopped = Stopped;
+            var copy = new WorldData(Seed) { Hour = Hour, Stopped = Stopped };
+            copy.CopyFrom(this);
             return copy;
+        }
+
+        /// <summary>Become that world, in this same object. The clock stays as it is.</summary>
+        public void CopyFrom(WorldData other)
+        {
+            if (other == this) return;
+            Seed = other.Seed;
+            for (int i = 0; i < Layers; i++) Array.Copy(other.Maps[i], Maps[i], Maps[i].Length);
+            Array.Copy(other.Land, Land, Land.Length);
+            Painted.Clear();
+            foreach (PaintLayer layer in other.Painted) Painted.Add(layer.Clone());
+            Cabins.Clear();
+            Cabins.AddRange(other.Cabins);
+            Things.Clear();
+            Things.AddRange(other.Things);
+            Names.Clear();
+            Names.AddRange(other.Names);
+            MadeFrom = other.MadeFrom;
+            Season = other.Season;
+            Array.Copy(other.Seen, Seen, Seen.Length);
+            Left = other.Left;
+            Coast.Dirty();
+            CliffChanged();
         }
 
         public bool SameAs(WorldData other)
         {
             if (Seed != other.Seed || Cabins.Count != other.Cabins.Count) return false;
+            if (Season != other.Season || MadeFrom != other.MadeFrom || Names.Count != other.Names.Count) return false;
+            for (int i = 0; i < Names.Count; i++)
+                if (!Names[i].Equals(other.Names[i]))
+                    return false;
             for (int i = 0; i < Cabins.Count; i++)
                 if (!Cabins[i].Equals(other.Cabins[i]))
                     return false;

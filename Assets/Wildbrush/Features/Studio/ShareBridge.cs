@@ -148,7 +148,7 @@ namespace Wildbrush.Studio
         private void Update()
         {
             Keyboard keys = Keyboard.current;
-            if (WebPage.InBrowser && studio != null && !taking && keys != null && keys.pKey.wasPressedThisFrame)
+            if (WebPage.InBrowser && studio != null && !studio.PageOpen && !taking && keys != null && keys.pKey.wasPressedThisFrame)
                 StartCoroutine(Photo());
         }
 

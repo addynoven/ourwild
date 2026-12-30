@@ -45,6 +45,8 @@ namespace Wildbrush.World
             public readonly Dictionary<int, byte[]> Before = new Dictionary<int, byte[]>(); // tile key: map, x, z
             public List<Cabin> Cabins;
             public List<Thing> Things;
+            /// <summary>The whole world as it was: a step that replaced everything.</summary>
+            public WorldData Whole;
         }
 
         public readonly WorldData World;
@@ -63,6 +65,23 @@ namespace Wildbrush.World
         public bool Stroking => open != null;
         public bool CanUndo => done.Count > 0;
         public bool CanRedo => undone.Count > 0;
+        /// <summary>Did the last undo, redo or <see cref="Replace"/> change the whole world? Then all is to be shown anew.</summary>
+        public bool WasWhole { get; private set; }
+
+        /// <summary>Make the world into that one (the generator), as one step that undo takes back.</summary>
+        public Area Replace(WorldData next)
+        {
+            End();
+            var step = new Step { Whole = World.Clone() };
+            World.CopyFrom(next);
+            done.AddLast(step);
+            if (done.Count > HistoryLimit) done.RemoveFirst();
+            undone.Clear();
+            WasWhole = true;
+            return Everywhere;
+        }
+
+        private static Area Everywhere => new Area { MinX = -WorldData.Half, MinZ = -WorldData.Half, MaxX = WorldData.Half, MaxZ = WorldData.Half };
 
         /// <summary>The turn the player has given the next thing placed, in degrees.</summary>
         public float Turn;
@@ -117,6 +136,7 @@ namespace Wildbrush.World
         public Area Undo()
         {
             End();
+            WasWhole = false;
             if (done.Count == 0) return new Area();
             Step step = done.Last.Value;
             done.RemoveLast();
@@ -127,6 +147,7 @@ namespace Wildbrush.World
         public Area Redo()
         {
             End();
+            WasWhole = false;
             if (undone.Count == 0) return new Area();
             Step step = undone.Pop();
             done.AddLast(step);
@@ -135,6 +156,14 @@ namespace Wildbrush.World
 
         private Area Swap(Step step)
         {
+            if (step.Whole != null)
+            {
+                WorldData now = World.Clone();
+                World.CopyFrom(step.Whole);
+                step.Whole = now;
+                WasWhole = true;
+                return Everywhere;
+            }
             var area = new Area();
             foreach (int key in new List<int>(step.Before.Keys))
             {

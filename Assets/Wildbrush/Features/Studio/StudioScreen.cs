@@ -96,6 +96,8 @@ namespace Wildbrush.Studio
             creatures = new WildlifeView(kit, World, Herd);
             creatures.Show(false);
             sea = new SeaLifeView(kit);
+            ShowSeason();
+            MuteKeyFollows();
             Spray.Struck += Struck;
             Frame();
             View.Finish(Orbit.Target, view, false);
@@ -243,13 +245,21 @@ namespace Wildbrush.Studio
 
         private void Update()
         {
-            WebPage.Walking(Walker != null && !climbing);
             Keyboard keys = Keyboard.current;
             Mouse mouse = Mouse.current;
-            if (keys != null && keys.hKey.wasPressedThisFrame) help = !help;
-            if (Visiting && keys != null && keys.kKey.wasPressedThisFrame) WebPage.Keep();
-            Time_(keys);
-            if (Moving) Travel(keys);
+            // A page takes the keys and the pointer, and the world holds still behind it.
+            bool paged = RunPage(keys, mouse);
+            // To the browser nobody walks while a page is up: its "click to go on" would lie over it.
+            WebPage.Walking(Walker != null && !climbing && !PageOpen);
+            if (!paged)
+            {
+                if (keys != null && keys.hKey.wasPressedThisFrame) help = !help;
+                if (Visiting && keys != null && keys.kKey.wasPressedThisFrame) WebPage.Keep();
+                Time_(keys);
+            }
+            GlideSeason();
+            if (paged) { }
+            else if (Moving) Travel(keys);
             else if (sleeping >= 0f) Sleep();
             else if (Walker != null) Walk(keys, mouse);
             else Paint(keys, mouse);
@@ -297,7 +307,11 @@ namespace Wildbrush.Studio
             sounds.Wave(from, strength, low ? Walker.Position : Orbit.Target, low ? Walker.Yaw : Orbit.Yaw);
         }
 
-        private void OnDestroy() => Spray.Struck -= Struck;
+        private void OnDestroy()
+        {
+            Spray.Struck -= Struck;
+            ShutPage();
+        }
 
         /// <summary>Rings where the walker wades, the boat and its oars dip, and ducks paddle.</summary>
         private void Ripples()
@@ -374,8 +388,8 @@ namespace Wildbrush.Studio
             if (ShapingKeys(keys)) return;
             if (keys.ctrlKey.isPressed)
             {
-                if (keys.zKey.wasPressedThisFrame) Changed(brush.Undo());
-                if (keys.yKey.wasPressedThisFrame) Changed(brush.Redo());
+                if (keys.zKey.wasPressedThisFrame) Undo();
+                if (keys.yKey.wasPressedThisFrame) Redo();
                 return;
             }
             // The number keys follow the toolbar from the left; the last tool, erase, is E.
@@ -418,6 +432,7 @@ namespace Wildbrush.Studio
             if (wheel != 0f) Orbit.Zoom(Mathf.Sign(wheel));
             if (Moving) return;
 
+            if (ButtonsTake(mouse, at)) return;
             if (PanelTakes(mouse, at)) return;
             bool onBar = toolbar.Over(at, out Tool picked);
             if (!onBar && OnLand(at, out Vector3 point)) aim = point;
@@ -573,6 +588,7 @@ namespace Wildbrush.Studio
             view.fieldOfView = WalkField * Walker.Zoom;
             // Up in the air the fog draws back, so the forest below is still there.
             Vector3 at = Walker.Position;
+            World.See(at.x, at.z);
             float height = at.y - Mathf.Max(World.Height(at.x, at.z), WorldData.WaterLevel);
             Atmosphere.Fog(Mathf.SmoothStep(0f, .8f, (height - 3f) / 30f), 90f);
             if (Time.frameCount % 30 == 0) View.Light(Walker.Position);
@@ -638,6 +654,8 @@ namespace Wildbrush.Studio
 
         private void OnGUI()
         {
+            if (DrawPage()) return;
+            DrawButtons();
             if (Walker == null && !Moving) toolbar.Draw(Tool);
             ShapingReadout();
             if (Veil > 0f)
@@ -667,9 +685,9 @@ namespace Wildbrush.Studio
             if (text == null || text.fontSize != size)
                 text = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = size };
             string line = Walker != null
-                ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  " + (Visiting ? VisitHelp : "Tab paints  ·  ") + "T time (hold stops)  ·  M mute, - = volume" + PhotoHelp + "  ·  H hide"
+                ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  " + (Visiting ? VisitHelp : "Tab paints  ·  ") + "T time (hold stops)  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide"
                 : "drag paints  ·  [ ] size  ·  , . strength  ·  ; ' cliff height  ·  V kind  ·  right-drag turns  ·  wheel zooms  ·  Q turns a thing  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  "
-                    + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  M mute, - = volume" + PhotoHelp + "  ·  H hide";
+                    + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide";
             var at = new Rect(0, Walker != null ? Screen.height - size * 2.4f : size * .6f, Screen.width, size * 2f);
             text.normal.textColor = new Color(.08f, .05f, .12f, .55f);
             GUI.Label(new Rect(at.x + 1, at.y + 1, at.width, at.height), line, text);

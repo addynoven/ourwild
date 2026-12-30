@@ -12,8 +12,8 @@ namespace Wildbrush.World
         private const int Magic = 0x57494c44; // "WILD"
         // 2 added where the walker left, 3 the time of day, 4 brushes as recipes, kept tile by tile,
         // 5 the sea, cliffs and placed things, 6 land in sixteenths up and down, painted ground, more
-        // kinds of things, each with a size and a seed
-        private const int Version = 6;
+        // kinds of things, each with a size and a seed, 7 the season, names, the generator's code, where one has been
+        private const int Version = 7;
         private const int MostThings = Things.Most;
         private const int LongestRecipe = BrushFile.LongestText * 4; // bytes
         private const int MostCabins = 4096;
@@ -70,6 +70,7 @@ namespace Wildbrush.World
                     to.Write(t.Seed);
                 }
                 to.Write(world.Left.HasValue ? world.Left.Value.Boat : 0);
+                WriteAbout(to, world);
             }
             // Only a whole file replaces the old one.
             // Not File.Replace: the browser's file system does not have it.
@@ -130,6 +131,7 @@ namespace Wildbrush.World
                         world.Stopped = from.ReadBoolean();
                     }
                     if (version >= 5) ReadThings(from, world, version, path);
+                    if (version >= 7) ReadAbout(from, world, path);
                     return world;
                 }
                 // Mono reports a broken or cut off stream as a plain IOException.
@@ -205,10 +207,71 @@ namespace Wildbrush.World
             to.Write(bytes);
         }
 
-        private static string ReadText(BinaryReader from, string path)
+        /// <summary>
+        /// The season, the names, the generator's code and where one has been. What is out of bounds is
+        /// brought inside, so that a saved file can always be opened again.
+        /// </summary>
+        private static void WriteAbout(BinaryWriter to, WorldData world)
+        {
+            to.Write((byte)((uint)world.Season <= (uint)Season.Spring ? world.Season : Season.Summer));
+            int names = Math.Min(world.Names.Count, WorldData.MostNames);
+            to.Write(names);
+            float Inside(float v) => float.IsNaN(v) ? 0f : Math.Max(-WorldData.Half, Math.Min(WorldData.Half, v));
+            for (int i = 0; i < names; i++)
+            {
+                PlaceName name = world.Names[i];
+                to.Write((byte)((uint)name.Kind < WorldData.PlaceKinds ? name.Kind : PlaceKind.Land));
+                to.Write(Inside(name.X));
+                to.Write(Inside(name.Z));
+                WriteText(to, Cut(name.Text, WorldData.LongestName));
+                to.Write(name.Own);
+            }
+            WriteText(to, Cut(world.MadeFrom, WorldData.LongestMadeFrom));
+            to.Write(world.Seen);
+        }
+
+        private static void ReadAbout(BinaryReader from, WorldData world, string path)
+        {
+            int season = from.ReadByte();
+            if (season > (int)Season.Spring) throw new InvalidDataException("Unknown season: " + path);
+            world.Season = (Season)season;
+            int names = from.ReadInt32();
+            if (names < 0 || names > WorldData.MostNames) throw new InvalidDataException("Bad name count: " + path);
+            for (int i = 0; i < names; i++)
+            {
+                int kind = from.ReadByte();
+                if (kind >= WorldData.PlaceKinds) throw new InvalidDataException("Unknown place: " + path);
+                var name = new PlaceName { Kind = (PlaceKind)kind, X = from.ReadSingle(), Z = from.ReadSingle() };
+                if (!(Math.Abs(name.X) <= WorldData.Half && Math.Abs(name.Z) <= WorldData.Half))
+                    throw new InvalidDataException("A name is out of the world: " + path);
+                name.Text = ReadShort(from, WorldData.LongestName, path);
+                name.Own = from.ReadBoolean();
+                world.Names.Add(name);
+            }
+            world.MadeFrom = ReadShort(from, WorldData.LongestMadeFrom, path);
+            Bytes(from, world.Seen.Length, path).CopyTo(world.Seen, 0);
+        }
+
+        /// <summary>At most so many characters, never half of a pair.</summary>
+        private static string Cut(string text, int most)
+        {
+            if (text == null) return "";
+            if (text.Length <= most) return text;
+            return text.Substring(0, char.IsHighSurrogate(text[most - 1]) ? most - 1 : most);
+        }
+
+        private static string ReadShort(BinaryReader from, int most, string path)
+        {
+            // No character takes more than three bytes.
+            string text = ReadText(from, path, most * 3);
+            if (text.Length > most) throw new InvalidDataException("A text is too long: " + path);
+            return text;
+        }
+
+        private static string ReadText(BinaryReader from, string path, int longest = LongestRecipe)
         {
             int length = from.ReadInt32();
-            if (length < 0 || length > LongestRecipe) throw new InvalidDataException("Bad text length: " + path);
+            if (length < 0 || length > longest) throw new InvalidDataException("Bad text length: " + path);
             return Encoding.UTF8.GetString(Bytes(from, length, path));
         }
 
