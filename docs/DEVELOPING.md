@@ -39,6 +39,12 @@ read by `BrushFile.Read`, which names each mistake. `BrushFile.Write` shows one 
 `Tests/EditMode/FrozenWorldTests.cs` holds sample worlds from before the recipes: every height, plant and rock
 must stay where it was.
 
+The brush maker (B) writes the same recipes. Three things in them are optional, and a recipe without them is
+written byte for byte as before: `after` (the name of the first brush a remix came from), `tint` on a growth
+(none, snow, gold, rust, rose, lavender, sky, moss, char; not on grass) and the pine `looks` 10 and 11 (birches).
+An older build of the game keeps such a layer but does not draw it. The page's fonts are
+`Resources.Load<Font>("Fonts/Fraunces-Light")` and `"Fonts/Figtree-Medium"`.
+
 ## The sea, cliffs and placed things
 
 Sea and cliff are two more painted maps (`Layer.Sea`, `Layer.Cliff`). `Features/World/Coast.cs` works out how far
@@ -70,6 +76,7 @@ The player takes these arguments:
 - `-world file`: use another save file.
 - `-bay`: visit Lighthouse Bay.
 - `-seastills folder`: scripted pictures, checks and frame rate of a painted coast (with `-bay`, of the bay).
+- `-pages folder`: scripted pictures of the brush maker page and of our twelve brushes on the same land; silent.
 - `-time 21.5`: start with the clock standing at this hour.
 - `-stills folder`: scripted pictures of a sample world, and frame rates.
 - `-film out.mp4`: records the game film with its sound (needs `/usr/bin/ffmpeg`), in its own world.

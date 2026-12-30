@@ -158,7 +158,7 @@ namespace Wildbrush.Tests
         [Test]
         public void APaintedWorldHasTheBrushsColour()
         {
-            if (!BrushColors.ScatterPaints) Assert.Ignore("Scatter does not lay the tints yet: docs/requests/brush-scatter.patch");
+            if (!BrushColors.ScatterPaints) Assert.Ignore("Scatter does not lay the tints.");
             var draft = new BrushDraft();
             draft.Picks.Add(new Pick(Subject.Flowers, 2, BrushTint.Lavender));
             var plants = new List<Plant>();

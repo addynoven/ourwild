@@ -136,6 +136,18 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void TheWalkerSeesAboutTwentyFourMetresRound()
+        {
+            var world = new WorldData(1);
+            world.See(0f, 0f);
+            Assert.IsTrue(world.WasSeen(26, 24)); // its middle is 20 m east
+            Assert.IsFalse(world.WasSeen(27, 24)); // 28 m
+            Assert.IsFalse(world.WasSeen(26, 26)); // the corner, 28 m
+            world.See(-192f, -192f);
+            Assert.IsTrue(world.WasSeen(0, 0));
+        }
+
+        [Test]
         public void OneUndoTakesAWholeNewWorldBack()
         {
             var world = Sample();

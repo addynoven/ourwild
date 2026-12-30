@@ -1,6 +1,7 @@
 // Wildbrush's sharing server: worlds in KV, what is known about them in D1. No accounts, no cookies,
 // no addresses stored.
 import { BadWorld, check } from "./world";
+import { brushes } from "./brush";
 import { cleanName, hmac, ID_SHAPE, newId, sha256 } from "./text";
 
 export interface Env {
@@ -220,6 +221,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     await count(env, id);
     return new Response(null, { status: 204 });
   }
+  if (kind === "brushes") return brushes(request, env, [id, action]);
   if (kind === "worlds") {
     if (!id && method === "POST") return create(request, env, url.searchParams);
     if (id && !action && method === "GET") return describe(request, env, id);

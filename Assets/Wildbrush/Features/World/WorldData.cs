@@ -142,13 +142,22 @@ namespace Wildbrush.World
 
         public static int Cell(int x, int z) => z * Size + x;
 
-        /// <summary>The walker stands here.</summary>
+        /// <summary>How far round the walker counts as seen, in metres.</summary>
+        public const float SeenAround = 24f;
+
+        /// <summary>The walker stands here: every square whose middle is near enough is seen, and the one underfoot.</summary>
         public void See(float x, float z)
         {
-            int ix = (int)Math.Floor((x + Half) / SeenCell), iz = (int)Math.Floor((z + Half) / SeenCell);
-            if (ix < 0 || iz < 0 || ix >= SeenSize || iz >= SeenSize) return;
-            int bit = iz * SeenSize + ix;
-            Seen[bit >> 3] |= (byte)(1 << (bit & 7));
+            int Square(float v) => (int)Math.Floor((v + Half) / SeenCell);
+            for (int iz = Square(z - SeenAround); iz <= Square(z + SeenAround); iz++)
+            for (int ix = Square(x - SeenAround); ix <= Square(x + SeenAround); ix++)
+            {
+                if (ix < 0 || iz < 0 || ix >= SeenSize || iz >= SeenSize) continue;
+                float dx = (ix + .5f) * SeenCell - Half - x, dz = (iz + .5f) * SeenCell - Half - z;
+                if (dx * dx + dz * dz > SeenAround * SeenAround && (ix != Square(x) || iz != Square(z))) continue;
+                int bit = iz * SeenSize + ix;
+                Seen[bit >> 3] |= (byte)(1 << (bit & 7));
+            }
         }
 
         /// <summary>Has the walker been in this square of <see cref="Seen"/>?</summary>

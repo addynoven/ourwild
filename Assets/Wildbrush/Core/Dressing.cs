@@ -21,6 +21,8 @@ namespace Wildbrush.Core
         public float X, Y, Z, Width, Height, Yaw, R, G, B;
         /// <summary>Stable name of this plant, so that a plant already there does not grow in twice.</summary>
         public long Id;
+        /// <summary>A brush gave it a colour, which may be brighter than painted: R, G and B go past 1.</summary>
+        public bool Tinted;
 
         public static Plant At(PlantKind kind, int look, float x, float y, float z, float width, float height) =>
             new Plant { Kind = kind, Look = look, X = x, Y = y, Z = z, Width = width, Height = height, R = 1, G = 1, B = 1 };

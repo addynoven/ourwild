@@ -18,6 +18,7 @@ namespace Wildbrush.Studio
         public readonly Font Serif, Sans;
         public readonly Texture2D Paper, Stroke, Ring, Window, Blot;
         private readonly Dictionary<Subject, Texture2D> things = new Dictionary<Subject, Texture2D>();
+        private readonly Dictionary<(Subject, BrushTint), Texture2D> tinted = new Dictionary<(Subject, BrushTint), Texture2D>();
         private readonly List<Texture2D> made = new List<Texture2D>();
 
         public PageArt()
@@ -38,6 +39,7 @@ namespace Wildbrush.Studio
             foreach (Texture2D texture in made) UnityEngine.Object.Destroy(texture);
             made.Clear();
             things.Clear();
+            tinted.Clear();
         }
 
         /// <summary>A subject as the game paints it.</summary>
@@ -45,6 +47,28 @@ namespace Wildbrush.Studio
         {
             if (!things.TryGetValue(subject, out Texture2D picture)) things[subject] = picture = Keep(Paint(subject));
             return picture;
+        }
+
+        /// <summary>A subject in a brush's colour. Grass keeps its own.</summary>
+        public Texture2D Picture(Subject subject, BrushTint tint)
+        {
+            if (tint == BrushTint.None || !BrushDraft.Colours(subject)) return Picture(subject);
+            if (tinted.TryGetValue((subject, tint), out Texture2D had)) return had;
+            float r, g, b;
+            if (subject == Subject.Stones || subject == Subject.Boulders) BrushColors.OfStone(tint, out r, out g, out b);
+            else BrushColors.Of(tint, out r, out g, out b);
+            Texture2D plain = Picture(subject);
+            Color32[] pixels = plain.GetPixels32();
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                Color32 c = pixels[i];
+                pixels[i] = new Color32((byte)Mathf.Min(255f, c.r * r), (byte)Mathf.Min(255f, c.g * g),
+                    (byte)Mathf.Min(255f, c.b * b), c.a);
+            }
+            var texture = new Texture2D(plain.width, plain.height, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            texture.SetPixels32(pixels);
+            texture.Apply(false);
+            return tinted[(subject, tint)] = Keep(texture);
         }
 
         /// <summary>The colour a swatch shows; what grows is multiplied, so this is how it comes out on pale petals.</summary>

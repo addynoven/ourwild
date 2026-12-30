@@ -17,7 +17,7 @@ before(async () => {
   state = mkdtempSync(join(tmpdir(), "wildbrush-brushes-"));
   execFileSync(wrangler, ["d1", "execute", "DB", "--local", "--persist-to", state, "--file", "schema.sql"],
     { cwd: root, stdio: "ignore" });
-  server = spawn(wrangler, ["dev", "test/brush-entry.ts", "--local", "--port", String(PORT), "--inspector-port", "9298",
+  server = spawn(wrangler, ["dev", "src/index.ts", "--local", "--port", String(PORT), "--inspector-port", "9298",
     "--persist-to", state, "--var", "HASH_SECRET:only-for-tests", "--var", "DAILY_SHARES:4"], { cwd: root, detached: true });
   server.stdout.on("data", (d) => (log += d));
   server.stderr.on("data", (d) => (log += d));

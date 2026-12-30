@@ -60,6 +60,22 @@ namespace Wildbrush.Studio
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Fill() => StudioPages.BrushMaker = () => new BrushMakerPage();
 
+        /// <summary>Another place for the player's brushes: scripted pictures never touch the real ones.</summary>
+        internal static string Folder;
+
+        /// <summary>For scripted pictures: this brush on the page, or picked in the list.</summary>
+        internal void Show(BrushRecipe recipe, bool list)
+        {
+            if (list)
+            {
+                leaf = Leaf.Brushes;
+                picked = recipe;
+                return;
+            }
+            Edit(recipe, false);
+            editing = null;
+        }
+
         public bool Typing => typing;
 
         public void Open(StudioScreen screen)
@@ -67,7 +83,7 @@ namespace Wildbrush.Studio
             studio = screen;
             art = new PageArt();
             patch = new BrushPatch();
-            mine = new MyBrushes(Path.Combine(Application.persistentDataPath, "brushes"));
+            mine = new MyBrushes(Folder ?? Path.Combine(Application.persistentDataPath, "brushes"));
             own = mine.All();
             arrived = BrushShare.TakeArrival();
             leaf = arrived != null ? Leaf.Arrived : Leaf.Make;
@@ -284,6 +300,18 @@ namespace Wildbrush.Studio
             GUI.Label(At(x, y, 600, size * 1.5f), words, style);
         }
 
+        /// <summary>Words wrapped in a column, smaller if one of them alone is too wide. Returns where they end.</summary>
+        private float Column(float x, float y, float wide, string words, int size, bool heading, Color colour)
+        {
+            foreach (string word in words.Split(' '))
+                while (size > 12 && Wide(word, size, heading) > wide) size--;
+            var style = new GUIStyle(heading ? serif : sans) { wordWrap = true, fontSize = Mathf.RoundToInt(size * scale) };
+            style.normal.textColor = style.hover.textColor = colour;
+            float tall = style.CalcHeight(new GUIContent(words), wide * scale) / scale;
+            GUI.Label(At(x, y, wide, tall), words, style);
+            return y + tall;
+        }
+
         /// <summary>Words that can be pressed; the chosen one lies on a brush stroke. Returns their width.</summary>
         private float Word(float x, float y, string words, int size, bool heading, bool chosen, Action press,
             Color? colour = null)
@@ -318,13 +346,8 @@ namespace Wildbrush.Studio
                 Subject subject = Subjects[i];
                 float x = 40 + i % 3 * 128, y = 170 + i / 3 * 140;
                 int at = draft.Picks.FindIndex(p => p.Subject == subject);
-                Color colour = Color.white;
-                if (at >= 0 && draft.Picks[at].Tint != BrushTint.None)
-                {
-                    BrushColors.Of(draft.Picks[at].Tint, out float r, out float g, out float b);
-                    colour = new Color(r, g, b, 1f);
-                }
-                Image(art.Picture(subject), x + 10, y + 2, 92, 98, colour, ScaleMode.ScaleToFit);
+                BrushTint tint = at >= 0 ? draft.Picks[at].Tint : BrushTint.None;
+                Image(art.Picture(subject, tint), x + 10, y + 2, 92, 98, null, ScaleMode.ScaleToFit);
                 if (at >= 0) Image(art.Ring, x + 2, y - 4, 108, 108);
                 Text(x + 56 - Wide(BrushDraft.Words(subject), 18, false) / 2, y + 104, BrushDraft.Words(subject), 18, false,
                     PageArt.Ink);
@@ -477,8 +500,7 @@ namespace Wildbrush.Studio
             BrushDraft inside = BrushDraft.From(recipe);
             for (int i = inside.Picks.Count - 1; i >= 0; i--)
             {
-                BrushColors.Of(inside.Picks[i].Tint, out float r, out float g, out float b);
-                Image(art.Picture(inside.Picks[i].Subject), x + 8 + i * 34, y + 6 + i % 2 * 6, 62, 58, new Color(r, g, b, 1f),
+                Image(art.Picture(inside.Picks[i].Subject, inside.Picks[i].Tint), x + 8 + i * 34, y + 6 + i % 2 * 6, 62, 58, null,
                     ScaleMode.ScaleToFit);
             }
             string name = recipe.Name.Length > 18 ? recipe.Name.Substring(0, 17) + "\u2026" : recipe.Name;
@@ -514,8 +536,8 @@ namespace Wildbrush.Studio
             BrushRecipe recipe = picked;
             bool yours = own.Exists(r => r.Id == recipe.Id);
             Living(640, 40, recipe);
-            Text(1290, 110, recipe.Name, 30, true, PageArt.Ink);
-            if (recipe.After.Length > 0) Text(1290, 154, "after " + recipe.After, 18, false, PageArt.Faint);
+            float under = Column(1290, 60, 240, recipe.Name, 30, true, PageArt.Ink);
+            if (recipe.After.Length > 0) Column(1290, under + 4, 240, "after " + recipe.After, 16, false, PageArt.Faint);
             Word(1300, 210, "Paint with it", 28, true, true, () => Paint(recipe));
             if (yours) Word(1290, 280, "Edit", 26, true, false, () => Edit(recipe, false));
             else Word(1290, 280, "Remix", 26, true, false, () => Edit(recipe, true));
@@ -537,10 +559,10 @@ namespace Wildbrush.Studio
         {
             BrushRecipe recipe = arrived;
             Text(80, 130, "A brush for you", 24, false, PageArt.Brown);
-            Text(80, 170, recipe.Name, 44, true, PageArt.Ink);
+            float named = Column(80, 170, 490, recipe.Name, 44, true, PageArt.Ink);
             string by = recipe.Maker.Length > 0 ? "by " + recipe.Maker : "";
             if (recipe.After.Length > 0) by += (by.Length > 0 ? "  \u00b7  " : "") + "after " + recipe.After;
-            Text(80, 236, by, 20, false, PageArt.Faint);
+            Column(80, named + 2, 490, by, 18, false, PageArt.Faint);
             Living(600, 100, recipe);
             Word(92, 330, "Keep it", 34, true, true, () =>
             {

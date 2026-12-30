@@ -12,7 +12,10 @@ namespace Wildbrush.Scenery
     public sealed class CardMesh
     {
         private readonly List<Vector3> feet = new List<Vector3>();
-        private readonly List<Color32> colors = new List<Color32>();
+        private readonly List<Color> colors = new List<Color>();
+        private readonly List<Color32> bytes = new List<Color32>();
+        // A tinted card may be brighter than 1, which a colour of bytes cannot say.
+        private bool bright;
         private readonly List<Vector2> uvs = new List<Vector2>();
         private readonly List<Vector2> offsets = new List<Vector2>();
         private readonly List<Vector4> data = new List<Vector4>();
@@ -25,6 +28,7 @@ namespace Wildbrush.Scenery
         {
             feet.Clear();
             colors.Clear();
+            bright = false;
             uvs.Clear();
             offsets.Clear();
             data.Clear();
@@ -55,7 +59,7 @@ namespace Wildbrush.Scenery
         {
             var foot = new Vector3(p.X, p.Y, p.Z);
             float half = width * .5f, u = mirrored ? 1 : 0;
-            Color color = new Color(p.R, p.G, p.B);
+            Color color = Of(p);
             Vertex(foot, color, new Vector2(u, 0), new Vector2(-half, low), info);
             Vertex(foot, color, new Vector2(u, 1), new Vector2(-half, high), info);
             Vertex(foot, color, new Vector2(1 - u, 1), new Vector2(half, high), info);
@@ -66,7 +70,7 @@ namespace Wildbrush.Scenery
         private void Ring(in Plant p, float up, float half, Vector4 info)
         {
             var centre = new Vector3(p.X, p.Y + up, p.Z);
-            Color color = new Color(p.R, p.G, p.B);
+            Color color = Of(p);
             Vertex(centre, color, new Vector2(0, 0), new Vector2(-half, -half), info);
             Vertex(centre, color, new Vector2(0, 1), new Vector2(-half, half), info);
             Vertex(centre, color, new Vector2(1, 1), new Vector2(half, half), info);
@@ -81,6 +85,14 @@ namespace Wildbrush.Scenery
                 indices.Add(n + 4);
             }
             Grow(centre, half * 2, n);
+        }
+
+        // Cards without a tint keep the bytes they always had.
+        private Color Of(in Plant p)
+        {
+            if (!p.Tinted) return (Color32)new Color(p.R, p.G, p.B);
+            bright = true;
+            return new Color(p.R, p.G, p.B);
         }
 
         private void Vertex(Vector3 foot, Color color, Vector2 uv, Vector2 offset, Vector4 info)
@@ -116,7 +128,13 @@ namespace Wildbrush.Scenery
             mesh.Clear();
             mesh.indexFormat = IndexFormat.UInt32;
             mesh.SetVertices(feet);
-            mesh.SetColors(colors);
+            if (bright) mesh.SetColors(colors);
+            else
+            {
+                bytes.Clear();
+                foreach (Color color in colors) bytes.Add(color);
+                mesh.SetColors(bytes);
+            }
             mesh.SetUVs(0, uvs);
             mesh.SetUVs(1, offsets);
             mesh.SetUVs(2, data);

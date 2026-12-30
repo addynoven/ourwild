@@ -11,6 +11,10 @@ the reports and the daily counters are in D1. No accounts, no cookies, no reques
 | `PUT /api/worlds/:id` | update, with `Authorization: Bearer <key>` |
 | `DELETE /api/worlds/:id` | delete, with the key |
 | `POST /api/worlds/:id/report` | report; 3 places hide the world |
+| `POST /api/brushes` | share a brush: body is the recipe (JSON); answers `id`, `key` |
+| `GET /api/brushes/:id` | the recipe |
+| `DELETE /api/brushes/:id` | delete, with the key |
+| `POST /api/brushes/:id/report` | report; 3 places hide the brush |
 | `POST /api/count/opened\|stepped\|visited` | the daily counters (`shared` is counted by itself) |
 
 Errors are `{"error": code}`: `unknown`, `hidden`, `wrong-key`, `broken`, `newer`, `too-big`,
@@ -85,6 +89,9 @@ of the server only `npm install` and `npx wrangler deploy` are needed (steps 3 t
 `ALLOWED_ORIGINS` in `wrangler.jsonc` is `https://addynoven.github.io`; localhost is always allowed.
 
 ## The owner's command
+
+`admin.mjs` knows worlds only. A brush is removed with
+`npx wrangler kv key delete --binding WORLDS brush:<id> --remote`.
 
 ```sh
 npm run admin -- list              # all worlds, most reported first
