@@ -53,12 +53,12 @@ Shader "Wildbrush/SeasonPrints"
                 if (wet < .5) fade *= SeasonAt(i.w.xz).y;
                 // Pushed-up snow just outside, on the side away from the sun.
                 float rim = smoothstep(.34, .10, d) * (1. - inside) * (1. - wet);
-                float3 hollow = lerp(float3(.34, .42, .62), float3(.36, .27, .29), wet);
+                float3 hollow = lerp(float3(.33, .39, .55), float3(.36, .27, .29), wet);
                 // The wall the sun reaches is paler.
                 float lit = saturate(.5 - dot(i.uv, normalize(i.sun + 1e-4)) * .5);
                 hollow = lerp(hollow, lerp(float3(.62, .68, .80), float3(.55, .43, .40), wet), lit * .55);
                 float3 c = lerp(float3(1., .96, .92), hollow, inside / max(inside + rim, 1e-4));
-                float a = max(inside * lerp(.84, .62, wet), rim * .40) * fade;
+                float a = max(inside * lerp(.78, .62, wet), rim * .40) * fade;
                 clip(a - .01);
                 return float4(Fogged(Foreground(c, i.w), i.w), a);
             }
