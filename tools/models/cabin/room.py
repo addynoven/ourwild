@@ -1,7 +1,7 @@
 """CabinRoom (furniture, stairs, lamps) and the plan the game builds its walking rules from."""
 import math
 from geo import Model, rng, shade, add
-from shell import (F, LOFT, DECK_Y, DECK_STEPS, LIGHT, BEAM, METAL, FRAME, DOOR, DOOR_HINGE, ceil_y)
+from shell import (DOOR_BENCH, WOOD_PILE, OPENINGS, PLUG_NAMES, F, LOFT, DECK_Y, DECK_STEPS, LIGHT, BEAM, METAL, FRAME, DOOR, DOOR_HINGE, ceil_y)
 
 BLUE = (0.028, 0.060, 0.135)
 BLUE_D = (0.015, 0.028, 0.070)
@@ -180,7 +180,7 @@ def stove(m, fine, bev):
     for row, count in enumerate((6, 5, 6, 4, 3)):
         for i in range(count):
             r = rng.uniform(0.052, 0.068)
-            z = 0.24 + i * 0.118 + (row % 2) * 0.05 + rng.uniform(-0.008, 0.008)
+            z = 1.86 + i * 0.118 + (row % 2) * 0.05 + rng.uniform(-0.008, 0.008)
             y = F + 0.065 + row * 0.108
             x1 = -3.42 + rng.uniform(-0.05, 0.03)
             sides = 6 if fine else 4
@@ -386,7 +386,7 @@ def entrance(m, fine, bev):
 
 def corners(m, fine, bev):
     n = 9 if fine else 6
-    for name, x, z, r, leaves, reach, height in (("plant_window", -3.42, 2.42, 0.16, 22, 0.34, 0.85), ("plant_bay", -2.55, -2.52, 0.14, 16, 0.30, 0.60)):
+    for name, x, z, r, leaves, reach, height in (("plant_window", -2.90, 2.48, 0.16, 22, 0.34, 0.85), ("plant_bay", -2.55, -2.52, 0.14, 16, 0.30, 0.60)):
         plant(m, x, F, z, r, leaves, reach, height, fine)
         block(name, [x - 0.2, x + 0.2, F, F + 1.1, z - 0.2, z + 0.2])
     # floor lamp by the sofa
@@ -400,9 +400,9 @@ def corners(m, fine, bev):
     lamp("floor_lamp", (lx, F + 1.27, lz), (lx, F + 1.0, lz))
     hanging(m, -0.95, 1.45, ceil_y(-0.95), F + 2.05, 0.23, "table_lamp", (3.77, F + 1.28, 1.42), fine)
     # pictures: own little drawings
-    picture(m, lambda u, v, d: (-1.55 + u, F + 1.50 + v, -2.80 + d), 0.80, 0.55, "lake")
+    picture(m, lambda u, v, d: (0.20 + u, F + 1.50 + v, -2.80 + d), 0.80, 0.55, "lake")
     picture(m, lambda u, v, d: (-0.55 + u, F + 1.38 + v + u * 0.04, -2.80 + d), 0.34, 0.46, "pine")
-    picture(m, lambda u, v, d: (0.42 + u, F + 1.60 + v - u * 0.03, -2.80 + d), 0.42, 0.30, "fish")
+    picture(m, lambda u, v, d: (-2.45 + u, F + 1.60 + v - u * 0.03, -2.80 + d), 0.42, 0.30, "fish")
 
 
 def alcoves(m, fine, bev):
@@ -443,12 +443,12 @@ def loft(m, fine, bev):
     m.box(-0.62, 0.62, y, y + 0.012, -2.05, -0.55, RUST, 0.004)
     m.box(-0.50, 0.50, y + 0.008, y + 0.016, -1.93, -0.67, CREAM, 0)
     m.begin()
-    m.box(-0.45, 0.45, y, y + 0.40, -2.74, -2.30, BEAM, bev * 2)
-    m.box(-0.47, 0.47, y + 0.40, y + 0.46, -2.76, -2.28, WOOD, bev)
-    for x in (-0.30, 0.28):
+    m.box(0.65, 1.33, y, y + 0.40, -2.74, -2.30, BEAM, bev * 2)
+    m.box(0.63, 1.35, y + 0.40, y + 0.46, -2.76, -2.28, WOOD, bev)
+    for x in (0.78, 1.18):
         m.box(x - 0.02, x + 0.02, y + 0.02, y + 0.47, -2.77, -2.27, METAL, 0.004)
     block("chest", m.end())
-    books(m, -0.15, y + 0.46, -2.52, 3, -0.3)
+    books(m, 0.90, y + 0.46, -2.52, 3, -0.3)
     plant(m, -3.20, y, -0.45, 0.09, 12, 0.18, 0.25, fine)
     plant(m, 3.25, y, -2.45, 0.09, 9, 0.16, 0.22, fine)
 
@@ -498,14 +498,24 @@ def plan():
     low, high = 0.0, ceil_y(0)
     walls = [
         box("wall_front", -4.03, 4.03, low, high, 2.80, 3.03),
-        box("wall_back", -4.0, 4.0, low, high, -3.03, -2.80),
-        box("wall_left", -4.03, -3.80, low, high, -3.0, 3.0),
+        box("wall_back_a", -4.0, -1.95, low, LOFT, -3.03, -2.80),
+        box("wall_back_b", -1.0, 4.0, low, LOFT, -3.03, -2.80),
+        box("wall_back_over_kitchen", -1.95, -1.0, 2.70, LOFT, -3.03, -2.80),
+        box("sill_under_kitchen", -1.95, -1.0, low, 0.45, -3.03, -2.80),
+        box("wall_back_loft_a", -4.0, -0.45, LOFT, high, -3.03, -2.80),
+        box("wall_back_loft_b", 0.45, 4.0, LOFT, high, -3.03, -2.80),
+        box("wall_back_over_bedroom", -0.45, 0.45, 4.75, high, -3.03, -2.80),
+        box("wall_left_a", -4.03, -3.80, low, high, -3.0, -0.55),
+        box("wall_left_b", -4.03, -3.80, low, high, 0.40, 3.0),
+        box("wall_left_over_reading", -4.03, -3.80, 2.70, high, -0.55, 0.40),
+        box("sill_under_reading", -4.03, -3.80, low, 0.45, -0.55, 0.40),
         box("wall_right_back", 3.80, 4.03, low, high, -3.0, DOOR["z0"]),
         box("wall_right_front", 3.80, 4.03, low, high, DOOR["z1"], 3.0),
         box("loft_low_left", -3.8, -1.50, LOFT + 1.30, high, -2.8, 0.0),
         box("loft_low_right", 1.50, 3.8, LOFT + 1.30, high, -2.8, 0.0),
-        box("loft_post_left", -3.79, -3.65, F, LOFT - 0.24, -0.16, -0.02),
         box("loft_post_mid", 0.29, 0.43, F, LOFT - 0.24, -0.16, -0.02),
+        box("door_bench", DOOR_BENCH[0], DOOR_BENCH[1], DECK_Y, DECK_Y + 0.93, DOOR_BENCH[2], DOOR_BENCH[3]),
+        box("wood_pile", WOOD_PILE[0], WOOD_PILE[1] + 0.03, 0.0, 0.97, WOOD_PILE[2], WOOD_PILE[3]),
         box("deck_rail", -4.23, -4.07, DECK_Y, DECK_Y + 1.05, 3.04, 6.82),
         box("bench", -3.48, -1.72, DECK_Y, DECK_Y + 0.93, 3.55, 4.11),
     ]
@@ -514,7 +524,15 @@ def plan():
     floors += [floor("deck_step_%d" % (i + 1), x0, x1, z0, z1, y) for i, (x0, x1, z0, z1, y) in enumerate(reversed(DECK_STEPS))]
     floors += [floor("stair_%d" % (i + 1), x0, x1, 0.04, 0.87, y) for i, (x0, x1, y) in enumerate(TREADS)]
     floors += [floor("landing", LANDING[0], LANDING[1], -0.02, LANDING[3], LOFT), floor("loft", -3.8, 3.8, -2.8, 0.0, LOFT)]
+    openings, plugs = [], []
+    for name, wall, u0, u1, v0, v1 in OPENINGS:
+        b = box(name, u0, u1, v0, v1, -3.03, -2.80) if wall == "back" else box(name, -4.03, -3.80, v0, v1, u0, u1)
+        openings.append(b)
+        plugs.append(dict(b, name=PLUG_NAMES[name], model=PLUG_NAMES[name], closes=name))
+        floors.append(floor("sill_" + name, b["x0"], b["x1"], b["z0"] - 0.02, b["z1"] + 0.05 if wall == "back" else b["z1"], v0)
+                      if wall == "back" else floor("sill_" + name, -4.05, -3.75, u0, u1, v0))
     return {
+        "openings": openings, "plugs": plugs,
         "space": "Unity axes, metres, origin of CabinShell/CabinRoom/CabinDeck: x right, y up, z forward to the lake",
         "walker": {"eye": 1.65, "radius": 0.3, "maxStep": 0.42},
         "rule": "Ground is y=0. A floor or box more than maxStep above the feet and lower than the eye blocks.",
@@ -532,11 +550,10 @@ def plan():
                 {"name": "chair_desk", "x": -1.90, "y": round(F + 0.51, 3), "z": 1.88, "yaw": 13},
                 {"name": "chair_table", "x": -0.04, "y": round(F + 0.51, 3), "z": 1.52, "yaw": -95}]
                + [{"name": s["name"], "x": s["x"], "y": round(F + 0.46, 3), "z": s["z"], "yaw": 0} for s in stools]
-               + [{"name": "deck_bench", "x": -2.60, "y": round(DECK_Y + 0.48, 3), "z": 3.90, "yaw": 4}],
+               + [{"name": "door_bench", "x": 4.24, "y": round(DECK_Y + 0.47, 3), "z": 1.02, "yaw": 90},
+                  {"name": "deck_bench", "x": -2.60, "y": round(DECK_Y + 0.48, 3), "z": 3.90, "yaw": 4}],
         "lamps": list(lamps) + [
             {"name": "door_lamp", "x": 4.20, "y": round(F + 1.87, 3), "z": 1.28, "switch": {"x": 3.77, "y": round(F + 1.28, 3), "z": 1.42}},
             {"name": "deck_lantern", "x": 5.12, "y": round(DECK_Y + 0.15, 3), "z": 6.45, "switch": {"x": 5.12, "y": round(DECK_Y + 0.27, 3), "z": 6.45}}],
         "stove": {"x": -2.90, "y": round(F + 0.5, 3), "z": 1.30, "chimneyTop": [-3.15, round(ceil_y(-3.15) + 2.0, 3), 1.30]},
-        "growBays": [{"wall": "back", "x0": -3.0, "x1": 0.0, "y0": F, "y1": F + 2.1, "z": -3.0},
-                     {"wall": "left", "behind": "alcove_left", "z0": -2.5, "z1": 0.5, "y0": F, "y1": F + 2.1, "x": -4.0}],
     }

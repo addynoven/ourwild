@@ -858,15 +858,12 @@ def preview_each():
 
 
 # ---------------------------------------------------------------- Blender side
+# Mushrooms, flowers and rocks now come from tools/models/plants; rod, axe, lantern and mug from tools/models/items.
 FBX_MODELS = [
     (grass_a, "GrassTallA"), (grass_b, "GrassTallB"), (grass_c, "GrassTallC"), (grass_short, "GrassShort"),
     (reeds, "Reeds"), (fern_a, "FernA"), (fern_b, "FernB"), (bush_leafy, "BushLeafy"),
-    (bush_berry, "BushBerry"), (flower_tall, "FlowerTall"), (flower_small, "FlowerSmall"), (ivy, "Ivy"),
-    (mushroom_brown, "MushroomBrown"), (mushroom_red, "MushroomRed"), (rock_flat, "RockFlat"),
-    (rock_mossy_a, "RockMossyA"), (rock_mossy_b, "RockMossyB"), (rock_mossy_c, "RockMossyC"),
-    (rock_slab, "RockSlab"), (log_lying, "LogLying"), (branches, "BranchesFallen"), (root_arch, "RootArch"),
-    (campfire, "Campfire"), (tent, "Tent"), (crate, "Crate"), (lantern, "Lantern"), (axe, "Axe"),
-    (fishing_rod, "FishingRod"), (mug, "Mug"), (basket, "Basket"),
+    (bush_berry, "BushBerry"), (ivy, "Ivy"), (log_lying, "LogLying"), (branches, "BranchesFallen"),
+    (root_arch, "RootArch"), (campfire, "Campfire"), (tent, "Tent"), (crate, "Crate"), (basket, "Basket"),
 ]
 
 MAT = {}
