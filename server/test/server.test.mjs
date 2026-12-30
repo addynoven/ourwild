@@ -167,11 +167,19 @@ test("a version 7 world with season, names and code is taken, and they are check
     "unknown place": changed((b) => b.writeUInt8(16, count + 4)),
     "name far away": changed((b) => b.writeFloatLE(1e6, count + 5)),
     "name too long": changed((b) => b.writeInt32LE(97, count + 13)),
-    "code too long": changed((b) => b.writeInt32LE(193, code)),
+    "code too long": changed((b) => b.writeInt32LE(241, code)),
     "cut short": gzipSync(unpacked.subarray(0, unpacked.length - 1)),
   };
   for (const [name, file] of Object.entries(bad))
     assert.deepEqual(await error(await share(file)), [400, "broken"], name);
+
+  // The longest code the maker can give, with the mark of a world drawn in since.
+  const long = `${"mountain-fountain-4821" + "-fountain".repeat(5) + "-alder"}*`;
+  const length = Buffer.alloc(4);
+  length.writeInt32LE(long.length);
+  const after = unpacked.subarray(code + 4 + "isle-7F3A".length);
+  const longest = gzipSync(Buffer.concat([unpacked.subarray(0, code), length, Buffer.from(long), after]));
+  assert.equal((await share(longest)).status, 201, `a code of ${long.length} characters`);
 });
 
 test("names are cleaned to short plain text", async () => {

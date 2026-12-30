@@ -89,6 +89,7 @@ namespace Wildbrush.Scenery
             kit.LighthouseRock = ThingModels.LighthouseRock(620);
             for (int i = 0; i < 3; i++) Shader.SetGlobalTexture("_Ridge" + i, t.Ridges[i]);
             Shader.SetGlobalTexture("_ShadeMap", Texture2D.blackTexture);
+            Shader.SetGlobalFloat("_HasLeafMap", 0f);
             return kit;
         }
 

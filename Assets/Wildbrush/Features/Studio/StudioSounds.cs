@@ -112,7 +112,7 @@ namespace Wildbrush.Studio
             forestTone.cutoffFrequency = riverTone.cutoffFrequency = seaTone.cutoffFrequency = muffle;
             float height = Mathf.Clamp01((at.y - world.Height(at.x, at.z) - 6f) / 30f);
             forest.volume = Mathf.Lerp(forest.volume,
-                (.25f + .55f * woods) * outside * (down ? 1f - .6f * height : .5f) * (1f - .5f * night), ease);
+                (.25f + .55f * woods) * (world.Season == Season.Winter ? .35f : 1f) * outside * (down ? 1f - .6f * height : .5f) * (1f - .5f * night), ease);
             float near = Mathf.Clamp01(1f - waterFar / 34f);
             river.volume = Mathf.Lerp(river.volume, near * near * .75f * outside * (down ? 1f - .7f * height : .25f), ease);
             river.panStereo = Mathf.Lerp(river.panStereo, waterFar > 2f ? Side(waterWay, yaw) * .6f : 0f, ease);
@@ -122,9 +122,9 @@ namespace Wildbrush.Studio
             sea.panStereo = Mathf.Lerp(sea.panStereo, seaFar > 3f && seaFar < 60f ? Side(seaWay, yaw) * .5f : 0f, ease);
             Gulls(dt, at, yaw, night, down);
             Oars(walker);
-            crickets.volume = Mathf.Lerp(crickets.volume, night * .45f * outside, ease);
+            crickets.volume = Mathf.Lerp(crickets.volume, (world.Season == Season.Winter ? 0f : night * .45f * outside), ease);
 
-            balcony.volume = Mathf.Lerp(balcony.volume, down && walker.OnBalcony ? .45f : 0f, ease);
+            balcony.volume = Mathf.Lerp(balcony.volume, down && walker.OnBalcony ? .45f : down && world.Season == Season.Winter ? .16f * outside : 0f, ease);
             Lights(at, down);
             Cabins(dt, at, yaw, down, life);
             if (down) Voices(dt, at, yaw, night);
@@ -225,6 +225,7 @@ namespace Wildbrush.Studio
             foreach (Thing t in world.Things)
                 if (at.y > Things.DeckHeight - .08f && Things.OnDeck(t, at.x, at.z)) return "wood";
             if (at.y < WorldData.WaterLevel + .08f && world.Height(at.x, at.z) < WorldData.WaterLevel) return "mud";
+            if (world.Season == Season.Winter && world.Shore(at.x, at.z) < -1.8f) return "snow";
             string painted = Shaping.StepSound(world, at.x, at.z);
             // Painted sand has its own steps; "stone0" keeps the recording of a stone put down out of them.
             if (painted == "gravel") return "sand";
@@ -269,7 +270,8 @@ namespace Wildbrush.Studio
             if (nextBird <= 0f)
             {
                 nextBird = Between(1.6f, 5f);
-                if (trees.Count > 0 && night < .5f)
+                float singing = world.Season == Season.Winter ? .2f : world.Season == Season.Autumn ? .6f : 1f;
+                if (trees.Count > 0 && night < .5f && random.NextDouble() < singing)
                 {
                     Plant tree = trees[random.Next(trees.Count)];
                     var to = new Vector3(tree.X - at.x, 0, tree.Z - at.z);

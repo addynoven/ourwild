@@ -11,12 +11,8 @@ namespace Wildbrush.Studio
     /// <summary>The empty places of <see cref="StudioPages"/>, and what a page may ask of the screen.</summary>
     public sealed partial class StudioScreen
     {
-        /// <summary>How fast the look moves on to another season, in seasons a second.</summary>
-        private const float SeasonSpeed = .5f;
-
         private IStudioPage page;
         private Func<IStudioPage> pageFrom;
-        private float season;
         private GUIStyle button;
 
         public bool PageOpen => page != null;
@@ -59,22 +55,10 @@ namespace Wildbrush.Studio
                 return;
             }
             Herd.Animals.Clear();
+            prints?.Clear(World);
             changed = new Area();
             View.Load(World);
             Edited();
-        }
-
-        private void ShowSeason()
-        {
-            season = (int)World.Season;
-            Atmosphere.Season(season);
-        }
-
-        private void GlideSeason()
-        {
-            // The short way round the year.
-            season = Mathf.Repeat(Mathf.MoveTowardsAngle(season * 90f, (int)World.Season * 90f, Time.unscaledDeltaTime * SeasonSpeed * 90f) / 90f, 4f);
-            Atmosphere.Season(season);
         }
 
         private static void QuietKeys()

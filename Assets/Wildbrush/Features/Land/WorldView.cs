@@ -62,6 +62,11 @@ namespace Wildbrush.Land
         private readonly byte[] woods = new byte[WorldData.Size * WorldData.Size], golden = new byte[WorldData.Size * WorldData.Size],
             stony = new byte[WorldData.Size * WorldData.Size];
         private readonly GameObject specks, rays;
+        // Where the birches stand, patch by patch, and the shade they alone cast: there the leaves lie in autumn.
+        private readonly Dictionary<int, List<Vector2>> birches = new Dictionary<int, List<Vector2>>();
+        private readonly Texture2D leafShade;
+        private readonly byte[] leafPixels = new byte[WorldData.Size * WorldData.Size];
+        private bool leavesStale;
         private WorldData world;
         private bool cabinsStale;
         private readonly CoastView coast = new CoastView();
@@ -82,6 +87,12 @@ namespace Wildbrush.Land
                 wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
             };
             Shader.SetGlobalTexture("_ShadeMap", shade);
+            leafShade = new Texture2D(WorldData.Size, WorldData.Size, TextureFormat.R8, false, true)
+            {
+                wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+            };
+            Shader.SetGlobalTexture("_LeafMap", leafShade);
+            Shader.SetGlobalFloat("_HasLeafMap", 1f);
             Shader.SetGlobalVector("_ShadeRect", new Vector4(-WorldData.Half, -WorldData.Half, 1f / WorldData.Size, 0));
             Shader.SetGlobalFloat("_SunPatch", 0f);
             things = new ThingsView(kit, root);
@@ -96,6 +107,8 @@ namespace Wildbrush.Land
         public void Load(WorldData next)
         {
             world = next;
+            birches.Clear();
+            leavesStale = true;
             foreach (GameObject go in frame) Discard(go);
             frame.Clear();
             coast.Load(world);
@@ -167,6 +180,7 @@ namespace Wildbrush.Land
                 dirty.Remove(best);
                 Build(best);
             }
+            if (leavesStale && dirty.Count == 0) Leaves();
             if (cabinsStale)
             {
                 Cabins(focus);
@@ -291,6 +305,7 @@ namespace Wildbrush.Land
             var births = new Dictionary<long, float>(patch.Births.Count);
             plants.Clear();
             Scatter.Trees(world, x0, z0, Chunk, plants);
+            Birches(index);
             cards.Clear();
             foreach (Plant p in plants) cards.Tree(p, Birth(patch.Births, births, p.Id, patch.Built));
             cards.Apply(patch.Trees);
@@ -314,6 +329,39 @@ namespace Wildbrush.Land
             var stones = new SolidMesh();
             foreach (Rock rock in rocks) stones.Boulder(rock, 2);
             SwapMesh(patch.Rocks, stones);
+        }
+
+        private void Birches(int index)
+        {
+            if (!birches.TryGetValue(index, out List<Vector2> here)) birches[index] = here = new List<Vector2>();
+            int had = here.Count;
+            here.Clear();
+            foreach (Plant p in plants)
+                if (p.Look >= Planting.PineLooks)
+                    here.Add(new Vector2(p.X, p.Z));
+            leavesStale |= had > 0 || here.Count > 0;
+        }
+
+        private void Leaves()
+        {
+            const float Reach = 5f, Full = 2.5f;
+            leavesStale = false;
+            System.Array.Clear(leafPixels, 0, leafPixels.Length);
+            foreach (List<Vector2> here in birches.Values)
+            foreach (Vector2 at in here)
+            {
+                int x0 = Mathf.FloorToInt(at.x - Reach + WorldData.Half), z0 = Mathf.FloorToInt(at.y - Reach + WorldData.Half);
+                for (int z = Mathf.Max(z0, 0); z <= Mathf.Min(z0 + 2 * (int)Reach, WorldData.Size - 1); z++)
+                for (int x = Mathf.Max(x0, 0); x <= Mathf.Min(x0 + 2 * (int)Reach, WorldData.Size - 1); x++)
+                {
+                    float d = (new Vector2(x + .5f - WorldData.Half, z + .5f - WorldData.Half) - at).magnitude;
+                    byte v = (byte)(Mathf.Clamp01((Reach - d) / (Reach - Full)) * 255f);
+                    int c = WorldData.Cell(x, z);
+                    if (v > leafPixels[c]) leafPixels[c] = v;
+                }
+            }
+            leafShade.LoadRawTextureData(leafPixels);
+            leafShade.Apply(false);
         }
 
         private static void SwapMesh(Mesh into, SolidMesh from)

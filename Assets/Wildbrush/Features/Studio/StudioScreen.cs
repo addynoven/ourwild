@@ -254,6 +254,7 @@ namespace Wildbrush.Studio
             if (!paged)
             {
                 if (keys != null && keys.hKey.wasPressedThisFrame) help = !help;
+                if (keys != null && keys.oKey.wasPressedThisFrame) NextSeason();
                 if (Visiting && keys != null && keys.kKey.wasPressedThisFrame) WebPage.Keep();
                 Time_(keys);
             }
@@ -279,6 +280,7 @@ namespace Wildbrush.Studio
             Ripples();
             Hint(Time.unscaledDeltaTime);
             sounds.Tick(Time.deltaTime, focus, low ? Walker.Yaw : Orbit.Yaw, Walker, life, Atmosphere.Night);
+            Tracks();
             creatures.Show(low);
             sea.Show(true);
             // From above the gulls are seen too; nobody is down there to scare them.
@@ -432,7 +434,7 @@ namespace Wildbrush.Studio
             if (wheel != 0f) Orbit.Zoom(Mathf.Sign(wheel));
             if (Moving) return;
 
-            if (ButtonsTake(mouse, at)) return;
+            if (ButtonsTake(mouse, at) || SeasonTakes(at, mouse.leftButton.wasPressedThisFrame)) return;
             if (PanelTakes(mouse, at)) return;
             bool onBar = toolbar.Over(at, out Tool picked);
             if (!onBar && OnLand(at, out Vector3 point)) aim = point;
@@ -656,6 +658,7 @@ namespace Wildbrush.Studio
         {
             if (DrawPage()) return;
             DrawButtons();
+            DrawSeason();
             if (Walker == null && !Moving) toolbar.Draw(Tool);
             ShapingReadout();
             if (Veil > 0f)
@@ -685,9 +688,9 @@ namespace Wildbrush.Studio
             if (text == null || text.fontSize != size)
                 text = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = size };
             string line = Walker != null
-                ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  " + (Visiting ? VisitHelp : "Tab paints  ·  ") + "T time (hold stops)  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide"
+                ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  " + (Visiting ? VisitHelp : "Tab paints  ·  ") + "T time (hold stops)  ·  O season  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide"
                 : "drag paints  ·  [ ] size  ·  , . strength  ·  ; ' cliff height  ·  V kind  ·  right-drag turns  ·  wheel zooms  ·  Q turns a thing  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  "
-                    + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide";
+                    + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  O season  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide";
             // A narrow window takes two lines.
             float tall = text.CalcHeight(new GUIContent(line), Screen.width);
             var at = new Rect(0, Walker != null ? Screen.height - tall - size * .4f : size * .5f, Screen.width, tall);

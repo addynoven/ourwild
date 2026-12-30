@@ -104,7 +104,7 @@ namespace Wildbrush.World
         public const int Layers = 4;
         public const float CliffHeight = 6f;
         public const int MostPainted = 16;
-        public const int MostNames = 64, LongestName = 32, LongestMadeFrom = 64;
+        public const int MostNames = 64, LongestName = 32, LongestMadeFrom = 80;
         public const int PlaceKinds = (int)PlaceKind.Cape + 1;
         /// <summary><see cref="Seen"/> has this many squares each way, each <see cref="SeenCell"/> metres.</summary>
         public const int SeenSize = 48, SeenCell = Size / SeenSize;
