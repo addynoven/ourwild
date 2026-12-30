@@ -10,13 +10,24 @@ namespace Wildbrush.World
     {
         /// <summary>How fast the walker walks, metres a second (Explore's Motion.WalkSpeed).</summary>
         public const float WalkSpeed = 2.8f;
-        private const float LegendTop = .262f, LegendRow = .033f, LegendLeft = .846f;
+        private const float LegendTop = .262f;
+        private float LegendRow => Options.Handheld ? .04f : .033f;
+        private float LegendLeft => Options.Handheld ? .797f : .846f;
 
         private static readonly string[] Legend =
             { "Woods", "Deep woods", "Meadow", "Open ground", "Water", "Sand", "Bare rock", "Height line", "Footpath", "Cabin", "Lighthouse", "Pier", "Boat" };
 
         /// <summary>The paper's one unit: a pixel on a sheet 1024 wide.</summary>
         private float Unit => MapSide / 819f;
+
+        /// <summary>The compass's middle, as a share of the sheet's width.</summary>
+        private float CompassAcross => Options.Handheld ? .893f : .918f;
+
+        /// <summary>A small word's size: on a phone never under a fortieth of the sheet.</summary>
+        private float Readable(float size) => Options.Handheld ? Math.Max(size, Options.Width * .025f) : size;
+
+        /// <summary>How far inside the drawing's frame the names stay.</summary>
+        private float Inset => Options.Handheld ? Options.Width * .016f : 4f;
 
         /// <summary>The scale bar: its length in pixels and what it stands for.</summary>
         private float ScaleBar(out string words)
@@ -49,7 +60,7 @@ namespace Wildbrush.World
             ground.Unclip();
             int w = ground.Width;
             float u = w / 1024f;
-            Compass(w * .918f, MapY + 62f * u, 40f * u);
+            Compass(w * CompassAcross, MapY + 62f * u, 40f * u);
 
             float bar = ScaleBar(out _);
             float bx = MapX + 4f * u, by = MapY + MapSide + 17f * u;

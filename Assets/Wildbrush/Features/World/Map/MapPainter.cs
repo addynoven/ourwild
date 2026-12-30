@@ -19,6 +19,9 @@ namespace Wildbrush.World
         public Func<int, int, bool> Seen;
         /// <summary>Makes all the words larger or smaller, for a sheet shown small.</summary>
         public float Lettering = 1f;
+        /// <summary>For a phone held in the hand: no small word under a readable size, fewer names, all of them
+        /// well inside the frame, and a narrower drawing so the legend has room.</summary>
+        public bool Handheld;
     }
 
     public struct PixelRect
@@ -84,7 +87,7 @@ namespace Wildbrush.World
             int height = Options.Frame ? (int)Math.Round(width * .92f) : width;
             MapX = Options.Frame ? (int)Math.Round(width * .033f) : 0;
             MapY = Options.Frame ? (int)Math.Round(width * .09f) : 0;
-            MapSide = Options.Frame ? (int)Math.Round(width * .8f) : width;
+            MapSide = Options.Frame ? (int)Math.Round(width * (Options.Handheld ? .75f : .8f)) : width;
             Scale = MapSide / (2f * Options.Half);
             ground = new Raster(width, height);
             sheet = new Raster(width, height);

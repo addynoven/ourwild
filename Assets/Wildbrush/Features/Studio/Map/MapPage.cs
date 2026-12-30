@@ -112,7 +112,7 @@ namespace Wildbrush.Studio
         {
             WorldData world = studio.World;
             int width = Mathf.Clamp(Mathf.RoundToInt(page.Sheet.W), 480, 1280);
-            if (kept != null && kept.World == world && kept.Painter.Width == width)
+            if (kept != null && kept.World == world && kept.Painter.Width == width && kept.Painter.Options.Handheld == StudioScreen.Touching)
             {
                 sheet = kept;
                 See();
@@ -120,7 +120,7 @@ namespace Wildbrush.Studio
             }
             if (kept?.Texture != null) UnityEngine.Object.Destroy(kept.Texture);
             var next = new Kept { World = world };
-            var options = new MapOptions { Width = width, Names = world.Names, Lettering = MapLayout.Lettering };
+            var options = new MapOptions { Width = width, Names = world.Names, Lettering = MapLayout.Lettering, Handheld = StudioScreen.Touching };
             if (onlySeen) options.Seen = world.WasSeen;
             next.Painter = new MapPainter(world, options);
             next.Memory.Changed(world);
@@ -473,7 +473,7 @@ namespace Wildbrush.Studio
                 if (chosen) Picture(new Rect(r.X + 6f * u, r.Y - 2f * u, 66f * u, 66f * u), ring);
                 Picture(new Rect(r.X + 10f * u, r.Y + 3f * u, 56f * u, 56f * u), icons[tool]);
                 Words(new Rect(r.X - 8f * u, r.Y + 64f * u, r.W + 16f * u, 20f * u), name, sans, 14f * u, chosen ? Gold : Cream, true);
-                if (key.Length > 0) Words(new Rect(r.X, r.Y, 14f * u, 16f * u), key, sans, 11f * u, Cream, true);
+                if (key.Length > 0 && !StudioScreen.Touching) Words(new Rect(r.X, r.Y, 14f * u, 16f * u), key, sans, 11f * u, Cream, true);
             }
             Choice(At(page.Undo), "Undo", false);
             Choice(At(page.Redo), "Redo", false);

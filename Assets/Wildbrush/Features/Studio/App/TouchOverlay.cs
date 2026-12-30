@@ -291,8 +291,8 @@ namespace Wildbrush.Studio
             }
             if (asking)
             {
-                Add(new Rect(safe.center.x - 130f, safe.center.y, 120f, 52f), "Stay", () => asking = false);
-                Add(new Rect(safe.center.x + 10f, safe.center.y, 120f, 52f), "Quit", Application.Quit, null, false, true);
+                Add(new Rect(safe.center.x - 130f, safe.center.y, 120f, 52f), "Stay", () => asking = false, null, false, true);
+                Add(new Rect(safe.center.x + 10f, safe.center.y, 120f, 52f), "Quit", Application.Quit);
             }
         }
 
@@ -403,7 +403,12 @@ namespace Wildbrush.Studio
                 if (named) Line(new Rect(key.At.x - 6f, key.At.y + 50f, key.At.width + 12f, 18f), key.Words, 12, Ink);
                 return;
             }
-            Fill(key.At, key.Round ? disc : Texture2D.whiteTexture, key.Gold ? GoldColor : Night);
+            if (key.Round) Fill(key.At, disc, key.Gold ? GoldColor : Night);
+            else
+            {
+                GUI.color = Color.white;
+                GUI.DrawTexture(key.At, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, key.Gold ? GoldColor : Night, 0f, 14f);
+            }
             Line(new Rect(key.At.x + 4f, key.At.y, key.At.width - 8f, key.At.height), key.Words, 14, key.Gold ? Brown : Ink);
         }
 

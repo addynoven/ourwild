@@ -176,6 +176,31 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void OnAPhoneTheNamesAreReadableAndInsideTheFrame()
+        {
+            var host = new Host();
+            var desk = new MapDesk(host);
+            WorldData world = host.World;
+            Draw(desk, MapTool.Woods, -150f, -120f, -150f, 120f);
+            Draw(desk, MapTool.Woods, 150f, -120f, 150f, 120f);
+            Draw(desk, MapTool.Lake, -20f, 0f, 20f, 0f);
+            var painter = new MapPainter(world, new MapOptions { Width = 1115, Lettering = MapLayout.Lettering, Names = world.Names, Handheld = true });
+            painter.Paint();
+            float least = 1115 * .02f, edge = painter.MapX + painter.MapSide;
+            Assert.That(painter.Labels.Count(l => l.Name >= 0), Is.GreaterThan(1));
+            foreach (MapLabel l in painter.Labels)
+            {
+                Assert.That(l.Size, Is.GreaterThanOrEqualTo(least), l.Text);
+                if (l.Kind != LabelKind.Land || l.Angle != 0f) continue;
+                Assert.That(l.X - l.Width * .4f, Is.GreaterThan(painter.MapX), l.Text);
+                Assert.That(l.X + l.Width * .4f, Is.LessThan(edge), l.Text);
+            }
+            // The legend's words end before the paper does.
+            foreach (MapLabel l in painter.Labels.Where(l => l.Kind == LabelKind.Note && l.Left && l.X > edge))
+                Assert.That(l.X + l.Text.Length * l.Size * .52f, Is.LessThanOrEqualTo(1115f), l.Text);
+        }
+
+        [Test]
         public void AVisitorChangesNothing()
         {
             var host = new Host();

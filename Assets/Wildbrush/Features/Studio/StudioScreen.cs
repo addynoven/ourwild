@@ -372,7 +372,9 @@ namespace Wildbrush.Studio
             else if (mouse != null) ReadMouse(mouse);
             Orbit.Tick(Time.deltaTime);
             Frame();
-            if (aim.HasValue && !Shutter)
+            // A finger has no hover: once it lifts, its ring goes.
+            bool lifted = Touching && !Quiet && (mouse == null || !mouse.leftButton.isPressed);
+            if (aim.HasValue && !Shutter && !lifted)
             {
                 ring.Show(World, aim.Value, Brushes.Of(Tool.Kind).Ring(Tool, Radius), .0022f * Orbit.Distance);
             }

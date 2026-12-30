@@ -86,7 +86,7 @@ namespace Wildbrush.World
             });
 
             var ofKind = new int[WorldData.PlaceKinds];
-            int most = (int)(20 * Math.Min(1.25f, Math.Max(.4f, Unit))), placed = 0;
+            int most = Options.Handheld ? 10 : (int)(20 * Math.Min(1.25f, Math.Max(.4f, Unit))), placed = 0;
             foreach (int i in order)
             {
                 PlaceName name = Names[i];
@@ -107,7 +107,7 @@ namespace Wildbrush.World
             foreach (PlaceName n in Names)
                 if (n.Kind == PlaceKind.Land)
                     Labels.Add(new MapLabel { Name = Names.IndexOf(n), Text = n.Text, X = MapX + MapSide * .5f, Y = 33f * u, Size = 46f * u * Options.Lettering, Tracking = .04f, Kind = LabelKind.Title });
-            Labels.Add(new MapLabel { Text = World.Untouched ? "found by chance, walked on foot" : "painted by hand, walked on foot", X = MapX + MapSide * .5f, Y = 79f * u, Size = 13f * u * Options.Lettering, Tracking = .22f, Kind = LabelKind.Subtitle, Caps = true });
+            Labels.Add(new MapLabel { Text = World.Untouched ? "found by chance, walked on foot" : "painted by hand, walked on foot", X = MapX + MapSide * .5f, Y = 79f * u, Size = Readable(13f * u * Options.Lettering) * (Options.Handheld ? .8f : 1f), Tracking = .22f, Kind = LabelKind.Subtitle, Caps = true });
         }
 
         /// <summary>The compass letters, the legend's words and the scale's: they follow every change of the drawing.</summary>
@@ -116,14 +116,14 @@ namespace Wildbrush.World
             Labels.RemoveAll(l => l.Kind == LabelKind.Note);
             if (!Options.Frame) return;
             float w = Width, u = w / 1024f;
-            float cx = w * .918f, cy = MapY + 62f * u;
+            float cx = w * CompassAcross, cy = MapY + 62f * u;
             foreach ((string letter, float dx, float dy) in new[] { ("N", 0f, -53f), ("E", 53f, 0f), ("S", 0f, 53f), ("W", -53f, 0f) })
-                Labels.Add(new MapLabel { Text = letter, X = cx + dx * u, Y = cy + dy * u, Size = 13f * u * Options.Lettering, Kind = LabelKind.Note });
+                Labels.Add(new MapLabel { Text = letter, X = cx + dx * u, Y = cy + dy * u, Size = Readable(13f * u * Options.Lettering), Kind = LabelKind.Note });
             for (int row = 0; row < legend.Count; row++)
-                Labels.Add(new MapLabel { Text = Legend[legend[row]], X = w * LegendLeft + 32f * u, Y = w * (LegendTop + LegendRow * row), Size = 12.5f * u * Options.Lettering, Kind = LabelKind.Note, Left = true });
+                Labels.Add(new MapLabel { Text = Legend[legend[row]], X = w * LegendLeft + 32f * u, Y = w * (LegendTop + LegendRow * row), Size = Readable(12.5f * u * Options.Lettering), Kind = LabelKind.Note, Left = true });
 
             float bar = ScaleBar(out string words);
-            Labels.Add(new MapLabel { Text = words, X = MapX + 4f * u + bar + 14f * u, Y = MapY + MapSide + 17f * u, Size = 13f * u * Options.Lettering, Kind = LabelKind.Note, Left = true });
+            Labels.Add(new MapLabel { Text = words, X = MapX + 4f * u + bar + 14f * u, Y = MapY + MapSide + 17f * u, Size = Readable(13f * u * Options.Lettering), Kind = LabelKind.Note, Left = true });
         }
 
         private bool Place(in PlaceName name, Feature place, List<Round> taken)
@@ -152,6 +152,7 @@ namespace Wildbrush.World
                 case PlaceKind.Hill: label.Size = 11.5f * u; break;
                 default: label.Size = 12f * u; break;
             }
+            label.Size = Readable(label.Size);
 
             if (name.Kind == PlaceKind.Sea || name.Kind == PlaceKind.Bay) return OnOpenWater(label, name, place, x, z, taken);
             if (name.Kind == PlaceKind.Lake || name.Kind == PlaceKind.Pond) return InOrBeside(label, name, place, x, z, taken);
@@ -195,7 +196,7 @@ namespace Wildbrush.World
                 (1f, 1f, 0f), (.82f, .6f, 0f), (1f, 1f, -90f), (.82f, .6f, 90f), (.66f, .25f, 0f), (.66f, .25f, -90f)
             })
             {
-                label.Size = size * scale;
+                label.Size = Readable(size * scale);
                 label.Tracking = tracking * spread;
                 label.Angle = turn;
                 var tries = new List<(float far, float x, float y)>();
@@ -246,7 +247,7 @@ namespace Wildbrush.World
             float size = label.Size, line = size * 1.25f;
             foreach (float scale in new[] { 1f, .85f })
             {
-                label.Size = size * scale;
+                label.Size = Readable(size * scale);
                 foreach (float dy in new[] { 0f, -.8f, .8f, -1.6f, 1.6f })
                 foreach (float dx in new[] { 0f, -.15f, .15f, -.3f, .3f })
                 {
@@ -269,13 +270,13 @@ namespace Wildbrush.World
                 })
                 {
                     // Near the sheet's edge the words slide along to stay on it.
-                    label.X = Math.Max(MapX + half + 6f, Math.Min(MapX + MapSide - half - 6f, sx));
+                    label.X = Math.Max(MapX + half + Inset + 2f, Math.Min(MapX + MapSide - half - Inset - 2f, sx));
                     label.Y = sy;
                     if (WaterUnder(label) <= 0f && Take(label, taken)) return true;
                 }
             }
             if (!name.Own) return false;
-            label.X = Math.Max(MapX + half + 6f, Math.Min(MapX + MapSide - half - 6f, px));
+            label.X = Math.Max(MapX + half + Inset + 2f, Math.Min(MapX + MapSide - half - Inset - 2f, px));
             label.Y = py;
             return Take(label, taken);
         }
@@ -483,7 +484,7 @@ namespace Wildbrush.World
             }
             foreach (Round a in mine)
             {
-                if (a.X - a.R < MapX + 4 || a.X + a.R > MapX + MapSide - 4 || a.Y - a.R < MapY + 4 || a.Y + a.R > MapY + MapSide - 4) return false;
+                if (a.X - a.R < MapX + Inset || a.X + a.R > MapX + MapSide - Inset || a.Y - a.R < MapY + Inset || a.Y + a.R > MapY + MapSide - Inset) return false;
                 foreach (Round b in taken)
                 {
                     float dx = a.X - b.X, dy = a.Y - b.Y, near = b.R <= 1f ? a.R * .7f : a.R + b.R + label.Size * .5f;
