@@ -19,8 +19,8 @@ def shade(c, k):
     return tuple(min(1.0, v * k) for v in c)
 
 
-SKIN = rgb(0.71, 0.50, 0.39)
-NAIL = rgb(0.80, 0.60, 0.53)
+SKIN = rgb(0.57, 0.43, 0.30)
+NAIL = rgb(0.64, 0.50, 0.39)
 KNIT = rgb(0.64, 0.55, 0.40)
 JACKET = rgb(0.17, 0.27, 0.28)
 LINING = rgb(0.09, 0.13, 0.16)
@@ -226,28 +226,25 @@ def sleeves(limb):
             return strength * (bunch * 0.0075 + drape * 0.0035)
         return wob
 
-    end = up + fore * 0.40
-    stations = [0.0, 0.03, 0.07, 0.12, 0.17, up - 0.09, up - 0.055, up - 0.025, up + 0.005, up + 0.035,
-                up + 0.065, end - 0.03, end]
-    rings = [limb.ring(part, d, 0.017 - 0.006 * smooth(d / end), n, folds(d, 1.0)) for d in stations]
+    end = up + fore * 0.84
+    stations = [0.0, 0.04, 0.10, 0.17, up - 0.08, up - 0.045, up - 0.018, up + 0.008, up + 0.035, up + 0.07,
+                up + fore * 0.45, up + fore * 0.64, end - 0.012, end]
+    rings = [limb.ring(part, d, 0.011 - 0.007 * smooth(d / end), n, folds(d, 0.62)) for d in stations]
     part.loft(rings, lambda r, i: shade(JACKET, 1.0 + 0.14 * noise.noise(Vector((r * 1.9, i * 0.9, phase)))))
     part.cap(rings[0], JACKET)
-    # jacket cuff: a stiff folded band with a lip that turns inward
-    cuff = [limb.ring(part, end - 0.002, 0.019, n), limb.ring(part, end + 0.026, 0.021, n, tilt=0.003),
-            limb.ring(part, end + 0.030, 0.015, n, tilt=0.003), limb.ring(part, end + 0.012, 0.008, n)]
-    part.loft([rings[-1], cuff[0]], lambda r, i: LINING)
-    part.loft(cuff, lambda r, i: (shade(JACKET, 1.28), shade(JACKET, 1.55), LINING)[r])
-    # rolled knitted sleeve: two soft turns with ribs
-    ribs = 40
-    roll = []
-    for k, (d, off) in enumerate(((0.006, 0.004), (0.024, 0.012), (0.040, 0.016), (0.053, 0.008),
-                                  (0.062, 0.014), (0.076, 0.012), (0.083, 0.004), (0.078, -0.002))):
-        d = end + d
-        roll.append(limb.ring(part, d, off, ribs, lambda t, k=k: (0.0016 if int(t / (2 * math.pi) * ribs + 0.5) % 2 == 0
-                                                             else -0.0006) * (k < 6)
-                              + noise.noise(Vector((t * 2.0, k * 0.8, phase))) * 0.0022 * (k < 6), tilt=0.005))
-    part.loft(roll, lambda r, i: shade(KNIT, (1.0 if i % 2 else 0.80) * (0.72 if r == 2 else 1.0)))
-    return part, end + 0.07
+    band = [limb.ring(part, end - 0.004, 0.007, n), limb.ring(part, end + 0.008, 0.0075, n),
+            limb.ring(part, end + 0.009, 0.003, n)]
+    part.loft([rings[-1], band[0]], lambda r, i: LINING)
+    part.loft(band, lambda r, i: (shade(JACKET, 1.35), LINING)[r])
+    # the knitted cuff of the jumper, ribbed, snug round the wrist
+    ribs = 32
+    cuff = []
+    for k, (d, off) in enumerate(((0.004, 0.002), (0.012, 0.0045), (0.028, 0.0038), (0.038, 0.0028),
+                                  (0.041, -0.001))):
+        cuff.append(limb.ring(part, end + d, off, ribs, lambda t, k=k: (
+            0.0009 if int(t / (2 * math.pi) * ribs + 0.5) % 2 == 0 else -0.0003) * (k < 4)))
+    part.loft(cuff, lambda r, i: shade(KNIT, 1.0 if i % 2 else 0.78))
+    return part, end + 0.036
 
 
 def knuckles(rig, s, part):
@@ -303,7 +300,7 @@ def build_arms(rig):
             f"{n}_0{j}_{s}" for n in FINGERS for j in (1, 2, 3)]
         keep = {i for i, w in enumerate(rig.weights)
                 if sum(w.get(b, 0) for b in arm_bones) > 0.5
-                and (limb.along(rig.verts[i]) > skin_from - 0.035)}
+                and (limb.along(rig.verts[i]) > skin_from - 0.03)}
         skin = cut_out(rig, lambda face: all(i in keep for i in face))
         knuckles(rig, s, skin)
         skin = decimate(skin, 0.97, material)
@@ -318,7 +315,7 @@ def build_arms(rig):
             col = tuple(v * tone for v in SKIN)
             if n.dot(-b) > 0.5 and (c - rig.head(f"hand_{s}")).dot(f) > 0:
                 col = shade(col, 1.10)
-            return (col[0] * (1 + 0.06 * warm), col[1] * (1 - 0.15 * warm), col[2] * (1 - 0.13 * warm))
+            return (col[0] * (1 - 0.03 * warm), col[1] * (1 - 0.08 * warm), col[2] * (1 - 0.07 * warm))
 
         paint(skin, skin_colour)
         whole.add(skin)
