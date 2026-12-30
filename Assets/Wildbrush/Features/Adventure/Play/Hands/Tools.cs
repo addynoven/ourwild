@@ -30,16 +30,20 @@ namespace Wildbrush.Adventure.Play
             switch (id)
             {
                 // The first frame of a swing is an axe held ready with both hands.
-                case "axe":
-                case "pick": return (Carry.Haft, new[] { "HoldAxe", "Chop" }, 0f);
+                case "axe": return (Carry.Haft, new[] { "HoldAxe", "Chop" }, 0f);
+                case "pick": return (Carry.Haft, new[] { "Mine", "Chop" }, 0f);
+                case Deed.Can: return (Carry.Upright, new[] { "Water", "HoldMug" }, 0f);
                 case Rod: return (Carry.Rod, new[] { "HoldRod" }, -1f);
                 case Lantern:
                 case "basket":
                 case "bucket": return (Carry.Hang, new[] { "HoldLantern" }, -1f);
                 case "compass": return (Carry.Dial, new[] { "HoldMug" }, 2f);
                 case "map": return (Carry.Sheet, new[] { "HoldMap", "ReadMap" }, -1f);
-                // After two seconds that action takes a sip: that is "drink".
-                default: return (Carry.Upright, new[] { "HoldMug" }, 2f);
+                default:
+                    // A meal lies on the hand as it does before one eats it; tea has a handle.
+                    if (id != "herb_tea" && Items.Of(id).Kind == ItemKind.Meal) return (Carry.Dish, new[] { "Eat", "HoldMug" }, 0f);
+                    // After two seconds that action takes a sip: that is "drink".
+                    return (Carry.Upright, new[] { "HoldMug" }, 2f);
             }
         }
 

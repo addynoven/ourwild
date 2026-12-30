@@ -115,7 +115,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
             string meal = eating;
             eating = null;
             // At the mouth, or at once where there are no hands to be seen.
-            if (Play.Get<IHands>()?.Do("drink", Play.Walker.Eye, () => Eaten(meal)) ?? false) return;
+            if (Play.Get<IHands>()?.Do(meal == "herb_tea" ? "drink" : "eat", Play.Walker.Eye, () => Eaten(meal), with: meal) ?? false) return;
             Eaten(meal);
         }
 

@@ -17,11 +17,15 @@ Shader "Wildbrush/Model"
         Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" }
         HLSLINCLUDE
         #include "Air.hlsl"
+        #define BOW_START .16 // RodBow.Handle
 
         TEXTURE2D(_Picture);
         SAMPLER(sampler_Picture);
         float4 _Picture_TexelSize;
         float _Kind, _Hand, _Unlit;
+        // A fishing rod that its line bends (RodBow.cs): the fist; the way it points and how much of it bends;
+        // how far its tip goes aside and comes back. All zero for everything else.
+        float4 _BowFrom, _BowAlong, _BowBy;
 
         struct A
         {
@@ -43,6 +47,12 @@ Shader "Wildbrush/Model"
                 float gust = sin(_Now * .9 + foot.x * .21 + foot.z * .17);
                 float shiver = sin(_Now * 2.7 + foot.x * 1.3 + o.w.y * 2. + o.w.z);
                 o.w.xz += float2(.8, .6) * ((gust * .09 + shiver * .03) * a.color.a * (1. + 1.8 * _Weather2.x));
+            }
+            else if (_BowAlong.w > 0.)
+            {
+                // The tip most, the handle not at all.
+                float u = saturate((dot(o.w - _BowFrom.xyz, _BowAlong.xyz) - BOW_START) / _BowAlong.w);
+                o.w += _BowBy.xyz * (u * u) - _BowAlong.xyz * (_BowBy.w * u * u * u);
             }
             o.cs = TransformWorldToHClip(o.w);
             if (_Hand > .5)
