@@ -59,6 +59,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
         private float opened, turned, closed, repeatAt, saidAt = -99f;
         private Vector2 pointer = new Vector2(-1f, -1f);
         private bool close;
+        private int openedIn;
         private string said;
         private Soundscape sound;
         private static AudioClip pick, put, ready;
@@ -91,6 +92,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
             still = Ui.Shot(Play.Camera, Mathf.Min(1600, Screen.width));
             soft = Ui.Soften(still);
             opened = turned = Time.unscaledTime;
+            openedIn = Time.frameCount;
             sound = Object.FindAnyObjectByType<Soundscape>();
             heardDone = Work.FinishedAt;
             Work.Watched = true;
@@ -176,7 +178,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
         private void Keys(Keyboard keys)
         {
             // The station's own key closes it again.
-            if (keys.eKey.wasPressedThisFrame)
+            if (keys.eKey.wasPressedThisFrame && Time.frameCount > openedIn + 1)
             {
                 close = true;
                 return;

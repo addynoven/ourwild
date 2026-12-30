@@ -10,6 +10,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
         private const string Hold = "Take in the hand", Rest = "Put out of the hand", EatIt = "Eat", Down = "Put down one", DownAll = "Put down all", ByHand = "Make by hand";
 
         private readonly List<Pile> piles = new List<Pile>();
+        private static readonly string[] deeds = { Hold, Rest, EatIt, Down };
         private string chosen, usesOf, uses;
 
         public override string Foot => "Click or Enter chooses";
@@ -105,7 +106,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
             if (usesOf != item)
             {
                 usesOf = item;
-                uses = string.Join(", ", Carrying.Uses(State, item));
+                uses = Carrying.Kindly(item) ?? string.Join(", ", Carrying.Uses(State, item));
             }
             if (uses.Length > 0)
             {
@@ -136,6 +137,14 @@ namespace Wildbrush.Adventure.Play.PaperPages
             {
                 chosen = what;
                 Page.HearPick();
+                // With the keys Enter goes on to what can be done with it.
+                if (Sheet.ByKeys)
+                    foreach (string deed in deeds)
+                        if (Sheet.Has("do", deed))
+                        {
+                            Sheet.Mark("do", deed, true);
+                            break;
+                        }
                 return;
             }
             string item = chosen;

@@ -14,17 +14,17 @@ namespace Wildbrush.Adventure.Play.PaperPages
     /// </summary>
     public sealed class Screens : Part
     {
-        private const float LookEvery = .2f, StandBefore = .7f, HandHigh = 1.05f, Reach = 1.9f;
+        private const float LookEvery = .2f, StandBefore = .7f, HandHigh = 1.05f, Reach = 1.9f, ChairBehind = .3f;
         private const byte Version = 1;
 
         private Work work;
         private Satchel leaving;
-        private Action openStove, openBench, openStore;
+        private Action openStove, openBench, openDesk, openStore;
         private Vector3 stationAt;
         private string stationWords;
         private Action stationDo;
         private Station bench;
-        private float lookAt;
+        private float lookAt, stationBehind;
         private string eating;
         private (string recipe, float left, int waiting) saved;
 
@@ -44,6 +44,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
         {
             openStove = () => Play.Open("craft", Station.Stove);
             openBench = () => Play.Open("craft", bench);
+            openDesk = () => Play.Open("craft", Station.Desk);
             openStore = () => Play.Open("store");
             if (saved.recipe != null) Work.Now.Resume(saved.recipe, saved.left, saved.waiting);
         }
@@ -75,17 +76,21 @@ namespace Wildbrush.Adventure.Play.PaperPages
                     case "cook": words = "cook"; act = openStove; break;
                     case "craft": words = "make something"; act = openBench; break;
                     case "store": words = "open the store"; act = openStore; break;
+                    case "read": words = "draw at the desk"; act = openDesk; break;
                     default: continue;
                 }
                 float turn = one.Yaw * Mathf.Deg2Rad;
                 var at = new Vector3(one.At.x + Mathf.Sin(turn) * StandBefore, one.At.y + HandHigh, one.At.z + Mathf.Cos(turn) * StandBefore);
-                float far = Play.Aim(at, Reach);
+                // In a chair to read in, whoever has a book for it goes first.
+                float behind = one.Kind == "read" && one.Name != "desk" ? ChairBehind : 0f;
+                float far = Play.Aim(at, Reach) + behind;
                 if (!(far < best)) continue;
+                stationBehind = behind;
                 best = far;
                 stationAt = at;
                 stationWords = words;
                 stationDo = act;
-                if (one.Kind == "craft") bench = one.Room == "reading" ? Station.Desk : one.Room == "greenhouse" ? Station.Greenhouse : Station.Workbench;
+                if (one.Kind == "craft") bench = one.Room == "greenhouse" ? Station.Greenhouse : Station.Workbench;
             }
         }
 
@@ -95,7 +100,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
             if (stationDo == null) return false;
             float far = Play.Aim(stationAt, Reach);
             if (float.IsInfinity(far)) return false;
-            offer = new Offer { At = stationAt, Words = stationWords, Do = stationDo, Far = far };
+            offer = new Offer { At = stationAt, Words = stationWords, Do = stationDo, Far = far + stationBehind };
             return true;
         }
 
@@ -116,9 +121,8 @@ namespace Wildbrush.Adventure.Play.PaperPages
 
         private void Eaten(string meal)
         {
-            if (Play.Me.Bag.Take(meal) == 0) return;
-            string words = Items.Of(meal).Words;
-            Play.Say(words.Length > 0 ? words : "That was good.", 3.5f);
+            Kindness good = Play.State.Eat(Play.Me, meal, Play.Hour);
+            if (good != null) Play.Say(good.Words, 3.5f);
         }
 
         // ---- a closed page fades over the world ----
@@ -187,9 +191,11 @@ namespace Wildbrush.Adventure.Play.PaperPages
         public bool Begin(Recipe recipe, bool home)
         {
             // While nobody can hear, do not ask: a word that arrives late would be paid a second time.
-            if (!Now.Begin(recipe, home, WordsArrive)) return false;
+            if (!Now.Begin(recipe, home, WordsArrive, play.Kind("hands"))) return false;
             if (WordsArrive) play.Tell("make", recipe.Id);
             saidFull = false;
+            // Whoever cooks on the stove has lit it.
+            if (Now.By == Making.Hand.Ours && recipe.At == Station.Stove) play.Tell("lit", "stove");
             return true;
         }
 
@@ -208,7 +214,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
                 FinishedAt = Time.unscaledTime;
                 play.Tell(done.At == Station.Campfire || done.At == Station.Stove ? "cooked" : "crafted", done.Id);
                 if (!Watched) play.Say(done.Name + (done.Count > 1 ? " are ready" : " is ready"));
-                // Rules that know more of a finished recipe (what it teaches) belong here.
+                play.State.Made(done);
                 if (Now.Waiting <= 0) Now.Placed(0);
                 tryAt = 0f;
             }

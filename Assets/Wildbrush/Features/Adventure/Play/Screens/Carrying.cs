@@ -115,19 +115,44 @@ namespace Wildbrush.Adventure.Play.PaperPages
         /// </summary>
         public static List<string> Uses(AdventureState state, string item, int most = 5)
         {
-            var uses = new List<string>();
+            List<string> uses = new List<string>(), rooms = new List<string>();
             foreach (Recipe recipe in Book.Recipes)
-                if (state.Learned(recipe.Behind) && Asks(recipe.Needs, item))
+                if (state.Learned(recipe.Behind) && !Workshop.Spent(state, recipe) && Asks(recipe.Needs, item))
                     Put(uses, recipe.Name);
             foreach (UpgradeCard card in Book.Cards)
                 if (state.Open(card) && Asks(card.Needs, item))
-                    Put(uses, House.NameOf(card));
-            if (uses.Count > most)
+                    Put(rooms, House.NameOf(card));
+            // A long list keeps two of its rooms: they are what one saves for.
+            bool more = uses.Count + rooms.Count > most;
+            if (more)
             {
-                uses.RemoveRange(most - 1, uses.Count - most + 1);
-                uses.Add("more");
+                int keep = Math.Min(2, rooms.Count);
+                if (uses.Count > most - keep) uses.RemoveRange(most - keep, uses.Count - most + keep);
+                if (rooms.Count > most - uses.Count) rooms.RemoveRange(most - uses.Count, rooms.Count - most + uses.Count);
             }
+            uses.AddRange(rooms);
+            if (more) uses.Add("more");
             return uses;
+        }
+
+        /// <summary>What a meal does for a while, in words; null for what is no meal.</summary>
+        public static string Kindly(string item)
+        {
+            Kindness kindness = Meals.Of(item);
+            if (kindness == null) return null;
+            string what;
+            switch (kindness.Id)
+            {
+                case "walk": what = "lighter feet"; break;
+                case "hands": what = "quicker hands when making things"; break;
+                case "bite": what = "fish that bite sooner"; break;
+                case "night": what = "a lantern that reaches further"; break;
+                case "eyes": what = "an eye for berries and mushrooms"; break;
+                case "strong": what = "stronger arms"; break;
+                case "quiet": what = "animals that are less shy"; break;
+                default: what = "a warm belly"; break;
+            }
+            return $"{what}, for {Math.Round(kindness.Hours)} hours";
         }
 
         private static bool Asks(Need[] needs, string item)

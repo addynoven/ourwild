@@ -27,6 +27,23 @@ namespace Wildbrush.Adventure.Play.PaperPages
             }
         }
 
+        /// <summary>The picture of what comes of it; what only teaches shows the tool it is about, or a plan.</summary>
+        private static string PictureOf(Recipe recipe)
+        {
+            if (recipe.Gives != null) return recipe.Gives;
+            int cut = recipe.Id.LastIndexOf('_');
+            string tool = cut > 0 ? recipe.Id.Substring(0, cut) : recipe.Id;
+            return Items.Known(tool) ? tool : "blueprint";
+        }
+
+        private static string WordsOf(Recipe recipe)
+        {
+            if (recipe.Learns != null && Perks.Words.TryGetValue(recipe.Learns, out string perk)) return perk;
+            if (recipe.Gives == null) return Blueprints.Of(recipe.Learns)?.Words ?? "Made once, good for ever.";
+            string kindly = Carrying.Kindly(recipe.Gives);
+            return kindly == null ? Items.Of(recipe.Gives).Words : "Good for " + kindly;
+        }
+
         private static bool Cooks(Recipe recipe) => recipe.At == Station.Campfire || recipe.At == Station.Stove;
 
         /// <summary>Sorted once when one turns to it: rows do not jump about under the pointer.</summary>
@@ -78,11 +95,11 @@ namespace Wildbrush.Adventure.Play.PaperPages
                 if (y > Top + Window || y < Top - Row) continue;
                 bool can = Workshop.Can(State, Play.Me, recipe, Page.Home), on = recipe == chosen;
                 if (on) Sheet.Fill(Sheet.Left - 10f, y + 2f, ListWide + 20f, Row - 4f, new Color(Sheet.Gold.r, Sheet.Gold.g, Sheet.Gold.b, .62f), 8f);
-                Sheet.Icon(recipe.Gives ?? recipe.Id, Sheet.Left, y + 7f, 52f, can || on ? 1f : .55f);
+                Sheet.Icon(PictureOf(recipe), Sheet.Left, y + 7f, 52f, can || on ? 1f : .55f);
                 Sheet.NameFit(Sheet.Left + 70f, y + 14f, recipe.Name, 27f, ListWide - 200f, can || on ? Sheet.Ink : Sheet.Soft);
                 bool running = making.Recipe == recipe;
                 int missing = can || running ? 0 : Workshop.Short(State, Play.Me, recipe, Page.Home);
-                Sheet.Text(Sheet.Left + ListWide - 132f, y, 126f, Row, running ? "in the making" : can ? "ready to make" : missing == 1 ? "1 missing" : missing + " missing", 17f,
+                Sheet.Text(Sheet.Left + ListWide - 132f, y, 126f, Row, running ? "in the making" : Workshop.Spent(State, recipe) ? "done" : can ? "ready to make" : missing == 1 ? "1 missing" : missing + " missing", 17f,
                     can || running ? Sheet.Ink : Sheet.Soft, TextAnchor.MiddleRight);
                 if (running) Sheet.Filling(Sheet.Left + 70f, y + Row - 9f, ListWide - 80f, making.Share);
             }
@@ -96,9 +113,9 @@ namespace Wildbrush.Adventure.Play.PaperPages
 
         private void Large(Recipe recipe)
         {
-            Sheet.Icon(recipe.Gives ?? recipe.Id, X - 8f, Top, 160f);
+            Sheet.Icon(PictureOf(recipe), X - 8f, Top, 160f);
             Sheet.NameFit(X + 176f, Top + 22f, recipe.Count > 1 ? $"{recipe.Name}, {recipe.Count}" : recipe.Name, 48f, WideRight - 176f, Sheet.Ink);
-            Sheet.Text(X + 178f, Top + 94f, WideRight - 178f, 60f, Items.Of(recipe.Gives).Words, 21f, Sheet.Soft);
+            Sheet.Text(X + 178f, Top + 94f, WideRight - 178f, 60f, WordsOf(recipe), 21f, Sheet.Soft);
 
             float high = Mathf.Min(78f, 330f / Mathf.Max(1, recipe.Needs.Length)), y = Top + 196f;
             Sheet.Line(X, y - 12f, Sheet.Right, y - 12f, Sheet.Thin);
@@ -127,9 +144,10 @@ namespace Wildbrush.Adventure.Play.PaperPages
             }
             bool can = Workshop.Can(State, Play.Me, recipe, Page.Home);
             float wide = Sheet.Button("do", "make", X, buttonY, cook ? "Cook" : "Make", can);
-            string aside = !can ? "Something is still missing" : recipe.Seconds >= 1f ? $"Takes {Mathf.RoundToInt(recipe.Seconds)} seconds" : "";
+            bool spent = Workshop.Spent(State, recipe);
+            string aside = spent ? "This is done for good" : !can ? "Something is still missing" : recipe.Seconds >= 1f ? $"Takes {Mathf.RoundToInt(recipe.Seconds * (1f - Play.Kind("hands")))} seconds" : "";
             float age = Time.unscaledTime - Page.Work.FinishedAt;
-            if (Page.Work.Finished == recipe.Id && age < 4f) aside = recipe.Count > 1 ? "Done. They are in the bag" : "Done. It is in the bag";
+            if (Page.Work.Finished == recipe.Id && age < 4f) aside = recipe.Gives == null ? "Done, and learned for good" : recipe.Count > 1 ? "Done. They are in the bag" : "Done. It is in the bag";
             Sheet.Text(X + wide + 26f, buttonY, WideRight - wide - 26f, 58f, aside, 21f, Sheet.Soft, TextAnchor.MiddleLeft);
         }
 

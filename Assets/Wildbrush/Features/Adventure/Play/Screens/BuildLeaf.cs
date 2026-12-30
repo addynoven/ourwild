@@ -8,7 +8,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
     internal sealed class BuildLeaf : PageLeaf
     {
         // One metre of the house on the page; x and the way to the lake are turned, so that nothing is mirrored.
-        private const float Metre = 31f, HouseX = 262f, HouseY = 352f, UpX = 620f, UpY = 352f, X = 860f, WideRight = Sheet.Right - X;
+        private const float Metre = 31f, HouseX = 262f, HouseY = 352f, UpX = 650f, UpY = 352f, X = 860f, WideRight = Sheet.Right - X;
 
         private static readonly Color Wash = new Color32(206, 178, 138, 120), Water = new Color32(86, 122, 132, 150), Mist = new Color32(150, 146, 140, 255);
 
@@ -43,7 +43,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
             Main(new Box(-4f, -3f, 8f, 6f), false, "Cabin");
             Deck();
             Main(new Box(-4f, -3f, 8f, 6f), true, "Loft");
-            Sheet.Text(UpX - 160f, 120f, 320f, 26f, "Upstairs", 18f, Sheet.Soft, TextAnchor.MiddleCenter);
+            Sheet.Text(UpX - 160f, 452f, 320f, 26f, "Upstairs", 18f, Sheet.Soft, TextAnchor.MiddleCenter);
 
             float chip = 0f;
             foreach (RoomPlan room in rooms)
@@ -156,14 +156,16 @@ namespace Wildbrush.Adventure.Play.PaperPages
             if (!string.IsNullOrEmpty(next.Words))
             {
                 Sheet.Text(X, y, WideRight, 60f, next.Words, 21f, Sheet.Ink);
-                y += 58f;
+                y += 38f;
             }
-            string opens = Opens(next);
-            if (opens.Length > 0)
+            foreach (string line in Opens(next))
             {
-                Sheet.Text(X, y, WideRight, 56f, opens, 20f, Sheet.Soft);
-                y += 56f;
+                // Two lines when many things open at once.
+                float tall = line.Length > 58 ? 50f : 27f;
+                Sheet.Text(X, y, WideRight, tall, line, 19f, Sheet.Soft);
+                y += tall;
             }
+            y += 6f;
 
             const float buttonY = 734f;
             string before = House.Before(State, next);
@@ -184,9 +186,9 @@ namespace Wildbrush.Adventure.Play.PaperPages
         }
 
         private UpgradeCard opensOf;
-        private string opens;
+        private List<string> opens;
 
-        private string Opens(UpgradeCard card)
+        private List<string> Opens(UpgradeCard card)
         {
             if (opensOf == card) return opens;
             opensOf = card;

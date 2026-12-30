@@ -6,15 +6,15 @@ namespace Wildbrush.Adventure.Play.PaperPages
     /// <summary>What can be made here, and of what. No Unity.</summary>
     internal static class Workshop
     {
-        /// <summary>By hand goes everywhere, and the stove does what a campfire does.</summary>
-        public static bool Works(Recipe recipe, Station here) =>
-            recipe.At == here || recipe.At == Station.Hands || recipe.At == Station.Campfire && here == Station.Stove;
+        /// <summary>It only teaches, and that is known already.</summary>
+        public static bool Spent(AdventureState state, Recipe recipe) => recipe.Gives == null && recipe.Learns != null && state.Known.Contains(recipe.Learns);
 
         /// <summary>The store counts only at home.</summary>
         public static int Have(AdventureState state, Player player, string item, bool home) =>
             home ? state.Have(player, item) : player.Bag.Count(item);
 
-        public static bool Can(AdventureState state, Player player, Recipe recipe, bool home) => Short(state, player, recipe, home) == 0;
+        public static bool Can(AdventureState state, Player player, Recipe recipe, bool home) =>
+            !Spent(state, recipe) && Short(state, player, recipe, home) == 0;
 
         /// <summary>How many kinds of things are still missing.</summary>
         public static int Short(AdventureState state, Player player, Recipe recipe, bool home)
@@ -34,7 +34,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
             for (int i = 0; i < Book.Recipes.Count; i++)
             {
                 Recipe recipe = Book.Recipes[i];
-                if (Works(recipe, here) && state.Learned(recipe.Behind))
+                if (Book.Works(recipe, here) && state.Learned(recipe.Behind) && !Spent(state, recipe))
                     sorted.Add((Short(state, player, recipe, home), recipe.At == here ? 0 : 1, i, recipe));
             }
             sorted.Sort((a, b) => (a.missing, a.away, a.at).CompareTo((b.missing, b.away, b.at)));
@@ -64,7 +64,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
         private readonly AdventureState state;
         private readonly Player player;
         private readonly List<int> before = new List<int>();
-        private float waited;
+        private float waited, whole;
 
         public Making(AdventureState state, Player player)
         {
@@ -81,15 +81,16 @@ namespace Wildbrush.Adventure.Play.PaperPages
         public int Waiting { get; private set; }
         public bool Busy => By != Hand.Nobody;
         public bool Ready => By == Hand.Ours && Left < 0f;
-        public float Share => Recipe == null || By == Hand.Asked ? 0f : Recipe.Seconds <= 0f ? 1f : Math.Max(0f, Math.Min(1f, 1f - Left / Recipe.Seconds));
+        public float Share => Recipe == null || By == Hand.Asked ? 0f : whole <= 0f ? 1f : Math.Max(0f, Math.Min(1f, 1f - Left / whole));
 
         /// <param name="ask">Another part may hear of it now. False: it is made here at once.</param>
-        public bool Begin(Recipe recipe, bool home, bool ask)
+        /// <param name="faster">The share a good meal takes off the time.</param>
+        public bool Begin(Recipe recipe, bool home, bool ask, float faster = 0f)
         {
             if (Busy || recipe == null || !Workshop.Can(state, player, recipe, home)) return false;
             Recipe = recipe;
             Home = home;
-            Left = recipe.Seconds;
+            Left = whole = recipe.Seconds * (1f - Math.Max(0f, Math.Min(.9f, faster)));
             waited = 0f;
             By = Hand.Asked;
             before.Clear();
@@ -169,7 +170,8 @@ namespace Wildbrush.Adventure.Play.PaperPages
             if (known == null) return;
             Recipe = known;
             By = Hand.Ours;
-            Left = Math.Min(left, known.Seconds);
+            whole = known.Seconds;
+            Left = Math.Min(left, whole);
             Waiting = Math.Max(0, Math.Min(waiting, known.Count));
         }
     }

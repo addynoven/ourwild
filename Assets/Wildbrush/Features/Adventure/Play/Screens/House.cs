@@ -116,18 +116,17 @@ namespace Wildbrush.Adventure.Play.PaperPages
             return state.Learned(card.Behind) ? null : "Somewhere out there lies a plan for this.";
         }
 
-        /// <summary>"opens: berry jam, planks". Only what has a name; empty when nothing has.</summary>
-        public static string Opens(UpgradeCard card)
+        /// <summary>What a card opens, line by line: first the things that can be made then, in one line, then
+        /// each of the others in its own words.</summary>
+        public static List<string> Opens(UpgradeCard card)
         {
             var names = new List<string>();
+            var lines = new List<string>();
             foreach (string id in card.Opens)
-            {
-                string name = Book.Recipe(id)?.Name ?? (Items.Known(id) ? Items.Of(id).Name : null);
-                if (name == null) continue;
-                name = name.ToLowerInvariant();
-                if (!names.Contains(name)) names.Add(name);
-            }
-            return names.Count == 0 ? "" : "Opens: " + string.Join(", ", names);
+                if (Perks.Words.ContainsKey(id)) lines.Add(Book.Opened(id));
+                else if (Book.Recipe(id) != null || Items.Known(id)) names.Add(Book.Opened(id).ToLowerInvariant());
+            if (names.Count > 0) lines.Insert(0, "Opens: " + string.Join(", ", names));
+            return lines;
         }
     }
 
