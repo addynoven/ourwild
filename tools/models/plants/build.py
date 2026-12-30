@@ -916,7 +916,7 @@ def herb_crop(m, lod, stage):
 
 # ---------------------------------------------------------------- rocks
 FOOT, STONE, TOPS = (0.028, 0.038, 0.062), (0.165, 0.195, 0.255), (0.34, 0.355, 0.39)
-MOSS_D, MOSS_M, MOSS_L = (0.045, 0.095, 0.014), (0.115, 0.215, 0.022), (0.25, 0.34, 0.045)
+MOSS_D, MOSS_M, MOSS_L = (0.038, 0.080, 0.014), (0.090, 0.170, 0.022), (0.175, 0.260, 0.040)
 
 
 def block(m, lod, x, y, z, w, d, h, yaw, seed, moss=0.0, under=True, tall=1.0, tone=1.0, stone=None, jag=0.0, peak=1.0):
@@ -990,7 +990,7 @@ def block(m, lod, x, y, z, w, d, h, yaw, seed, moss=0.0, under=True, tall=1.0, t
         covered = set()
         if moss > 0:
             start = r.randrange(N)
-            covered = {(start + q) % N for q in range(int(N * moss + 0.5))}
+            covered = {(start + q) % N for q in range(int(N * moss * 0.72 + 0.5))}
         for s in range(n):
             tri = (ring[s], ring[(s + 1) % n], mid)
             green = idx[s] in covered
@@ -1010,7 +1010,7 @@ def block(m, lod, x, y, z, w, d, h, yaw, seed, moss=0.0, under=True, tall=1.0, t
             i, j = idx[s], idx[(s + 1) % n]
             if i not in covered:
                 continue
-            thick = min(0.07, h * 0.08) + 0.006
+            thick = min(0.08, h * 0.09) + 0.014
             e0, e1 = pt(last, i, 1.07) + UP * thick, pt(last, j, 1.07) + UP * thick
             f0, f1 = pt(below, i, 1.08), pt(below, j, 1.08)
             c0, c1 = pt(last, i).lerp(mid, 0.30) + UP * thick, pt(last, j).lerp(mid, 0.30) + UP * thick
