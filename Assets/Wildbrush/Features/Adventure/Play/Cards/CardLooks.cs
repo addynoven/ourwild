@@ -18,12 +18,22 @@ namespace Wildbrush.Adventure.Play
             return icon;
         }
 
+        /// <summary>A model inside a holder of its own, to be placed and turned: the file keeps its own turn and size.</summary>
+        public static GameObject Held(Model model, Transform parent)
+        {
+            if (model == null) return null;
+            var holder = new GameObject(model.Name);
+            holder.transform.SetParent(parent, false);
+            Models.Spawn(model, holder.transform);
+            return holder;
+        }
+
         public static GameObject Thing(CardThing thing, Transform parent)
         {
-            Model model = thing == null ? null : Models.Get(thing.Model);
-            if (model == null) return null;
-            GameObject made = Models.Spawn(model, parent);
+            GameObject made = thing == null ? null : Held(Models.Get(thing.Model), parent);
+            if (made == null) return null;
             made.transform.localScale = Vector3.one * thing.Scale;
+            if (thing.ShiftY != 0f || thing.ShiftZ != 0f) made.transform.GetChild(0).localPosition += new Vector3(0f, thing.ShiftY, thing.ShiftZ);
             return made;
         }
 
@@ -46,6 +56,7 @@ namespace Wildbrush.Adventure.Play
         public static Vector3 Stand(WorldData world, CardThing thing, float x, float z, float yaw)
         {
             float y = world.Height(x, z);
+            if (thing != null && thing.Floats) y = Mathf.Max(y, WorldData.WaterLevel);
             if (thing != null && thing.DeckAlong > 0f)
             {
                 float dx = Mathf.Sin(yaw * Mathf.Deg2Rad) * thing.DeckAlong, dz = Mathf.Cos(yaw * Mathf.Deg2Rad) * thing.DeckAlong;
