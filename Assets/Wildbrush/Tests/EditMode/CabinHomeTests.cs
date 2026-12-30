@@ -43,6 +43,31 @@ namespace Wildbrush.Tests
         private Vector3 At(float x, float y, float z) => house.Out(new Vector3(x, y, z));
 
         [Test]
+        public void WalkingAtAnOpeningALittleOffLeadsThroughIt()
+        {
+            // One near the middle, for a walker needs land and a world's edge.
+            house = new CabinHouse(new Vector3(6f, 30f, -5f), 30f);
+            Grow("kitchen_1");
+            var world = new World.WorldData(5);
+            for (float off = -.7f; off <= .71f; off += .2f)
+            {
+                var walker = new Explore.Explorer(world, new Vector3(40, 0, 40), 0);
+                walker.Add(house);
+                // Before the opening in the back wall (its middle at x -1.475), looking at it.
+                walker.Put(At(-1.475f + off, .6f, -1.2f), house.Yaw + 180f, 0f, false);
+                for (int i = 0; i < 150; i++) walker.Step(new Explore.Controls { Stick = new Vector2(0f, 1f) }, 1f / 60f);
+                Vector3 now = house.In(walker.Position);
+                Assert.That(now.z, Is.LessThan(-3.3f), $"started {off:F1} m beside the middle, stands at {now.x:F2} {now.z:F2}");
+            }
+            // Before the closed wall one stays where one is.
+            var other = new Explore.Explorer(world, new Vector3(40, 0, 40), 0);
+            other.Add(house);
+            other.Put(At(2f, .6f, -1.2f), house.Yaw + 180f, 0f, false);
+            for (int i = 0; i < 150; i++) other.Step(new Explore.Controls { Stick = new Vector2(0f, 1f) }, 1f / 60f);
+            Assert.That(house.In(other.Position).x, Is.EqualTo(2f).Within(.05f));
+        }
+
+        [Test]
         public void CardsSayHowFarARoomHasGrown()
         {
             built.UnionWith(new[] { "kitchen_1", "kitchen_2", "pier_1" });

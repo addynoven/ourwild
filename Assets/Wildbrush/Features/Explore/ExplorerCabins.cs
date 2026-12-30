@@ -132,10 +132,36 @@ namespace Wildbrush.Explore
             for (int i = 0; i < steps; i++)
             {
                 bool stuck = InCabin(p, false); // whatever one is inside of already can always be left
-                Try(ref p, along * Vector3.Dot(part, along), stuck);
-                if (!Try(ref p, across * Vector3.Dot(part, across), stuck)) Funnel(ref p, part.magnitude);
+                float right = Vector3.Dot(part, along), on = Vector3.Dot(part, across);
+                bool passed = Try(ref p, along * right, stuck), went = Try(ref p, across * on, stuck);
+                if (!went) Funnel(ref p, part.magnitude);
+                if (!passed && Mathf.Abs(right) > Mathf.Abs(on)) Lead(ref p, along * Mathf.Sign(right), across, part.magnitude);
+                else if (!went && Mathf.Abs(on) > Mathf.Abs(right)) Lead(ref p, across * Mathf.Sign(on), along, part.magnitude);
             }
             return p;
+        }
+
+        /// <summary>
+        /// In a house of rooms: walking at an opening, or at the corner of a table, a little off leads past it
+        /// instead of stopping one there. Nothing happens before a wall without an opening near.
+        /// </summary>
+        private void Lead(ref Vector3 p, Vector3 ahead, Vector3 aside, float by)
+        {
+            if (pilot.Flying) return;
+            bool house = false;
+            foreach (Building b in Buildings) house |= b.Covers(p);
+            if (!house) return;
+            for (int i = 1; i <= 6; i++)
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float far = i * .08f;
+                    Vector3 beside = p + aside * (far * side), through = beside + ahead * .35f;
+                    beside.y = Mathf.Max(p.y, Ground(beside.x, beside.z, p.y));
+                    through.y = Mathf.Max(p.y, Ground(through.x, through.z, p.y));
+                    if (InCabin(beside, false) || InCabin(through, false)) continue;
+                    Try(ref p, aside * (Mathf.Min(by, far) * side), false);
+                    return;
+                }
         }
 
         private bool Try(ref Vector3 p, Vector3 by, bool stuck)
