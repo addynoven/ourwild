@@ -64,7 +64,8 @@ namespace Wildbrush.Adventure.Play
                 homeYaw = cabin.Yaw;
             }
             // A new adventure begins at half past five: there is one golden evening before the first night.
-            if (Play.State.Day == 1 && Play.State.Played < 1) Play.World.Hour = 17.5f;
+            // An hour that was asked for (-time) stands still, and stays.
+            if (Play.State.Day == 1 && Play.State.Played < 1 && !Play.World.Stopped) Play.World.Hour = 17.5f;
             last = Play.Walker.Position;
         }
 
