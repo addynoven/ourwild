@@ -57,6 +57,13 @@ Shader "Wildbrush/Plant"
                     float4 turned = SeasonPlant(c, a, i.uv, kind, frac(i.data.y * 7.13 + i.data.x * .61), i.foot);
                     c = turned.rgb;
                     a = turned.a;
+                    // Bare for winter, a bush's outermost sprigs hung loose beside it: keep what belongs
+                    // to the mass, which the picture seen small (a high mip) shows.
+                    if (kind > .5 && kind < 1.5)
+                    {
+                        float mass = SAMPLE_TEXTURE2D_ARRAY_BIAS(_Pictures, sampler_Pictures, i.uv, i.data.x, 4.).a;
+                        a *= lerp(1., smoothstep(.22, .45, mass), SeasonAt(i.foot.xz).y);
+                    }
                     clip(a - .02);
                 }
                 return float4(Fogged(Foreground(c, i.w), i.w), a);
