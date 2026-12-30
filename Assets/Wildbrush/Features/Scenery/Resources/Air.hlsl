@@ -75,6 +75,13 @@ float4 _RoomSizes[8]; // xyz = half its width, height and depth, w = its turn in
 float _RoomCount;
 float4 _RoomDay;      // rgb = the light of the windows by day
 float4 _RoomWarm;     // rgb = the fill of the lamps, a = how dark the corners stay
+// The weather (Adventure/Play/Weather). All 0 without it: nothing changes then.
+float4 _Weather;  // x = rain falling, y = how wet things are, z = clouds, w = the warm break after the rain
+float4 _Weather2; // x = wind, y = metres round the eye where no rain falls (under a roof, in a cave), zw = how the rain leans
+float4 _WetLook;  // rgb = what wetness does to a colour, a = the sheen on it
+float4 _RainLook; // x = strokes, y = curtains, z = rings on water, w = puddles
+float4 _SkyLook;  // x = how dull clouds make sky and land, y = how much thicker the air is in rain, z = the warmth of the break
+float _SnowHold;  // 0 as ever; towards 1 the winter holds its snow back between snowfalls
 float _RoomGlow;      // how much a lit room's glass glows, seen from outside; 0 while the eye is in a room
 
 // x = 1 inside a room and 0 outside, soft through the wall; y = the warmth of its lamps;
@@ -178,9 +185,18 @@ float3 AirAt(float x, float y)
     c = lerp(c, _Halo.rgb, halo * .34);
     // The mood of the hour on foot: the low air takes its colour, all round or only towards the sun.
     c = lerp(c, _LookAir.rgb, _LookAir.a * exp(-y * y * 9.) * lerp(1., 1. - away, _LookAirWay.x));
+    float dull = _Weather.z * _SkyLook.x;
+    if (dull > 0.)
+    {
+        // Under clouds the air is duller: a soft blue grey that keeps some of the colour of the hour, never flat.
+        float grey = dot(c, float3(.3, .55, .15));
+        c = lerp(c, lerp(float3(grey, grey, grey), float3(.80, .86, 1.) * grey, .6) * (1. - .12 * dull), dull);
+    }
+    // When the rain has gone the clouds break, and the sun comes through low and warm.
+    c += _SunGlow.rgb * (exp(-away * 5. - (y - .22) * (y - .22) * 12.) * _Weather.w * _SkyLook.z * (1. - _Night));
     // By the sea the low sun is rose and gentler, so what stands against it keeps its shape.
     float3 rose = _HasSea > .5 ? float3(.99, .90, .99) : float3(1, 1, 1);
-    return SeasonSky(lerp(c * lerp(float3(1, 1, 1), rose, halo), _SunGlow.rgb * rose * rose * rose, g * _SunGlow.a * (_HasSea > .5 ? .5 : 1.)));
+    return SeasonSky(lerp(c * lerp(float3(1, 1, 1), rose, halo), _SunGlow.rgb * rose * rose * rose, g * _SunGlow.a * (_HasSea > .5 ? .5 : 1.) * (1. - .75 * dull)));
 }
 
 float3 Air(float3 d) { return AirAt(AirX(d), d.y); }
@@ -242,8 +258,9 @@ float3 SkyColor(float3 d)
     float x = AirX(d);
     if (d.y > .12)
     {
-        float k = smoothstep(.52, .72, fb(float2(d.x * 2.2 + d.z * .9 + d.y * 1.5 + _Now * .004, d.y * 11.))) * smoothstep(.12, .3, d.y);
-        c = lerp(c, MistTint(x) * float3(1.03, 1.01, .99), k * .55);
+        // More of the streaked clouds as the weather closes in, a little darker underneath.
+        float k = smoothstep(.52 - .22 * _Weather.z, .72 - .16 * _Weather.z, fb(float2(d.x * 2.2 + d.z * .9 + d.y * 1.5 + _Now * .004, d.y * 11.))) * smoothstep(.12, .3, d.y);
+        c = lerp(c, MistTint(x) * float3(1.03, 1.01, .99) * (1. - .16 * _Weather.z), k * (.55 + .25 * _Weather.z));
     }
     c = Treeline(c, d, _Ridge2, 235., 130., .24, .43, float2(.01, .26), 14.);
     c = Treeline(c, d, _Ridge1, 160., 78., .36, .18, float2(.0, .22), 8.);
@@ -254,7 +271,10 @@ float3 SkyColor(float3 d)
 // What the light of this hour does to the colour of a thing.
 float3 Lit(float3 c)
 {
-    c = lerp(c, dot(c, float3(.3, .55, .15)), _LandTint.a);
+    float dull = _Weather.z * _SkyLook.x;
+    c = lerp(c, dot(c, float3(.3, .55, .15)), saturate(_LandTint.a + .22 * dull));
+    // Under clouds the light is cooler and a little less; the break after the rain warms it again.
+    c *= lerp(float3(1, 1, 1), float3(.84, .88, .96), dull) + float3(.14, .08, .01) * (_Weather.w * _SkyLook.z * (1. - _Night));
     return SeasonGrade(c * _LandTint.rgb + _LandLift.rgb);
 }
 
@@ -263,7 +283,8 @@ void HazeParts(float3 w, out float3 k, out float f, out float3 mist, out float t
     float3 v = w - _WorldSpaceCameraPos;
     float d = length(v);
     v /= max(d, 1e-4);
-    f = 1. - exp(-pow(max(d - _FogStart, 0.) * _FogDensity, 1.15));
+    // In rain the air is thicker: the trees behind it stand paler.
+    f = 1. - exp(-pow(max(d - _FogStart, 0.) * _FogDensity * (1. + _Weather.x * _SkyLook.y), 1.15));
     // The last of the land always dissolves, so the world never shows an edge.
     f = max(f, smoothstep(225., 318., length(w.xz)));
     float far = d - (_FogStart - 7.);
@@ -329,15 +350,19 @@ float4 HazeOver(float3 w)
 // In a room the light is the room's own, not the hour's, and seen from close by no mist lies in it.
 float3 Fogged(float3 c, float3 w)
 {
-    if (_RoomCount < .5) return Hazed(Lit(c), w);
-    float4 room = RoomAt(w);
-    float3 own = lerp(Lit(c), c, room.x);
-    float d = distance(w, _WorldSpaceCameraPos);
-    // A lit room shines through the mist of the evening; a dark one sinks into it like the trees round it.
-    float clear = lerp(smoothstep(16., 9., d), .35 + .65 * smoothstep(90., 24., d), room.y);
-    return lerp(Hazed(own, w), own, room.x * clear);
+    float3 done;
+    if (_RoomCount < .5) done = Hazed(Lit(c), w);
+    else
+    {
+        float4 room = RoomAt(w);
+        float3 own = lerp(Lit(c), c, room.x);
+        float d = distance(w, _WorldSpaceCameraPos);
+        // A lit room shines through the mist of the evening; a dark one sinks into it like the trees round it.
+        float clear = lerp(smoothstep(16., 9., d), .35 + .65 * smoothstep(90., 24., d), room.y);
+        done = lerp(Hazed(own, w), own, room.x * clear);
+    }
+    return done;
 }
-
 
 // What fires and lamps add to a thing of colour c: warm whatever the hour's own light is, so a night fire
 // is orange on the ground and the trunks, not blue.
@@ -377,6 +402,28 @@ float3 Fronted(float3 c, float3 w)
 }
 
 float3 Foreground(float3 c, float3 w) { return Fronted(c, w) + Firelight(c, w, float3(0, 0, 0)); }
+
+// Wet from the rain: a little darker and deeper, with a soft sheen of the sky on what looks up, most where
+// water stands in the hollows. n = 0 for something with no face of its own. Dry under a roof.
+float3 WetOver(float3 c, float3 w, float3 n)
+{
+    float wet = _Weather.y;
+    if (wet <= 0.) return c;
+    if (_RoomCount > .5) wet *= 1. - RoomAt(w).x;
+#ifdef WILDBRUSH_PHONE
+    // A phone keeps the darker colour and leaves the sheen.
+    return lerp(c, c * _WetLook.rgb, wet);
+#else
+    float3 v = normalize(_WorldSpaceCameraPos - w);
+    float faced = dot(n, n) > .5 ? 1. : 0.;
+    float3 up = lerp(float3(0, 1, 0), n, faced);
+    float graze = 1. - saturate(dot(up, v));
+    float pool = smoothstep(.52, .74, ns(w.xz * .3 + 4.)) * smoothstep(.88, .97, up.y) * faced * _RainLook.w;
+    float3 sky = Air(normalize(float3(-v.x, abs(v.y) + .08, -v.z)));
+    float sheen = graze * graze * graze * lerp(.12, saturate(up.y), faced) * _WetLook.a * (1. + 1.5 * pool);
+    return lerp(c, c * _WetLook.rgb, wet) + sky * (sheen * wet);
+#endif
+}
 
 // r = shade under trees, g = golden meadow, b = bare or stony ground.
 float3 ShadeAt(float2 world)

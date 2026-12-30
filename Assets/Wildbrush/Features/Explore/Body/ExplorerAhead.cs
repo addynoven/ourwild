@@ -5,6 +5,9 @@ namespace Wildbrush.Explore
 {
     public sealed partial class Explorer
     {
+        /// <summary>Metres the eye is lower than when one stands: ducked for a leap, or creeping.</summary>
+        internal float Lower => dip + Knees * Mathf.SmoothStep(0f, 1f, low);
+
         /// <summary>
         /// How far the walker could go straight ahead before a wall or a trunk, in metres, at most
         /// <paramref name="far"/>. For the hands, which draw back from a wall; ask a few times a second.

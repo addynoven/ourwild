@@ -46,27 +46,37 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Strokes for arms so much stronger than always (.25: a quarter), at least one.</summary>
         public int Strokes(float strong) => Stroke > 0f ? Mathf.Clamp(Mathf.FloorToInt(Hits.Length * (1f - strong) + .001f), 1, Hits.Length) : Hits.Length;
 
-        private static readonly Vector3 Grab = new Vector3(.07f, -.42f, .55f), Knob = new Vector3(.07f, -.20f, .53f),
-            Blade = new Vector3(-.13f, .03f, .63f), Sheet = new Vector3(0f, -.2f, .43f);
-        // A swing of the axe takes 1.33 s of its action and meets the wood at 0.84.
-        private const float Swing = 1.3333f, Strike = .84f;
-        private static readonly float[] Three = { Strike, Strike + Swing, Strike + 2f * Swing };
+        // Where each action has the hand at its hit (tools/models/hands/motion.py); for a blade, its head.
+        private static readonly Vector3 Grab = new Vector3(.06f, -.50f, .36f), Fur = new Vector3(.07f, -.45f, .36f),
+            Knob = new Vector3(.06f, -.23f, .44f), Edge = new Vector3(-.13f, -.21f, .87f), Point = new Vector3(-.07f, -.09f, .89f),
+            Spout = new Vector3(.13f, -.33f, .55f), Sheet = new Vector3(0f, -.22f, .40f);
+        // One swing of the axe and of the pick, and when it meets the wood and the stone.
+        private const float Swing = 1.6f, Bites = .93f, Heave = 1.4f, Rings = .82f;
 
         private static readonly Dictionary<string, Deed> all = new Dictionary<string, Deed>(StringComparer.Ordinal);
 
         static Deed()
         {
-            Add(new Deed { Id = "pickup", Actions = new[] { "PickUp" }, End = 1.45f, Speed = 1.35f, Hits = new[] { .80f }, Meets = Grab, Aims = 30f, Bend = .24f });
-            Add(new Deed { Id = "chop", Actions = new[] { "Chop" }, End = 3f * Swing, Speed = 1.15f, Hits = Three, Stroke = Swing, Tool = "axe", Keeps = true, Loops = true, Roots = true, Noise = "chop", Loud = .8f, Nod = 1.5f, Meets = Blade, Aims = 16f });
-            Add(new Deed { Id = "mine", Actions = new[] { "Mine", "Chop" }, End = 3f * Swing, Speed = 1.05f, Hits = Three, Stroke = Swing, Tool = "pick", Keeps = true, Loops = true, Roots = true, Noise = "mine", Loud = .8f, Nod = 1.9f, Meets = Blade, Aims = 16f });
-            Add(new Deed { Id = "castrod", Actions = new[] { "CastRod" }, End = 1.6f, Hits = new[] { .86f }, Tool = "rod", Keeps = true, Nod = .5f });
+            Add(new Deed { Id = "pickup", Actions = new[] { "PickUp" }, From = .1f, End = 2.25f, Speed = 1.55f, Hits = new[] { 1.02f }, Meets = Grab, Aims = 30f, Bend = .24f });
+            Add(new Deed { Id = "chop", Actions = new[] { "Chop" }, End = 3f * Swing, Speed = 1.35f, Hits = Three(Bites, Swing), Stroke = Swing, Tool = "axe", Keeps = true, Loops = true, Roots = true, Noise = "chop", Loud = .8f, Nod = 1.5f, Meets = Edge, Aims = 16f });
+            Add(new Deed { Id = "mine", Actions = new[] { "Mine", "Chop" }, End = 3f * Heave, Speed = 1.15f, Hits = Three(Rings, Heave), Stroke = Heave, Tool = "pick", Keeps = true, Loops = true, Roots = true, Noise = "mine", Loud = .8f, Nod = 1.9f, Meets = Point, Aims = 16f });
+            Add(new Deed { Id = "castrod", Actions = new[] { "CastRod" }, From = .15f, End = 2.2f, Speed = 1.45f, Hits = new[] { 1.24f }, Tool = "rod", Keeps = true, Nod = .5f });
             Add(new Deed { Id = "reelrod", Actions = new[] { "ReelRod" }, End = .8f, Hits = new[] { .4f }, Tool = "rod", Keeps = true, Loops = true });
-            Add(new Deed { Id = "warmhands", Actions = new[] { "WarmHands" }, End = 4f, Hits = new[] { .5f }, Leaves = true, Stays = true, Loops = true, Meets = new Vector3(0f, -.17f, .46f), Aims = 18f, Bend = .1f });
-            Add(new Deed { Id = "opendoor", Actions = new[] { "OpenDoor" }, From = .1f, End = 1.65f, Speed = 1.3f, Hits = new[] { .78f }, Meets = Knob, Aims = 28f });
-            Add(new Deed { Id = "drink", Actions = new[] { "Drink", "HoldMug" }, From = 1.7f, End = 4.2f, Hits = new[] { 3f }, Tool = "mug" });
+            Add(new Deed { Id = "warmhands", Actions = new[] { "WarmHands" }, End = 4f, Hits = new[] { .5f }, Leaves = true, Stays = true, Loops = true, Meets = new Vector3(0f, -.165f, .43f), Aims = 18f, Bend = .1f });
+            Add(new Deed { Id = "opendoor", Actions = new[] { "OpenDoor" }, From = .1f, End = 1.9f, Speed = 1.3f, Hits = new[] { .85f }, Meets = Knob, Aims = 28f });
+            // The sip out of the five seconds in which a mug is held.
+            Add(new Deed { Id = "drink", Actions = new[] { "HoldMug" }, From = 1.8f, End = 4.3f, Hits = new[] { 2.9f }, Tool = "mug" });
+            Add(new Deed { Id = "eat", Actions = new[] { "Eat", "HoldMug" }, End = 2f, Speed = .9f, Hits = new[] { .7f } });
+            Add(new Deed { Id = "pet", Actions = new[] { "Pet", "PickUp" }, End = 2f, Hits = new[] { .5f }, Stays = true, Loops = true, Roots = true, Meets = Fur, Aims = 30f, Bend = .24f });
+            Add(new Deed { Id = "knock", Actions = new[] { "Knock", "OpenDoor" }, End = 1.45f, Hits = new[] { .45f, .69f, .93f }, Meets = new Vector3(.10f, -.12f, .45f), Aims = 28f });
             Add(new Deed { Id = "readmap", Actions = new[] { "HoldMap", "ReadMap" }, End = 4f, Hits = new[] { .3f }, Tool = "map", Leaves = true, Stays = true, Loops = true, Meets = Sheet });
-            Add(new Deed { Id = "water", Actions = new[] { "Water", "PickUp" }, End = 1.45f, Hits = new[] { .80f }, Meets = Grab, Aims = 28f, Bend = .15f });
+            Add(new Deed { Id = "water", Actions = new[] { "Water", "PickUp" }, End = 3.2f, Speed = 1.3f, Hits = new[] { 1.2f }, Tool = Can, Stays = true, Meets = Spout, Aims = 24f, Bend = .12f });
         }
+
+        /// <summary>What one waters with: only in the hand while one does, never in the bag.</summary>
+        public const string Can = "can";
+
+        private static float[] Three(float hit, float stroke) => new[] { hit, hit + stroke, hit + 2f * stroke };
 
         private static void Add(Deed deed) => all.Add(deed.Id, deed);
 

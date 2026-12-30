@@ -32,9 +32,22 @@ What is `internal` in Studio, Land, Scenery, Explore, Wildlife, Sound and World 
 
 `Play` (AdventurePlay) gives: `State`, `Me` (the player: `Bag`, `Held`), `World`, `Land` (WorldView), `Walker` (Explorer: `Position`, `Eye`, `Yaw`, `Add(Building)`, `Rooted` = stands still, `SitAt`), `Camera`, `Kit`, `Root`, `Props` (still models drawn in one go: `Play.Props.Add(Models.Get("Crate"), at, yaw, scale, reach)`; to take single ones away use an `Instances` of your own), `Hour`, `Night`, `Random`, `Keys`, `Mouse`, `Aim(at, within)`, `Say(words)`, `Gain(item, count, at)`, `Open(page, about)`, `Tell(...)`, `Get<T>()`.
 
-`IHands.Do(deed, at, touch, done)`: `touch` runs at every stroke, so three times for `chop` and `mine`; `done` runs once in every case, also when it was broken off.
+`IHands.Do(deed, at, touch, done, with)`: `touch` runs at every stroke, so three times for `chop`, `mine` and `knock`; `done` runs once in every case, also when it was broken off. False while the hands are busy: then nothing runs. `with` is the item seen in the hand meanwhile, for `eat` and `drink`.
 
-**What a part must ask others for** is in `Between.cs`: `IHands` (10, Hands), `ICabin` (20, Cabin), `ICaves` (25, Caves), `IPlants` (30, Gathering), `IAnimals` (40, Animals).
+| deed | seconds | touch at | |
+|---|---|---|---|
+| `pickup` | 1.4 | 0.6 | anything small; also for an unknown word |
+| `chop`, `mine` | 3.6 | each stroke | takes axe or pick and keeps it; one stands still; two strokes when `strong` |
+| `castrod`, `reelrod` | 1.4, 0.8 | 0.75, 0.4 | with the rod; reeling again at once goes on without a seam |
+| `warmhands`, `readmap` | 4 | 0.5, 0.3 | walking away or a tool's digit ends them |
+| `opendoor`, `knock` | 1.4, 1.5 | 0.6; three times | nobody knocks yet |
+| `drink`, `eat` | 2.5, 2.2 | at the mouth | `with: "berry_pie"` shows that meal; without it a mug, or an empty hand |
+| `pet` | 2 | 0.5 | something low and warm; one stands still |
+| `water` | 2.5 | 0.9 | out of the mug |
+
+The rod in the hand bends by itself after `ILine` (Fishing), and `IHands.Tip` is its bent tip.
+
+**What a part must ask others for** is in `Between.cs`: `IHands` (10, Hands), `ICabin` (20, Cabin), `ICaves` (25, Caves), `IPlants` (30, Gathering), `IAnimals` (40, Animals). The weather (15, `Weather/`) is `IRain` (in `Sounds.cs`): `Play.Get<IRain>()?.Rain`, 0 to 1; shaders read the global `_Rain`. When it rains is `WeatherPlan.At(seed, day, hour)`, from the seed and the day alone; a rainy day writes `State.Numbers["rain"]`. Look at it with `-weather rain`, `after`, `mist` or `wind`.
 
 **Words of `Tell(what, which, amount, at)`.** Only these; whoever does it tells it, once:
 

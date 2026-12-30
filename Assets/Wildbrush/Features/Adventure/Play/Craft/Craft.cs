@@ -44,7 +44,6 @@ namespace Wildbrush.Adventure.Play
             TickFires(step);
             TickBeds(step);
             TickJobs(step);
-            TickMeal(step);
         }
 
         public override bool Offers(out Offer offer)
@@ -117,7 +116,6 @@ namespace Wildbrush.Adventure.Play
 
         public override void End()
         {
-            EndMeal();
             foreach (Puffs one in puffs) one.Discard();
             puffs.Clear();
             shapes.Discard();

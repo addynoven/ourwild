@@ -157,5 +157,74 @@ namespace Wildbrush.Tests
             Assert.AreEqual(1f, HandFeel.Nod(.07f), 1e-3f);
             Assert.Less(HandFeel.Nod(.6f), .01f);
         }
+
+        [Test]
+        public void AMealIsInTheHandWhileOneEatsItAndTheLanternComesBack()
+        {
+            var work = new HandWork();
+            Until(work, "lantern", () => work.Raised >= 1f);
+            var seen = new List<string>();
+            Assert.IsTrue(work.Begin(Deed.Of("eat"), () => seen.Add(work.Shown), null, 0f, "berry_pie"));
+            Until(work, "lantern", () => !work.Busy);
+            CollectionAssert.AreEqual(new[] { "berry_pie" }, seen);
+            Until(work, "lantern", () => work.Shown == "lantern" && work.Raised >= 1f);
+            // The next deed does not get the last one's meal.
+            work.Begin(Deed.Of("drink"), () => seen.Add(work.Shown));
+            Until(work, "lantern", () => !work.Busy);
+            Assert.AreEqual("mug", seen[1]);
+        }
+
+        [Test]
+        public void StrokingTouchesOnceAndKnockingThreeTimes()
+        {
+            foreach ((string id, int times) in new[] { ("pet", 1), ("pickup", 1), ("water", 1), ("opendoor", 1), ("castrod", 1), ("knock", 3), ("mine", 3) })
+            {
+                var work = new HandWork();
+                int touched = 0;
+                Assert.AreEqual(id, Deed.Of(id).Id);
+                work.Begin(Deed.Of(id), () => touched++);
+                Until(work, null, () => !work.Busy);
+                Assert.AreEqual(times, touched, id);
+            }
+        }
+
+        [Test]
+        public void TheRodBendsSoftlyAfterItsLineAndSpringsWhenLetGo()
+        {
+            Vector3 way = new Vector3(0f, .6f, .8f), tip = way * 2f, fish = new Vector3(0f, -1.5f, 9f);
+            var bow = new RodBow(2f);
+            float last = 0f;
+            for (int i = 0; i < 90; i++)
+            {
+                bow.Tick(Dt, way, tip, fish, 1f);
+                Assert.Less(Mathf.Abs(bow.By.magnitude - last), .1f, "it jumped");
+                last = bow.By.magnitude;
+            }
+            Assert.That(last, Is.GreaterThan(.4f).And.LessThan(.9f));
+            Assert.Less(Vector3.Distance(bow.Tip(tip, way), fish), Vector3.Distance(tip, fish), "towards the fish");
+            Assert.AreEqual(0f, Vector3.Dot(bow.By, way), 1e-4f, "aside, not longer");
+            Assert.LessOrEqual(bow.Tip(tip, way).magnitude, 2.02f);
+
+            Vector3 bent = bow.By;
+            float over = 0f;
+            for (int i = 0; i < 240; i++)
+            {
+                bow.Tick(Dt, way, tip, fish, 0f);
+                over = Mathf.Max(over, -Vector3.Dot(bow.By, bent.normalized));
+            }
+            Assert.That(over, Is.GreaterThan(.03f).And.LessThan(bent.magnitude), "a little spring");
+            Assert.Less(bow.By.magnitude, .01f, "and then still");
+            Assert.AreEqual(0f, bow.Wanted(way, tip, way * 9f, 1f).magnitude, 1e-3f, "pointed at the fish it stays straight");
+        }
+
+        [Test]
+        public void CreepingBendsTheKneesAndTheFeetStillStep()
+        {
+            Gait still = Gait.Of(0f, 1f).Creeping(0f), along = Gait.Of(1.4f, 1f).Creeping(1.4f), upright = Gait.Of(2.8f, 0f).Creeping(2.8f);
+            Assert.AreEqual(1f, still.Crouch, 1e-4f);
+            Assert.That(along.Walk, Is.GreaterThan(.1f).And.LessThan(.3f));
+            Assert.AreEqual(1f, along.Idle + along.Walk + along.Run + along.Crouch, 1e-4f);
+            Assert.AreEqual(Gait.Of(2.8f, 0f).Walk, upright.Walk, 1e-4f);
+        }
     }
 }

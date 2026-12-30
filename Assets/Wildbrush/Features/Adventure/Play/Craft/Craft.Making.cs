@@ -21,8 +21,6 @@ namespace Wildbrush.Adventure.Play
         private static readonly Station[] Stations = (Station[])Enum.GetValues(typeof(Station));
         private readonly List<JobView> views = new List<JobView>();
         private readonly Dictionary<Station, Action> takes = new Dictionary<Station, Action>();
-        private GameObject dish;
-        private float dishTime;
 
         private void BeginJobs()
         {
@@ -202,30 +200,7 @@ namespace Wildbrush.Adventure.Play
             if (kindness == null) return;
             Play.State.Numbers["kind_" + meal] = Play.State.Day;
             Play.Say(kindness.Words, 3.5f);
-            IHands hands = Play.Get<IHands>();
-            bool tea = meal == "herb_tea";
-            // The hands know how to drink from a mug; anything else is held up here for a moment.
-            if (tea && hands != null && hands.Do("drink", Play.Walker.Eye)) return;
-            EndMeal();
-            Transform eye = Play.Camera.transform;
-            dish = Show(tea ? "Mug" : Items.Of(meal).Model, eye, eye.position, 0f, true) ?? Show("Mug", eye, eye.position, 0f, true);
-            dishTime = 0f;
-            if (dish != null) dish.transform.localPosition = new Vector3(.1f, -.55f, .5f);
-        }
-
-        private void TickMeal(float step)
-        {
-            if (dish == null) return;
-            dishTime += step;
-            float up = Mathf.SmoothStep(0f, 1f, dishTime / .6f) * (1f - Mathf.SmoothStep(0f, 1f, (dishTime - 2f) / .6f));
-            dish.transform.localPosition = new Vector3(.1f, -.55f + .33f * up, .5f);
-            if (dishTime >= 2.6f) EndMeal();
-        }
-
-        private void EndMeal()
-        {
-            if (dish != null) UnityEngine.Object.Destroy(dish);
-            dish = null;
+            Play.Get<IHands>()?.Do(meal == "herb_tea" ? "drink" : "eat", Play.Walker.Eye, with: meal);
         }
     }
 }

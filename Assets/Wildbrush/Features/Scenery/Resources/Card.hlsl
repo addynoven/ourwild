@@ -49,7 +49,7 @@ CardOut Stand(CardIn v, float tilt, float lean, float swayBy, float swayRate)
     float elevation = asin(saturate(to.y / max(length(to), 1e-4)));
     float back = tilt + max(elevation - .12, 0.) * lean;
     float3 up = float3(-flat.x * sin(back), cos(back), -flat.y * sin(back));
-    float sway = sin(_Now * swayRate + foot.x * .73 + foot.z * .51) * swayBy * v.uv.y * v.uv.y;
+    float sway = sin(_Now * swayRate + foot.x * .73 + foot.z * .51) * swayBy * v.uv.y * v.uv.y * (1. + 1.5 * _Weather2.x);
     o.w = foot + right * ((v.offset.x + sway * v.offset.y) * grow) + up * (v.offset.y * grow);
     o.cs = TransformWorldToHClip(o.w);
     o.uv = v.uv;

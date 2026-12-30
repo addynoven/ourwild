@@ -11,8 +11,8 @@ namespace Wildbrush.Explore
     {
         /// <summary>Degrees from straight ahead to where the fingers round a mug's handle point: there is the cup.</summary>
         private const float CupYaw = -46f;
-        /// <summary>At rest an axe shows the side of its head, not its edge: turned so far round its haft.</summary>
-        private const float ShowsSide = -58f;
+        /// <summary>At rest an axe shows the side of its head, not its edge: turned so far round its haft from where it bites.</summary>
+        private const float ShowsSide = -31f;
         /// <summary>A compass lies in the hand tipped towards the eye.</summary>
         private const float Tipped = -42f;
 
@@ -21,6 +21,11 @@ namespace Wildbrush.Explore
         private readonly Carry how;
         private readonly Vector3 along, side;
         private readonly float length, butt;
+        private readonly RodBow bow;
+        private readonly Renderer[] bends;
+        private MaterialPropertyBlock block;
+        private Vector3 tip;
+        private static readonly int BowFrom = Shader.PropertyToID("_BowFrom"), BowAlong = Shader.PropertyToID("_BowAlong"), BowBy = Shader.PropertyToID("_BowBy");
         private Quaternion inFist = Quaternion.identity;
 
         /// <summary>The arms' action that holds it, found once; -1 for none.</summary>
@@ -39,7 +44,11 @@ namespace Wildbrush.Explore
             this.how = how;
             along = Longest(size, Vector3.zero, out length);
             butt = Vector3.Dot(size.center, along) - length / 2f;
-            side = Longest(size, along, out _);
+            side = Longest(size, how == Carry.Dish ? Vector3.up : along, out _);
+            if (how != Carry.Rod) return;
+            bow = new RodBow(butt + length);
+            bends = thing.GetComponentsInChildren<Renderer>();
+            block = new MaterialPropertyBlock();
         }
 
         /// <summary>
@@ -73,6 +82,7 @@ namespace Wildbrush.Explore
 
         public void Show(bool on)
         {
+            if (!on) bow?.Still();
             if (holder.gameObject.activeSelf != on) holder.gameObject.SetActive(on);
         }
 
@@ -88,21 +98,21 @@ namespace Wildbrush.Explore
                 Vector3 wide = Mathf.Abs(along.y) > .5f ? side : along;
                 return Quaternion.Euler(0f, eye.eulerAngles.y + CupYaw, 0f) * Quaternion.Inverse(Quaternion.LookRotation(wide, Vector3.up));
             }
-            Vector3 face = eye * (how == Carry.Haft ? new Vector3(.15f, -.35f, .9f) : Vector3.down);
+            Vector3 face = eye * (how == Carry.Haft ? new Vector3(-.24f, -.70f, .68f) : Vector3.down);
             return Quaternion.LookRotation(Vector3.ProjectOnPlane(face, up), up) * Quaternion.Inverse(Quaternion.LookRotation(side, along));
         }
 
         /// <param name="fist">Where the fist is and how it is turned.</param>
         /// <param name="other">The other fist, for what both hold.</param>
-        /// <param name="swing">Degrees out of the plumb.</param>
+        /// <param name="pose">How it hangs out of the plumb, and what bends the rod.</param>
         /// <param name="rest">1 while it is only held, 0 in a deed.</param>
-        public void Place(Vector3 fist, Quaternion turn, Vector3 other, Transform eye, Vector2 swing, float rest)
+        public void Place(Vector3 fist, Quaternion turn, Vector3 other, Transform eye, in HandPose pose, float rest, float step)
         {
             Quaternion lies = turn * inFist;
             switch (how)
             {
                 case Carry.Hang:
-                    lies = Quaternion.Euler(0f, eye.eulerAngles.y, 0f) * Quaternion.Euler(swing.x, 0f, swing.y);
+                    lies = Quaternion.Euler(0f, eye.eulerAngles.y, 0f) * Quaternion.Euler(pose.Swing.x, 0f, pose.Swing.y);
                     // What was modelled standing on the ground, as a basket, hangs by its top.
                     holder.SetPositionAndRotation(fist - lies * new Vector3(0f, size.min.y > -.05f ? size.max.y - .015f : 0f, 0f), lies);
                     break;
@@ -115,24 +125,42 @@ namespace Wildbrush.Explore
                     lies = Quaternion.LookRotation(Vector3.ProjectOnPlane(eye.up, face), face);
                     holder.SetPositionAndRotation(middle - lies * size.center, lies);
                     break;
+                case Carry.Dish:
+                    // Level, whatever the fingers do, until it is close to the mouth.
+                    float near = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.42f, .24f, (fist - eye.position).magnitude));
+                    lies = Quaternion.Euler(0f, eye.eulerAngles.y, 0f) * Quaternion.Euler(-24f * near, 0f, 0f) * Quaternion.Euler(0f, CupYaw, 0f)
+                        * Quaternion.LookRotation(Vector3.back) * Quaternion.Inverse(Quaternion.LookRotation(side, Vector3.up));
+                    // The fist has the rim, or the handle of a board.
+                    float rim = Mathf.Max(0f, Mathf.Abs(Vector3.Dot(size.size, side)) * .5f - .02f);
+                    holder.SetPositionAndRotation(fist - lies * (size.center + side * rim), lies);
+                    break;
                 default:
                     holder.SetPositionAndRotation(fist, lies);
                     break;
             }
+            if (bow != null) Bow(pose, step);
+        }
+
+        /// <summary>The shader bends the rod's points (Model.shader), here is only told how far.</summary>
+        private void Bow(in HandPose pose, float step)
+        {
+            Vector3 way = holder.rotation * along;
+            // The rod is bowed by its own weight: its tip is as far down as its bounds go.
+            Vector3 droops = size.center - along * Vector3.Dot(size.center, along);
+            Vector3 straight = holder.TransformPoint(along * (butt + length) + droops * 2f);
+            bow.Tick(step, way, straight, pose.Towards, pose.Bend);
+            tip = bow.Tip(straight, way);
+            block.SetVector(BowFrom, holder.position);
+            block.SetVector(BowAlong, new Vector4(way.x, way.y, way.z, bow.Free));
+            Vector3 by = bow.By;
+            block.SetVector(BowBy, new Vector4(by.x, by.y, by.z, bow.Shorter));
+            foreach (Renderer one in bends) one.SetPropertyBlock(block);
         }
 
         /// <summary>The middle of the thing: a lantern's flame.</summary>
         public Vector3 Middle => holder.TransformPoint(size.center);
 
-        /// <summary>Its far end: the tip of the rod, the head of the axe.</summary>
-        public Vector3 Tip
-        {
-            get
-            {
-                // The rod is bowed by its own weight: its tip is as far down as its bounds go.
-                Vector3 bent = size.center - along * Vector3.Dot(size.center, along);
-                return holder.TransformPoint(along * (butt + length) + (how == Carry.Rod ? bent * 2f : Vector3.zero));
-            }
-        }
+        /// <summary>Its far end: the tip of the bent rod, the head of the axe.</summary>
+        public Vector3 Tip => bow != null ? tip : holder.TransformPoint(along * (butt + length));
     }
 }
