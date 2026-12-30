@@ -18,6 +18,9 @@ Shader "Wildbrush/Tree"
             TEXTURE2D_ARRAY(_Pictures);
             SAMPLER(sampler_Pictures);
             float _Top;
+            // The bare broad-leaved trees, painted when winter first comes (Scenery/Weather.cs).
+            TEXTURE2D_ARRAY(_Bare);
+            float _HasBare;
 
             CardOut Vert(CardIn v)
             {
@@ -43,6 +46,7 @@ Shader "Wildbrush/Tree"
                 o.uv = v.uv;
                 o.color = v.color;
                 o.data = v.data;
+                o.foot = foot;
                 if (above < .02 || distance(foot, _WorldSpaceCameraPos) > 170.) o.cs = float4(0, 0, 0, 0);
                 return o;
             }
@@ -61,6 +65,30 @@ Shader "Wildbrush/Tree"
                 // A strong tint (snow; told by the card's alpha) keeps the light and dark, not the hues.
                 hue = lerp(dot(hue, float3(.3, .55, .15)).xxx, hue, i.color.a);
                 c *= lerp(float3(1, 1, 1), hue * 1.12, above);
+                // The season. Slices 0 to 9 are pines (Textures.PineLooks), the rest are broad-leaved.
+                if (SeasonAny())
+                {
+                    float own = frac(i.data.y * 7.13 + i.data.x * .61);
+                    if (i.data.x > 9.5)
+                    {
+                        float4 turned = SeasonLeafTree(t.rgb / max(t.a, .01), a, i.uv, own, i.foot, above);
+                        c = turned.rgb * i.color.rgb * lerp(float3(1, 1, 1), lerp(float3(1, 1, 1), hue * 1.12, .25), above);
+                        a = turned.a;
+                        if (_HasBare > .5 && _Top < .5)
+                        {
+                            float4 bare = SAMPLE_TEXTURE2D_ARRAY(_Bare, sampler_Pictures, i.uv, i.data.x - 10.);
+                            float4 stands = SeasonBare(c, a, bare, i.foot, above);
+                            c = stands.rgb;
+                            a = stands.a;
+                        }
+                    }
+                    else
+                    {
+                        float over = SAMPLE_TEXTURE2D_ARRAY(_Pictures, sampler_Pictures, i.uv + float2(0, _Top < .5 ? .007 : .03), i.data.x).a
+                            * SAMPLE_TEXTURE2D_ARRAY(_Pictures, sampler_Pictures, i.uv + float2(0, _Top < .5 ? .018 : .06), i.data.x).a;
+                        c = SeasonPine(c, i.uv, over, own, i.foot, above);
+                    }
+                }
                 if (_Top < .5)
                 {
                     c *= lerp(.62, 1.12, smoothstep(.0, .8, i.uv.y));

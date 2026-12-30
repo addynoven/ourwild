@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using Wildbrush.Core;
+using Wildbrush.World;
 
 namespace Wildbrush.Scenery.Paint
 {
@@ -171,6 +172,74 @@ namespace Wildbrush.Scenery.Paint
             return x;
         }
 
+        /// <summary>
+        /// The birch of <see cref="Birch"/> in winter: the same leaning trunk, boughs that rise and divide
+        /// twice, and snow lying along the top of the thicker ones.
+        /// </summary>
+        public static Canvas BareBirch(int seed)
+        {
+            var x = new Canvas(640, 1536);
+            var r = new Lcg(seed);
+            const float cx = 320, top = 40, bot = 1530;
+            // The first number of the seed, as in Birch: the trunk leans the same way.
+            float lean = r.Range(-22, 22);
+            float Tx(float t) => cx + lean * Mathf.Sin(t * 2.4f) + 7 * Mathf.Sin(t * 8 + seed);
+            float Y(float t) => bot + (top - bot) * t;
+            Color bark = Rgb(62, 50, 72), twig = Rgb(84, 64, 82), snow = Rgb(226, 230, 244);
+
+            for (int i = 0; i < 260; i++)
+            {
+                float t = i / 270f, w = 24 * Mathf.Pow(1 - t, .9f) + 2.5f;
+                x.Rect(Tx(t) - w, Y(t) - 9, w * 2, 10, t < .55f ? Mix(112, 112, 148, 150, 146, 172, r.Next()) : bark);
+                if (t < .62f) x.Rect(Tx(t) - w, Y(t) - 9, w * .5f, 10, Rgb(232, 196, 184, .75f));
+            }
+            for (int i = 0; i < 60; i++)
+            {
+                float t = r.Range(0, .55f), w = 24 * Mathf.Pow(1 - t, .9f) + 2.5f, at = r.Range(-.9f, .4f) * w;
+                x.Line(V(Tx(t) + at, Y(t)), V(Tx(t) + at + r.Range(.3f, .8f) * w, Y(t) + r.Range(-3, 3)), r.Range(4f, 8f), Rgb(38, 34, 62, .85f));
+            }
+
+            void Grow(Vector2 from, float angle, float length, float width, int depth)
+            {
+                var dir = V(Mathf.Cos(angle), Mathf.Sin(angle));
+                var side = V(-dir.y, dir.x);
+                Vector2 bend = from + dir * (length * .5f) + side * r.Range(-.12f, .12f) * length;
+                // Ends turn up towards the sky.
+                Vector2 end = from + dir * length + V(0, -length * r.Range(.08f, .22f));
+                end.x = Mathf.Clamp(end.x, 14, 626);
+                end.y = Mathf.Max(end.y, 14);
+                x.Curve(from, bend, end, width, depth > 1 ? bark : twig);
+                if (width > 4f)
+                {
+                    var lift = V(0, -width * .55f);
+                    x.Curve(from + (bend - from) * .3f + lift, bend + lift, end + (bend - end) * .25f + lift, width * .42f, snow);
+                }
+                if (depth <= 0) return;
+                int shoots = depth > 1 ? 4 : 3;
+                for (int k = 0; k < shoots; k++)
+                {
+                    float f = .3f + .7f * (k + r.Next() * .6f) / shoots, u = 1 - f;
+                    Vector2 at = from * (u * u) + bend * (2 * u * f) + end * (f * f);
+                    float turn = (k % 2 == 0 ? 1 : -1) * r.Range(.5f, 1.05f);
+                    Grow(at, angle + turn, length * r.Range(.34f, .52f), width * .52f, depth - 1);
+                }
+            }
+
+            const int boughs = 13;
+            for (int i = 0; i < boughs; i++)
+            {
+                float f = i / (float)(boughs - 1), t = .34f + .58f * f + r.Range(-.015f, .015f);
+                float side = i % 2 == 0 ? -1 : 1;
+                // Longest below the middle of the crown; steeper the higher they start.
+                float length = (130 + 150 * Mathf.Sin(Mathf.PI * (.15f + .75f * f))) * r.Range(.85f, 1.1f);
+                float rise = Mathf.Lerp(.35f, 1.2f, f) + r.Range(-.12f, .12f);
+                float angle = side > 0 ? -rise : -Mathf.PI + rise;
+                Grow(V(Tx(t), Y(t)), angle, length, 17f - 9f * f, 2);
+            }
+            Grow(V(Tx(.9f), Y(.9f)), -Mathf.PI / 2 + r.Range(-.1f, .1f), 120, 6, 1);
+            return x;
+        }
+
         public static Canvas BirchTop(int seed)
         {
             var x = new Canvas(512, 512);
@@ -246,6 +315,75 @@ namespace Wildbrush.Scenery.Paint
                     float ex = b + k * (1 - j * .035f) + r.Range(-2, 2);
                     x.Ellipse(ex, 256 - h + j * 5, 2.6f, 5, k * .01f, Rgb(240, 226, 204));
                 }
+            }
+            return x;
+        }
+
+        /// <summary>
+        /// The face of the season button, in brush strokes on nothing: sun, leaf, snowflake or blossom.
+        /// </summary>
+        public static Canvas SeasonIcon(Season season)
+        {
+            var x = new Canvas(128, 128);
+            var r = new Lcg(211 + (int)season);
+            var c = V(64, 64);
+            Vector2 At(float angle, float far) => c + V(Mathf.Cos(angle), Mathf.Sin(angle)) * far;
+            void Brush(Vector2 a, Vector2 control, Vector2 b, float width, Color ink)
+            {
+                // Three hairs of one brush, a little apart.
+                for (int k = 0; k < 3; k++)
+                {
+                    Vector2 off = V(r.Range(-1.6f, 1.6f), r.Range(-1.6f, 1.6f));
+                    Color hair = ink;
+                    hair.a = k == 0 ? .95f : .6f;
+                    x.Curve(a + off, control + off, b + off, width * (k == 0 ? 1f : .55f), hair);
+                }
+            }
+            switch (season)
+            {
+                case Season.Summer:
+                    var gold = Rgb(247, 207, 139);
+                    for (int i = 0; i < 9; i++)
+                    {
+                        float a = i * Mathf.PI * 2 / 9;
+                        Brush(At(a, 14), At(a + .5f, 24), At(a + 1.1f, 19), 9, gold);
+                        Brush(At(a, 37), At(a + .06f, 46), At(a + .12f, 55), 6, gold);
+                    }
+                    x.Ellipse(64, 64, 17, 17, 0, gold);
+                    break;
+                case Season.Autumn:
+                    var rust = Rgb(224, 112, 48);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        Brush(V(34, 96), V(64 + side * 46, 82 + side * 18), V(102, 24), 13, rust);
+                        Brush(V(42, 88), V(64 + side * 24, 72 + side * 10), V(92, 34), 12, Rgb(236, 146, 56));
+                    }
+                    Brush(V(20, 112), V(56, 80), V(96, 30), 4.5f, Rgb(150, 52, 34));
+                    break;
+                case Season.Winter:
+                    var ice = Rgb(206, 228, 250);
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float a = i * Mathf.PI / 3 + .25f;
+                        Brush(c, At(a, 28), At(a, 52), 7, ice);
+                        for (int side = -1; side <= 1; side += 2) Brush(At(a, 29), At(a + side * .2f, 35), At(a + side * .34f, 43), 5, ice);
+                    }
+                    break;
+                default:
+                    var pink = Rgb(248, 180, 196);
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float a = i * Mathf.PI * 2 / 5 - Mathf.PI / 2;
+                        for (int side = -1; side <= 1; side += 2)
+                            Brush(At(a, 10), At(a + side * .75f, 52), At(a + side * .08f, 50), 10, pink);
+                        Brush(At(a, 16), At(a, 28), At(a, 40), 13, Rgb(252, 214, 222));
+                    }
+                    for (int i = 0; i < 7; i++)
+                    {
+                        Vector2 p = At(i * .9f, i == 0 ? 0 : 8);
+                        x.Ellipse(p.x, p.y, 4, 4, 0, Rgb(247, 207, 139));
+                    }
+                    break;
             }
             return x;
         }

@@ -21,7 +21,14 @@ Shader "Wildbrush/Plant"
 
             CardOut Vert(CardIn v)
             {
-                return Stand(v, .12, .45, v.data.w < .5 ? .10 : .04, v.data.w < .5 ? 1.3 : .9);
+                CardOut o = Stand(v, .12, .45, v.data.w < .5 ? .10 : .04, v.data.w < .5 ? 1.3 : .9);
+                // Grass sinks into the winter's snow.
+                if (v.data.w < .5 && SeasonAny())
+                {
+                    o.w.y = lerp(o.w.y, o.foot.y, SeasonAt(o.foot.xz).y * .6);
+                    o.cs = TransformWorldToHClip(o.w);
+                }
+                return o;
             }
 
             float4 Frag(CardOut i) : SV_Target
@@ -42,6 +49,15 @@ Shader "Wildbrush/Plant"
                 else
                 {
                     c = ink * i.color.rgb * lerp(.45, 1.05, smoothstep(0., .6, i.uv.y));
+                }
+                // Slots: 4 of grass, 3 of bushes, 2 of ferns, then flowers (Textures.Slot).
+                if (SeasonAny())
+                {
+                    float kind = i.data.w < .5 ? 0. : i.data.x > 8.5 ? 3. : i.data.x > 6.5 ? 2. : 1.;
+                    float4 turned = SeasonPlant(c, a, i.uv, kind, frac(i.data.y * 7.13 + i.data.x * .61), i.foot);
+                    c = turned.rgb;
+                    a = turned.a;
+                    clip(a - .02);
                 }
                 return float4(Fogged(Foreground(c, i.w), i.w), a);
             }

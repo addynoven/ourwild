@@ -23,7 +23,8 @@ Recordings, all CC0 (public domain). They are in `Assets/Wildbrush/Features/Soun
 | `stone_put.ogg` (`stone01.ogg`, quieter, cut short) | Different steps on wood, stone, leaves, gravel and mud | TinyWorlds | https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud | CC0 |
 
 Wind, piano, pads, chimes, bells and plops are made in code (`Features/Sound/Synth.cs`), wing beats
-and the owl in `Features/Studio/StudioSounds.cs`. The mixer in `Features/Sound` is shared with our
+and the owl in `Features/Studio/StudioSounds.cs`. The steps on snow (`snow01.ogg` to `snow03.ogg`) are our own
+synthesis (`tools/sound/snow_steps.py`). The mixer in `Features/Sound` is shared with our
 town game and copied from it.
 
 ## Code
@@ -32,6 +33,11 @@ The sea follows ideas from Shadeland (MIT, Copyright (c) 2026 Shikhar), https://
 the foam lines, the net of light on the bottom, the rings on the water and the painted rock of cliffs
 (rock-shapes.js, rocks.js, cliffs.js, terrain.js). It is written anew for
 Unity.
+
+Footprints in snow and wet sand (`Features/World/Seasons.cs`, `Features/Land/Footprints.cs`,
+`SeasonPrints.shader`) take their idea from GroundsJS (Apache License 2.0, Max Liebscher),
+https://github.com/maxliebscher/GroundsJS: a stamp for each planted foot that fills in again. It is written anew for
+Unity; none of its code is copied.
 
 Shadeland's licence: permission is hereby granted, free of charge, to any person obtaining a copy of that software to deal in it without restriction, provided that the copyright notice above and this permission notice are included in all copies or substantial portions of it. It is provided "as is", without warranty of any kind.
 

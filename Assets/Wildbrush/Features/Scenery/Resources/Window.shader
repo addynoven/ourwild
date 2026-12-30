@@ -36,7 +36,8 @@ Shader "Wildbrush/Window"
                 float3 pane = SAMPLE_TEXTURE2D(_Picture, sampler_Picture, i.uv).rgb;
                 // After dark the lamps inside show through.
                 float3 warm = float3(1., .66, .30) * (.55 + .8 * dot(pane, float3(.3, .55, .15)));
-                return float4(Hazed(lerp(Lit(pane), warm, _Lamplight * .9), i.w), 1);
+                // In winter the rooms glow by day too.
+                return float4(Hazed(lerp(Lit(pane), warm, max(_Lamplight * .9, SeasonWeights().y * .55)), i.w), 1);
             }
             ENDHLSL
         }
