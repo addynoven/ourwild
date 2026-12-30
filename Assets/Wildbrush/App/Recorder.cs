@@ -14,7 +14,7 @@ namespace Wildbrush.App
     /// </summary>
     internal sealed class Recorder
     {
-        private const int Width = 1920, Height = 1080, Fps = 60;
+        private readonly int Width, Height, Fps;
         private readonly RenderTexture target;
         private readonly Texture2D image;
         private readonly string path, picture, raw;
@@ -25,8 +25,11 @@ namespace Wildbrush.App
 
         public int Frames { get; private set; }
 
-        public Recorder(string path, Camera camera)
+        public Recorder(string path, Camera camera, int width = 1920, int height = 1080, int fps = 60)
         {
+            Width = width;
+            Height = height;
+            Fps = fps;
             this.path = Path.GetFullPath(path);
             picture = this.path + ".video.mp4";
             raw = this.path + ".f32";
@@ -41,7 +44,7 @@ namespace Wildbrush.App
         public void Begin()
         {
             video = Ffmpeg($"-f rawvideo -pix_fmt rgb24 -s {Width}x{Height} -r {Fps} -i - -vf vflip " +
-                           $"-c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p \"{picture}\"", true);
+                           $"-c:v libx264 -preset medium -crf 20 -maxrate 8M -bufsize 16M -pix_fmt yuv420p \"{picture}\"", true);
             channels = AudioSettings.speakerMode == AudioSpeakerMode.Mono ? 1 : 2;
             audio = new BinaryWriter(File.Create(raw));
             if (!AudioRenderer.Start()) UnityEngine.Debug.LogError("film: no sound recording");

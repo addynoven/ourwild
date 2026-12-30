@@ -73,5 +73,6 @@ The player takes these arguments:
 - `-time 21.5`: start with the clock standing at this hour.
 - `-stills folder`: scripted pictures of a sample world, and frame rates.
 - `-film out.mp4`: records the game film with its sound (needs `/usr/bin/ffmpeg`), in its own world.
+- `-bay -film out.mp4 [-filmsize 1080x1920]`: the short film of Lighthouse Bay at 30 frames a second; a tall size is framed for itself.
 
 Recordings and their authors are listed in `CREDITS.md`.

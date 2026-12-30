@@ -11,7 +11,7 @@ namespace Wildbrush.App
     /// <summary>
     /// Starts the game. <c>-look [-shot file]</c> shows the fixed test scene of the approved picture;
     /// <c>-tour folder</c> plays the game by itself, with pictures and frame times; <c>-world file</c>
-    /// saves somewhere else; <c>-bay</c> visits Lighthouse Bay; <c>-film out.mp4</c> records the game film; <c>-time hour</c> starts with the clock standing at that hour.
+    /// saves somewhere else; <c>-bay</c> visits Lighthouse Bay; <c>-film out.mp4</c> records the game film (with <c>-bay</c>, the film of the bay); <c>-time hour</c> starts with the clock standing at that hour.
     /// </summary>
     internal sealed class Bootstrap : MonoBehaviour
     {
@@ -93,7 +93,8 @@ namespace Wildbrush.App
                 studio.World.Hour = Wildbrush.World.DayClock.Wrap(at);
                 studio.World.Stopped = true;
             }
-            if (film != null) Film.Begin(studio, camera, film);
+            if (film != null && visit) BayFilm.Begin(studio, camera, film, Argument("-filmsize"));
+            else if (film != null) Film.Begin(studio, camera, film);
             else if (tour != null) Tour.Start(studio, camera, Path.GetFullPath(tour));
             else if (stills != null) Stills.Start(studio, camera, Path.GetFullPath(stills));
             else if (coast != null) SeaStills.Start(studio, Path.GetFullPath(coast));
