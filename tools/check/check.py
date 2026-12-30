@@ -8,6 +8,8 @@ import glob
 import json
 import os
 import shutil
+import hashlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -92,19 +94,57 @@ def csc(output, sources, refs, extra, work):
         file.writelines(f'-r:"{r}"\n' for r in refs)
         file.writelines(f'"{s}"\n' for s in sources)
     compiler = glob.glob(SDK + "/sdk/*/Roslyn/bincore/csc.dll")[0]
-    return subprocess.run([DOTNET, compiler, "-noconfig", "@" + response], capture_output=True, text=True, cwd=ROOT)
+    # One compiler stays awake between checks: starting it anew costs more than the compiling itself.
+    shared = [] if "--alone" in sys.argv else ["-shared:wbcheck", "-keepalive:240"]
+    return subprocess.run([DOTNET, compiler, "-noconfig", *shared, "@" + response], capture_output=True, text=True, cwd=ROOT)
+
+
+KEPT = "/storage/tmp-wildbrush/check-kept"
+
+
+def key_of(sources, refs, own_keys, extra):
+    """What an assembly is made of. The same key gives the same assembly, in whichever worktree it was compiled."""
+    h = hashlib.sha256()
+    for path in refs:
+        h.update(f"{path}|{os.path.getmtime(path)}\n".encode())
+    h.update("\n".join(own_keys + extra).encode())
+    for path in sources:
+        h.update(os.path.relpath(path, ROOT).encode() + b"\0")
+        with open(path, "rb") as file:
+            h.update(file.read() + b"\0")
+    return h.hexdigest()[:40]
+
+
+fresh = []
 
 
 def compile_all(found, refs, nunit, work):
     done, waiting = {}, dict(found)
     flags = ["define:" + ";".join(defines())]
+    keys = {}
+    os.makedirs(KEPT, exist_ok=True)
+    for old in glob.glob(KEPT + "/*"):  # unused for two hours
+        if time.time() - os.path.getmtime(old) > 7200:
+            os.remove(old)
 
     def one(name):
         data = found[name]
         own = [done[r] for r in data["own"]]
         extra_refs = [nunit] if "nunit.framework.dll" in data.get("precompiledReferences", []) else []
         out = os.path.join(work, name + ".dll")
-        return name, out, csc(out, sorted(data["files"]), refs + own + extra_refs, flags, work)
+        sources = sorted(data["files"])
+        keys[name] = key = key_of(sources, refs + extra_refs, [keys[r] for r in data["own"]], flags + [name])
+        kept = os.path.join(KEPT, key + ".dll")
+        if os.path.exists(kept):
+            shutil.copyfile(kept, out)
+            os.utime(kept)
+            return name, out, None
+        result = csc(out, sources, refs + own + extra_refs, flags, work)
+        fresh.append(name)
+        if result.returncode == 0:
+            shutil.copyfile(out, kept + f".{os.getpid()}")
+            os.replace(kept + f".{os.getpid()}", kept)
+        return name, out, result
 
     failed = False
     # At most two compilers at a time, each on one processor.
@@ -115,7 +155,7 @@ def compile_all(found, refs, nunit, work):
                 sys.exit("check: assemblies reference each other in a circle: " + ", ".join(waiting))
             for name, out, result in pool.map(one, ready):
                 del waiting[name]
-                if result.returncode:
+                if result is not None and result.returncode:
                     failed = True
                     print(f"--- {name}")
                     print((result.stdout + result.stderr).replace(ROOT + "/", "").strip())
@@ -191,7 +231,7 @@ def main():
         if done is None:
             print(f"check: COMPILE FAILED ({time.time() - started:.1f} s)")
             return 1
-        print(f"check: {len(done)} assemblies compiled{' for web' if web else ''} ({time.time() - started:.1f} s)")
+        print(f"check: {len(done)} assemblies fine{' for web' if web else ''}, {len(fresh)} of them compiled now ({time.time() - started:.1f} s)")
         code = run_tests(done, refs, nunit[0], work) if tests else 0
     print(f"check: {'OK' if code == 0 else 'TESTS FAILED'} ({time.time() - started:.1f} s)")
     return code
