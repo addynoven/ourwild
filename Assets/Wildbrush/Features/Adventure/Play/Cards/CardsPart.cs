@@ -81,7 +81,7 @@ namespace Wildbrush.Adventure.Play
 
         public override void Begin()
         {
-            book = CardBook.Of(Play.World);
+            book = CardShelf.Load(Play.World, CardShelf.Folder);
             if (book.Cards.Count + book.Finds.Count == 0) return;
             root = new GameObject("Cards").transform;
             root.SetParent(Play.Root, false);
@@ -157,32 +157,49 @@ namespace Wildbrush.Adventure.Play
                     post.Asks.Add((need.Item, Mathf.Min(need.Count, progress.Given(post.Card, need.Item)) + "/" + need.Count));
             (int had, int all) = progress.Count(book, post.Card);
             MakerCard first = progress.WaitsFor(book, post.Card);
-            post.Count = had + " of " + all + (first != null ? "  ·  first " + first.Name : "");
+            post.Count = all == 0 ? "ready" : had + " of " + all + (first != null ? "  ·  first " + first.Name : "");
             post.Words = "give to " + post.Card.Name;
         }
 
         public override bool Offers(out Offer offer)
         {
             offer = new Offer { Far = float.PositiveInfinity };
-            foreach (Post post in posts)
+            Post post = null;
+            Lying found = null;
+            foreach (Post one in posts)
             {
-                if (post.Words == null) continue;
-                Vector3 at = post.At + Vector3.up * .8f;
-                float far = Play.Aim(at);
+                if (one.Words == null) continue;
+                float far = Play.Aim(one.At + Vector3.up * .8f);
                 if (far >= offer.Far) continue;
-                Post chosen = post;
-                offer = new Offer { At = at, Far = far, Words = post.Words, Do = () => Hand(chosen) };
+                offer.Far = far;
+                post = one;
             }
             foreach (Lying one in lying)
             {
                 if (one.Shown <= 0f || !progress.Lies(one.Find, Play.State.Day)) continue;
-                Vector3 at = one.At + Vector3.up * .15f;
-                float far = Play.Aim(at);
+                float far = Play.Aim(one.At + Vector3.up * .15f);
                 if (far >= offer.Far) continue;
-                Lying chosen = one;
-                offer = new Offer { At = at, Far = far, Words = one.Words, Do = () => Pick(chosen) };
+                offer.Far = far;
+                found = one;
             }
+            // What to do is made only for the one aimed at, not for every mark every frame.
+            if (found != null) Fill(ref offer, found);
+            else if (post != null) Fill(ref offer, post);
             return offer.Do != null;
+        }
+
+        private void Fill(ref Offer offer, Lying one)
+        {
+            offer.At = one.At + Vector3.up * .15f;
+            offer.Words = one.Words;
+            offer.Do = () => Pick(one);
+        }
+
+        private void Fill(ref Offer offer, Post post)
+        {
+            offer.At = post.At + Vector3.up * .8f;
+            offer.Words = post.Words;
+            offer.Do = () => Hand(post);
         }
 
         private void Pick(Lying one)

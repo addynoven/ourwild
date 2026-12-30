@@ -109,6 +109,30 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void APaintedWorldFindsItsCardsAgainThoughItsFileKeepsNoBlocks()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "wildbrush-cards-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var painted = new WorldData(7);
+                var book = new CardBook();
+                book.Add("By the water", 1, 2);
+                Assert.IsTrue(CardShelf.Save(book, painted, folder));
+                string file = Path.Combine(folder, "world.wild");
+                WorldStore.Save(painted, file);
+                CardBook back = CardShelf.Load(WorldStore.Load(file), folder);
+                Assert.AreEqual("By the water", back.Cards.Single().Name);
+                back.Remove(back.Cards[0]);
+                CardShelf.Save(back, painted, folder);
+                Assert.AreEqual(0, CardShelf.Load(new WorldData(7), folder).Cards.Count);
+            }
+            finally
+            {
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            }
+        }
+
+        [Test]
         public void UnknownThingsAndBrokenBlocksNeverBreakAWorld()
         {
             var book = new CardBook();

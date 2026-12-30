@@ -49,12 +49,12 @@ namespace Wildbrush.Adventure.Play
         public bool Typing => typing;
         private CardStep Step => card == null || card.Steps.Count == 0 ? null : card.Steps[Mathf.Clamp(at, 0, card.Steps.Count - 1)];
         private static string WalkPath => Path.Combine(Application.persistentDataPath, WalkName);
-        private bool Editable => studio.World.Big && !book.Foreign;
+        private bool Editable => !book.Foreign;
 
         public void Open(StudioScreen screen)
         {
             studio = screen;
-            book = CardBook.Of(studio.World);
+            book = CardShelf.Load(studio.World, CardShelf.Folder);
             Show();
         }
 
@@ -67,9 +67,14 @@ namespace Wildbrush.Adventure.Play
 
         private void Keep()
         {
-            book.Put(studio.World);
-            studio.Edited();
+            Store();
             Show();
+        }
+
+        private void Store()
+        {
+            if (!CardShelf.Save(book, studio.World, CardShelf.Folder)) said = "Could not keep the cards";
+            studio.Edited();
         }
 
         /// <summary>The things of the chosen card stand where they will, and the chosen one turns beside the words.</summary>
@@ -246,9 +251,7 @@ namespace Wildbrush.Adventure.Play
             y += size * 2.8f;
             if (!Editable)
             {
-                Ui.Label(new Rect(x, y, wide, size * 7f), book.Foreign
-                    ? "These cards were made with a newer Wildbrush. They are left as they are."
-                    : "Cards are kept in wide worlds. Open the map with M, make a new world, and come back.", size, Ui.Cream, TextAnchor.UpperLeft);
+                Ui.Label(new Rect(x, y, wide, size * 7f), "These cards were made with a newer Wildbrush. They are left as they are.", size, Ui.Cream, TextAnchor.UpperLeft);
                 return;
             }
             string[] tabs = { "Posts", "Finds", "Examples" };
@@ -319,8 +322,7 @@ namespace Wildbrush.Adventure.Play
             if (name != now.Name)
             {
                 now.Name = name;
-                book.Put(studio.World);
-                studio.Edited();
+                Store();
             }
             y += size * 2.4f;
             for (int i = 0; i < now.Steps.Count; i++)
@@ -481,7 +483,8 @@ namespace Wildbrush.Adventure.Play
             Ui.Label(new Rect(x, y - size * 3f, wide, size * 2.4f), hint, size * .9f, Ui.Gold, TextAnchor.LowerLeft);
             if (book.Cards.Count == 0 && book.Finds.Count == 0) return;
             if (Word(new Rect(x, y, wide / 2f, size * 1.8f), "Try it on foot", false, 1.3f)) later = () => Walk(true);
-            if (File.Exists(WalkPath) && Word(new Rect(x + wide / 2f, y, wide / 2f, size * 1.8f), "Go on", false, 1.3f)) later = () => Walk(false);
+            // Only a wide world's file keeps how far one came.
+            if (studio.World.Big && File.Exists(WalkPath) && Word(new Rect(x + wide / 2f, y, wide / 2f, size * 1.8f), "Go on", false, 1.3f)) later = () => Walk(false);
         }
 
         /// <summary>The marks on the land: posts and what they bring, or what lies about.</summary>
