@@ -1,0 +1,516 @@
+"""The brown bear: proportions, fur, colours and behaviour."""
+import math
+
+import bpy
+import numpy as np
+from mathutils import Quaternion, Vector
+
+import animal_motion as motion
+import animal_shape as shape
+from animal_motion import LEGS, Pose, smooth
+from animal_shape import P, ball, loft, mirrored, new_object, side_hit, union
+
+shape.VOXEL = 0.011
+
+# Points are (f, z): forward and up, metres. 1.15 m at the shoulder, 2.1 m from nose to rump.
+BEAR = {
+    "name": "Bear",
+    "leg_x": {"front": 0.21, "hind": 0.205},
+    "neck_blend": 0.2,
+    "joints": {
+        "spine": [(-0.72, 0.92), (-0.42, 0.95), (-0.12, 0.97), (0.18, 0.99), (0.46, 0.95)],
+        "neck": [(0.46, 0.95), (0.58, 0.94), (0.69, 0.925), (0.80, 0.90)],
+        "nose": (1.12, 0.775),
+        "jaw": [(0.86, 0.785), (1.09, 0.737)],
+        "tail": [(-0.94, 0.90), (-1.0, 0.85), (-1.04, 0.78)],
+        "ear": [(0.80, 1.00, 0.125), (0.787, 1.12, 0.165)],
+        # shoulder blade top, shoulder, elbow, wrist, heel of the palm, mid paw, toes
+        "front": [(0.30, 1.08), (0.46, 0.80), (0.28, 0.57), (0.34, 0.17), (0.34, 0.06), (0.43, 0.04), (0.52, 0.02)],
+        # hip, knee, heel, ball of the foot, mid paw, toes
+        "hind": [(-0.70, 0.90), (-0.50, 0.58), (-0.76, 0.17), (-0.68, 0.055), (-0.59, 0.04), (-0.50, 0.02)],
+    },
+}
+
+
+def jaw_line(f):
+    (f0, z0), (f1, z1) = BEAR["joints"]["jaw"]
+    return z0 + (z1 - z0) * (f - f0) / (f1 - f0)
+
+
+def tuft(base, tip, width=0.055, thick=0.03):
+    """A flat pointed lock of fur from base (inside the body) to tip; points are (f, z, x)."""
+    rows = [tuple(b + (e - b) * t for b, e in zip(base, tip)) + (width * k, thick * k)
+            for t, k in ((0, 1.0), (0.45, 0.82), (0.8, 0.45), (1, 0.12))]
+    return loft(rows, 8, steps=2)
+
+
+# (owner tube, base, tip, width): chest, belly, elbows, thighs, throat, cheeks, hump
+TUFTS = [
+    ("torso", (0.50, 0.58, 0.0), (0.46, 0.41, 0.0), 0.07),
+    ("torso", (0.57, 0.67, 0.08), (0.56, 0.51, 0.09), 0.06),
+    ("torso", (0.40, 0.54, 0.10), (0.34, 0.40, 0.11), 0.06),
+    ("torso", (0.24, 0.50, 0.0), (0.15, 0.36, 0.0), 0.07),
+    ("torso", (0.10, 0.51, 0.13), (0.00, 0.39, 0.14), 0.06),
+    ("torso", (-0.08, 0.50, 0.0), (-0.19, 0.37, 0.0), 0.07),
+    ("torso", (-0.26, 0.51, 0.13), (-0.36, 0.40, 0.14), 0.06),
+    ("torso", (-0.44, 0.50, 0.0), (-0.55, 0.38, 0.0), 0.07),
+    ("torso", (-0.58, 0.52, 0.12), (-0.67, 0.42, 0.13), 0.055),
+    ("torso", (-0.90, 0.63, 0.12), (-1.00, 0.50, 0.13), 0.06),
+    ("torso", (0.30, 1.12, 0.0), (0.16, 1.185, 0.0), 0.075),
+    ("torso", (0.04, 1.03, 0.0), (-0.08, 1.075, 0.0), 0.07),
+    ("neck", (0.70, 0.73, 0.08), (0.67, 0.60, 0.09), 0.06),
+    ("neck", (0.62, 0.70, 0.0), (0.60, 0.56, 0.0), 0.06),
+    ("head", (0.84, 0.83, 0.15), (0.79, 0.73, 0.195), 0.05),
+    ("front", (0.22, 0.63, 0.22), (0.09, 0.53, 0.23), 0.06),
+    ("front", (0.22, 0.50, 0.215), (0.12, 0.39, 0.22), 0.055),
+    ("front", (0.26, 0.34, 0.21), (0.20, 0.24, 0.215), 0.045),
+    ("hind", (-0.72, 0.57, 0.20), (-0.86, 0.46, 0.21), 0.06),
+    ("hind", (-0.73, 0.42, 0.205), (-0.86, 0.32, 0.21), 0.055),
+]
+
+
+def tubes(spec):
+    """name -> loft. Rows are (f, z, x, half width, half height across the path)."""
+    out = {}
+
+    def add(name, rows, sides=24, across=(1, 0, 0)):
+        out[name] = loft(rows, sides, across=across)
+
+    add("torso", [
+        (-0.98, 0.80, 0, 0.10, 0.12),
+        (-0.90, 0.76, 0, 0.24, 0.27),
+        (-0.72, 0.74, 0, 0.31, 0.31),
+        (-0.45, 0.74, 0, 0.32, 0.30),
+        (-0.15, 0.74, 0, 0.31, 0.29),
+        (0.10, 0.77, 0, 0.30, 0.33),
+        (0.30, 0.81, 0, 0.28, 0.36),
+        (0.46, 0.82, 0, 0.23, 0.31),
+        (0.58, 0.82, 0, 0.14, 0.20)])
+    add("torso.hump", [
+        (0.00, 1.00, 0, 0.12, 0.06),
+        (0.20, 1.075, 0, 0.20, 0.10),
+        (0.37, 1.07, 0, 0.19, 0.095),
+        (0.50, 1.00, 0, 0.11, 0.06)])
+    add("neck", [
+        (0.42, 0.86, 0, 0.22, 0.28),
+        (0.56, 0.88, 0, 0.20, 0.25),
+        (0.68, 0.88, 0, 0.175, 0.21),
+        (0.78, 0.88, 0, 0.16, 0.185)])
+    # broad skull, dished face, blunt muzzle; the lower jaw is its own tube so there is a real mouth
+    add("head", [
+        (0.74, 0.900, 0, 0.130, 0.140),
+        (0.82, 0.905, 0, 0.172, 0.155),
+        (0.90, 0.885, 0, 0.160, 0.128),
+        (0.97, 0.842, 0, 0.105, 0.088),
+        (1.04, 0.822, 0, 0.076, 0.060),
+        (1.10, 0.805, 0, 0.068, 0.054),
+        (1.128, 0.798, 0, 0.052, 0.044)])
+    add("head.jaw", [
+        (0.84, 0.780, 0, 0.115, 0.050),
+        (0.95, 0.735, 0, 0.078, 0.032),
+        (1.04, 0.706, 0, 0.058, 0.026),
+        (1.088, 0.702, 0, 0.044, 0.021)])
+    add("tail", [
+        (-0.93, 0.92, 0, 0.060, 0.050),
+        (-1.00, 0.86, 0, 0.055, 0.045),
+        (-1.04, 0.79, 0, 0.030, 0.025)], 16)
+    counts = {}
+    for side, s in (("L", 1), ("R", -1)):
+        flip = (lambda r: r) if s > 0 else mirrored
+        add("ear." + side, flip([
+            (0.800, 1.000, 0.125, 0.050, 0.030),
+            (0.795, 1.050, 0.145, 0.064, 0.027),
+            (0.790, 1.100, 0.160, 0.052, 0.023),
+            (0.787, 1.126, 0.167, 0.026, 0.017)]), 16)
+        add("front." + side, flip([
+            (0.30, 1.02, 0.16, 0.090, 0.160),
+            (0.40, 0.82, 0.20, 0.120, 0.180),
+            (0.33, 0.62, 0.22, 0.105, 0.150),
+            (0.31, 0.45, 0.215, 0.090, 0.115),
+            (0.33, 0.28, 0.21, 0.080, 0.095),
+            (0.34, 0.16, 0.21, 0.078, 0.088),
+            (0.36, 0.075, 0.21, 0.085, 0.100)]))
+        add(f"front.{side}.paw", flip([
+            (0.29, 0.062, 0.21, 0.080, 0.056),
+            (0.40, 0.056, 0.212, 0.097, 0.052),
+            (0.49, 0.046, 0.215, 0.092, 0.041),
+            (0.53, 0.040, 0.215, 0.072, 0.031)]))
+        add("hind." + side, flip([
+            (-0.72, 0.95, 0.15, 0.100, 0.200),
+            (-0.62, 0.76, 0.20, 0.135, 0.250),
+            (-0.56, 0.58, 0.215, 0.120, 0.190),
+            (-0.63, 0.42, 0.21, 0.095, 0.130),
+            (-0.72, 0.27, 0.205, 0.080, 0.100),
+            (-0.75, 0.16, 0.205, 0.075, 0.090),
+            (-0.73, 0.075, 0.205, 0.080, 0.100)]))
+        add(f"hind.{side}.paw", flip([
+            (-0.81, 0.062, 0.205, 0.068, 0.052),
+            (-0.68, 0.056, 0.207, 0.090, 0.052),
+            (-0.57, 0.047, 0.21, 0.094, 0.042),
+            (-0.50, 0.040, 0.21, 0.072, 0.031)]))
+    for owner, base, tip, width in TUFTS:
+        for s in ((1, -1) if base[2] else (1,)):
+            n = counts[owner] = counts.get(owner, 0) + 1
+            side = ("L." if s > 0 else "R.") if owner in ("front", "hind") else ""
+            out[f"{owner}.{side}tuft{n}"] = tuft((base[0], base[1], base[2] * s), (tip[0], tip[1], tip[2] * s), width)
+    return out
+
+
+def claw(f0, x, length, radius):
+    """A curved horn point of 14 triangles."""
+    verts, faces = [], []
+    for f, z, r in ((f0, 0.044, radius), (f0 + length * 0.55, 0.036, radius * 0.7)):
+        verts += [P(f, z + r, x), P(f, z, x + r), P(f, z - r, x), P(f, z, x - r)]
+    verts.append(P(f0 + length, 0.006, x))
+    faces.append((3, 2, 1, 0))
+    for i in range(4):
+        j = (i + 1) % 4
+        faces.append((i, j, j + 4, i + 4))
+        faces.append((i + 4, j + 4, 8))
+    return verts, faces, [1.0] * 9
+
+
+def claw_parts(spec, detail=2):
+    """Five claws a paw (three wide ones on the middle level)."""
+    out = {}
+    spread = (-0.062, -0.031, 0.0, 0.031, 0.062) if detail > 1 else (-0.05, 0.0, 0.05)
+    for which, tip, x0, length in (("front", 0.515, 0.215, 0.095), ("hind", -0.515, 0.21, 0.07)):
+        for s, side in ((1, "L"), (-1, "R")):
+            for i, dx in enumerate(spread):
+                back = 0.03 * (abs(dx) / 0.062) ** 2
+                out[f"claw.{which}.{side}.{i}"] = claw(tip - back, s * (x0 + dx), length - back * 0.5,
+                                                       0.013 if detail > 1 else 0.018)
+    return out
+
+
+def additions(spec, ob, detail):
+    """Eyes with their light point, hollow ears and claws: joined into the one surface."""
+    hit, normal = side_hit(ob, 0.945, 0.905)
+    eyes = []
+    for s in (1, -1):
+        centre = Vector((hit.x * s, hit.y, hit.z)) - Vector((normal.x * s, normal.y, normal.z)) * 0.006
+        glint = centre + Vector((s * 0.0105, -0.007, 0.007))
+        union(ob, ball("eye", centre, 0.0165, (0.8, 1.1, 0.95), 2 if detail else 1))
+        if detail > 1:
+            union(ob, ball("glint", glint, 0.0034, detail=1))
+        eyes.append((centre, glint))
+    if detail:
+        for s in (1, -1):
+            scoop = ball("scoop", P(0.834, 1.066, s * 0.149), 0.043, (1.0, 0.62, 1.0), 2 if detail > 1 else 1)
+            shape.apply_modifier(ob, "BOOLEAN", operation="DIFFERENCE", solver="EXACT", object=scoop)
+            bpy.data.objects.remove(scoop)
+        for verts, faces, _ in claw_parts(spec, detail).values():
+            union(ob, new_object("claw", verts, faces))
+    return eyes
+
+
+def srgb(h):
+    return tuple(((int(h[i:i + 2], 16) / 255) / 1.055 + 0.055 / 1.055) ** 2.4 for i in (0, 2, 4))
+
+
+def mix(a, b, t):
+    t = smooth(t)
+    return tuple(x + (y - x) * t for x, y in zip(a, b))
+
+
+def painter(spec, labels, eyes):
+    """One colour for each plane (taken at its centre): clean steps, no blotches along edges."""
+    coat, top, light = srgb("6a4329"), srgb("86603c"), srgb("a98557")
+    dark, under = srgb("2c1b11"), srgb("46291a")
+    pale, horn = srgb("c4a377"), srgb("d6cab2")
+
+    def colour(co, centre, vi):
+        f, z, x = -centre.y, centre.z, abs(centre.x)
+        for eye, glint in eyes:
+            if (centre - glint).length < 0.0044:
+                return srgb("f4f6ff")
+            d = centre - eye
+            if Vector((d.x / 0.8, d.y / 1.1, d.z / 0.95)).length < 0.0175:
+                return srgb("0b0706")
+        part, t = labels.at(centre)
+        kind = part.split(".")[0]
+        if kind == "claw":
+            return horn
+        c = mix(under, coat, (z - 0.50) / 0.22)
+        c = mix(c, top, (z - 0.90) / 0.20)
+        hump = 1.15 - math.hypot((f - 0.25) / 0.36, (z - 1.16) / 0.22)
+        c = mix(c, light, hump / 0.7)
+        if kind in ("front", "hind"):
+            c = mix(c, dark, (0.78 - z) / 0.42)
+        if kind == "head":
+            c = mix(c, top, (f - 0.80) / 0.12)
+            c = mix(c, pale, (f - 0.945) / 0.07)
+            line = jaw_line(f)
+            if 0.985 < f < 1.105 and abs(z - line - 0.004) < 0.015:
+                return srgb("1d0e0c")
+            if f > 1.096 and z > line + 0.02:
+                return srgb("0f0b0a")
+        if kind == "ear":
+            c = mix(coat, dark, 0.35)
+            axis = 0.125 + (z - 1.0) * 0.33
+            if f > 0.80 - (z - 1.0) * 0.1 + 0.006 and abs(x - axis) < 0.043 and 1.02 < z < 1.115:
+                c = srgb("241610")
+        return c
+
+    return colour
+
+
+# ---------------------------------------------------------------- behaviour
+
+NECK = ("Neck1", "Neck2", "Neck3")
+
+
+def wave(t, k=1.0, shift=0.0):
+    return math.sin(2 * math.pi * (k * t + shift))
+
+
+def bump(t, at, width):
+    return max(0.0, 1 - ((t - at) / width) ** 2) ** 2
+
+
+def yaw(pose, bone, a):
+    """Turn to the bear's left (degrees), on top of the bone's pitch."""
+    pose.rot[bone] = Quaternion((0, 0, 1), math.radians(a)) @ pose.rot.get(bone, Quaternion())
+
+
+def neck(pose, a, head=0.0):
+    for n, share in zip(NECK, (0.45, 0.33, 0.22)):
+        pose.turn(n, a * share)
+    pose.turn("Head", head)
+
+
+def neck_yaw(pose, a):
+    for n, share in zip(NECK + ("Head",), (0.22, 0.26, 0.26, 0.26)):
+        yaw(pose, n, a * share)
+
+
+def ears(pose, forward=0.0, out=0.0, only=None):
+    for side, s in (("L", 1), ("R", -1)):
+        if only and side != only:
+            continue
+        pose.turn("Ear." + side, forward)
+        pose.rot["Ear." + side] = Quaternion((0, 1, 0), math.radians(out * s)) @ pose.rot["Ear." + side]
+
+
+def breathe(pose, t, amount=1.0):
+    pose.turn("Spine2", 0.9 * wave(t) * amount)
+    pose.turn("Chest", -0.9 * wave(t) * amount)
+    neck(pose, 1.0 * wave(t, 1, -0.1) * amount)
+
+
+def roll(pose, a):
+    """Tips the shoulders (left one up for a < 0); the legs are set upright again by unroll."""
+    pose.rot["Chest"] = pose.rot.get("Chest", Quaternion()) @ Quaternion((0, 1, 0), math.radians(a))
+    pose.rolled = a
+
+
+def unroll(pose):
+    a = getattr(pose, "rolled", 0.0)
+    if a:
+        for bone, share in (("Scapula.L", 1.0), ("Scapula.R", 1.0), ("Neck1", 0.55)):
+            pose.rot[bone] = Quaternion((0, 1, 0), math.radians(-a * share)) @ pose.rot.get(bone, Quaternion())
+    return pose
+
+
+def idle(bones, n=120):
+    out = []
+    for i in range(n + 1):
+        t = i / n
+        p = Pose()
+        p.shift = Vector((0, 0, 0.004 * wave(t)))
+        breathe(p, t, 1.3)
+        neck(p, -2 + 2.5 * wave(t, 1, 0.15), 1.5 * wave(t, 1, 0.3))
+        neck_yaw(p, 7 * wave(t, 1, 0.05))
+        flick = bump(t, 0.36, 0.06) - 0.6 * bump(t, 0.45, 0.05)
+        ears(p, -12 * flick, 20 * flick, only="R")
+        p.turn("Jaw", -3 * bump(t, 0.7, 0.1))
+        motion.stand(p, bones)
+        out.append(p)
+    return out
+
+
+def look(bones, n=120):
+    out = []
+    for i in range(n + 1):
+        t = i / n
+        up = smooth(t / 0.16) * (1 - smooth((t - 0.84) / 0.16))
+        s = min(max((t - 0.12) / 0.76, 0.0), 1.0)
+        p = Pose()
+        breathe(p, t, 0.6)
+        neck(p, 24 * up, -9 * up)
+        neck_yaw(p, 38 * math.sin(2 * math.pi * s) * up)
+        ears(p, 14 * up, -6 * up)
+        motion.stand(p, bones)
+        out.append(p)
+    return out
+
+
+def growl(bones, n=75):
+    out = []
+    for i in range(n + 1):
+        t = i / n
+        g = smooth(t / 0.2) * (1 - smooth((t - 0.72) / 0.28))
+        p = Pose()
+        p.shift = Vector((0, -0.07 * g, -0.05 * g))
+        p.turn("Spine2", 3.5 * g)
+        p.turn("Chest", -5 * g)
+        neck(p, -13 * g, 15 * g)
+        neck_yaw(p, 5 * g * wave(t, 4))
+        p.turn("Jaw", -30 * g * (0.82 + 0.18 * abs(wave(t, 5))))
+        ears(p, -28 * g, 10 * g)
+        motion.stand(p, bones)
+        out.append(p)
+    return out
+
+
+def eat(bones, n=150):
+    """Picks berries off a bush in front of it at nose height: three pulls, chewing between."""
+    out = []
+    for i in range(n + 1):
+        t = i / n
+        ph = (t * 3) % 1.0
+        r = 0.5 - 0.5 * math.cos(2 * math.pi * ph)
+        p = Pose()
+        p.shift = Vector((0, -0.06 * r, -0.025 * r))
+        p.turn("Chest", -2 * r)
+        neck(p, 9 * r - 5, 9 * r)
+        neck_yaw(p, 12 * wave(t) + 9 * bump(ph, 0.68, 0.16))
+        p.turn("Jaw", -20 * bump(ph, 0.42, 0.16) - 7 * abs(wave(t, 13)) * (1 - r))
+        ears(p, 5 * r)
+        motion.stand(p, bones, {("Front", "R"): 0.05})
+        out.append(p)
+    return out
+
+
+ARMS = (("UpperArm", -8), ("Forearm", -48), ("FrontCannon", -22), ("FrontPastern", -45))
+
+
+def stand_up(bones, n=180):
+    """Rears up on the hind legs, looks left and right, comes down on the front paws."""
+    out = []
+    for i in range(n + 1):
+        t = i / n
+        u = smooth((t - 0.03) / 0.22) * (1 - smooth((t - 0.79) / 0.18))
+        s = min(max((t - 0.27) / 0.50, 0.0), 1.0)
+        p = Pose()
+        p.shift = Vector((0, 0.03 * u, -0.10 * u - 0.05 * math.sin(math.pi * u)))
+        p.turn("Hips", 60 * u)
+        p.turn("Spine1", 4 * u)
+        p.turn("Spine2", 4 * u + 0.8 * wave(t, 4) * u)
+        neck(p, -34 * u - 9 * bump(t, 0.965, 0.035), -22 * u)
+        neck_yaw(p, 42 * math.sin(2 * math.pi * s) * u)
+        ears(p, 12 * u)
+        for side, s2 in (("L", 1), ("R", -1)):
+            motion.reach(p, bones, "Hind", side, motion.fetlock(bones, "Hind", side), 0.0, {"Thigh": (-60 * u, 0.5)})
+            for name, a in ARMS:
+                p.turn(f"{name}.{side}", (a + 6 * s2 * wave(t, 2)) * u)
+        out.append(p)
+    return out
+
+
+def folded(bones, pose, which, side, angles):
+    """angles: absolute direction (deg, 0 = forward, -90 = down) of every segment of the leg."""
+    chain = motion.spine_leg(which, side)
+    solved = pose.solve(bones)
+    q = solved[bones[chain[0]][0]][1]
+    total = math.degrees(2 * math.atan2(-q.x, q.w))
+    for name, a in zip(chain, angles):
+        v = bones[name][2] - bones[name][1]
+        rest = math.degrees(math.atan2(v.z, -v.y))
+        d = (a - rest - total + 180) % 360 - 180
+        pose.turn(name, d)
+        total += d
+
+
+LIE_FRONT = (-70, -115, -3, -5, -12, -12)
+LIE_HIND = (-45, -172, -30, -10, -10)
+
+
+def sleep(bones, n=120):
+    """Lies curled to its left, the head by the fore paws; one slow breath is the whole clip."""
+    out = []
+    for i in range(n + 1):
+        t = i / n
+        b = 0.5 - 0.5 * math.cos(2 * math.pi * t)
+        p = Pose()
+        p.shift = Vector((0, 0, -0.42 + 0.014 * b))
+        for bone, a in (("Spine1", 12), ("Spine2", 14), ("Chest", 14)):
+            yaw(p, bone, a)
+        for bone, a, down in (("Neck1", 18, -14), ("Neck2", 18, -12), ("Neck3", 16, -8)):
+            p.turn(bone, down + 0.5 * b)
+            yaw(p, bone, a)
+        p.turn("Head", 12)
+        yaw(p, "Head", 14)
+        ears(p, -10, 10)
+        p.turn("Tail1", -10)
+        for which, side in LEGS:
+            folded(bones, p, which, side, LIE_FRONT if which == "Front" else LIE_HIND)
+        out.append(p)
+    return out
+
+
+SWIM = {("Front", "L"): 0.0, ("Hind", "R"): 0.1, ("Front", "R"): 0.5, ("Hind", "L"): 0.6}
+
+
+def swim(bones, n=40):
+    """Paddles like a dog, the head held out of the water (water line at 0.95 m)."""
+    out = []
+    for i in range(n + 1):
+        t = i / n
+        p = Pose()
+        p.shift = Vector((0, 0, 0.015 * wave(t, 2)))
+        p.turn("Hips", 4 + 1.2 * wave(t, 2, 0.2))
+        neck(p, 20 + 2 * wave(t, 2, 0.3), -8)
+        neck_yaw(p, 3 * wave(t))
+        ears(p, -12)
+        for which, side in LEGS:
+            ph = 2 * math.pi * (t - SWIM[which, side])
+            centre = motion.fetlock(bones, which, side) + np.array((0.10 if which == "Front" else 0.03, 0.30))
+            target = centre + np.array((0.20 * math.sin(ph), 0.13 * math.cos(ph)))
+            motion.reach(p, bones, which, side, target, -45 * max(0.0, math.cos(ph)), {})
+        out.append(p)
+    return out
+
+
+def walk_body(p, t):
+    p.shift = Vector((0, 0, -0.05 + 0.012 * wave(t, 2, 0.1)))
+    p.turn("Hips", 1.4 * wave(t, 2))
+    p.turn("Spine2", -1.4 * wave(t, 2))
+    neck(p, -8 + 3 * wave(t, 2, 0.3), -3 * wave(t, 2, 0.3))
+    neck_yaw(p, 7 * wave(t, 1, 0.1))
+    roll(p, -4.5 * math.cos(2 * math.pi * (t - 0.57)))
+    p.turn("Tail1", 4 * wave(t, 2))
+
+
+def run_body(p, t):
+    # hinds push at 0..0.3, the bear is in the air, fores land at 0.5; the back folds and stretches
+    p.shift = Vector((0, 0, -0.09 + 0.07 * wave(t, 2, -0.3) * (1.0 if 0.2 < t < 0.55 else 0.6)))
+    p.turn("Hips", 8 * wave(t, 1, 0.12))
+    p.turn("Spine1", -4 * wave(t, 1, -0.1))
+    p.turn("Spine2", -6 * wave(t, 1, -0.1))
+    p.turn("Chest", -3 * wave(t, 1, 0.1))
+    neck(p, -10 - 7 * wave(t, 1, 0.1), 6 - 3 * wave(t))
+    ears(p, -25, 6)
+    p.turn("Jaw", -6)
+
+
+GAITS = {
+    "Walk": {"frames": 36, "speed": 0.9, "duty": 0.64, "lift": 0.09, "fold": 0.5, "body": walk_body,
+             "centre": {"Front": 0.0, "Hind": 0.02},
+             "offset": {("Hind", "L"): 0.0, ("Front", "L"): 0.25, ("Hind", "R"): 0.5, ("Front", "R"): 0.75}},
+    "Run": {"frames": 15, "speed": 7.0, "duty": 0.18, "lift": 0.20, "fold": 0.9, "body": run_body,
+            "centre": {"Front": 0.05, "Hind": 0.08},
+            "offset": {("Hind", "L"): 0.0, ("Hind", "R"): 0.10, ("Front", "L"): 0.46, ("Front", "R"): 0.58}},
+}
+
+
+def actions(rig, bones):
+    made, slide = {}, {}
+    for name, fn in (("Idle", idle), ("Look", look), ("StandUp", stand_up), ("Growl", growl), ("Eat", eat),
+                     ("Sleep", sleep), ("Swim", swim)):
+        made[name] = motion.write(rig, bones, name, fn(bones))
+    for name, g in GAITS.items():
+        frames = [motion.gait(bones, i / g["frames"], g) for i in range(g["frames"] + 1)]
+        slide[name] = max(w for _, w in frames)
+        made[name] = motion.write(rig, bones, name, [unroll(p) for p, _ in frames])
+    return made, slide
