@@ -34,6 +34,8 @@ class Rig:
         self.eye = Vector((0, data["eye"][1] * scale - 0.11, EYE_HEIGHT))
         self.bones["Eye"] = ("Root", self.eye, self.eye + Vector((0, -0.08, 0)))
         self.hand = {s: self._hand_frame(s) for s in SIDES}
+        import grips  # here, because it needs the finished hand frames
+        self.shapes = grips.solve(self)
         for s in SIDES:
             self._add_twist(s)
             self._add_grip(s)
@@ -71,12 +73,8 @@ class Rig:
 
     def _add_grip(self, s):
         """Y of the grip bone is the axis of a held rod or handle, out of the fist on the thumb side."""
-        f, t, b = self.hand[s]
-        wrist = self.head(f"hand_{s}")
-        knuckle = self.head(f"middle_01_{s}")
-        at = wrist.lerp(knuckle, 0.82) - b * 0.030
-        axis = (t * 0.82 + f * 0.57).normalized()
-        self.bones[f"Grip{s.upper()}"] = (f"hand_{s}", at, at + axis * 0.07)
+        rod = self.shapes[s]["rod"]
+        self.bones[f"Grip{s.upper()}"] = (f"hand_{s}", rod["c"], rod["c"] + rod["axis"] * 0.07)
 
     def _build_armature(self):
         arm = bpy.data.armatures.new("PlayerRig")

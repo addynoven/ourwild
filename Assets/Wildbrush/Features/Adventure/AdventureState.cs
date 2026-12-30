@@ -28,6 +28,7 @@ namespace Wildbrush.Adventure
     {
         public const string Block = "adventure";
         private const int Version = 1, MostPlayers = 4;
+        public const int TowerParts = 3, FirstSeeds = 4;
 
         /// <summary>The map's code: the same code always makes the same map.</summary>
         public string Code = "";
@@ -61,8 +62,12 @@ namespace Wildbrush.Adventure
         /// <summary>How the costs grow with the players: less than the number of hands.</summary>
         public static double Share(int players) => players <= 1 ? 1 : players == 2 ? 1.5 : players == 3 ? 1.9 : 2.2;
 
-        /// <summary>What this many of something costs for the players there are.</summary>
-        public int Cost(in Need need) => (int)Math.Ceiling(need.Count * Share(Players.Count) - 1e-6);
+        /// <summary>What this many of something costs for the players there are. Finds and tools are few: they never cost more.</summary>
+        public int Cost(in Need need)
+        {
+            ItemKind kind = Items.Of(need.Item).Kind;
+            return kind == ItemKind.Find || kind == ItemKind.Tool ? need.Count : (int)Math.Ceiling(need.Count * Share(Players.Count) - 1e-6);
+        }
 
         /// <summary>In this player's bag and the store together.</summary>
         public int Have(Player player, string item) => player.Bag.Count(item) + Store.Count(item);
@@ -106,7 +111,73 @@ namespace Wildbrush.Adventure
             if (!Open(card) || !Pay(player, card.Needs, true)) return false;
             Built.Add(card.Id);
             foreach (string opened in card.Opens) Known.Add(opened);
+            Perks.Settle(this);
+            // A card that opens a seed brings the first handful.
+            foreach (string opened in card.Opens)
+                if (Items.Of(opened).Kind == ItemKind.Seed)
+                {
+                    // Never lost to a full store: without them no garden begins.
+                    if (Store.Room(opened) < FirstSeeds) Store.Places++;
+                    Store.Add(opened, FirstSeeds);
+                }
             return true;
+        }
+
+        /// <summary>A new adventure for so many players: each begins with an axe, a lantern and a mug.</summary>
+        public static AdventureState Begin(string code, int players = 1)
+        {
+            var state = new AdventureState { Code = code };
+            while (state.Players.Count < Math.Max(1, Math.Min(MostPlayers, players))) state.Players.Add(new Player());
+            foreach (Player player in state.Players)
+                foreach (string tool in new[] { "axe", "lantern", "mug" })
+                    player.Bag.Add(tool);
+            return state;
+        }
+
+        /// <summary>May this be made here and now, things included? What only teaches is made once.</summary>
+        public bool CanMake(Player player, Recipe recipe, Station here) =>
+            Book.Works(recipe, here) && Learned(recipe.Behind) && !(recipe.Gives == null && Known.Contains(recipe.Learns)) && CanPay(player, recipe.Needs, false);
+
+        /// <summary>Say this when a recipe is done, besides giving what it gives. True when something was learned.</summary>
+        public bool Made(Recipe recipe)
+        {
+            if (recipe.Learns == null || !Known.Add(recipe.Learns)) return false;
+            Perks.Settle(this);
+            return true;
+        }
+
+        /// <summary>
+        /// Eat a meal out of the bag or the store, at this hour of the day. One cooks, all at the table have the
+        /// good of it. Null when there is none, or it is no meal.
+        /// </summary>
+        public Kindness Eat(Player player, string meal, float hour)
+        {
+            Kindness kindness = Meals.Of(meal);
+            if (kindness == null || player.Bag.Take(meal) == 0 && Store.Take(meal) == 0) return null;
+            string name = "kind." + kindness.Id;
+            // The weaker meal never takes away from the better one.
+            float much = Math.Max(kindness.Much, Kind(kindness.Id, hour));
+            double hours = kindness.Hours * (Known.Contains("long_table") ? 1.5 : 1);
+            Numbers[name + ".till"] = Day * 24.0 + hour + hours;
+            Numbers[name + ".hours"] = hours;
+            Numbers[name] = much;
+            return kindness;
+        }
+
+        /// <summary>How much of this kindness there is at this hour: 0, or a share like .1. See <see cref="Kindness.Id"/>.</summary>
+        public float Kind(string id, float hour)
+        {
+            double left = Number("kind." + id + ".till") - (Day * 24.0 + hour);
+            // Staying up past midnight does not count a day on.
+            if (left > Number("kind." + id + ".hours")) left -= 24;
+            return left > 0 ? (float)Number("kind." + id) : 0f;
+        }
+
+        /// <summary>Put the found parts into the radio tower. Then <see cref="Known"/> has "tower".</summary>
+        public bool MendTower(Player player)
+        {
+            if (Known.Contains("tower") || !Pay(player, new[] { new Need("radio_part", TowerParts) }, false)) return false;
+            return Known.Add("tower");
         }
 
         public byte[] Write()
