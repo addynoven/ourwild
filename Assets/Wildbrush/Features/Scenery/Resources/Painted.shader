@@ -15,6 +15,9 @@ Shader "Hidden/Wildbrush/Painted"
 
         float4 _Texel; // xy = step of one painted pixel in uv
 
+        // 0 as ever; towards 1 the dark edges and the dark front of the picture lift (Scenery/PaintedFilter.cs).
+        float _PaintOpen;
+
         float3 Tap(float2 uv) { return SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, uv, 0).rgb; }
         ENDHLSL
 
@@ -134,9 +137,9 @@ Shader "Hidden/Wildbrush/Painted"
                 float x = uv.x, y = 1 - uv.y; // y from the top, as in the sketch
                 float d = length(float2((x - .5) * 1.0, (y - .42) * 1.05));
                 float g = saturate((d - .28) / .44);
-                g = g * g * (3 - 2 * g) * .62;
+                g = g * g * (3 - 2 * g) * .62 * (1. - _PaintOpen);
                 im = im * (1 - g) + im * float3(.20, .22, .46) * g + float3(.030, .022, .085) * g;
-                float f = pow(saturate((y - .66) / .34), 1.5) * .55;
+                float f = pow(saturate((y - .66) / .34), 1.5) * .55 * (1. - _PaintOpen);
                 im = im * (1 - f) + (im * float3(.36, .34, .55) + float3(.020, .012, .050)) * f;
                 float2 px = floor(uv * _ScreenParams.xy);
                 float n = frac(sin(dot(px, float2(12.9898, 78.233))) * 43758.5453) - .5;
@@ -160,10 +163,10 @@ Shader "Hidden/Wildbrush/Painted"
                 float x = uv.x, y = 1 - uv.y;
                 float d = length(float2(x - .5, (y - .42) * 1.05));
                 float g = saturate((d - .28) / .44);
-                g = g * g * (3 - 2 * g) * .62;
+                g = g * g * (3 - 2 * g) * .62 * (1. - _PaintOpen);
                 im = im * (1 - g) + im * float3(.20, .22, .46) * g + float3(.030, .022, .085) * g;
                 float f = saturate((y - .66) / .34);
-                f = f * sqrt(f) * .55;
+                f = f * sqrt(f) * .55 * (1. - _PaintOpen);
                 im = im * (1 - f) + (im * float3(.36, .34, .55) + float3(.020, .012, .050)) * f;
                 return float4(im, 1);
             }

@@ -36,7 +36,8 @@ Shader "Wildbrush/Sky"
                     float h = Hash21(int2(floor(at)));
                     float2 off = frac(at) - .5;
                     float twinkle = .75 + .25 * sin(_Now * 1.7 + h * 80.);
-                    c += step(.975, h) * smoothstep(.34, .05, length(off)) * _Night * twinkle * smoothstep(.14, .3, d.y) * float3(.75, .8, .95);
+                    // On foot (Look.cs) there are more of them, and brighter.
+                    c += step(.975 - .012 * saturate(_LookAirWay.y), h) * smoothstep(.34, .05, length(off)) * _Night * (1. + _LookAirWay.y) * twinkle * smoothstep(.14, .3, d.y) * float3(.75, .8, .95);
                 }
                 float moon = dot(d, _MoonDisc.xyz);
                 c += (smoothstep(.99955, .9997, moon) * float3(.85, .88, .9) + pow(saturate(moon), 300.) * float3(.14, .18, .3)) * _MoonDisc.w;

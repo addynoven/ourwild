@@ -1,29 +1,43 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Wildbrush.Core;
+using Wildbrush.World;
 
 namespace Wildbrush.Scenery
 {
     /// <summary>
     /// Many copies of models, kept by square cells of the land and drawn instanced, with no game object for
     /// any of them. A cell out of view or too far is skipped whole; each copy left takes the level of detail
-    /// its distance asks for. A large world fills and empties cells as the walker moves.
+    /// its distance asks for. A large world fills and empties cells as the walker moves. All cells' copies of
+    /// one model and level go out together, so the number of draw calls follows the models, not the cells.
     /// </summary>
     public sealed class Instances
     {
         public const float CellSize = 16f;
         private const int Batch = 500; // well under what one instanced call takes with two matrices each
+        private const int Levels = 4;
 
         private struct One
         {
             public Matrix4x4 Place;
             public Vector3 At;
-            public float Scale;
+            public float Scale, Reach;
+        }
+
+        /// <summary>What is seen of one model this frame, from all cells, by level.</summary>
+        private sealed class Seen
+        {
+            public Model Model;
+            public Bounds Bounds;
+            public bool Any;
+            public readonly List<Matrix4x4>[] Levels = { new List<Matrix4x4>(), new List<Matrix4x4>(), new List<Matrix4x4>(), new List<Matrix4x4>() };
         }
 
         private sealed class Kind
         {
-            public Model Model;
+            public Seen Seen;
             public float Reach;
             public readonly List<One> Ones = new List<One>();
         }
@@ -36,16 +50,33 @@ namespace Wildbrush.Scenery
             public readonly Dictionary<Model, Kind> Kinds = new Dictionary<Model, Kind>();
         }
 
+        private readonly float size;
         private readonly Dictionary<Vector2Int, Cell> cells = new Dictionary<Vector2Int, Cell>();
+        private readonly Dictionary<Model, Seen> seen = new Dictionary<Model, Seen>();
+        private readonly List<Seen> models = new List<Seen>();
+        // Cells given up are filled again further on: no new lists while walking.
+        private readonly Stack<Cell> spare = new Stack<Cell>();
         private readonly Plane[] planes = new Plane[6];
-        private List<Matrix4x4>[] levels = { new List<Matrix4x4>(), new List<Matrix4x4>(), new List<Matrix4x4>(), new List<Matrix4x4>() };
         private readonly Matrix4x4[] batch = new Matrix4x4[Batch];
 
+        public Instances(float cell = CellSize) => size = cell;
+
         public int Count { get; private set; }
-        /// <summary>Copies drawn by the last <see cref="Draw"/>.</summary>
+        /// <summary>Copies drawn by the last <see cref="Draw"/>, and the calls that took.</summary>
         public int Drawn { get; private set; }
+        public int Calls { get; private set; }
+        /// <summary>
+        /// The last part of its reach over which a copy grows out of the ground instead of appearing: 0.2
+        /// means from 80 % of the reach inwards it stands full size. 0: it is simply there.
+        /// </summary>
+        public float Fade { get; set; }
+        /// <summary>Above 1 the coarser levels of detail come sooner: for what stands in thousands.</summary>
+        public float Detail { get; set; } = 1f;
 
         public static Vector2Int CellOf(float x, float z) => new Vector2Int(Mathf.FloorToInt(x / CellSize), Mathf.FloorToInt(z / CellSize));
+
+        /// <summary>The cell of this drawer a place lies in.</summary>
+        public Vector2Int Key(float x, float z) => new Vector2Int(Mathf.FloorToInt(x / size), Mathf.FloorToInt(z / size));
 
         /// <summary>
         /// Which level of detail something this big takes at this distance, of as many as it has. The finest
@@ -59,15 +90,25 @@ namespace Wildbrush.Scenery
         }
 
         /// <summary>One more copy. <paramref name="reach"/>: beyond this far it is not drawn.</summary>
-        public void Add(Model model, Vector3 at, float yaw, float scale, float reach = 400f)
+        public void Add(Model model, Vector3 at, float yaw, float scale, float reach = 400f) => Add(Key(at.x, at.z), model, at, yaw, scale, reach);
+
+        /// <summary>One more copy, kept with this cell whatever side of its edge it stands on.</summary>
+        public void Add(Vector2Int key, Model model, Vector3 at, float yaw, float scale, float reach = 400f)
         {
             if (model == null) return;
-            Vector2Int key = CellOf(at.x, at.z);
-            if (!cells.TryGetValue(key, out Cell cell)) cells[key] = cell = new Cell();
-            if (!cell.Kinds.TryGetValue(model, out Kind kind)) cell.Kinds[model] = kind = new Kind { Model = model };
+            if (!cells.TryGetValue(key, out Cell cell)) cells[key] = cell = spare.Count > 0 ? spare.Pop() : new Cell();
+            if (!cell.Kinds.TryGetValue(model, out Kind kind))
+            {
+                if (!seen.TryGetValue(model, out Seen all))
+                {
+                    seen[model] = all = new Seen { Model = model };
+                    models.Add(all);
+                }
+                cell.Kinds[model] = kind = new Kind { Seen = all };
+            }
             kind.Reach = Mathf.Max(kind.Reach, reach);
             cell.Reach = Mathf.Max(cell.Reach, reach);
-            kind.Ones.Add(new One { Place = Matrix4x4.TRS(at, Quaternion.Euler(0, yaw, 0), Vector3.one * scale), At = at, Scale = scale });
+            kind.Ones.Add(new One { Place = Matrix4x4.TRS(at, Quaternion.Euler(0, yaw, 0), Vector3.one * scale), At = at, Scale = scale, Reach = reach });
             var box = new Bounds(at + model.Bounds.center * scale, model.Bounds.size * scale * 1.5f);
             if (cell.Filled) cell.Bounds.Encapsulate(box);
             else cell.Bounds = box;
@@ -79,8 +120,28 @@ namespace Wildbrush.Scenery
         public void Remove(Vector2Int key)
         {
             if (!cells.TryGetValue(key, out Cell cell)) return;
-            foreach (Kind kind in cell.Kinds.Values) Count -= kind.Ones.Count;
             cells.Remove(key);
+            Empty(cell);
+        }
+
+        /// <summary>Forget everything.</summary>
+        public void Clear()
+        {
+            foreach (Cell cell in cells.Values) Empty(cell);
+            cells.Clear();
+        }
+
+        private void Empty(Cell cell)
+        {
+            foreach (Kind kind in cell.Kinds.Values)
+            {
+                Count -= kind.Ones.Count;
+                kind.Ones.Clear();
+                kind.Reach = 0f;
+            }
+            cell.Reach = 0f;
+            cell.Filled = false;
+            spare.Push(cell);
         }
 
         public void Draw(Camera camera)
@@ -88,34 +149,67 @@ namespace Wildbrush.Scenery
             GeometryUtility.CalculateFrustumPlanes(camera, planes);
             Vector3 eye = camera.transform.position;
             // A narrow view makes things large: they keep their detail further off.
-            float zoom = Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2f) / Mathf.Tan(Mathf.PI / 6f);
+            float zoom = Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2f) / Mathf.Tan(Mathf.PI / 6f) * Mathf.Max(.1f, Detail);
+            float fade = Mathf.Clamp01(Fade);
             Drawn = 0;
+            Calls = 0;
             foreach (Cell cell in cells.Values)
             {
-                if (cell.Bounds.SqrDistance(eye) > cell.Reach * cell.Reach || !GeometryUtility.TestPlanesAABB(planes, cell.Bounds)) continue;
+                if (!cell.Filled || cell.Bounds.SqrDistance(eye) > cell.Reach * cell.Reach || !GeometryUtility.TestPlanesAABB(planes, cell.Bounds)) continue;
                 foreach (Kind kind in cell.Kinds.Values)
                 {
-                    int count = Mathf.Min(levels.Length, kind.Model.Lods.Count);
-                    foreach (One one in kind.Ones)
+                    List<One> ones = kind.Ones;
+                    if (ones.Count == 0) continue;
+                    Seen all = kind.Seen;
+                    int count = Mathf.Min(Levels, all.Model.Lods.Count);
+                    float tall = all.Model.Bounds.size.y;
+                    bool any = false;
+                    for (int i = 0; i < ones.Count; i++)
                     {
+                        One one = ones[i];
                         float far = Vector3.Distance(eye, one.At);
-                        if (far > kind.Reach) continue;
-                        levels[Level(far * zoom, kind.Model.Bounds.size.y * one.Scale, count)].Add(one.Place);
+                        float reach = one.Reach, full = reach * (1f - fade);
+                        if (far >= reach) continue;
+                        if (far > full)
+                        {
+                            // Grown from its own foot: nothing appears from one frame to the next.
+                            float k = (reach - far) / (reach - full);
+                            k = k * k * (3f - 2f * k);
+                            one.Place.m00 *= k; one.Place.m10 *= k; one.Place.m20 *= k;
+                            one.Place.m01 *= k; one.Place.m11 *= k; one.Place.m21 *= k;
+                            one.Place.m02 *= k; one.Place.m12 *= k; one.Place.m22 *= k;
+                        }
+                        all.Levels[Level(far * zoom, tall * one.Scale, count)].Add(one.Place);
+                        any = true;
                     }
-                    for (int level = 0; level < count; level++)
-                    {
-                        if (levels[level].Count == 0) continue;
-                        Drawn += levels[level].Count;
-                        Send(kind.Model.Lods[level], levels[level], cell.Bounds, camera);
-                        levels[level].Clear();
-                    }
+                    if (!any) continue;
+                    if (all.Any) all.Bounds.Encapsulate(cell.Bounds);
+                    else all.Bounds = cell.Bounds;
+                    all.Any = true;
+                }
+            }
+            for (int m = 0; m < models.Count; m++)
+            {
+                Seen all = models[m];
+                if (!all.Any) continue;
+                all.Any = false;
+                int count = Mathf.Min(Levels, all.Model.Lods.Count);
+                for (int level = 0; level < count; level++)
+                {
+                    List<Matrix4x4> places = all.Levels[level];
+                    if (places.Count == 0) continue;
+                    Drawn += places.Count;
+                    Send(all.Model.Lods[level], places, all.Bounds, camera);
+                    places.Clear();
                 }
             }
         }
 
         private void Send(List<ModelPart> parts, List<Matrix4x4> places, Bounds bounds, Camera camera)
         {
-            foreach (ModelPart part in parts)
+            for (int p = 0; p < parts.Count; p++)
+            {
+                ModelPart part = parts[p];
                 for (int sub = 0; sub < part.Mesh.subMeshCount; sub++)
                 {
                     var how = new RenderParams(part.Materials[Mathf.Min(sub, part.Materials.Length - 1)])
@@ -131,8 +225,284 @@ namespace Wildbrush.Scenery
                         int n = Mathf.Min(Batch, places.Count - from);
                         for (int i = 0; i < n; i++) batch[i] = places[from + i] * part.Local;
                         Graphics.RenderMeshInstanced(how, part.Mesh, sub, batch, n);
+                        Calls++;
                     }
                 }
+            }
+        }
+    }
+
+    /// <summary>The trees the models give.</summary>
+    public enum ForestTree
+    {
+        PineTallA, PineTallB, PineTallC, PineThin, PineYoungA, PineYoungB, Birch, Larch, PineBroken, PineFallen
+    }
+
+    /// <summary>
+    /// Which model stands on which spot of the woods, how tall, and how much grows under it. Plain numbers
+    /// only, the same for ever for the same world. It lives beside <see cref="Instances"/> because the tests
+    /// see this assembly and not the land's; the drawing is Land/ForestView.
+    /// </summary>
+    public static class ForestRules
+    {
+        /// <summary>How far trees, the larger things of the floor and its small growth are drawn.</summary>
+        public const float TreeFar = 420f, MidFar = 130f, FloorFar = 46f;
+        /// <summary>The share of that reach over which they grow in.</summary>
+        public const float TreeFade = .16f, MidFade = .22f, FloorFade = .22f;
+        /// <summary>A grown tree stands this tall, so that one feels small under it.</summary>
+        public const float TallMin = 14f, TallMax = 26f;
+        /// <summary>The share of the grown trees that stand all the way to the far fog.</summary>
+        public const float FarShare = .28f;
+        /// <summary>What Scatter made lower than this is a young tree in a gap.</summary>
+        public const float Young = 8.5f;
+        /// <summary>The trodden middle of the way, and where the growth beside it is whole again.</summary>
+        public const float PathBare = 1.3f, PathEdge = 4.5f;
+        public static readonly string[] TreeNames =
+        {
+            "PineTallA", "PineTallB", "PineTallC", "PineThin", "PineYoungA", "PineYoungB", "Birch", "Larch", "PineBroken", "PineFallen"
+        };
+
+        /// <summary>A number from 0 to 1 that belongs to this id and this question for ever.</summary>
+        public static float Unit(long id, int salt)
+        {
+            ulong z = (ulong)id * 0x9E3779B97F4A7C15UL + (ulong)(salt + 1) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+            return (uint)((z ^ (z >> 31)) >> 40) / 16777216f;
+        }
+
+        /// <summary>The id of a spot on a grid of its kind, as Scatter names its own.</summary>
+        public static long SpotId(int kind, int gx, int gz) => ((long)kind << 48) ^ ((long)(gx + 100000) << 24) ^ (uint)(gz + 100000);
+
+        /// <summary>Where the spot lies in its square of the grid.</summary>
+        public static void SpotAt(int seed, long id, int gx, int gz, float gap, out float x, out float z)
+        {
+            x = (gx + .5f + (Unit(id, seed * 2 + 101) - .5f) * .9f) * gap;
+            z = (gz + .5f + (Unit(id, seed * 2 + 102) - .5f) * .9f) * gap;
+        }
+
+        /// <summary>
+        /// Which of the three old pines: read from the spot's place on its grid, so that the four spots next
+        /// to it always get another one.
+        /// </summary>
+        public static int Variant(long id)
+        {
+            long gx = (id >> 24) & 0xFFFFFF, gz = id & 0xFFFFFF;
+            return (int)((gx + 2 * gz) % 3);
+        }
+
+        /// <summary>
+        /// The tree of a spot. <paramref name="edge"/>: 0 deep in the woods, 1 at their rim, in a gap or by
+        /// the water. Old tall pines deep inside, birch and larch at the edges, a broken or fallen one here
+        /// and there, young ones where Scatter kept the tree small.
+        /// </summary>
+        public static ForestTree Tree(int look, float height, float edge, long id)
+        {
+            float r = Unit(id, 1);
+            if (look >= Planting.PineLooks) return r < .7f ? ForestTree.Birch : ForestTree.Larch;
+            if (r < .025f) return ForestTree.PineBroken;
+            if (r < .04f) return ForestTree.PineFallen;
+            if (height < Young) return Unit(id, 2) < .5f ? ForestTree.PineYoungA : ForestTree.PineYoungB;
+            float e = Unit(id, 3);
+            if (edge > .5f)
+            {
+                if (e < .3f * edge) return ForestTree.Larch;
+                if (e < .5f * edge) return ForestTree.Birch;
+                if (e < .7f * edge) return ForestTree.PineThin;
+            }
+            else if (e < .1f) return ForestTree.PineThin;
+            return (ForestTree)Variant(id);
+        }
+
+        /// <summary>How tall it stands, in metres; for a fallen one how long it lies.</summary>
+        public static float Tall(ForestTree look, float height, float edge, long id)
+        {
+            float u = Unit(id, 4);
+            switch (look)
+            {
+                case ForestTree.PineYoungA:
+                case ForestTree.PineYoungB: return 5f + 4f * u;
+                case ForestTree.PineBroken: return 7f + 5f * u;
+                case ForestTree.PineFallen: return 13f + 6f * u;
+                case ForestTree.Birch: return TallMin + 5f * u;
+                case ForestTree.Larch: return 16f + 7f * u;
+                case ForestTree.PineThin: return 16f + 8f * u;
+            }
+            // What the brush asked for still shows: its tall pines are the tallest here too. Deep inside they are older.
+            float asked = Clamp01((height - 9f) / 11f);
+            float tall = TallMin + (TallMax - TallMin) * (asked * .55f + u * .45f) * (1f - .2f * Clamp01(edge)) + 2f * (1f - Clamp01(edge));
+            return Math.Max(TallMin, Math.Min(TallMax, tall));
+        }
+
+        /// <summary>Is this a grown tree, one of those that stand 14 to 26 m?</summary>
+        public static bool Grown(ForestTree look) =>
+            look != ForestTree.PineYoungA && look != ForestTree.PineYoungB && look != ForestTree.PineBroken && look != ForestTree.PineFallen;
+
+        /// <summary>
+        /// How far this tree is drawn. Every fourth grown one stands to the far fog; the others give way one
+        /// by one between 130 and 330 m, where trunk hides trunk anyway, so the far woods cost a third. Small
+        /// and broken ones are not seen from far.
+        /// </summary>
+        public static float TreeReach(ForestTree look, long id)
+        {
+            float u = Unit(id, 9);
+            if (!Grown(look)) return 110f + 120f * u;
+            return u < FarShare ? TreeFar : 130f + (u - FarShare) / (1f - FarShare) * 200f;
+        }
+
+        /// <summary>How thick the woods are painted here: the chance of a tree on a spot, 0 to 1.</summary>
+        public static float Wood(WorldData world, float x, float z)
+        {
+            // The woods beyond the walking ground are never painted and always thick.
+            if (x * x + z * z > world.WalkRadius * world.WalkRadius) return 1f;
+            float sum = 0f;
+            List<PaintLayer> painted = world.Painted;
+            for (int i = 0; i < painted.Count; i++)
+            {
+                BrushRecipe recipe = painted[i].Recipe;
+                if (recipe == null) continue;
+                Growth[] grows = recipe.Grows;
+                for (int g = 0; g < grows.Length; g++)
+                {
+                    if (grows[g].Kind != GrowKind.Pine) continue;
+                    sum += painted[i].Sample(x, z) / 255f * grows[g].Density;
+                    break;
+                }
+            }
+            return Math.Min(1f, sum);
+        }
+
+        /// <summary>The edge of the woods, from the thinnest they are around a spot.</summary>
+        public static float Edge(float leastWood) => 1f - Clamp01(leastWood / .3f);
+
+        /// <summary>
+        /// How much of the small growth stays, 0 to 1: nothing on the trodden way and where people live,
+        /// thin beside them, all of it in the wild.
+        /// </summary>
+        public static float Open(WorldData world, ForestPath path, float x, float z)
+        {
+            float keep = 1f;
+            List<MapPlace> spots = world.Spots;
+            for (int i = 0; i < spots.Count; i++)
+            {
+                MapPlace place = spots[i];
+                if (place.Type == PlaceType.Lake || place.Type == PlaceType.BerryPatch || place.Type == PlaceType.MushroomWood || place.Type == PlaceType.Clearing) continue;
+                float dx = x - place.X, dz = z - place.Z, bare = place.Radius * .6f, whole = place.Radius + 4f;
+                float d2 = dx * dx + dz * dz;
+                if (d2 >= whole * whole) continue;
+                keep = Math.Min(keep, Smooth(bare, whole, (float)Math.Sqrt(d2)));
+            }
+            List<Cabin> cabins = world.Cabins;
+            for (int i = 0; i < cabins.Count; i++)
+            {
+                float dx = x - cabins[i].X, dz = z - cabins[i].Z, d2 = dx * dx + dz * dz;
+                if (d2 < 12f * 12f) keep = Math.Min(keep, Smooth(6f, 12f, (float)Math.Sqrt(d2)));
+            }
+            if (path != null && keep > 0f) keep = Math.Min(keep, Smooth(PathBare, PathEdge, path.Distance(x, z)));
+            return keep;
+        }
+
+        /// <summary>The grass of a spot: long in the open, short under the trees and where it is low anyway.</summary>
+        public static string Grass(float height, float wood, long id)
+        {
+            if (height < .5f || wood > .25f) return "GrassShort";
+            float r = Unit(id, 5);
+            return r < .34f ? "GrassTallA" : r < .67f ? "GrassTallB" : "GrassTallC";
+        }
+
+        /// <summary>How much of its size a copy has at this distance: full inside, growing in over the last part of its reach.</summary>
+        public static float Shown(float distance, float reach, float fade)
+        {
+            if (distance >= reach) return 0f;
+            float full = reach * (1f - fade);
+            return distance <= full ? 1f : Smooth(0f, 1f, (reach - distance) / (reach - full));
+        }
+
+        private static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
+
+        private static float Smooth(float from, float to, float v)
+        {
+            float t = Clamp01((v - from) / (to - from));
+            return t * t * (3f - 2f * t);
+        }
+    }
+
+    /// <summary>
+    /// The way the walker takes from where they start to the cabin and on to the lake: a line that sways a
+    /// little, as feet would have made it, kept free of what grows on the floor.
+    /// </summary>
+    public sealed class ForestPath
+    {
+        private const float Step = 4f, Beside = 8f;
+        // Pieces of the way: ax, az, bx, bz.
+        private readonly List<float> pieces = new List<float>();
+        private float minX = float.MaxValue, minZ = float.MaxValue, maxX = float.MinValue, maxZ = float.MinValue;
+
+        public int Pieces => pieces.Count / 4;
+
+        /// <summary>Where a piece of the way begins.</summary>
+        public void Piece(int index, out float x, out float z)
+        {
+            x = pieces[index * 4];
+            z = pieces[index * 4 + 1];
+        }
+        /// <summary>The most a leg leaves the straight line, in metres.</summary>
+        public static float Sway(float length) => Math.Min(9f, length * .07f);
+
+        /// <summary>From the start to the cabin, and from there to the shore of the nearest lake.</summary>
+        public static ForestPath Of(WorldData world)
+        {
+            var path = new ForestPath();
+            if (!Spots.First(world, PlaceType.Cabin, out MapPlace cabin)) return path;
+            if (Spots.First(world, PlaceType.Start, out MapPlace start)) path.Leg(start.X, start.Z, cabin.X, cabin.Z, world.Seed);
+            if (Spots.Nearest(world, PlaceType.Lake, cabin.X, cabin.Z, out MapPlace lake, out float far) && far > lake.Radius + 2f)
+            {
+                float to = (far - lake.Radius * .9f) / far;
+                path.Leg(cabin.X, cabin.Z, cabin.X + (lake.X - cabin.X) * to, cabin.Z + (lake.Z - cabin.Z) * to, world.Seed + 7);
+            }
+            return path;
+        }
+
+        /// <summary>One leg: it begins and ends exactly where asked and sways between.</summary>
+        public void Leg(float ax, float az, float bx, float bz, int seed)
+        {
+            float dx = bx - ax, dz = bz - az, length = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (length < 2f) return;
+            int n = Math.Max(2, (int)(length / Step));
+            float nx = -dz / length, nz = dx / length, sway = Sway(length) / 1.5f, phase = Math.Abs(seed % 628) / 100f;
+            float px = ax, pz = az;
+            for (int i = 1; i <= n; i++)
+            {
+                float t = i / (float)n;
+                double bend = Math.Sin(t * Math.PI) * (Math.Sin(t * length * .045 + phase) + .5 * Math.Sin(t * length * .11 + phase * 1.7)) * sway;
+                float x = i == n ? bx : ax + dx * t + nx * (float)bend, z = i == n ? bz : az + dz * t + nz * (float)bend;
+                pieces.Add(px);
+                pieces.Add(pz);
+                pieces.Add(x);
+                pieces.Add(z);
+                minX = Math.Min(minX, Math.Min(px, x));
+                maxX = Math.Max(maxX, Math.Max(px, x));
+                minZ = Math.Min(minZ, Math.Min(pz, z));
+                maxZ = Math.Max(maxZ, Math.Max(pz, z));
+                px = x;
+                pz = z;
+            }
+        }
+
+        /// <summary>Metres from the middle of the way; very far for everything not beside it.</summary>
+        public float Distance(float x, float z)
+        {
+            if (x < minX - Beside || x > maxX + Beside || z < minZ - Beside || z > maxZ + Beside) return float.MaxValue;
+            float least = float.MaxValue;
+            for (int i = 0; i < pieces.Count; i += 4)
+            {
+                float ax = pieces[i], az = pieces[i + 1], dx = pieces[i + 2] - ax, dz = pieces[i + 3] - az;
+                float along = ((x - ax) * dx + (z - az) * dz) / Math.Max(1e-6f, dx * dx + dz * dz);
+                along = along < 0f ? 0f : along > 1f ? 1f : along;
+                float ox = x - ax - dx * along, oz = z - az - dz * along, d2 = ox * ox + oz * oz;
+                if (d2 < least) least = d2;
+            }
+            return least > Beside * Beside ? float.MaxValue : (float)Math.Sqrt(least);
         }
     }
 }
