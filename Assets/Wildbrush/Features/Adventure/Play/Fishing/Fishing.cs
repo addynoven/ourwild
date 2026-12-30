@@ -19,6 +19,8 @@ namespace Wildbrush.Adventure.Play
         Vector3 Towards { get; }
         /// <summary>The reel is being turned.</summary>
         bool Reeling { get; }
+        /// <summary>A fish hangs at the rod: F lets it go and is not the lantern's key.</summary>
+        bool Holds { get; }
     }
 
     /// <summary>
@@ -69,6 +71,7 @@ namespace Wildbrush.Adventure.Play
         public float Bend => bend;
         public Vector3 Towards => floatAt;
         public bool Reeling => reeling || now == Now.Returning;
+        public bool Holds => now == Now.Landing || now == Now.Caught;
 
         private Explorer Walker => Play.Walker;
         private static Vector3 Flat(float yaw) => new Vector3(Mathf.Sin(yaw * Mathf.Deg2Rad), 0f, Mathf.Cos(yaw * Mathf.Deg2Rad));
@@ -79,7 +82,11 @@ namespace Wildbrush.Adventure.Play
             use = () => asked = true;
             waters = new Waters(Play);
             BeginShow();
-            if (unpacked != null && Play.Me.Bag.Add(unpacked) == 0) Play.State.Store.Add(unpacked);
+            if (unpacked != null)
+            {
+                if (Play.Me.Bag.Add(unpacked) == 0) Play.State.Store.Add(unpacked);
+                Play.State.Note(unpacked);
+            }
             unpacked = null;
         }
 
@@ -507,13 +514,13 @@ namespace Wildbrush.Adventure.Play
                 case Now.Drawing: offer.Words = "let go to cast"; return true;
                 case Now.Casting:
                 case Now.Flying: offer.Words = "cast"; return true;
-                // Quiet while one waits, unless E would then do something else near by.
-                case Now.Waiting: offer.Words = "draw the line in a little"; return crowded || since < 5f;
+                // Without words while one waits, but E stays the line's: else it also opens a door or picks near by.
+                case Now.Waiting: offer.Words = crowded || since < 5f ? "draw the line in a little" : null; return true;
                 case Now.Bite: offer.Words = "lift the rod"; return true;
                 case Now.Fighting: offer.Words = "hold to reel"; return true;
                 case Now.Caught: offer.Words = keepWords; return true;
-                case Now.Leaving: offer.Words = keepWords; return crowded;
-                default: offer.Words = "reel in"; return crowded;
+                case Now.Leaving: offer.Words = crowded ? keepWords : null; return true;
+                default: offer.Words = crowded ? "reel in" : null; return true;
             }
         }
 

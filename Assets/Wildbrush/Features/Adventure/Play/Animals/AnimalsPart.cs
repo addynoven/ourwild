@@ -327,6 +327,8 @@ namespace Wildbrush.Adventure.Play.Wild
             feedIn = .2f;
             feed = null;
             if (wilds.Walker.Away || Play.Walker.Seated || Play.Walker.Rowing > 0) return;
+            // A seat or a boat at one's hand comes first; the host asks us before them.
+            if (Play.Walker.BuildingHint != null || Play.Walker.BoatNear() > 0) return;
             foreach (Beast b in wilds.Beasts)
             {
                 bool bear = b.Species == Species.Bear;

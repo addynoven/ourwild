@@ -124,7 +124,7 @@ namespace Wildbrush.Adventure.Play
         {
             Keyboard keys = Play.Keys;
             if (keys == null) return;
-            string tool = keys.fKey.wasPressedThisFrame ? Tools.Lantern : null;
+            string tool = keys.fKey.wasPressedThisFrame && !(Play.Get<ILine>()?.Holds ?? false) ? Tools.Lantern : null;
             for (int i = 0; i < Digits.Length; i++)
                 if (keys[Digits[i]].wasPressedThisFrame)
                     tool = Tools.Order[i];

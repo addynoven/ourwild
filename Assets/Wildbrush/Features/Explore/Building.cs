@@ -97,6 +97,31 @@ namespace Wildbrush.Explore
             buildings.Add(building);
         }
 
+        /// <summary>
+        /// Back on the floor one left, for buildings that were added after the walker came: without them only the
+        /// land was there to stand on, under the floor or over the cave.
+        /// </summary>
+        public void Back(in Departure left)
+        {
+            if (left.Flying || Rowing > 0) return;
+            Vector3 now = feet;
+            feet = new Vector3(left.X, left.Y, left.Z);
+            float held = Ground(left.X, left.Z, left.Y + .05f);
+            var there = new Vector3(left.X, held, left.Z);
+            bool floor = Hollowed(left.X, left.Z) || held > world.Height(left.X, left.Z) + .01f;
+            // One may have left in the middle of a jump.
+            if (floor && held < left.Y + .45f && held > left.Y - 1.5f && !InCabin(there, true)) Put(there, left.Yaw, left.Pitch, false);
+            else feet = now;
+        }
+
+        /// <summary>The floor or deck of a building under a point at this height; minus infinity where only the land is.</summary>
+        public float Floor(float x, float z, float height)
+        {
+            float best = float.NegativeInfinity;
+            foreach (Building b in Buildings) best = Mathf.Max(best, b.Support(x, z, height));
+            return best;
+        }
+
         /// <summary>Is the walker's ground here a cave's floor and not the land? (The sea's depth does not count there.)</summary>
         public bool Hollowed(float x, float z)
         {

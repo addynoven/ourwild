@@ -217,10 +217,10 @@ namespace Wildbrush.Adventure.Play
         private void Drop(string item, int count, Vector3 at, Vector3 from)
         {
             if (string.IsNullOrEmpty(item) || count <= 0) return;
-            // Out of doors it falls to the ground, or floats. On a floor or in a cave it lies where it was put.
+            // Out of doors it falls to the ground or a deck, or floats. On a floor or in a cave it lies where it was put.
             float ground = Mathf.Max(Play.World.Height(at.x, at.z), WorldData.WaterLevel + .02f);
             bool roof = (Play.Get<ICabin>()?.Inside ?? false) || (Play.Get<ICaves>()?.Inside ?? false);
-            if (!roof) at.y = ground;
+            if (!roof) at.y = Mathf.Max(ground, Play.Walker.Floor(at.x, at.z, at.y));
             var drop = new Dropped { Item = item, Count = count, At = at, Yaw = (float)Play.Random.NextDouble() * 360f };
             drops.Add(drop);
             view?.Put(drop, from);

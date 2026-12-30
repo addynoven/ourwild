@@ -281,7 +281,8 @@ namespace Wildbrush.Studio
             else if (Walker != null) Walk(keys, mouse);
             else Paint(keys, mouse);
 
-            AdventureTick(keys, mouse);
+            // The key or click that shut a page is not also the adventure's.
+            AdventureTick(paged ? null : keys, paged ? null : mouse);
             if (!changed.Empty && (!brush.Stroking || Time.time - lastRebuild >= RebuildEvery))
             {
                 View.Touch(changed);
@@ -635,7 +636,8 @@ namespace Wildbrush.Studio
         public void PressE()
         {
             if (Walker == null) return;
-            if (Adventure != null && Walker.Rowing == 0 && Adventure.Press()) return;
+            // In bed E sleeps, as the line says, whatever else is within reach.
+            if (Adventure != null && Walker.Rowing == 0 && !Walker.Abed && Adventure.Press()) return;
             if (Walker.Rowing > 0)
             {
                 if (!Walker.Disembark()) Say("row to the shore or the pier to get out", 2.5f);

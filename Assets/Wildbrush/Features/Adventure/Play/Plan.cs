@@ -250,7 +250,7 @@ namespace Wildbrush.Adventure.Play
                 Vector3 to = seat.At - walker.Position;
                 if (Mathf.Abs(to.y - .45f) > .4f || new Vector2(to.x, to.z).magnitude > 1.1f) continue;
                 Offer = seat.At;
-                hint = "E sit";
+                hint = "E  sit";
                 press = () => walker.SitAt(seat.At + Vector3.up * .7f, seat.Yaw, 5f, false);
                 return true;
             }

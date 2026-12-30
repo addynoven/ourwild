@@ -103,7 +103,7 @@ namespace Wildbrush.Adventure.Play
                 best = far;
                 WorldSeat here = seat;
                 Offer = here.At;
-                hint = "E sit";
+                hint = "E  sit";
                 press = () => walker.SitAt(here.At + Vector3.up * .72f, here.Yaw, 4f, false);
             }
             return hint != null;
@@ -157,7 +157,7 @@ namespace Wildbrush.Adventure.Play
                 if (Mathf.Abs(to.y) > .5f || new Vector2(to.x, to.z).magnitude > .8f) continue;
                 float turn = Mathf.Repeat(one.Yaw + Yaw, 360f);
                 Offer = at + Vector3.up * .3f;
-                hint = "E sit";
+                hint = "E  sit";
                 press = () => walker.SitAt(at + Vector3.up * .95f, turn, 4f, false);
                 return true;
             }
