@@ -19,7 +19,7 @@ namespace Wildbrush.App
     /// <c>-plan file</c> gives the cabin's plan.json.
     /// Keys: 1 empty hands, 2 rod, 3 lantern, 4 axe, 5 mug, E pick up, warm the hands or sit.
     /// </summary>
-    internal sealed class ProofSpot : MonoBehaviour
+    internal sealed partial class ProofSpot : MonoBehaviour
     {
         private const float DefaultHour = 18f;
 
@@ -55,7 +55,7 @@ namespace Wildbrush.App
             if (hour != null && float.TryParse(hour, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float at))
                 spot.hour = DayClock.Wrap(at);
             spot.Build(planFile);
-            if (folder != null) spot.StartCoroutine(spot.Pictures(folder));
+            if (folder != null) spot.StartCoroutine(stage != null ? spot.Stage(folder) : spot.Pictures(folder));
         }
 
         private void Build(string planFile)
@@ -171,6 +171,7 @@ namespace Wildbrush.App
             };
             foreach (SpotThing thing in plan.Things)
             {
+                if (stage != null && OnStage(thing)) continue;
                 List<Model> models = kinds[thing.Kind];
                 if (models.Count > 0) plants.Add(models[thing.Look % models.Count], thing.At, thing.Yaw, thing.Scale, Reach(thing.Kind));
             }
@@ -187,6 +188,7 @@ namespace Wildbrush.App
                 if (model == null) return false;
                 GameObject shown = Models.Spawn(model, transform);
                 shown.transform.SetPositionAndRotation(OfCabin(x, y, z), Quaternion.Euler(0, 180f + yaw, 0) * shown.transform.rotation);
+                house.Add(shown);
                 return true;
             }
             bool shell = false;
@@ -368,7 +370,9 @@ namespace Wildbrush.App
             var warm = new Color(1f, .52f, .2f);
             Lamp(Ground(SpotPlan.Fire) + Vector3.up * .7f, 9f, warm, 1.7f * dark * flicker);
             // Six of the cabin's lamps; the last place is the lantern's.
-            for (int i = 0; i < shape.lamps.Length && i < 6; i++)
+            if (stageLamps != null)
+                foreach (Vector3 lamp in stageLamps) Lamp(lamp, 4.5f, warm, .8f * dark);
+            else for (int i = 0; i < shape.lamps.Length && i < 6; i++)
                 Lamp(OfCabin(shape.lamps[i].x, shape.lamps[i].y, shape.lamps[i].z), 4.5f, warm, .8f * dark);
             if (body != null && body.Held == 2 && walker != null)
                 Lamp(walker.Eye + Quaternion.Euler(0, walker.Yaw, 0) * new Vector3(.25f, -.35f, .55f), 7f, warm, 1.3f * dark);
@@ -408,8 +412,8 @@ namespace Wildbrush.App
         {
             float flicker = 1f + Mathf.Sin(Time.time * 11f) * .08f + Mathf.Sin(Time.time * 23f) * .05f;
             Light(hour, flicker);
-            view.transform.SetPositionAndRotation(eyeAt ?? walker.Eye, Quaternion.Euler(walker.Pitch, walker.Yaw, 0));
-            body.Follow(walker, view.transform, Time.deltaTime);
+            view.transform.SetPositionAndRotation(eyeAt ?? walker.Eye, lookAt ?? Quaternion.Euler(walker.Pitch, walker.Yaw, 0));
+            if (stage == null) body.Follow(walker, view.transform, Time.deltaTime);
             plants.Draw(view);
         }
 
