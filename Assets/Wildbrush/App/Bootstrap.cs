@@ -76,9 +76,9 @@ namespace Wildbrush.App
             // Opens the player's own world, or the one the link names, and tells the page.
             ShareBridge.Open(kit, camera, Path.Combine(Application.persistentDataPath, "world.wild"));
 #else
-            string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film"), coast = Argument("-seastills"), shots = Argument("-shots"), pages = Argument("-pages"), worlds = Argument("-worlds");
+            string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film"), coast = Argument("-seastills"), shots = Argument("-shots"), pages = Argument("-pages"), worlds = Argument("-worlds"), map = Argument("-map");
             // A scripted run has a world file of its own, never the player's.
-            string scripted = tour ?? stills ?? coast ?? shots ?? pages ?? worlds ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);
+            string scripted = tour ?? stills ?? coast ?? shots ?? pages ?? worlds ?? map ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);
             string save = Argument("-world") ?? (scripted != null
                 ? Path.Combine(scripted, "scripted.world")
                 : Path.Combine(Application.persistentDataPath, "world.wild"));
@@ -101,6 +101,7 @@ namespace Wildbrush.App
             else if (shots != null) Shots.Start(studio, Path.GetFullPath(shots));
             else if (pages != null) PageStills.Start(studio, Path.GetFullPath(pages));
             else if (worlds != null) WorldStills.Start(studio, Path.GetFullPath(worlds));
+            else if (map != null) MapStills.Start(studio, Path.GetFullPath(map));
 #endif
         }
 
