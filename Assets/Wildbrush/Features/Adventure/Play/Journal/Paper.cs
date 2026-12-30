@@ -114,7 +114,7 @@ namespace Wildbrush.Adventure.Play
             string key = (found ? "1" : "0") + id;
             if (drawings.TryGetValue(key, out Texture2D had) && had != null) return had;
             Texture2D icon = string.IsNullOrEmpty(id) ? null
-                : Resources.Load<Texture2D>("Models/" + (Blueprints.Of(id) != null ? Items.Of("blueprint").Icon : Items.Of(id).Icon));
+                : Resources.Load<Texture2D>("Models/" + Items.Of(Blueprints.Of(id) != null ? "blueprint" : JournalRules.ItemOf(id)).Icon);
             return drawings[key] = icon != null ? Sketched(icon, found) : Lines(id, found);
         }
 

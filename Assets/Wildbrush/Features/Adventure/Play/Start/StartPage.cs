@@ -155,6 +155,8 @@ namespace Wildbrush.Adventure.Play
                 // The one before is kept aside, once.
                 if (File.Exists(Kept)) File.Copy(Kept, Kept + ".old", true);
                 AdventurePlay.New(studio, KitOf(studio), made, code, 1, Kept);
+                // Written down soon, so that it is there to go on with.
+                studio.KeepSoon();
                 return false;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)

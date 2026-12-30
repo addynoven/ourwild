@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Reflection;
 using Wildbrush.World;
 
 namespace Wildbrush.Adventure.Play
@@ -91,8 +92,31 @@ namespace Wildbrush.Adventure.Play
             };
         }
 
+        /// <summary>The item a numbered find is one of: "carving_3" is a "carving". Else the id itself.</summary>
+        public static string ItemOf(string id)
+        {
+            int cut = id?.LastIndexOf('_') ?? -1;
+            if (cut <= 0 || !int.TryParse(id.Substring(cut + 1), out _)) return id;
+            string item = id.Substring(0, cut);
+            return Items.Known(item) ? item : id;
+        }
+
+        /// <summary>
+        /// The name a place has of its own, from the places part (<c>PlaceTitles.Name</c>, looked up so that the
+        /// book works without it); else the name of its kind.
+        /// </summary>
+        public static string SpotName(WorldData world, int index)
+        {
+            MethodInfo name = typeof(JournalRules).Assembly.GetType("Wildbrush.Adventure.Play.PlaceTitles")?.GetMethod("Name",
+                new[] { typeof(int), typeof(IReadOnlyList<MapPlace>), typeof(int) });
+            var own = name?.Invoke(null, new object[] { world.Seed, world.Spots, index }) as string;
+            return string.IsNullOrEmpty(own) ? PlaceName(world.Spots[index].Type) : own;
+        }
+
+        private static bool Seen(AdventureState state, int spot) => state.Known.Contains("been_" + spot) || state.Find("place_" + spot) != null;
+
         /// <summary>All drawings of the book, chapter by chapter.</summary>
-        public static List<Sketch> Pages(AdventureState state)
+        public static List<Sketch> Pages(AdventureState state, WorldData world = null)
         {
             var all = new List<Sketch>();
             foreach (ItemInfo item in Items.All)
@@ -114,11 +138,14 @@ namespace Wildbrush.Adventure.Play
                 int been = Goals.Been(state, type);
                 sketch.Found |= been > 0;
                 if (sketch.Found) sketch.Count = Math.Max(1, been);
+                // Those with a name of their own are written under it.
+                var named = new List<string>();
+                for (int i = 0; world != null && i < world.Spots.Count && named.Count < 4; i++)
+                    if (world.Spots[i].Type == type && state.Find("place_" + i) != null)
+                        named.Add(SpotName(world, i));
+                if (named.Count > 0) sketch.Words += "\n" + string.Join(", ", named);
                 all.Add(sketch);
             }
-            foreach (ItemInfo item in Items.All)
-                if (item.Kind == ItemKind.Find)
-                    all.Add(Make(state, Chapter.Finds, item.Id, item.Name, item.Words));
             // The finds of the last goal have ids of their own; the ones still out there are blank pages.
             var ids = new List<string>();
             foreach (string known in state.Known)
@@ -126,16 +153,28 @@ namespace Wildbrush.Adventure.Play
                     ids.Add(known.Substring(5));
             ids.Sort(StringComparer.Ordinal);
             int finds = 0;
+            var numbered = new HashSet<string>(StringComparer.Ordinal);
             foreach (string id in ids)
             {
                 finds++;
-                if (Items.Known(id)) continue;
+                string item = ItemOf(id);
+                numbered.Add(item);
                 Blueprint plan = Blueprints.Of(id);
-                Sketch sketch = Make(state, Chapter.Finds, id, plan?.Name ?? Plain(id), plan?.Words ?? "Kept, and drawn before it could be forgotten.");
+                string name = plan?.Name, words = plan?.Words;
+                if (plan == null && Items.Known(item))
+                {
+                    name = item == "letter" ? LetterWords.Of(id).title : Items.Of(item).Name;
+                    words = Items.Of(item).Words;
+                }
+                Sketch sketch = Make(state, Chapter.Finds, id, name ?? Plain(id), words ?? "Kept, and drawn before it could be forgotten.");
                 sketch.Found = true;
                 sketch.Count = Math.Max(1, sketch.Count);
                 all.Add(sketch);
             }
+            // Picked up without a number of its own.
+            foreach (ItemInfo item in Items.All)
+                if (item.Kind == ItemKind.Find && state.Find(item.Id) != null && !numbered.Contains(item.Id))
+                    all.Add(Make(state, Chapter.Finds, item.Id, item.Name, item.Words));
             for (; finds < Goals.AllFinds; finds++)
                 all.Add(new Sketch { Chapter = Chapter.Finds, Id = "", Name = "", Words = "" });
             return all;
@@ -189,16 +228,16 @@ namespace Wildbrush.Adventure.Play
         /// The places of the map to show: home, and those one has been to. With the wide map also the others,
         /// only guessed at (faint, without a name).
         /// </summary>
-        public static List<(MapPlace place, bool faint)> Marks(AdventureState state, WorldData world)
+        public static List<(MapPlace place, string name, bool faint)> Marks(AdventureState state, WorldData world)
         {
-            var marks = new List<(MapPlace, bool)>();
+            var marks = new List<(MapPlace, string, bool)>();
             bool wide = state.Known.Contains("map_wide");
             for (int i = 0; i < world.Spots.Count; i++)
             {
                 MapPlace place = world.Spots[i];
                 if (place.Type == PlaceType.Start) continue;
-                if (place.Type == PlaceType.Cabin || state.Known.Contains("been_" + i)) marks.Add((place, false));
-                else if (wide) marks.Add((place, true));
+                if (place.Type == PlaceType.Cabin || Seen(state, i)) marks.Add((place, PlaceName(place.Type) == "" ? "" : SpotName(world, i), false));
+                else if (wide) marks.Add((place, "?", true));
             }
             return marks;
         }

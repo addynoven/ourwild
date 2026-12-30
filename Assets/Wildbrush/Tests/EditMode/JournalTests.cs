@@ -49,6 +49,11 @@ namespace Wildbrush.Tests
             Assert.AreEqual("Tin whistle", later.Find(s => s.Id == "tin_whistle").Name);
             Assert.AreEqual(blank - 1, later.FindAll(s => s.Chapter == Chapter.Finds && s.Id == "").Count);
             Assert.AreEqual(empty.Count, later.Count);
+            state.Note("carving");
+            Goals.Heard(state, Land(), "found", "carving_3", 0f, 0f);
+            var numbered = JournalRules.Pages(state);
+            Assert.AreEqual("Carving", numbered.Find(s => s.Id == "carving_3").Name);
+            Assert.IsFalse(numbered.Exists(s => s.Id == "carving"));
         }
 
         [Test]
@@ -62,10 +67,29 @@ namespace Wildbrush.Tests
             Assert.AreEqual(2, JournalRules.Marks(state, world).Count);
             Assert.AreEqual(2, state.Number(JournalRules.LastPlace));
             Assert.IsTrue(JournalRules.Pages(state).Find(s => s.Id == "Ruin").Found);
+            state.Note("place_2");
+            Assert.AreEqual(3, JournalRules.Marks(state, world).Count);
+            world.Spots.Add(new MapPlace { Type = PlaceType.Quarry, X = -90f, Radius = 8f });
             state.Known.Add("map_wide");
             var wide = JournalRules.Marks(state, world);
-            Assert.AreEqual(3, wide.Count);
-            Assert.IsTrue(wide[2].faint);
+            Assert.AreEqual(4, wide.Count);
+            Assert.IsTrue(wide[3].faint);
+        }
+
+        [Test]
+        public void WalkingUncoversTheSheetWithoutPaintingItAnew()
+        {
+            var world = new WorldData(5);
+            var options = new MapOptions { Width = 480, FieldStep = 2 };
+            options.Seen = world.WasSeen;
+            var painter = new MapPainter(world, options);
+            painter.Paint();
+            var before = (byte[])painter.Pixels.Clone();
+            world.See(0f, 0f);
+            painter.Reveal(Area.Around(0f, 0f, WorldData.SeenReach));
+            Assert.IsTrue(painter.Busy);
+            while (painter.Busy) painter.Work(1000);
+            CollectionAssert.AreNotEqual(before, painter.Pixels);
         }
 
         [Test]

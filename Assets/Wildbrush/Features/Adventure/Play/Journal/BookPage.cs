@@ -31,7 +31,7 @@ namespace Wildbrush.Adventure.Play
         public void Open(StudioScreen screen)
         {
             studio = screen;
-            sketches = JournalRules.Pages(play.State);
+            sketches = JournalRules.Pages(play.State, play.World);
             opened = Time.unscaledTime;
             Turn(Mathf.Clamp(at, 0, sketches.Count));
         }

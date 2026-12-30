@@ -71,7 +71,7 @@ namespace Wildbrush.World
         private List<Feature> features = new List<Feature>();
         private int coast;
         private bool pathShows, dirtyAll = true, namesDue;
-        private Area dirty;
+        private Area dirty, shown;
         private PixelRect last;
         private IEnumerator<bool> job;
 
@@ -189,7 +189,13 @@ namespace Wildbrush.World
         /// <summary>Places may have come or gone: <see cref="Work"/> names them again when the drawing is done.</summary>
         public void NamesDue() => namesDue = true;
 
-        public bool Busy => job != null || dirtyAll || namesDue || !dirty.Empty;
+        /// <summary>
+        /// More has been seen here and the world itself is the same: paint this part and set the words again,
+        /// without looking for paths and places anew (that takes long in a big world).
+        /// </summary>
+        public void Reveal(Area area) => shown.Add(area);
+
+        public bool Busy => job != null || dirtyAll || namesDue || !dirty.Empty || !shown.Empty;
 
         /// <summary>
         /// Do waiting work for about this many milliseconds, in small pieces, for a screen that has one
@@ -219,6 +225,12 @@ namespace Wildbrush.World
                     {
                         namesDue = false;
                         job = Naming();
+                    }
+                    else if (!shown.Empty)
+                    {
+                        Area part = shown;
+                        shown = new Area();
+                        job = Revealing(part);
                     }
                     else break;
                 }
@@ -305,6 +317,24 @@ namespace Wildbrush.World
             paths = MapPaths.Find(Field);
             yield return false;
             PaintOver();
+            yield return true;
+        }
+
+        private IEnumerator<bool> Revealing(Area changed)
+        {
+            const float reach = 22f;
+            ToPixel(changed.MinX - reach, changed.MaxZ + reach, out float ax, out float ay);
+            ToPixel(changed.MaxX + reach, changed.MinZ - reach, out float bx, out float by);
+            int x0 = Math.Max(MapX, (int)Math.Floor(ax)), y0 = Math.Max(MapY, (int)Math.Floor(ay));
+            int x1 = Math.Min(MapX + MapSide, (int)Math.Ceiling(bx)), y1 = Math.Min(MapY + MapSide, (int)Math.Ceiling(by));
+            for (int y = y0; y < y1 && x1 > x0; y += Strip * 2)
+            {
+                PaintGround(x0, y, x1, Math.Min(y1, y + Strip * 2));
+                yield return false;
+            }
+            PaintOver();
+            yield return true;
+            LayOut();
             yield return true;
         }
 
