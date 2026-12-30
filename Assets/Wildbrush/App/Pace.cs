@@ -8,7 +8,7 @@ namespace Wildbrush.App
 {
     /// <summary>
     /// In the browser: at most 60 frames a second, and on a slow machine a coarser picture first, then
-    /// grass that stops sooner. On a phone: a steady 30, started coarse (Scenery/PhonePace.cs).
+    /// grass that stops sooner. On a phone: 60 where it can be held, else a steady 30 (Scenery/PhonePace.cs).
     /// </summary>
     internal sealed class Pace : MonoBehaviour
     {
@@ -23,23 +23,28 @@ namespace Wildbrush.App
         private int frames, step, good;
         private bool coarse;
         private int asked;
-        private readonly PhonePace phone = new PhonePace();
+        private PhonePace phone = new PhonePace();
         private static bool Phone => Application.platform == RuntimePlatform.Android;
 
         private void Start()
         {
             studio = FindAnyObjectByType<StudioScreen>();
             if (!Phone) return;
-            // A steady 30 is the aim: the phone stays cool and the rate does not swing.
-            Application.targetFrameRate = PhonePace.Target;
+            asked = Quality.Wanted;
+            phone = new PhonePace((FrameRate)asked);
             Apply();
         }
 
         /// <summary>Draw as this component last chose (after the speed test has had its turn).</summary>
         public void Apply()
         {
-            if (Phone) Draw(asked == 0 ? phone.Step : asked == 1 ? PhonePace.Steps.Length - 2 : 0);
-            else Set(step);
+            if (!Phone)
+            {
+                Set(step);
+                return;
+            }
+            Application.targetFrameRate = phone.Target;
+            Draw(phone.Step);
         }
 
         private void Update()
@@ -54,13 +59,19 @@ namespace Wildbrush.App
             if (Quality.Wanted != asked)
             {
                 asked = Quality.Wanted;
-                if (Phone) Apply();
+                if (Phone)
+                {
+                    phone = new PhonePace((FrameRate)asked);
+                    Debug.Log($"pace: chosen {(FrameRate)asked}");
+                    Apply();
+                }
                 else if (asked != 0) Set(asked == 1 ? 4 : 1);
                 settle = 4f;
                 since = 0f;
                 frames = 0;
             }
-            if (asked != 0) return;
+            // A phone measures whatever is chosen: each choice has its own aim.
+            if (asked != 0 && !Phone) return;
             // Not while the land is still being built, and not across a hidden tab.
             if (settle > 0f)
             {
@@ -72,7 +83,7 @@ namespace Wildbrush.App
             frames++;
             if (since < Window) return;
             float rate = frames / since;
-            Debug.Log($"pace: {rate:F0} fps at step {(Phone ? phone.Step : step)}");
+            Debug.Log(Phone ? $"pace: {rate:F0} fps at step {phone.Step}, aiming {phone.Target}" : $"pace: {rate:F0} fps at step {step}");
             since = 0f;
             frames = 0;
             if (Phone)
@@ -95,7 +106,7 @@ namespace Wildbrush.App
             (int rows, float grass, int quality) = PhonePace.Steps[at];
             float scale = Mathf.Min(1f, rows / (float)Mathf.Max(1, Mathf.Min(Screen.width, Screen.height)));
             Show(scale, grass, quality);
-            Debug.Log($"pace: step {at}, render scale {scale:F2}, grass {grass}");
+            Debug.Log($"pace: step {at}, render scale {scale:F2}, grass {grass}, aiming {phone.Target}");
         }
 
         private void Show(float scale, float grass, int quality)

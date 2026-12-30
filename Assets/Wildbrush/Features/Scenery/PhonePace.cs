@@ -2,9 +2,13 @@ using System;
 
 namespace Wildbrush.Scenery
 {
+    /// <summary>The player's choice on a phone.</summary>
+    public enum FrameRate { Automatic, Smooth, SaveBattery }
+
     /// <summary>
-    /// How fine a phone draws, at a steady 30 frames a second: it starts coarse and climbs while the rate
-    /// stays there. Steps count from 0, the finest.
+    /// How fine a phone draws and at what rate. Steps count from 0, the finest. Automatic tries for 60 from
+    /// the middle step; where even a little coarser cannot hold it, the phone gets a steady 30 at the finest
+    /// step, and stays with that: it does not swing between the two.
     /// </summary>
     public sealed class PhonePace
     {
@@ -14,26 +18,49 @@ namespace Wildbrush.Scenery
             (720, 40f, 1), (640, 36f, 1), (560, 32f, 1), (480, 28f, 0), (400, 24f, 0)
         };
 
-        public const int Start = 2, Target = 30;
-        private const float Hopeless = 15f, Slow = 27f, Steady = 29f;
+        public const int Middle = 2, Fast = 60, Calm = 30;
         private const int Patience = 6;
 
-        private int good, finest;
+        private readonly FrameRate choice;
+        private int good, slow, finest;
 
-        public int Step { get; private set; } = Start;
+        public int Step { get; private set; }
+        /// <summary>The frames a second now aimed at.</summary>
+        public int Target { get; private set; }
 
-        /// <summary>Take the rate of the last few seconds; true if the step moved.</summary>
+        public PhonePace(FrameRate choice = FrameRate.Automatic)
+        {
+            this.choice = choice;
+            Target = choice == FrameRate.SaveBattery ? Calm : Fast;
+            Step = choice == FrameRate.SaveBattery ? 0 : Middle;
+        }
+
+        /// <summary>Take the rate of the last few seconds; true if the step or the target moved.</summary>
         public bool Measured(float rate)
         {
-            int was = Step;
-            good = rate >= Steady ? good + 1 : 0;
-            if (rate < Hopeless) Step = Steps.Length - 1;
-            else if (rate < Slow) Step = Math.Min(Step + 1, Steps.Length - 1);
+            int was = Step, aimed = Target;
+            bool fast = Target == Fast;
+            // Under this it is too slow; one slow stretch at 60 may be a passing thing, so two are asked.
+            float under = fast ? 55f : 27f, steady = fast ? 58f : 29f;
+            good = rate >= steady ? good + 1 : 0;
+            slow = rate < under ? slow + 1 : 0;
+            if (rate < 15f) Step = Steps.Length - 1;
+            else if (slow >= (fast ? 2 : 1)) Step = Math.Min(Step + 1, Steps.Length - 1);
             else if (good >= Patience && Step > finest) Step--;
-            if (Step == was) return false;
+
+            // Automatic gives 60 up for good: hopeless, or slow even one step coarser than the middle.
+            if (fast && choice == FrameRate.Automatic && (rate < Calm || Step > Middle + 1))
+            {
+                Target = Calm;
+                Step = rate < 15f ? Steps.Length - 1 : 0;
+                finest = 0;
+                good = slow = 0;
+                return true;
+            }
+            if (Step == was && Target == aimed) return false;
             // A step that was too slow is not tried again, so that the picture does not swing to and fro.
             if (Step > was) finest = Math.Min(was + 1, Steps.Length - 1);
-            good = 0;
+            good = slow = 0;
             return true;
         }
     }

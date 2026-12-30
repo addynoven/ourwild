@@ -9,10 +9,12 @@ namespace Wildbrush.Scenery
     public static class PhoneLook
     {
         public static bool On { get; private set; }
+        /// <summary>Test builds: draw as before the phone path, for pictures to compare.</summary>
+        public static bool Never { get; set; }
 
         public static void Start()
         {
-            On = Application.platform == RuntimePlatform.Android;
+            On = Application.platform == RuntimePlatform.Android && !Never;
             if (!On) return;
             Shader.SetGlobalTexture("_NoiseMap", Noise());
             Shader.EnableKeyword("WILDBRUSH_PHONE");

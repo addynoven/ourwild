@@ -35,6 +35,15 @@ namespace Wildbrush.App
             {
                 if (!test.running) test.StartCoroutine(test.Run());
             };
+            if (TestStart.Flag("speedtest")) test.StartCoroutine(test.AtStart());
+        }
+
+        // Started from outside: wait until the world stands.
+        private IEnumerator AtStart()
+        {
+            yield return new WaitForSecondsRealtime(5f);
+            while (studio.View.Waiting > 0) yield return null;
+            yield return Run();
         }
 
         // After the studio has placed the eye: the test stands at the middle of the world, looking ahead.
@@ -51,14 +60,15 @@ namespace Wildbrush.App
             running = true;
             var pipeline = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
             pace.enabled = false;
-            int rate = Application.targetFrameRate;
-            Application.targetFrameRate = 120;
+            // No limit of our own: a phone still never draws faster than its screen.
+            Application.targetFrameRate = 1000;
+            Vector3 looked = studio.Orbit.Target;
             float scale = pipeline.renderScale, grass = studio.View.GrassFar;
             float full = Mathf.Min(1f, 720f / Mathf.Min(Screen.width, Screen.height));
             pipeline.renderScale = full;
             studio.View.GrassFar = 40f;
             studio.Orbit.Target = Vector3.zero; // the grass is kept around here
-            Debug.Log($"speedtest: start, screen {Screen.width}x{Screen.height}, render scale {full:F2}, {SystemInfo.graphicsDeviceName}");
+            Debug.Log($"speedtest: start, screen {Screen.width}x{Screen.height}, render scale {full:F2}, {SystemInfo.graphicsDeviceName}, display {Screen.currentResolution.refreshRateRatio.value:F0} Hz");
             yield return new WaitForSecondsRealtime(2f);
 
             yield return Stretch("everything");
@@ -85,7 +95,7 @@ namespace Wildbrush.App
 
             pipeline.renderScale = scale;
             studio.View.GrassFar = grass;
-            Application.targetFrameRate = rate;
+            studio.Orbit.Target = looked;
             pace.enabled = true;
             pace.Apply();
             running = false;
@@ -112,11 +122,18 @@ namespace Wildbrush.App
             ProfilerRecorder triangles = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count");
             ProfilerRecorder draws = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count");
             float began = Time.realtimeSinceStartup;
-            int frames = 0;
+            int frames = 0, timed = 0;
+            double gpu = 0, cpu = 0;
+            var timing = new FrameTiming[1];
             while (Time.realtimeSinceStartup - began < Measure || frames < 3)
             {
+                FrameTimingManager.CaptureFrameTimings();
                 yield return null;
                 frames++;
+                if (FrameTimingManager.GetLatestTimings(1, timing) == 0 || timing[0].gpuFrameTime <= 0) continue;
+                gpu += timing[0].gpuFrameTime;
+                cpu += timing[0].cpuMainThreadFrameTime;
+                timed++;
             }
             float ms = (Time.realtimeSinceStartup - began) * 1000f / frames;
             long drawn = triangles.Valid ? triangles.LastValue : 0, calls = draws.Valid ? draws.LastValue : 0;
@@ -137,7 +154,9 @@ namespace Wildbrush.App
                     calls += mesh.subMeshCount;
                 }
             }
-            Debug.Log($"speedtest: {what}: {ms:F1} ms, {drawn} triangles, {calls} draw calls{how}");
+            // The frame time stops at the screen's refresh; the graphics chip's own time shows what is to spare.
+            string inside = timed > 0 ? $" (gpu {gpu / timed:F1}, cpu {cpu / timed:F1})" : " (gpu time not told)";
+            Debug.Log($"speedtest: {what}: {ms:F1} ms{inside}, {drawn} triangles, {calls} draw calls{how}");
         }
     }
 }

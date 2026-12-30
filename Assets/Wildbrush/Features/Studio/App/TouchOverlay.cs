@@ -50,8 +50,8 @@ namespace Wildbrush.Studio
         public static Action SpeedTest;
         /// <summary>The speed test draws one stretch without the interface.</summary>
         public static bool Hidden;
-        private const string QualityKey = "quality";
-        private static readonly string[] Qualities = { "Auto", "Light", "Fine" };
+        private const string QualityKey = "rate";
+        private static readonly string[] Qualities = { "automatic", "smooth (60)", "save battery (30)" };
         /// <summary>The world behind a menu or a question, softened, and the picture of it beside the menu.</summary>
         private RenderTexture soft, still;
         private float opened;
@@ -416,7 +416,7 @@ namespace Wildbrush.Studio
             {
                 list.Add(("Sound", () => studio.Touch("sound"), !state.muted));
                 list.Add(("Always show controls", () => studio.Touch("always"), state.always));
-                list.Add(("Quality: " + Qualities[Quality.Wanted].ToLowerInvariant(), () =>
+                list.Add(("Frame rate: " + Qualities[Quality.Wanted], () =>
                 {
                     Quality.Wanted = (Quality.Wanted + 1) % Qualities.Length;
                     PlayerPrefs.SetInt(QualityKey, Quality.Wanted);

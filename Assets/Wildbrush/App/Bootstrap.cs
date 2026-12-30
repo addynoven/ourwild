@@ -66,6 +66,9 @@ namespace Wildbrush.App
                 kit = Kit.Make(pictures, painted);
                 Debug.Log($"pictures painted in {Time.realtimeSinceStartup - began:F1} s");
             }
+#if WILDBRUSH_SPEEDTEST
+            if (phone) PhoneLook.Never = TestStart.Flag("oldlook");
+#endif
             Atmosphere.Build(camera);
 
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-look") >= 0)
@@ -93,6 +96,7 @@ namespace Wildbrush.App
                 Pace pace = gameObject.AddComponent<Pace>();
 #if WILDBRUSH_SPEEDTEST
                 SpeedTest.Offer(gameObject, app, camera, pace);
+                if (TestStart.Flag("shots")) PhoneShots.Start(app, camera, pace);
 #endif
                 GetComponent<PhoneApp>().Ready(app);
                 yield break;

@@ -52,6 +52,9 @@ namespace Wildbrush.Editor
             int at = System.Array.IndexOf(args, "-androidFolder");
             string folder = Path.GetFullPath(at >= 0 && at + 1 < args.Length ? args[at + 1] : "Builds/android");
             if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            // The speed test reads the graphics chip's time; the store's app does not pay for counting it.
+            bool test = System.Array.IndexOf(args, "-speedTest") >= 0, counted = PlayerSettings.enableFrameTimingStats;
+            PlayerSettings.enableFrameTimingStats = test;
             BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { "Assets/Scenes/World.unity" },
@@ -59,8 +62,10 @@ namespace Wildbrush.Editor
                 target = BuildTarget.Android,
                 options = BuildOptions.None,
                 // A test app has the speed test in its settings; the store's bundle never does.
-                extraScriptingDefines = System.Array.IndexOf(args, "-speedTest") >= 0 ? new[] { "WILDBRUSH_SPEEDTEST" } : null
+                extraScriptingDefines = test ? new[] { "WILDBRUSH_SPEEDTEST" } : null
             });
+            PlayerSettings.enableFrameTimingStats = counted;
+            AssetDatabase.SaveAssets();
             Debug.Log($"Export {report.summary.result}: {report.summary.totalErrors} errors");
             if (report.summary.result != BuildResult.Succeeded) throw new System.Exception("Android export failed");
         }
