@@ -28,7 +28,7 @@ namespace Wildbrush.Explore
         private Vector3 armsAt, bodyAt, last;
         private Gait gait = new Gait { Idle = 1f };
         private float speed, clock, sunk;
-        private int armIdle = -1, armWalk = -1, act = -1, idle = -1, walk = -1, run = -1, crouch = -1;
+        private int armIdle = -1, armWalk = -1, armCrouch = -1, act = -1, idle = -1, walk = -1, run = -1, crouch = -1;
         private string[] actOf;
         private Transform view;
         private Vector3 viewAt;
@@ -57,6 +57,7 @@ namespace Wildbrush.Explore
                 armActions = new ActionMixer(armsModel, armClips, true);
                 armIdle = armActions.Find("idle");
                 armWalk = armActions.Find("walk", "idle");
+                armCrouch = armActions.Find("crouch");
                 gripRight = Bone(arms, "GripR");
                 gripLeft = Bone(arms, "GripL");
                 armsShown = Shown(armsModel);
@@ -128,7 +129,7 @@ namespace Wildbrush.Explore
             float now = dt > 0f && step.magnitude < 1f ? step.magnitude / dt : 0f;
             speed = Mathf.Lerp(speed, now, 1f - Mathf.Exp(-12f * dt));
             last = feet;
-            gait = gait.Towards(Gait.Of(speed, walker.Ducking), 1f - Mathf.Exp(-8f * dt));
+            gait = gait.Towards(Gait.Of(speed, Mathf.Max(walker.Ducking, walker.Creeping)).Creeping(speed), 1f - Mathf.Exp(-8f * dt));
             Legs(walker, feet);
             Arms(walker, eye, pose, dt);
             view = eye;
@@ -161,12 +162,16 @@ namespace Wildbrush.Explore
             bodyActions.At(walk, step * bodyActions.Length(walk));
             if (run != walk) bodyActions.At(run, step * bodyActions.Length(run));
             // Crouching goes down once and stays: it is scrubbed by how far the walker has ducked.
-            if (crouch != idle) bodyActions.At(crouch, walker.Ducking * bodyActions.Length(crouch));
+            if (crouch != idle) bodyActions.At(crouch, Mathf.Max(walker.Ducking, walker.Creeping) * bodyActions.Length(crouch));
             bodyActions.Weigh(idle, gait.Idle);
             bodyActions.Weigh(walk, gait.Walk);
             bodyActions.Weigh(run, gait.Run);
             bodyActions.Weigh(crouch, gait.Crouch);
             bodyActions.Pose();
+            // On bent knees one leans forward: the eye stays over its spot, and the knees come into view.
+            if (bodyEye == null) return;
+            Vector3 off = feet - bodyEye.position;
+            body.position += new Vector3(off.x, 0f, off.z) * gait.Crouch;
         }
 
         private void Arms(Explorer walker, Transform eye, in HandPose pose, float dt)
@@ -194,7 +199,7 @@ namespace Wildbrush.Explore
             {
                 // Without hands to hold it, low on the right of the view.
                 Fist = at + before * new Vector3(.2f, -.3f - (1f - raised) * .45f, .55f);
-                held?.Place(Fist, before, Fist, eye, pose.Swing);
+                held?.Place(Fist, before, Fist, eye, pose, dt);
             }
             if (arms == null || !seen) return;
 
@@ -210,7 +215,10 @@ namespace Wildbrush.Explore
             if (armWalk != act) armActions.At(armWalk, step * armActions.Length(armWalk));
             if (held != null && (held.Hold != act || doing <= 0f)) armActions.At(held.Hold, Within(clock, held.Round));
             if (doing > 0f) armActions.At(act, Within(pose.ActTime, armActions.Length(act) + .001f));
-            armActions.Weigh(armWalk, 1f - doing - holding);
+            float hanging = 1f - doing - holding, low = armCrouch < 0 ? 0f : gait.Crouch;
+            if (low > 0f && armCrouch != act) armActions.At(armCrouch, armActions.Length(armCrouch));
+            armActions.Weigh(armWalk, hanging * (1f - low));
+            armActions.Weigh(armCrouch, hanging * low);
             if (held != null) armActions.Weigh(held.Hold, holding);
             armActions.Weigh(act, doing);
             armActions.Pose();
@@ -220,13 +228,13 @@ namespace Wildbrush.Explore
             float down = (1f - raised) * sunk;
             Quaternion sink = Quaternion.Euler(down * (rod ? LongSinkTurn : SinkTurn), 0f, 0f);
             arms.rotation = Quaternion.Slerp(level, before, raised) * sink;
-            Vector3 hangs = walker.Position + Vector3.up * (Explorer.EyeHeight - (1f - raised) * sunk * (rod ? LongSinkBy : SinkBy));
+            Vector3 hangs = walker.Position + Vector3.up * (Explorer.EyeHeight - walker.Lower - (1f - raised) * sunk * (rod ? LongSinkBy : SinkBy));
             if (walker.Seated || walker.Rowing > 0) hangs = eye.position + Vector3.down * ((rod ? LongSinkBy : SinkBy) * (1f - raised));
             Vector3 pivot = Vector3.Lerp(hangs, at, raised);
             arms.position = armEye != null ? pivot + arms.position - armEye.position : pivot + arms.rotation * armsAt;
             if (gripRight == null) return;
             Fist = gripRight.position;
-            held?.Place(Fist, gripRight.rotation, gripLeft != null ? gripLeft.position : Fist, eye, pose.Swing);
+            held?.Place(Fist, gripRight.rotation, gripLeft != null ? gripLeft.position : Fist, eye, pose, dt);
         }
 
         /// <summary>For one moment the arms only hold the new thing, to see how it lies in the fist.</summary>

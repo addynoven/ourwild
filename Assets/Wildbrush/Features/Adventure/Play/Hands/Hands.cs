@@ -27,7 +27,7 @@ namespace Wildbrush.Adventure.Play
         private WalkerBody body;
         private float rowLength, rowing;
         private string told;
-        private bool hadIt, rooted;
+        private bool hadIt, bagged, rooted;
         private Vector3 thing, flame;
         private float asked, free = LooksAhead, reach = 9f, light, sinceHit = 99f, lastHeight;
 
@@ -57,6 +57,7 @@ namespace Wildbrush.Adventure.Play
             if (told != null && !body.Has(told)) Bring(told);
             Look();
             hadIt = Owns(told);
+            bagged = InBag(told);
             lastHeight = Play.Walker.Position.y;
         }
 
@@ -64,12 +65,15 @@ namespace Wildbrush.Adventure.Play
 
         private void Bring(string id)
         {
-            Model model = Get(Items.Of(id).Model, id == "pick" ? "axe" : Array.IndexOf(Tools.Order, id) >= 0 ? id : "mug");
+            // Nobody modelled a watering can: water comes out of the mug.
+            Model model = id == Deed.Can ? Get("Mug", "mug") : Get(Items.Of(id).Model, id == "pick" ? "axe" : Array.IndexOf(Tools.Order, id) >= 0 ? id : "mug");
             (Carry how, string[] holds, float round) = Tools.Carried(id);
             body.Item(id, Models.Spawn(model, body.transform, true), model.Bounds, how, holds, round);
         }
 
-        private bool Owns(string id) => id != null && (Play.Me.Bag.Count(id) > 0 || Play.State.Store.Count(id) > 0);
+        private bool InBag(string id) => id != null && Play.Me.Bag.Count(id) > 0;
+
+        private bool Owns(string id) => InBag(id) || id != null && Play.State.Store.Count(id) > 0;
 
         /// <summary>What there is to choose from now.</summary>
         private void Look()
@@ -90,19 +94,22 @@ namespace Wildbrush.Adventure.Play
             if (told == Held) return;
             told = Held;
             hadIt = Owns(told);
+            bagged = InBag(told);
             if (told != null && !body.Has(told)) Bring(told); // a fish, a letter: anything may be held
             Look();
             tools.Show();
             Play.Tell("tool", told ?? "");
         }
 
-        public bool Do(string deed, Vector3 at, Action touch = null, Action done = null)
+        public bool Do(string deed, Vector3 at, Action touch = null, Action done = null, string with = null)
         {
             if (!work.Leave()) return false;
             Deed wanted = Deed.Of(deed);
             if (wanted.Id != deed) Debug.LogWarning($"hands: no deed \"{deed}\", done as {wanted.Id}");
-            if (!work.Begin(wanted, Careful(deed, touch), Careful(deed, done), Play.Kind("strong"))) return false;
+            if (!work.Begin(wanted, Careful(deed, touch), Careful(deed, done), Play.Kind("strong"), with)) return false;
             thing = at;
+            if (with != null && !body.Has(with)) Bring(with);
+            if (wanted.Tool != null && !body.Has(wanted.Tool)) Bring(wanted.Tool);
             if (wanted.Keeps && Held != wanted.Tool) Hold(wanted.Tool);
             return true;
         }
@@ -150,14 +157,18 @@ namespace Wildbrush.Adventure.Play
                 free = walker.Ahead(LooksAhead);
                 reach = 9f * (1f + Play.Kind("night"));
                 // Given away or put in no bag of ours: it is not in the hand any more either.
-                if (hadIt && !Owns(Held)) Hold(null);
+                // Also when it left the bag for the store: then it lies there.
+                bool inBag = InBag(Held);
+                if (hadIt && !Owns(Held) || bagged && !inBag) Hold(null);
+                bagged = inBag && Held != null;
             }
             Told();
 
             bool boat = walker.Rowing > 0, oars = boat && walker.Pull > .05f;
             work.Tick(step, oars ? null : Held, body.Speed > Walks && !boat);
-            if (work.Rooted) walker.Rooted = rooted = true;
-            else if (rooted) walker.Rooted = rooted = false;
+            // Somebody else who holds the walker still (a room that is being built) also lets go himself.
+            if (work.Rooted && !walker.Rooted) walker.Rooted = rooted = true;
+            else if (!work.Rooted && rooted) walker.Rooted = rooted = false;
             tools.Tick(step);
 
             float height = walker.Position.y, rise = walker.Grounded || boat || step <= 0f ? 0f : (height - lastHeight) / step;
@@ -185,6 +196,11 @@ namespace Wildbrush.Adventure.Play
         private HandPose Pose(Explorer walker, Transform eye, bool oars, float step)
         {
             var pose = new HandPose { Item = work.Shown, Raised = work.Raised, Offset = feel.Offset, Turn = feel.Turn, Swing = feel.Swing };
+            if (work.Shown == Tools.Rod && Play.Get<ILine>() is ILine line && line.Out)
+            {
+                pose.Bend = line.Bend;
+                pose.Towards = line.Towards;
+            }
             rowing = Mathf.MoveTowards(rowing, oars && rowLength > 0f && work.Shown == null && !work.Busy ? 1f : 0f, step * 3f);
             if (rowing > 0f)
             {
@@ -213,9 +229,9 @@ namespace Wildbrush.Adventure.Play
             Vector3 at = (work.Shown == Tools.Lantern && work.Raised > 0f ? body.Middle : Hip) - walker.Eye;
             flame = light <= 0f ? at : Vector3.Lerp(flame, at, 1f - Mathf.Exp(-14f * step));
             float dark = Mathf.Max(Atmosphere.Night, Play.Get<ICaves>()?.Depth ?? 0f), on = Mathf.SmoothStep(0f, 1f, light);
-            if (on > 0f) Play.Lamps.Shine(walker.Eye + flame, Flame, reach, Mathf.Lerp(.6f, 1.6f, dark) * on, true);
+            if (on > 0f) Play.Lamps.Shine(walker.Eye + flame, Flame, reach, Mathf.Lerp(.5f, 1f, dark) * on, true);
             if (on < 1f && dark > .2f && !(Play.Get<ICabin>()?.Inside ?? false))
-                Play.Lamps.Shine(walker.Eye + Vector3.up * .3f, Starlight, 6f, .3f * dark * (1f - on));
+                Play.Lamps.Shine(walker.Eye + Vector3.up * .3f, Starlight, 6f, .1f * dark * (1f - on));
         }
 
         public override void Draw() => tools.Draw(Held, owned);

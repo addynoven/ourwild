@@ -20,6 +20,7 @@ namespace Wildbrush.Adventure.Play
         private int hits, strokes;
         private float end;
         private float walked;
+        private string with;
 
         /// <summary>The thing now seen in the hand, or null.</summary>
         public string Shown { get; private set; }
@@ -43,12 +44,14 @@ namespace Wildbrush.Adventure.Play
         /// also when it ends early. False while another runs.
         /// </summary>
         /// <param name="strong">Arms so much stronger than always need fewer strokes: 0, or a share like .25.</param>
-        public bool Begin(Deed deed, Action touch = null, Action done = null, float strong = 0f)
+        /// <param name="with">In the hand meanwhile, instead of the deed's own tool: the meal one eats.</param>
+        public bool Begin(Deed deed, Action touch = null, Action done = null, float strong = 0f, string with = null)
         {
             if (deed == null || Now != null) return false;
             Now = deed;
             this.touch = touch;
             this.done = done;
+            this.with = with ?? deed.Tool;
             begun = false;
             hits = 0;
             strokes = deed.Strokes(strong);
@@ -73,7 +76,7 @@ namespace Wildbrush.Adventure.Play
             walked = walking ? walked + step : 0f;
             if (Now != null && Now.Leaves && walked > Grace) Finish();
 
-            string carry = Now != null ? Now.Tool : wanted;
+            string carry = Now != null ? with : wanted;
             if (Shown != carry)
             {
                 // The old thing goes down first.

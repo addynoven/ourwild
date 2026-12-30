@@ -393,7 +393,7 @@ namespace Wildbrush.Adventure.Play.Wild
         {
             Vector3 back = wilds.Fox.At + Vector3.up * .32f;
             IHands hands = Play.Get<IHands>();
-            if (hands == null || !hands.Do("pickup", back, wilds.Stroke)) wilds.Stroke();
+            if (hands == null || !hands.Do("pet", back, wilds.Stroke)) wilds.Stroke();
         }
 
         // ---- the bear walks one home ----
