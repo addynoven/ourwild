@@ -201,7 +201,7 @@ class Cave:
         """True where a fallen block or a standing stone is."""
         out = np.zeros(np.shape(x), bool)
         for bx, bz, r, *_ in self.blocks:
-            out |= np.hypot(x - bx, z - bz) < r * 0.92 + more
+            out |= np.hypot(x - bx, z - bz) < r * 1.04 + more
         for sx, sz, h in self.stones:
             out |= np.hypot(x - sx, z - sz) < h * .2 + .1 + more
         if self.fire:
@@ -284,10 +284,27 @@ def nets(value, origin, step):
     return points, np.concatenate(faces)
 
 
+def whole(points, faces):
+    """Only what hangs together with the biggest piece: no crumbs in the air."""
+    label = np.arange(len(points))
+    while True:
+        low = label[faces].min(axis=1)
+        new = label.copy()
+        np.minimum.at(new, faces.ravel(), np.repeat(low, faces.shape[1]))
+        new = new[new]
+        if (new == label).all():
+            break
+        label = new
+    names, count = np.unique(label[faces[:, 0]], return_counts=True)
+    faces = faces[label[faces[:, 0]] == names[np.argmax(count)]]
+    used, index = np.unique(faces, return_inverse=True)
+    return points[used], index.reshape(faces.shape)
+
+
 # ---------------------------------------------------------------- the three caves
 
 # standing drip stones: x, z, height
-STONES = {"CaveSmall": [(1.4, -20.3, .7), (8.0, -15.9, .9)], "CaveWater": [(-8.9, -29.8, 1.5), (-6.4, -39.0, 1.2), (12.4, -36.2, 1.9), (13.4, -31.8, 1.4), (4.2, -41.6, 1.1), (4.0, -24.2, 1.0)],
+STONES = {"CaveSmall": [(1.4, -20.3, .8), (8.0, -15.9, 1.1), (.7, -15.0, .7), (8.6, -18.8, .6)], "CaveWater": [(-8.9, -29.8, 1.5), (-6.4, -39.0, 1.2), (12.4, -36.2, 1.9), (13.4, -31.8, 1.4), (4.2, -41.6, 1.1), (4.0, -24.2, 1.0)],
           "CaveDeep": [(-7.6, -24.2, 1.6), (-.4, -30.4, 1.2), (-4.5, -20.9, 1.1), (3.6, -24.4, .9), (-15.0, -39.6, 1.3), (-22.6, -32.6, 1.5), (-25.2, -37.0, .9)]}
 
 TEAL, BLUE, VIOLET, AMBER, DAY = (0.10, 0.95, 0.75), (0.15, 0.55, 1.0), (0.62, 0.28, 1.0), (1.0, 0.50, 0.16), (0.55, 0.80, 1.0)

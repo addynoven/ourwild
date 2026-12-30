@@ -13,7 +13,7 @@ from mathutils.bvhtree import BVHTree
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import Part, frame, unit
-from shape import AMBER, BLUE, CAVES, DAY, FRONT, HOLE, TEAL, VIOLET, WATER_Y, broken, layers, nets, smooth
+from shape import AMBER, BLUE, CAVES, DAY, FRONT, HOLE, TEAL, VIOLET, WATER_Y, broken, layers, nets, smooth, whole
 
 OUT = sys.argv[sys.argv.index("--") + 1]
 ORDER = ["Solid", "Glow", "Glass"]
@@ -407,7 +407,7 @@ def furnish(cave, seed):
     for v in cave.volumes:
         if not hasattr(v, "c") or min(v.r) < 3:
             continue
-        many = int(v.r[0] * v.r[1] * .20) + 9
+        many = int(v.r[0] * v.r[1] * .20) + 13
         t, k = np.array([r.uniform(0, 6.28) for _ in range(many)]), np.array([math.sqrt(r.uniform(.12, .92)) for _ in range(many)])
         x, z = v.c[0] + np.cos(t) * k * v.r[0], v.c[1] + np.sin(t) * k * v.r[1]
         keep = np.array([r.choice((1, 1, 2, 3)) for _ in range(many)])
@@ -441,13 +441,13 @@ def furnish(cave, seed):
                 part.bracket(q + n * .03, n, r.uniform(.09, .24) * (.7 + .4 * big), (.10, .80, .58))
         else:
             violet = g[3] == VIOLET
-            crystals(part, p - n * .1, n + (0, 1.1, 0), 1.35 * big, (.34, .16, .95) if violet else (.10, .36, .95), (.80, .62, 1.0) if violet else (.60, .85, 1.0))
+            crystals(part, p - n * .1, n + (0, 1.9, 0), 1.35 * big, (.34, .16, .95) if violet else (.10, .36, .95), (.80, .62, 1.0) if violet else (.60, .85, 1.0))
             for j in range(3):
                 q = p + (a * r.uniform(-1, 1) + b * r.uniform(-1, 1)) * big * 1.1 + n * .5
                 q = to_wall(cave, q, n)
                 if q is None:
                     continue
-                crystals(part, q, n + (r.uniform(-.4, .4), 1.0, 0), .55 * big, (.34, .16, .95) if violet else (.10, .36, .95), (.80, .62, 1.0) if violet else (.60, .85, 1.0), 4)
+                crystals(part, q, n + (r.uniform(-.6, .6), 2.4, 0), .62 * big, (.34, .16, .95) if violet else (.10, .36, .95), (.80, .62, 1.0) if violet else (.60, .85, 1.0), 4)
     # roots of the wood above, near the entrance
     way = cave.volumes[0]
     part = parts.setdefault(1, Part(seed + 1))
@@ -574,11 +574,11 @@ def halves(part, most):
     return out
 
 
-WANT = {"CaveSmall": 9500, "CaveWater": 18000, "CaveDeep": 16500}
+WANT = {"CaveSmall": 13500, "CaveWater": 18000, "CaveDeep": 16500}
 
 
 def inside(name, cave):
-    points, faces = cave.mesh()
+    points, faces = whole(*cave.mesh())
     extras = furnish(cave, 7)
     tris = reduce(points, faces, min(WANT[name], 23600 - sum(len(e.pts) for e in extras.values())))
     parts = rock_part(cave, tris, 5)
@@ -661,25 +661,26 @@ def mouth(name, cave, seed, lean):
         off = np.where(z > -.6, .13 - np.clip(z - .35, 0, 3) * .55, -.38)
         return -np.maximum(mound(x, y, z), -(air(x, y, z) + off))
 
-    step = .22
-    xs, ys, zs = np.arange(-7.5, 7.5, step), np.arange(-1.0, 6.4, step), np.arange(-12.0, 3.4, step)
-    v = value(*np.meshgrid(xs, ys, zs, indexing="ij"))
-    v[v == 0] = 1e-6
-    points, faces = nets(v, (xs[0], ys[0], zs[0]), step)
-    c = points[faces].mean(axis=1)
-    hidden = (c[:, 2] < -.85) & (mound(*c.T) < -.16) & (air(*c.T) < .85)
-    faces = faces[~hidden]
-    # only what hangs together with the mound
+    def surface(step):
+        xs, ys, zs = np.arange(-7.5, 7.5, step), np.arange(-1.0, 6.4, step), np.arange(-12.0, 3.4, step)
+        v = value(*np.meshgrid(xs, ys, zs, indexing="ij"))
+        v[v == 0] = 1e-6
+        points, faces = nets(v, (xs[0], ys[0], zs[0]), step)
+        c = points[faces].mean(axis=1)
+        hidden = (c[:, 2] < -.85) & (mound(*c.T) < -.16) & (air(*c.T) < .85)
+        return whole(points, faces[~hidden])
+
+    fine, coarse = surface(.22), surface(.5)       # the far level from a coarse net: the fine one does not go below 400
     lods = []
-    for lod, want in enumerate((3700, 950, 285)):
-        tris = reduce(points, faces, want)
+    for lod, want in enumerate((3400, 900, 285)):
+        tris = reduce(*(coarse if lod == 2 else fine), want)
         n, c = normals(tris), tris.mean(axis=1)
         bed = layers(c[:, 1] - .22 * c[:, 2] - .10 * lean * c[:, 0], seed + 3, .95)
         rng = np.random.default_rng(seed)
         base = mixed((.085, .092, .125), (.175, .175, .195), np.clip(c[:, 1] / 3.6, 0, 1))
-        base = base * (1 + .24 * np.round(bed * 2) / 2 + .10 * rng.choice((-1, -.3, .3, 1), len(c)))[:, None]
-        moss = (n[:, 1] > .60) & (broken(c[:, 0], c[:, 1], c[:, 2], 1.5, seed + 21) > -.28)
-        base[moss] = np.array((.070, .125, .040)) * rng.choice((.78, 1.0, 1.2), moss.sum())[:, None]
+        base = base * (1 + .36 * np.round(bed * 2) / 2 + .10 * rng.choice((-1, -.3, .3, 1), len(c)))[:, None]
+        moss = (n[:, 1] > .52) & (broken(c[:, 0], c[:, 1], c[:, 2], 1.5, seed + 21) > -.42)
+        base[moss] = np.array((.085, .200, .045)) * rng.choice((.78, 1.0, 1.2), moss.sum())[:, None]
         p, nn = tris.reshape(-1, 3), np.repeat(n, 3, axis=0)
         open_ = np.clip(value(*(p + nn * .8).T) / -.66, 0, 1)
         dark = np.where((p[:, 2] < .7) & (air(*p.T) < .35), .55, 1.0)       # the throat
@@ -704,15 +705,15 @@ def dress(part, mound, air, seed, lod, lean):
         solid = mound(np.full(ys.shape, x), ys, np.full(ys.shape, z)) < 0
         return float(ys[np.argmax(solid)]) if solid.any() else 0.0
 
-    places = [(-2.6, 1.5), (2.7, 1.45), (-3.6, .6), (3.8, .3), (-1.7, .1), (1.5, .3), (.1, -.6), (-3.0, -2.6), (2.7, -3.2), (4.6, -2.4), (-4.7, -3.6), (.6, -4.2), (-1.4, -6.6), (3.6, -7.2)]
-    for i, (x, z) in enumerate(places[:(14, 8)[lod]]):
+    places = [(-2.5, 1.7), (2.6, 1.65), (-2.15, 1.25), (3.3, 1.2), (-3.6, .6), (3.8, .3), (-1.7, .1), (1.5, .3), (.1, -.6), (-3.0, -2.6), (2.7, -3.2), (4.6, -2.4), (-4.7, -3.6), (.6, -4.2), (-1.4, -6.6), (3.6, -7.2)]
+    for i, (x, z) in enumerate(places[:(16, 8)[lod]]):
         x, z = x + r.uniform(-.25, .25), z + r.uniform(-.2, .2)
         y = on_top(x, z)
         around = np.array([(x + a, y - .30, z + b) for a in (-.3, 0, .3) for b in (-.3, 0, .3)])
         if y > .05 and (mound(*around.T) > .05).any():
             continue
-        size = r.uniform(.55, .95) * (1 if y > .4 else 1.15)
-        part.fern((x, y - .05, z), (0, .9, 0), (7, 4)[lod], size, r.choice(((.060, .150, .045), (.075, .165, .040), (.045, .125, .055))), (6, 2)[lod])
+        size = r.uniform(.75, 1.2) * (1 if y > .4 else 1.15)
+        part.fern((x, y - .05, z), (0, .9, 0), (7, 4)[lod], size, r.choice(((.075, .230, .055), (.110, .260, .050), (.055, .190, .075))), (6, 2)[lod])
     for i in range((9, 4)[lod]):
         x = (-1.9, 1.95, -1.35, 1.45, -2.4, .8, 2.5, -.55, .15)[i] + r.uniform(-.1, .1)
         # from a hold on the brow over its edge and down
