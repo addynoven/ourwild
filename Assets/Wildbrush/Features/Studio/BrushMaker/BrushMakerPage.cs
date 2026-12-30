@@ -80,6 +80,7 @@ namespace Wildbrush.Studio
 
         string ITouchTyping.Field => leaf == Leaf.Make ? "Brush name" : null;
         string ITouchTyping.FieldValue => draft.Name;
+        float ITouchTyping.FieldLine => 0f;
         void ITouchTyping.Typed(string words) => draft.Name = words.Length > 40 ? words.Substring(0, 40) : words;
 
         // With fingers the page is drawn large and slid about under them.

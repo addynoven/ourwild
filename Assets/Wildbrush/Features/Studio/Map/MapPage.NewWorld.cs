@@ -45,6 +45,8 @@ namespace Wildbrush.Studio
             return new Rect(on.x + x * u, on.y + y * u, w * u, h * u);
         }
 
+        private Rect WordsLine => Spot(60f, 244f, 440f, 40f);
+
         private Rect Card(int i) => Spot(30f + i % 3 * 170f, 82f + i / 3 * 52f, 160f, 44f);
 
         /// <summary>True while the leaf is up: then the pointer and the keys are its own.</summary>
@@ -121,7 +123,7 @@ namespace Wildbrush.Studio
                 Ui.Word(Card(i), name, 20f * u, key == kind && words.Length == 0);
             }
             Ui.Caps(Spot(280f, 0f, 0f, 0f).x, Spot(0f, 220f, 0f, 0f).y, "or say it: a foggy island with a lake", 11f * u, Cream);
-            Field(Spot(60f, 244f, 440f, 40f), "map-words", 20f * u, 120);
+            Field(WordsLine, "map-words", 20f * u, 120);
             if (understood != null) Ui.Label(Spot(20f, 294f, 520f, 24f), understood, 13f * u, Gold);
             Ui.Word(Spot(40f, 340f, 180f, 48f), "Surprise me", 22f * u, false);
             Ui.Word(Spot(250f, 340f, 160f, 48f), "Make it", 24f * u, true);

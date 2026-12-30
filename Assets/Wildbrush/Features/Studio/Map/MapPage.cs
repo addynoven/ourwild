@@ -59,6 +59,7 @@ namespace Wildbrush.Studio
 
         string ITouchTyping.Field => renaming >= 0 ? "Name" : choosing && building == null ? "Say a world" : null;
         string ITouchTyping.FieldValue => words;
+        float ITouchTyping.FieldLine => renaming < 0 && choosing ? WordsLine.center.y / Screen.height : 0f;
 
         void ITouchTyping.Typed(string line)
         {
@@ -511,6 +512,12 @@ namespace Wildbrush.Studio
             field.fontSize = Mathf.RoundToInt(size);
             bare.font = field.font;
             bare.fontSize = field.fontSize;
+            // With fingers the line is written from the front end's own box: a TextField here would open a second keyboard.
+            if (dark && StudioScreen.Touching)
+            {
+                Ui.Name(at, words, size, Cream);
+                return;
+            }
             GUI.SetNextControlName(name);
             Color caret = GUI.skin.settings.cursorColor;
             GUI.skin.settings.cursorColor = dark ? Cream : InkColor;

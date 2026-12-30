@@ -409,7 +409,10 @@
       mapButton.hidden = mode !== 'walk' && mode !== 'paint';
       closeButton.hidden = mode !== 'page';
       write.hidden = mode !== 'page' || !state.field;
-      write.lastChild.textContent = state.field + (state.value ? ': ' + state.value : '…');
+      // A page with a line of its own says where it is: the box lies on it.
+      write.style.top = state.line ? 'calc(' + state.line * 100 + 'vh - 22px)' : '';
+      write.lastChild.textContent = state.line ? state.value || state.field + '…'
+        : state.field + (state.value ? ': ' + state.value : '…');
       use.hidden = !state.use;
       use.lastChild.textContent = state.use || '';
       sink.hidden = !state.fly;

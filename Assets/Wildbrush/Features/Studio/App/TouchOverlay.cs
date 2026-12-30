@@ -371,7 +371,14 @@ namespace Wildbrush.Studio
             if (state.mode == "page")
             {
                 Add(new Rect(right - 70f, top + 8f, 56f, 56f), "", () => studio.Touch("close"), "close").Pool = true;
-                if (state.field.Length > 0)
+                if (state.field.Length > 0 && state.line > 0f)
+                {
+                    // On the page's own line, which shows the words once there are some.
+                    float middle = Screen.width / 2f / point;
+                    Words(new Rect(middle - 200f, state.line * Screen.height / point - 24f, 400f, 48f),
+                        state.value.Length > 0 ? "" : state.field + "…", Write, 20f);
+                }
+                else if (state.field.Length > 0)
                     Words(new Rect(safe.center.x - 130f, top + 10f, 260f, 48f),
                         state.field + (state.value.Length > 0 ? ": " + state.value : "…"), Write, 20f);
             }

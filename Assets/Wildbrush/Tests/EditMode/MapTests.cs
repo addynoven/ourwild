@@ -46,6 +46,19 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void ASheetNotYetPaintedIsPaperWithNoHoles()
+        {
+            var painter = new MapPainter(new WorldData(5), new MapOptions { Width = 128 });
+            for (int i = 0; i < 3; i++)
+            {
+                for (int a = 3; a < painter.Pixels.Length; a += 4)
+                    if (painter.Pixels[a] != 255)
+                        Assert.Fail("a hole at pixel " + a / 4 + " after " + i + " pieces");
+                painter.Work(0);
+            }
+        }
+
+        [Test]
         public void SmallWaterIsAPondAndLargeWaterALake()
         {
             var world = new WorldData(3);

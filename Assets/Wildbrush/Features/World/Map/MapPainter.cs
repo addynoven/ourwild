@@ -91,6 +91,15 @@ namespace Wildbrush.World
             Scale = MapSide / (2f * Options.Half);
             ground = new Raster(width, height);
             sheet = new Raster(width, height);
+            // Plain paper wherever nothing is painted yet: a sheet half done shows no holes.
+            foreach (Raster on in new[] { ground, sheet })
+                for (int i = 0; i < on.Pixels.Length; i += 4)
+                {
+                    on.Pixels[i] = 0xef;
+                    on.Pixels[i + 1] = 0xe2;
+                    on.Pixels[i + 2] = 0xc6;
+                    on.Pixels[i + 3] = 255;
+                }
         }
 
         /// <summary>A view round what was painted, in steps of 16 metres so that it seldom moves.</summary>

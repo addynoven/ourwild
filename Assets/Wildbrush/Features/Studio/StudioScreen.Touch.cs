@@ -17,6 +17,8 @@ namespace Wildbrush.Studio
         /// <summary>What the line is for, or null while there is none.</summary>
         string Field { get; }
         string FieldValue { get; }
+        /// <summary>Where the page draws the line, its middle as a share of the screen's height; 0 puts it up top.</summary>
+        float FieldLine { get; }
         void Typed(string words);
     }
 
@@ -46,6 +48,8 @@ namespace Wildbrush.Studio
         internal sealed class TouchState
         {
             public string mode, use, say, page, field, value, season;
+            /// <summary>Where the line to write on is, a share of the height from the top; 0 for up top.</summary>
+            public float line;
             public bool fly, visiting, muted, stopped;
             /// <summary>Walking: which words are still to be seen, whether menu, map and jump are, and the switch.</summary>
             public bool moveHint, lookHint, jumpHint, shown, always;
@@ -247,6 +251,7 @@ namespace Wildbrush.Studio
                 page = !PageOpen ? "" : pageFrom == StudioPages.Map ? "map" : "brush",
                 field = typing?.Field ?? "",
                 value = typing?.Field != null ? typing.FieldValue : "",
+                line = typing?.Field != null ? typing.FieldLine : 0f,
                 season = World.Season.ToString(),
                 fly = Walker != null && Walker.Flying,
                 moveHint = Walker != null && Coach.Hint(Lesson.Move),
