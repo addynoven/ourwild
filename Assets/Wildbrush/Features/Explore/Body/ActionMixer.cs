@@ -43,6 +43,14 @@ namespace Wildbrush.Explore
             return -1;
         }
 
+        /// <summary>This action from this far into it, in seconds; -1 for none is ignored.</summary>
+        public void At(int action, float seconds)
+        {
+            if (graph.IsValid() && action >= 0) clips[action].SetTime(seconds);
+        }
+
+        public float Length(int action) => graph.IsValid() && action >= 0 ? clips[action].GetAnimationClip().length : 0f;
+
         /// <summary>Weights by index; they are made to add up to one.</summary>
         public void Set(params (int action, float weight)[] wanted)
         {

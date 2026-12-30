@@ -48,7 +48,7 @@ namespace Wildbrush.Scenery
             return bar < 0 ? clip : clip.Substring(bar + 1);
         }
 
-        private static readonly string[] looping = { "idle", "walk", "run", "crouch", "graze", "sway", "burn", "flicker", "breath", "hold", "loop" };
+        private static readonly string[] looping = { "idle", "walk", "run", "trot", "graze", "look", "sway", "burn", "flicker", "breath", "hold", "reel", "warm", "chop", "readmap", "loop" };
 
         /// <summary>Does this action go round and round?</summary>
         public static bool Loops(string clip)

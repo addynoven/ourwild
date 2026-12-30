@@ -325,7 +325,7 @@ namespace Wildbrush.App
             }
             Model arms = Get("PlayerArms", "arms"), own = Get("PlayerBody", "body");
             body.Make(arms == null ? null : Models.Spawn(arms, body.transform, true), arms?.Actions,
-                own == null ? null : Models.Spawn(own, body.transform, true), own?.Actions);
+                own == null ? null : Models.Spawn(own, body.transform), own?.Actions);
             List<string> names = Models.Names();
             for (int i = 1; i < WalkerBody.Names.Length; i++)
             {
@@ -334,7 +334,7 @@ namespace Wildbrush.App
                 Model item = name != null ? Models.Get(name) : null;
                 if (item == null) Debug.LogWarning($"model missing: {word} ({(standIns ? "stand-in shown" : "left out")})");
                 if (item == null && standIns) item = StandIns.Make(word);
-                if (item != null) body.Item(i, Models.Spawn(item, body.transform, true));
+                if (item != null) body.Item(i, Models.Spawn(item, body.transform, true), item.Bounds);
             }
         }
 
@@ -390,7 +390,7 @@ namespace Wildbrush.App
                 if (keys.eKey.wasPressedThisFrame)
                 {
                     if (walker.BuildingHint != null) walker.Act();
-                    else body.Reach();
+                    else body.Reach((walker.Position - Ground(SpotPlan.Fire)).magnitude < 2.6f);
                 }
             }
             walker.Tick(keys, Cursor.lockState == CursorLockMode.Locked ? mouse : null, dt);
