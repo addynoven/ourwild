@@ -65,7 +65,7 @@ namespace Wildbrush.Adventure.Play
         private int fixedBeds = -1;
 
         /// <summary>
-        /// The hour to wake at for the one who last lay down in a bed here: 7, or 12 and 18 for a nap once
+        /// The hour to wake at for the one who lies in a bed here: 7, or 12 and 18 for a nap once
         /// "sleep_any" is known. The host sets the clock; this only says when.
         /// </summary>
         public float WakeHour { get; private set; } = 7f;
@@ -360,7 +360,6 @@ namespace Wildbrush.Adventure.Play
                 fire.Out();
                 // A real bed: the mornings begin lighter.
                 if (lay && Play.State.Known.Contains("rested")) CabinBeds.Rested(Play.State, Play.Hour);
-                lay = false;
             }
             if (what.What != "built") return;
             string room = CabinRooms.Of(what.Which);
@@ -386,6 +385,12 @@ namespace Wildbrush.Adventure.Play
         {
             if (!there) return;
             fire.Tick(step);
+            if (!Play.Studio.Asleep)
+            {
+                // Only in these beds, and by the hour it is now: a tent, or the bear, knows no naps.
+                lay &= Play.Walker.Abed;
+                WakeHour = CabinBeds.Wake(Play.Hour, lay && Play.State.Known.Contains("sleep_any"));
+            }
             Vector3 me = Play.Walker.Position;
             look -= step;
             if (look <= 0f)
@@ -631,7 +636,6 @@ namespace Wildbrush.Adventure.Play
         {
             if (aimedBed == null) return;
             lay = true;
-            WakeHour = CabinBeds.Wake(Play.Hour, Play.State.Known.Contains("sleep_any"));
             Play.Walker.SitAt(aimedBed.Eye, aimedBed.Yaw, 12f, bed: true);
         }
 
