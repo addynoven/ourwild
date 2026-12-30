@@ -94,6 +94,7 @@ Shader "Wildbrush/Ground"
                     float shore = Shore(i.w.xz);
                     c = SwashOver(CausticsOver(c, i.w, shore), i.w, shore);
                 }
+                c = WetOver(c, i.w, smooth);
                 c = lerp(Foreground(c, i.w), RockFront(c, distance(_WorldSpaceCameraPos, i.w)), steep);
 #ifdef WILDBRUSH_PHONE
                 return float4(Lit(c) * i.fog.a + i.fog.rgb, 1);

@@ -42,7 +42,7 @@ Shader "Wildbrush/Model"
                 float3 foot = TransformObjectToWorld(float3(0, 0, 0));
                 float gust = sin(_Now * .9 + foot.x * .21 + foot.z * .17);
                 float shiver = sin(_Now * 2.7 + foot.x * 1.3 + o.w.y * 2. + o.w.z);
-                o.w.xz += float2(.8, .6) * ((gust * .09 + shiver * .03) * a.color.a);
+                o.w.xz += float2(.8, .6) * ((gust * .09 + shiver * .03) * a.color.a * (1. + 1.8 * _Weather2.x));
             }
             o.cs = TransformWorldToHClip(o.w);
             if (_Hand > .5)
@@ -113,6 +113,7 @@ Shader "Wildbrush/Model"
                 if (_RoomCount > .5) room = RoomAt(_Hand < .5 ? i.w : _WorldSpaceCameraPos);
                 L = lerp(L, RoomLight(room, n), room.x);
                 float3 done = c * L;
+                if (_Hand < .5) done = WetOver(done, i.w, n);
                 // In the dark front an edge keeps its light, so shapes stay readable: warm from the low sun,
                 // pale from the moon, which also lies on what looks up at it.
                 // Lamps and fires light the thing's own colour, however dark the hour has made it.

@@ -41,6 +41,21 @@ Shader "Wildbrush/Water"
                 return saturate(sum);
             }
 
+            // Rain on the water: a ring in every cell, each in its own time, two sizes of them.
+            float RainRings(float2 p, float d)
+            {
+                float sum = 0.;
+                for (int k = 0; k < 2; k++)
+                {
+                    float2 g = p * (k == 0 ? 1.3 : .8) + k * 17.3;
+                    float h = Hash21(int2(floor(g)) + int2(k * 31, 7));
+                    float t = frac(_Now * (.7 + .3 * h) + h * 11.);
+                    float2 mid = float2(.3 + .4 * h, .3 + .4 * frac(h * 7.3));
+                    sum += smoothstep(.035, .0, abs(distance(frac(g), mid) - (.04 + .24 * t))) * (1. - t);
+                }
+                return saturate(sum) * smoothstep(50., 12., d);
+            }
+
             V Vert(float4 p : POSITION, float2 grid : TEXCOORD0)
             {
                 V o;
@@ -124,6 +139,7 @@ Shader "Wildbrush/Water"
                 // The slowest machines keep the plain rings; the others get the real ripples.
                 if (_RippleCount > .5 && _Quality < .5) c = lerp(c, float3(.90, .97, .98), Rings(i.w.xz) * .55);
                 if (_Quality > .5) c = RipplesOver(c, i.w);
+                if (_Weather.x > 0.) c = lerp(c, float3(.86, .93, .96), RainRings(i.w.xz, d) * _Weather.x * _RainLook.z);
                 // The near shallows share the sand's foreground shade, so the waterline has no hard edge.
                 if (sea > 0.) c = lerp(c, Foreground(c, i.w), sea * smoothstep(7., 0., Shore(i.w.xz)));
                 float3 done = Fogged(c, i.w);
