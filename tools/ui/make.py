@@ -47,7 +47,7 @@ ROCK = "M3 19c0-5 2.500-9 7-9 4 0 5 3 6 4.500 2.500 0 5 1.500 5 4.500z"
 
 ICONS = {
     # The painting tools.
-    "hills": path("M3 19 9 8l4 7 2.500-4L21 19z"),
+    "hills": path("M2.500 19c2-5.500 4-8.500 7-8.500 2.500 0 3.500 2.500 4.500 4.500 1-1 2-2 3.500-2 2 0 3 3 4 6z"),
     "water": waves(8, 13, 18),
     "tree": path(PINE),
     "flower": ring(12, 8.5, 1.8) + path("M12 6.700c-2-4-5 0-1.700 1.300-4.300.7-1.800 4.700.8 2 0 4.300 4 3 2.500-.2 4 1.600 3.500-3.100-.1-2.300 2.500-3.500-1.500-5-1.500-.8zM12 12v9M12 18c2-3 4-3 5.500-2.700"),
@@ -90,7 +90,7 @@ ICONS = {
     "meadow": ring(7, 8, 2.3) + ring(17, 12, 2.3) + path("M7 10.500V20M17 14.500V20M3 20h18M11 20c0-3-.5-5-2-6M12 20c0-3 .5-5 2-6"),
     "lake": path("M4 13c0-4 4-7 9-6s8 3 7 7-6 5-10 4.500S4 17 4 13z") + path("M8 12c1.500-1 2.500 1 4 0M12 15c1.500-1 2.500 1 4 0"),
     "river": path("M14 3c-6 3-7 5-3 8s2 6-4 10M19 3c-6 3-6 4-2 7.500s1 7-4 10.500"),
-    "mountain": path("M2.500 19 10 5l4 7 2-2.500L21.500 19zM7 10.500l2 1.500 1.500-1.500 2.500 1.500"),
+    "mountain": path("M3 20.500 11 3l4.500 8.500 1.500-2 4.500 11zM8.200 9.200l1.900 1.800 1.200-2 1.800 2.200 1.200-1"),
     "hand": path("M8 20c-3-4-4.500-6.500-3.300-7.500S7 13 8 14V6c0-1.700 2.400-1.700 2.400 0v5-7c0-1.700 2.400-1.700 2.400 0v7-6c0-1.700 2.400-1.700 2.400 0v6.500-4c0-1.600 2.300-1.600 2.300 0V15c0 3-1 4-2 5z"),
     # Around the screen.
     "menu": path("M4 7h16M4 12h11M4 17h16"),
@@ -132,35 +132,51 @@ def smooth(points):
 
 
 def stroke_svg(seed, wide=384, high=96):
-    """A dry gold stroke: a ragged body with a few hairs running on past both ends."""
+    """A dry brush stroke: a ragged body with a bent upper edge, broken bristles of uneven length at both
+    ends and dry gaps in the paint near where the brush leaves. The body fills the middle of the texture,
+    from about 7% to 93% of its width and 16% to 84% of its height, so a word laid on it is covered."""
     r = random.Random(seed)
-    lift = [r.uniform(-4, 4) for _ in range(5)]
-
-    def bend(t):
-        i = min(int(t * 4), 3)
-        f = t * 4 - i
-        return lift[i] * (1 - f) + lift[i + 1] * f
-
-    n = 44
+    n = 60
+    bow = r.uniform(3, 6) * r.choice((-1, 1))
     top, bottom = [], []
     for k in range(n + 1):
         t = k / n
-        x = 22 + t * (wide - 46)
-        # Full in the middle, thinner where the brush lands and leaves.
-        swell = min(1.0, .55 + 2.2 * min(t, 1 - t))
-        top.append((x + r.uniform(-4, 4), high / 2 - 30 * swell + bend(t) + r.uniform(-3, 3)))
-        bottom.append((x + r.uniform(-4, 4), high / 2 + 30 * swell + bend(t) + r.uniform(-3, 3)))
-    body = smooth(top + bottom[::-1]) + "Z"
+        x = 28 + t * (wide - 58)
+        bend = math.sin(t * math.pi) * bow * .5 + math.sin(t * 5 + seed) * 1.6
+        swell = min(1.0, .8 + 1.6 * min(t, 1 - t))
+        top.append((x + r.uniform(-3, 3), high / 2 - 34 * swell + bend + r.uniform(-2.5, 2.5)))
+        bottom.append((x + r.uniform(-3, 3), high / 2 + 33 * swell + bend * .3 + r.uniform(-2.5, 2.5)))
+
+    def end(x, a, b, out):
+        """A torn end between two heights: tongues of paint of many lengths."""
+        points, y = [], a
+        step = 1 if b > a else -1
+        while (b - y) * step > 6:
+            points.append((x + r.uniform(-8, 3) * out, y))
+            y += r.uniform(3, 9) * step
+            points.append((x + r.uniform(2, 24) * out, y))
+            y += r.uniform(2, 6) * step
+        return points
+
+    body = smooth(top + end(wide - 30, top[-1][1], bottom[-1][1], 1) + bottom[::-1] + end(28, bottom[0][1], top[0][1], -1)) + "Z"
     hairs = []
-    for _ in range(15):
-        y = r.uniform(high / 2 - 27, high / 2 + 27)
-        left = r.random() < .5
-        a = r.uniform(2, 20) if left else r.uniform(wide - 90, wide - 50)
-        b = r.uniform(60, 110) if left else r.uniform(wide - 22, wide - 2)
-        hairs.append(f'<path d="M{a:.0f} {y + bend(0 if left else 1):.1f}Q{(a + b) / 2:.0f} {y + r.uniform(-4, 4):.1f} {b:.0f} {y + bend(0 if left else 1) + r.uniform(-3, 3):.1f}" '
-                     f'stroke="#fff" stroke-width="{r.uniform(1.4, 3.6):.1f}" fill="none" stroke-linecap="round"/>')
+    for _ in range(9):
+        left = r.random() < .45
+        y = r.uniform(high / 2 - 28, high / 2 + 28)
+        a = (r.uniform(2, 14) if left else wide - r.uniform(26, 62))
+        b = a + r.uniform(12, 46)
+        hairs.append(f'<path d="M{a:.0f} {y:.1f}q{(b - a) / 2:.0f} {r.uniform(-4, 4):.1f} {min(b, wide - 2) - a:.0f} {r.uniform(-5, 5):.1f}" '
+                     f'stroke="#fff" stroke-width="{r.uniform(1.0, 4.2):.1f}" fill="none" stroke-linecap="round"/>')
+    gaps = []
+    for _ in range(8):
+        right = r.random() < .75
+        x = r.uniform(wide - 62, wide - 24) if right else r.uniform(18, 40)
+        y = r.choice((r.uniform(18, 34), r.uniform(62, 78)))
+        gaps.append(f'<path d="M{x:.0f} {y:.1f}q{r.uniform(8, 16):.0f} {r.uniform(-2, 2):.1f} {r.uniform(18, 42):.0f} {r.uniform(-3, 3):.1f}" '
+                    f'stroke="#000" stroke-width="{r.uniform(1.0, 2.6):.1f}" fill="none" stroke-linecap="round"/>')
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{wide}" height="{high}" viewBox="0 0 {wide} {high}">'
-            f'<path d="{body}" fill="#fff"/>{"".join(hairs)}</svg>')
+            f'<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="{wide}" height="{high}"><rect width="{wide}" height="{high}" fill="#fff"/>{"".join(gaps)}</mask>'
+            f'<g mask="url(#m)"><path d="{body}" fill="#fff"/>{"".join(hairs)}</g></svg>')
 
 
 def hand(points, side_w, side_h, width):
@@ -209,63 +225,20 @@ def fade_svg(wide=8, high=128):
             f'<stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><rect width="{wide}" height="{high}" fill="url(#g)"/></svg>')
 
 
-# ---- the eight Sky pictures: one place, a cabin by water, at four hours and in four seasons ------------
+# ---- the eight Sky pictures: shots of our own game, one camera at four hours and one in four seasons -----
 
-SKIES = {
-    #          sky top    sky low    far trees  near trees ground     water      light      sun (x, y, colour) / moon
-    "dawn":    ("#8f86b8", "#f6cdb4", "#8d7fa6", "#4f4a73", "#565080", "#c9aec2", "#ffd9a0", (52, 62, "#fff0c4")),
-    "day":     ("#6fa6da", "#d8eef8", "#7ea6bd", "#355f63", "#5c8a55", "#8fc0d8", "#ffe0a0", (188, 20, "#fff4c0")),
-    "evening": ("#5d5488", "#f3a878", "#8a6284", "#3d2f55", "#6a4558", "#d98f80", "#ffd27a", (196, 58, "#ffe6a8")),
-    "night":   ("#0e1638", "#31427a", "#223163", "#0d1433", "#1b2754", "#2d3f78", "#ffc766", None),
-    "summer":  ("#79a9d4", "#dcecea", "#6f9a9c", "#24504a", "#4f8a4a", "#86b9c4", "#ffe0a0", (188, 22, "#fff4c0")),
-    "autumn":  ("#8aa0bd", "#efdcc0", "#a88a74", "#6e4330", "#b3782f", "#a9b4b8", "#ffd58a", (188, 26, "#fff0c0")),
-    "winter":  ("#8fa7cf", "#e3ebf7", "#9fb2d2", "#4a5f8a", "#eef2fb", "#b9cbe6", "#ffd58a", (188, 28, "#fbf6e8")),
-    "spring":  ("#86b6e0", "#f0eef2", "#88aeb0", "#3f7362", "#7fae5c", "#9cc8d6", "#ffe0a0", (188, 24, "#fff4c0")),
-}
+SKIES = ("dawn", "day", "evening", "night", "summer", "autumn", "winter", "spring")
 
 
-def pine(x, base, high, colour, snow=None):
-    w = high * .46
-    tiers = "".join(
-        f"M{x:.1f} {base - high + i * high * .24:.1f}l{w * (.5 + i * .25) / 1.1:.1f} {high * .34:.1f}h{-2 * w * (.5 + i * .25) / 1.1:.1f}z"
-        for i in range(3))
-    cap = f'<path d="M{x:.1f} {base - high:.1f}l{w * .42:.1f} {high * .3:.1f}h{-w * .84:.1f}z" fill="{snow}"/>' if snow else ""
-    return f'<path d="{tiers}" fill="{colour}"/><rect x="{x - 1:.1f}" y="{base - high * .14:.1f}" width="2" height="{high * .16:.1f}" fill="{colour}"/>{cap}'
-
-
-def sky_svg(name, wide=256, high=110):
-    top, low, far, near, ground, water, light, sun = SKIES[name]
-    r = random.Random(31)  # one place in every picture
-    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{wide}" height="{high}" viewBox="0 0 256 110">'
-           f'<linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{top}"/><stop offset=".75" stop-color="{low}"/></linearGradient>'
-           f'<rect width="256" height="110" fill="url(#s)"/>']
-    if sun:
-        x, y, c = sun
-        out.append(f'<circle cx="{x}" cy="{y}" r="17" fill="{c}" opacity=".28"/><circle cx="{x}" cy="{y}" r="9" fill="{c}"/>')
-    else:
-        out.append('<circle cx="198" cy="22" r="10" fill="#eef0d8"/><circle cx="203" cy="19" r="9" fill="#1a2551"/>')
-        for _ in range(34):
-            out.append(f'<circle cx="{r.uniform(2, 254):.0f}" cy="{r.uniform(2, 44):.0f}" r="{r.uniform(.4, 1.1):.1f}" fill="#fff" opacity=".8"/>')
-        r = random.Random(31)
-    for x in range(-4, 264, 9):
-        out.append(pine(x + r.uniform(-3, 3), 72 + r.uniform(-3, 3), r.uniform(14, 28), far))
-    out.append(f'<rect y="70" width="256" height="40" fill="{ground}"/>')
-    snow = "#f4f7ff" if name == "winter" else None
-    for x in [6, 20, 34, 50, 66, 184, 200, 214, 228, 244]:
-        out.append(pine(x + r.uniform(-4, 4), 82 + r.uniform(-4, 4), r.uniform(28, 50), near, snow))
-    out.append(f'<path d="M0 98C40 86 92 96 128 92s70-8 128 4v14H0z" fill="{water}"/>')
-    # The cabin, its window lit.
-    roof = "#f4f7ff" if snow else "#3a2740"
-    out.append(f'<path d="M112 86V68h36v18z" fill="#6f4137"/><path d="M106 70 130 52l24 18z" fill="{roof}"/>'
-               f'<rect x="139" y="54" width="5" height="10" fill="#4a3038"/><rect x="118" y="73" width="8" height="8" fill="{light}"/>'
-               f'<rect x="132" y="73" width="9" height="13" fill="#3a2430"/><circle cx="122" cy="77" r="9" fill="{light}" opacity=".22"/>')
-    flecks = {"autumn": ("#d8892f", 40), "spring": ("#f4b8cc", 46), "winter": ("#ffffff", 60), "summer": ("#f2e08a", 24)}
-    if name in flecks:
-        colour, many = flecks[name]
-        for _ in range(many):
-            y = r.uniform(4, 96) if name == "winter" else r.uniform(80, 94)
-            out.append(f'<circle cx="{r.uniform(2, 254):.0f}" cy="{y:.0f}" r="{r.uniform(.7, 1.5):.1f}" fill="{colour}"/>')
-    return "".join(out) + "</svg>"
+def sky_pictures():
+    """Cut small from the shots kept in tools/ui/shots (JPEG, a few kilobytes each)."""
+    from PIL import Image
+    for name in SKIES:
+        im = Image.open(os.path.join(HERE, "shots", name + ".jpg")).convert("RGB")
+        high = round(im.width / 2.35)
+        top = (im.height - high) // 2
+        im.crop((0, top, im.width, top + high)).resize((240, 102), Image.LANCZOS).save(
+            os.path.join(OUT, f"sky-{name}.bytes"), "JPEG", quality=72, optimize=True)
 
 
 def pieces():
@@ -279,8 +252,6 @@ def pieces():
     all_["switchoff"] = switch_svg(False)
     all_["knob"] = knob_svg()
     all_["fade"] = fade_svg()
-    for name in SKIES:
-        all_["sky-" + name] = sky_svg(name)
     return all_
 
 
@@ -292,7 +263,8 @@ def make():
         source = os.path.join(SVG, name + ".svg")
         with open(source, "w") as f:
             f.write(text + "\n")
-        subprocess.run(["rsvg-convert", source, "-o", os.path.join(OUT, name + ".png")], check=True)
+        subprocess.run(["rsvg-convert", source, "-o", os.path.join(OUT, name + ".bytes")], check=True)
+    sky_pictures()
 
 
 # ---- the sheet -----------------------------------------------------------------------------------------
@@ -309,7 +281,7 @@ def sheet(out, dark, bright):
         return tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
 
     def piece(name, w, h, colour=None):
-        im = Image.open(os.path.join(OUT, name + ".png")).convert("RGBA").resize((w, h), Image.LANCZOS)
+        im = Image.open(os.path.join(OUT, name + ".bytes")).convert("RGBA").resize((w, h), Image.LANCZOS)
         if colour is None:
             return im
         flat = Image.new("RGBA", im.size, rgb(colour) + (255,))
@@ -323,6 +295,36 @@ def sheet(out, dark, bright):
         for ch, w in zip(text, widths):
             d.text((x, y), ch, font=font, fill=fill)
             x += w
+
+    def snow(back):
+        """The painting screen's edges on winter snow by day, with the soft dark the game lays under them."""
+        high = 720
+        pic = Image.open(back).convert("RGBA")
+        pic = pic.resize((wide, round(pic.height * wide / pic.width)), Image.LANCZOS)
+        pic = pic.crop((0, pic.height - high, wide, pic.height))
+        shade = piece("fade", wide, 250, NIGHT)
+        pic.alpha_composite(shade, (0, high - 250))
+        pic.alpha_composite(piece("fade", wide, 170, NIGHT).transpose(Image.FLIP_TOP_BOTTOM), (0, 0))
+        d = ImageDraw.Draw(pic)
+
+        def put(name, x, y, side, colour):
+            pic.alpha_composite(piece(name, side, side, NIGHT), (x + 1, y + 2))
+            pic.alpha_composite(piece(name, side, side, colour), (x, y))
+
+        for i, icon in enumerate(("menu", "undo", "sky", "map")):
+            put(icon, (40, 130, wide - 186, wide - 96)[i], 34, 48, CREAM)
+        for i, icon in enumerate("hills water tree flower stones cabin erase more".split()):
+            x = 60 + i * 110
+            put(icon, x, high - 118, 52, GOLD if icon == "tree" else CREAM)
+            if icon == "tree":
+                put("ring", x - 14, high - 132, 80, GOLD)
+            word = {"tree": "trees", "flower": "flowers", "stones": "rocks"}.get(icon, icon)
+            for dx, dy, c in ((1, 1, NIGHT), (0, 0, GOLD if icon == "tree" else CREAM)):
+                spaced(d, x + 26 + dx, high - 46 + dy, word.upper(), head, rgb(c), 1.2, True)
+        pic.alpha_composite(piece("stroke0", 300, 82, GOLD), (wide - 340, high - 118))
+        d.text((wide - 190, high - 77), "Step inside", font=big, fill=rgb(NIGHT), anchor="mm")
+        d.text((wide // 2, 40), "On winter snow", font=serif, fill=rgb(CREAM), anchor="mm")
+        return pic
 
     def panel(back, title):
         high = 1290
@@ -351,12 +353,13 @@ def sheet(out, dark, bright):
                 put(icon, x + 16, y + 6, 46, 46, GOLD if chosen else CREAM)
                 if chosen:
                     put("ring", x + 3, y - 7, 72, 72, GOLD)
-                spaced(d, x + 39, y + 66, icon.upper(), small, rgb(GOLD if chosen else CREAM), 1.2, True)
+                word = {"barerock": "bare rock", "onetree": "one tree", "seastack": "sea stack", "soundon": "sound on", "soundoff": "sound off", "tree": "trees", "flower": "flowers", "stones": "rocks"}.get(icon, icon)
+                spaced(d, x + 39, y + 66, word.upper(), small, rgb(GOLD if chosen else CREAM), 1.2, True)
             y += 104
         # Strokes under chosen words; a list; the field; the switch; the size line.
         for i, word in enumerate(("Step inside", "Continue", "Evening")):
             x = 40 + i * 260
-            put(f"stroke{i}", x, y, 230, 62, GOLD)
+            put(f"stroke{i}", x, y - 4, 240, 70, GOLD)
             d.text((x + 115, y + 31), word, font=serif, fill=rgb(NIGHT), anchor="mm")
         d.text((860, y + 31), "New world", font=serif, fill=rgb(CREAM), anchor="lm")
         spaced(d, 1060, y + 6, "WORLD NAME", small, rgb(CREAM))
@@ -378,11 +381,11 @@ def sheet(out, dark, bright):
             chosen = name in ("evening", "summer")
             if chosen:
                 d.rectangle((x - 5, yy - 5, x + 344, yy + 150), outline=rgb(GOLD), width=2)
-                put(f"stroke{i % 3}", x + 105, yy + 150, 130, 38, GOLD)
+                put(f"stroke{i % 3}", x + 72, yy + 146, 196, 50, GOLD)
             d.text((x + 170, yy + 169), name.title(), font=head if False else serif, fill=rgb(NIGHT if chosen else CREAM), anchor="mm")
         return pic
 
-    a, b = panel(dark, "On a dark picture"), panel(bright, "On a bright picture")
+    a, b = panel(dark, "On a dark picture"), snow(bright)
     both = Image.new("RGBA", (wide, a.height + b.height + 8), rgb(NIGHT) + (255,))
     both.paste(a, (0, 0))
     both.paste(b, (0, a.height + 8))
