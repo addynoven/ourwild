@@ -132,6 +132,43 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void LampsCarryThePictureFromDuskOn()
+        {
+            var look = new Look();
+            Assert.That(Look.Dusk(At(12f)), Is.EqualTo(0f));
+            Assert.That(Look.Dusk(At(18.6f)), Is.EqualTo(1f).Within(.001f), "the rooms were pictured at 18:36");
+            Assert.That(Look.Dusk(At(23f)), Is.EqualTo(1f).Within(.001f));
+            // Two to three times the .8 of before, reaching 6 m.
+            Assert.That(look.Get("lamps.lamp"), Is.InRange(1.6f, 2.4f));
+            Assert.That(look.Get("lamps.day"), Is.LessThan(look.Get("lamps.lamp") * .5f));
+            Assert.That(look.Get("lamps.reach"), Is.GreaterThanOrEqualTo(6f));
+            // A lit room: warm brown and honey, brighter than the day's light in it; corners darker, not black.
+            Assert.That(look.Get("room.warm", 0), Is.GreaterThan(look.Get("room.warm", 1)));
+            Assert.That(look.Get("room.warm", 1), Is.GreaterThan(look.Get("room.warm", 2) + .2f));
+            Assert.That(look.Get("room.warm", 0), Is.GreaterThan(look.Get("room.day", 0)));
+            Assert.That(look.Get("room.corners"), Is.InRange(.2f, .7f));
+        }
+
+        [Test]
+        public void ARoomIsTheBoxOverTheFloorsUnderARoof()
+        {
+            Wildbrush.Adventure.Play.Plan plan = Wildbrush.Adventure.Play.Plan.Read(
+                "{\"floors\":[{\"name\":\"room\",\"x0\":-2,\"x1\":2,\"z0\":-1,\"z1\":1,\"y\":0.4}," +
+                "{\"name\":\"nook\",\"x0\":2,\"x1\":3,\"z0\":0,\"z1\":1,\"y\":0.4}," +
+                "{\"name\":\"deck_front\",\"x0\":-2,\"x1\":2,\"z0\":1,\"z1\":4,\"y\":0.3}]}");
+            Assert.That(Wildbrush.Adventure.Play.Lamps.Box(plan, out UnityEngine.Vector3 centre, out UnityEngine.Vector3 size), Is.True);
+            Assert.That(size.x, Is.EqualTo(5f).Within(.001f));
+            Assert.That(size.y, Is.EqualTo(2.6f).Within(.001f));
+            Assert.That(size.z, Is.EqualTo(2f).Within(.001f), "the deck lies in the open");
+            Assert.That(centre.x, Is.EqualTo(.5f).Within(.001f));
+            Assert.That(centre.y, Is.EqualTo(1.7f).Within(.001f));
+            Assert.That(centre.z, Is.EqualTo(0f).Within(.001f));
+            Assert.That(Wildbrush.Adventure.Play.Lamps.Box(null, out centre, out size), Is.False);
+            Wildbrush.Adventure.Play.Plan open = Wildbrush.Adventure.Play.Plan.Read("{\"floors\":[{\"name\":\"pier\",\"x0\":0,\"x1\":2,\"z0\":0,\"z1\":8,\"y\":0.2}]}");
+            Assert.That(Wildbrush.Adventure.Play.Lamps.Box(open, out centre, out size), Is.False, "a pier is no room");
+        }
+
+        [Test]
         public void ALampFadesOutAndNeverPops()
         {
             Assert.That(Look.Fade(0f), Is.EqualTo(1f));

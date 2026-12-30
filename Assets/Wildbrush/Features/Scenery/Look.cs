@@ -51,7 +51,14 @@ namespace Wildbrush.Scenery
             Set("fire.fog", .5f);         // its glow in the fog
             Set("fire.reach", 8f);        // metres a fire lights at least
             Set("lamps.fire", 1.7f);      // strength of fires and of lamps
-            Set("lamps.lamp", .8f);
+            Set("lamps.lamp", 2f);         // a lamp from dusk on, and by day
+            Set("lamps.day", .45f);
+            Set("lamps.reach", 6f);        // metres a lamp lights at least, with a soft falloff
+            Set("room.day", .80f, .84f, .90f);    // a room's light: by day from its windows
+            Set("room.warm", 1.25f, .98f, .66f);  // with lamps or stove on: brown and honey
+            Set("room.corners", .45f);    // how much darker where two faces meet
+            Set("room.glass", .75f);       // a lit room's glass glowing from outside, by dusk and night
+            Set("room.glassDay", .25f);
             Set("water.calm", .7f);       // lakes: smaller, weaker pale patches
             Set("water.mirror", .35f);    // more of sky and far trees on them
             Set("water.edge", .6f);       // a dark edge under the bank
@@ -122,6 +129,9 @@ namespace Wildbrush.Scenery
             into[now] = t;
             into[before] += 1f - t;
         }
+
+        /// <summary>0 by day, 1 from dusk through the night: when lamps carry the picture.</summary>
+        public static float Dusk(float[] shares) => Math.Min(shares[Evening] + shares[Night], 1f);
 
         /// <summary>How strong a lamp still is that far outside its reach: fading out over the last metres, never popping.</summary>
         public static float Fade(float far, float gone = 60f, float over = 14f)

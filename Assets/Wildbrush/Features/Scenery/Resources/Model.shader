@@ -107,16 +107,25 @@ Shader "Wildbrush/Model"
                 L += float3(1., .60, .36) * rim * .55 * (1. - .7 * _Night) * (_Kind > .5 && _Kind < 1.5 ? .4 : 1.);
                 // Soft shade where crowns and roofs are overhead.
                 L *= 1. - .35 * ShadeAt(i.w.xz).r * smoothstep(2.5, 0., i.w.y);
+                // In a room: the daylight of its windows and the warm fill of its lamps, not the forest's light.
+                // The player's own hands are lit by the room the eye is in.
+                float4 room = 0;
+                if (_RoomCount > .5) room = RoomAt(_Hand < .5 ? i.w : _WorldSpaceCameraPos);
+                L = lerp(L, RoomLight(room, n), room.x);
                 float3 done = c * L;
                 // In the dark front an edge keeps its light, so shapes stay readable: warm from the low sun,
                 // pale from the moon, which also lies on what looks up at it.
-                if (_Hand < .5) done = Foreground(done, i.w) + c * (rim * 2. * _LookRim.rgb + (rim * 2. + saturate(n.y) * .6) * _LookMoon.rgb);
-                else done = done * float3(.72, .80, .95) + c * SpotGlow(i.w, n);
-                done = _Hand < .5 ? Fogged(done, i.w) : Lit(done);
+                // Lamps and fires light the thing's own colour, however dark the hour has made it.
+                if (_Hand < .5) done = Fronted(done, i.w) + Firelight(c, i.w, n) + c * (rim * 2. * _LookRim.rgb + (rim * 2. + saturate(n.y) * .6) * _LookMoon.rgb) * (1. - room.x);
+                else done = done * lerp(float3(.72, .80, .95), float3(1, 1, 1), room.x) + c * SpotGlow(i.w, n);
+                done = _Hand < .5 ? Fogged(done, i.w) : lerp(Lit(done), done, room.x);
                 if (_Kind > 2.5)
                 {
                     // Glass: from outside in the evening and at night the lamps of the room glow through it.
-                    float warm = saturate(_WindowWarm * exp(-distance(_WorldSpaceCameraPos, i.w) * .012));
+                    // The glass of a room that Play.Lamps knows glows by that room's lamps; any other by the hour alone.
+                    // From inside a room every pane is clear.
+                    float lit = lerp(_WindowWarm, _RoomGlow * room.y, room.w) * (1. - (_RoomCount > .5 ? RoomAt(_WorldSpaceCameraPos).x : 0.));
+                    float warm = saturate(lit * exp(-distance(_WorldSpaceCameraPos, i.w) * .012));
                     return float4(lerp(lerp(done, Air(reflect(-view, n)), .5), float3(1., .70, .36), warm), saturate(.22 + .5 * rim + .3 * warm));
                 }
                 return float4(done, 1);
