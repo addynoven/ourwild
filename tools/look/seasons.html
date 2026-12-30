@@ -206,7 +206,7 @@ vec4 project(vec3 w) {
     for (const [x, z, high, wide, own] of list) {
       const d = [eye[0] - x, eye[2] - z], l = Math.hypot(...d), r = [-d[1] / l, d[0] / l];
       for (const [sx, sy] of [[-1, 0], [-1, 1], [1, 1], [1, 0]])
-        data.push(x + r[0] * sx * wide / 2, sy * high, z + r[1] * sx * wide / 2, x, 0, z, sx > 0 ? 0 : 1, sy, own);
+        data.push(x + r[0] * sx * wide / 2, sy * high * (kind === 0 && season === 2 ? .4 : 1), z + r[1] * sx * wide / 2, x, 0, z, sx > 0 ? 0 : 1, sy, own);
     }
     ctx.shared.uPicture = ctx.shared['_' + picture];
     const tree = kind === -1 ? `

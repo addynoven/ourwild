@@ -133,7 +133,7 @@ float SeasonSnowCover(float3 w, float up, float winter)
 {
     if (winter <= 0.) return 0.;
     float ragged = (fb(w.xz * 1.1 + 5.) - .5) * .42 + (ns(w.xz * 6.) - .5) * .12;
-    return winter * smoothstep(.52, .80, up + ragged) * smoothstep(-.74, -.56, w.y + ragged * .25);
+    return winter * smoothstep(.45, .70, up + ragged) * smoothstep(-.74, -.56, w.y + ragged * .25);
 }
 
 // Snow laid over any solid thing. up: the y of its face's way out.
@@ -150,9 +150,9 @@ float3 SeasonSnowGround(float3 c, float3 w, float3 n, float up, float woods, flo
     float cover = SeasonSnowCover(w, up, winter);
     if (cover <= 0.) return c;
     float3 snow = SeasonSnowColour(w, n) * lerp(float3(1., 1., 1.), float3(.52, .62, .92), woods);
-    // Straw and stones look through where it lies thin.
-    float thin = smoothstep(.70, .86, ns(w.xz * 2.7 + 9.)) * .35;
-    return lerp(c, snow, cover * (1. - thin * (1. - woods)));
+    // Small hollows: a very faint blue in the snow's own colour.
+    float hollow = smoothstep(.70, .86, ns(w.xz * 2.7 + 9.)) * (1. - woods);
+    return lerp(c, snow * lerp(float3(1., 1., 1.), float3(.95, .97, 1.), hollow), cover);
 }
 
 // The colour a leaf turns to. own: 0 to 1, one number a tree or bush; light: the summer leaf's brightness. The
@@ -271,9 +271,9 @@ float4 SeasonPlant(float3 c, float a, float2 uv, float kind, float own, float3 w
         float3 cold = float3(.55, .41, .30) * (.20 + light * 1.2);
         if (kind < .5)
         {
-            // Only a few straw tufts stand out of the snow.
-            cold = lerp(float3(.66, .70, .82), float3(.54, .49, .44), smoothstep(.10, .55, uv.y));
-            a *= 1. - s.y * step(.018, own);
+            // Only a few thin straw tips stand out of the snow (Plant.shader sinks the tuft), pale at the foot.
+            cold = lerp(SeasonSnowColour(w, float3(0., 1., 0.)), float3(.54, .49, .44), smoothstep(.15, .85, uv.y));
+            a *= 1. - s.y * max(step(.008, own), step(ns(float2(uv.x * 26., own * 977.)), .58));
         }
         else
         {
