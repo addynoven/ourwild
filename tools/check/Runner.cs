@@ -37,18 +37,47 @@ internal static class Runner
             { FrameworkPackageSettings.SynchronousEvents, true },
         };
         runner.Load(Assembly.LoadFrom(tests), settings);
-        ITestResult result = runner.Run(TestListener.NULL, args.Length > 3
-            ? TestFilter.FromXml($"<filter><method>{args[3]}</method></filter>")
-            : TestFilter.Empty);
-        Count(result, report);
+        Count(runner.Run(TestListener.NULL, Filter(runner.LoadedTest, args[3], args[4])), report);
 
         report.WriteLine($"check: {passed} tests passed, {failed} failed, {skipped} skipped, " +
                           $"{needUnity} need Unity, {outside} frozen checks left to Unity");
         return failed > 0 || passed == 0 ? 1 : 0;
     }
 
+    /// <summary>Test methods or whole test classes by name ("A,B"), or one part of all classes ("0/2").</summary>
+    private static TestFilter Filter(ITest all, string only, string part)
+    {
+        var wanted = new System.Text.StringBuilder("<filter><or>");
+        if (only != "")
+        {
+            foreach (string name in only.Split(','))
+                wanted.Append($"<method>{name}</method><class>Wildbrush.Tests.{name}</class>");
+        }
+        else
+        {
+            var classes = new System.Collections.Generic.SortedSet<string>(StringComparer.Ordinal);
+            Classes(all, classes);
+            int mine = int.Parse(part.Split('/')[0]), parts = int.Parse(part.Split('/')[1]), at = 0;
+            foreach (string name in classes)
+                if (at++ % parts == mine) wanted.Append($"<class>{name}</class>");
+        }
+        return TestFilter.FromXml(wanted.Append("</or></filter>").ToString());
+    }
+
+    private static void Classes(ITest test, System.Collections.Generic.ISet<string> into)
+    {
+        if (!test.IsSuite)
+        {
+            into.Add(test.ClassName);
+            return;
+        }
+        foreach (ITest child in test.Tests) Classes(child, into);
+    }
+
     private static void Count(ITestResult result, TextWriter report)
     {
+        // Nothing chosen leaves an empty suite that says "passed": it is no test.
+        if (result.Test.IsSuite && !result.HasChildren && result.ResultState.Status != TestStatus.Failed) return;
         if (result.HasChildren)
         {
             foreach (ITestResult child in result.Children) Count(child, report);

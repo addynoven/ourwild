@@ -22,7 +22,7 @@ DOTNET = SDK + "/dotnet"
 
 web = "--web" in sys.argv
 tests = "--no-tests" not in sys.argv and not web
-# --only Name runs the tests with this method name, also ones marked [Explicit].
+# --only Name[,Name] runs the tests with these method or class names; a method also when marked [Explicit].
 only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
 started = time.time()
 
@@ -137,17 +137,28 @@ def run_tests(done, refs, nunit, work):
     mono = DATA + "/MonoBleedingEdge"
     profile = mono + "/lib/mono/unityjit-linux"
     env = dict(os.environ, MONO_PATH=profile + ":" + profile + "/Facades", MONO_GC_PARAMS="nursery-size=16m")
-    report = os.path.join(work, "report.txt")
-    command = [mono + "/bin/mono", runner, done["Wildbrush.Tests"], DATA + "/Managed/UnityEngine", report] + ([only] if only else [])
-    # cwd is the repo root: the tests read and write paths like Assets/... and server/test/worlds.
-    ran = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True)
-    # Unity's Mono prints its own complaints about engine calls; only the report is worth showing.
-    if os.path.exists(report):
-        with open(report) as file:
-            print(file.read().strip())
-    else:
-        print(ran.stdout + ran.stderr)
-    return ran.returncode
+    # All tests: two halves at the same time, each class in exactly one of them.
+    parts = 1 if only else 2
+
+    def run(part):
+        report = os.path.join(work, f"report{part}.txt")
+        command = [mono + "/bin/mono", runner, done["Wildbrush.Tests"], DATA + "/Managed/UnityEngine", report,
+                   only or "", f"{part}/{parts}"]
+        # cwd is the repo root: the tests read and write paths like Assets/... and server/test/worlds.
+        ran = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True)
+        # Unity's Mono prints its own complaints about engine calls; only the report is worth showing.
+        if os.path.exists(report):
+            with open(report) as file:
+                return ran.returncode, file.read().strip()
+        return ran.returncode or 1, ran.stdout + ran.stderr
+
+    with ThreadPoolExecutor(parts) as pool:
+        for code, words in pool.map(run, range(parts)):
+            print(words)
+            result.returncode |= code
+    if only and result.returncode:
+        print(f"check: no test passed or one failed for --only {only}: full method or class names, please")
+    return result.returncode
 
 
 def turn():

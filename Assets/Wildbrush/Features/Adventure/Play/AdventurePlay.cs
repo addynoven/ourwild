@@ -37,6 +37,8 @@ namespace Wildbrush.Adventure.Play
         public Transform Root { get; private set; }
         /// <summary>Still things drawn in one go, for all parts. A part that takes things away has an Instances of its own.</summary>
         public Instances Props { get; } = new Instances();
+        /// <summary>The four real lights all parts share.</summary>
+        public Lamps Lamps { get; private set; }
         /// <summary>For anything random that need not be the same twice.</summary>
         public System.Random Random { get; } = new System.Random();
         public float Hour => World.Hour;
@@ -92,6 +94,15 @@ namespace Wildbrush.Adventure.Play
         /// <summary>A soft line in the middle of the screen.</summary>
         public void Say(string words, float seconds = 2.5f) => Studio.Tell(words, seconds);
 
+        /// <summary>Open one of <see cref="Pages"/>. <paramref name="about"/>: a <see cref="Station"/> for "craft", an id for others.</summary>
+        public bool Open(string page, object about = null)
+        {
+            if (!Pages.All.TryGetValue(page, out (Key key, Pages.Maker make) one)) return false;
+            Studio.Show(() => one.make(this, about), one.key);
+            Tell("opened", page);
+            return true;
+        }
+
         /// <summary>
         /// Into the bag, or what does not fit into the store when at home. Says how many were taken and tells
         /// everyone "gained".
@@ -139,6 +150,7 @@ namespace Wildbrush.Adventure.Play
             Studio = studio;
             Current = this;
             Root = new GameObject("Adventure").transform;
+            Lamps = new Lamps(Root);
             foreach (Part part in parts)
             {
                 if (World.Blocks.TryGetValue("part." + part.Name, out byte[] block))
@@ -155,6 +167,7 @@ namespace Wildbrush.Adventure.Play
             State.Played += step;
             foreach (Part part in parts) Safe(part, () => part.Tick(step), "Tick");
             Props.Draw(Camera);
+            Lamps.Tick(Camera.transform.position);
             // What happens while telling is heard in the next frame.
             if (waiting.Count > 0)
             {
@@ -165,6 +178,13 @@ namespace Wildbrush.Adventure.Play
             }
             offered = false;
             offer = new Offer { Far = float.PositiveInfinity };
+            if (keys != null)
+                foreach (KeyValuePair<string, (Key key, Pages.Maker make)> page in Pages.All)
+                    if (page.Value.key != Key.None && keys[page.Value.key].wasPressedThisFrame)
+                    {
+                        Open(page.Key);
+                        return;
+                    }
             if (Get<IHands>()?.Busy ?? false) return;
             foreach (Part part in parts)
                 Safe(part, () =>

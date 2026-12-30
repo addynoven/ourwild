@@ -62,7 +62,7 @@ namespace Wildbrush.Adventure.Play
         public static readonly HashSet<string> Without = new HashSet<string>(StringComparer.Ordinal);
 
         /// <param name="order">Lower begins and ticks first. Hands 10, cabin 20, caves 25, plants 30, animals 40,
-        /// deeds like fishing 50, days 60, story 70, sounds 80, screens 90.</param>
+        /// places 26, deeds like fishing 50, days 60, story 70, sounds 80, screens 90.</param>
         public static void Add(string name, int order, Func<Part> make) => all[(order, name)] = make;
 
         internal static List<Part> Make()

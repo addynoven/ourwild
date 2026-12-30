@@ -1,11 +1,12 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Wildbrush.Adventure.Play
 {
     // What parts may ask of each other: AdventurePlay.Get<ICabin>(). Null while that part is left out, so
-    // always ask with "?.". Need more? Add a method here with a body ("default interface" is not used: tell the
-    // coordinator), never reach into another part's class.
+    // always ask with "?.". Need something else? Tell and hear it (AdventurePlay.Tell), or write to the
+    // coordinator; never reach into another part's class.
 
     /// <summary>The player's own hands (order 10).</summary>
     public interface IHands
@@ -33,13 +34,23 @@ namespace Wildbrush.Adventure.Play
         /// <summary>From the metres of its plan to the world.</summary>
         Vector3 Out(Vector3 local);
         bool Inside { get; }
-        /// <summary>0 while the room is not there, else its step 1 to 3. Rooms: main, kitchen, workshop,
-        /// greenhouse, bedroom, reading, deck.</summary>
+        /// <summary>0 while the room is not there, else its step 1 to 3. Rooms: kitchen, workshop, greenhouse,
+        /// reading, bedroom, pier; "main" is always 1. It is State.Built that says so ("kitchen_2").</summary>
         int Step(string room);
-        /// <summary>Where one stands to work: false while it is not there yet.</summary>
-        bool Station(Station station, out Vector3 at);
-        /// <summary>A named spot of a room's plan ("bed_1", "bench"), in the world.</summary>
-        bool Spot(string room, string name, out Vector3 at, out float yaw);
+        /// <summary>Everything one can work at that is there now, in world points (docs/adventure-parts.md, section 1).</summary>
+        IReadOnlyList<StationAt> Stations { get; }
+    }
+
+    /// <summary>A place to work, in the world: stand at At, look along Yaw.</summary>
+    public struct StationAt
+    {
+        /// <summary>cook, craft, plant, read, sleep, store, fish.</summary>
+        public string Kind;
+        public string Room, Name;
+        public Vector3 At;
+        public float Yaw;
+        /// <summary>Greenhouse beds: where the plants stand.</summary>
+        public Vector3[] Pots;
     }
 
     /// <summary>Caves (order 25).</summary>
@@ -67,12 +78,5 @@ namespace Wildbrush.Adventure.Play
         bool BearNear(out Vector3 at);
         /// <summary>Everything that hears it runs, or looks up.</summary>
         void Noise(Vector3 at, float loudness);
-    }
-
-    /// <summary>Pages of the adventure by name: "bag", "craft", "store", "build", "book", "letter" (order 90).</summary>
-    public interface IScreens
-    {
-        /// <summary><paramref name="about"/>: a Station for craft, an item or entry id for others.</summary>
-        void Open(string page, object about = null);
     }
 }

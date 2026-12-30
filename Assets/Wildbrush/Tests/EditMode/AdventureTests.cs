@@ -1,6 +1,8 @@
 using System.IO;
 using NUnit.Framework;
+using UnityEngine;
 using Wildbrush.Adventure;
+using Wildbrush.Adventure.Play;
 using Wildbrush.World;
 
 namespace Wildbrush.Tests
@@ -70,6 +72,53 @@ namespace Wildbrush.Tests
                 CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, back.Blocks["part.later"]);
             }
             finally { File.Delete(path); }
+        }
+
+        [Test]
+        public void APlanIsAHouseOneCanWalkInAnyWayItIsTurned()
+        {
+            Plan plan = Plan.Read("{\"floors\":[{\"name\":\"room\",\"x0\":-2,\"x1\":2,\"z0\":-1,\"z1\":1,\"y\":0.4}]," +
+                "\"walls\":[{\"name\":\"w\",\"x0\":-2,\"x1\":2,\"z0\":1,\"z1\":1.2,\"y0\":0,\"y1\":2.5}]," +
+                "\"plugs\":[{\"name\":\"plug\",\"x0\":1.9,\"x1\":2.1,\"z0\":-1,\"z1\":1,\"y0\":0,\"y1\":2.5}]," +
+                "\"furniture\":[{\"name\":\"bench\",\"x0\":-2,\"x1\":-1.5,\"z0\":-1,\"z1\":0,\"y0\":0.4,\"y1\":1.3,\"step\":2}]," +
+                "\"stations\":[{\"name\":\"bed_1\",\"kind\":\"plant\",\"x\":1,\"y\":0.4,\"z\":0,\"yaw\":90,\"step\":1,\"pots\":[[1,0.9,0.5]]}]}");
+            foreach (float yaw in new[] { 0f, 90f, 217f })
+            {
+                var house = new PlanBuilding(new Vector3(100f, 5f, -30f), yaw);
+                house.Set("room", plan, 1);
+                Vector3 middle = house.Out(new Vector3(0f, .4f, 0f));
+                Assert.IsTrue(house.Indoors(middle));
+                Assert.AreEqual(5.4f, house.Support(middle.x, middle.z, middle.y), 1e-3f);
+                Assert.IsFalse(house.Blocked(middle, .3f, false));
+                Assert.IsTrue(house.Blocked(house.Out(new Vector3(0f, .4f, .9f)), .3f, false));
+                Vector3 door = house.Out(new Vector3(1.8f, .4f, 0f)), bench = house.Out(new Vector3(-1.7f, .4f, -.5f));
+                Assert.IsTrue(house.Blocked(door, .3f, false));
+                house.Gone.Add("plug");
+                Assert.IsFalse(house.Blocked(door, .3f, false));
+                Assert.IsFalse(house.Blocked(bench, .3f, false));
+                var beds = new System.Collections.Generic.List<(string room, PlanPlace place)>(house.Each(p => p.Stations));
+                Assert.AreEqual(1, beds.Count);
+                Assert.AreEqual(0f, (beds[0].place.Pots[0] - house.Out(new Vector3(1f, .9f, .5f))).magnitude, 1e-4f);
+                house.Set("room", plan, 2);
+                Assert.IsTrue(house.Blocked(bench, .3f, false));
+                Assert.IsEmpty(new System.Collections.Generic.List<(string, PlanPlace)>(house.Each(p => p.Stations)));
+            }
+        }
+
+        [Test]
+        public void EveryIdOfTheListIsKnownAndNamed()
+        {
+            Assert.AreEqual("ItemMushBolete", Items.Of("mush_bolete").Model);
+            Assert.AreEqual("IconMushBolete", Items.Of("mush_bolete").Icon);
+            Assert.AreEqual("FishPike", Items.Of("fish_pike").Model);
+            Assert.AreEqual("FishingRod", Items.Of("rod").Model);
+            string table = File.ReadAllText("docs/adventure-parts.md");
+            table = table.Substring(table.IndexOf("## 4. Items"));
+            foreach (ItemInfo item in Items.All)
+            {
+                StringAssert.Contains("`" + item.Id + "`", table);
+                Assert.IsNotEmpty(item.Name);
+            }
         }
 
         [Test]
