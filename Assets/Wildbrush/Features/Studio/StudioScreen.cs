@@ -636,7 +636,8 @@ namespace Wildbrush.Studio
         public void PressE()
         {
             if (Walker == null) return;
-            if (Adventure != null && Walker.Rowing == 0 && Adventure.Press()) return;
+            // In bed E sleeps, as the line says, whatever else is within reach.
+            if (Adventure != null && Walker.Rowing == 0 && !Walker.Abed && Adventure.Press()) return;
             if (Walker.Rowing > 0)
             {
                 if (!Walker.Disembark()) Say("row to the shore or the pier to get out", 2.5f);
