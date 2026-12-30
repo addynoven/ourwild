@@ -19,8 +19,8 @@ def shade(c, k):
     return tuple(min(1.0, v * k) for v in c)
 
 
-SKIN = rgb(0.60, 0.42, 0.29)
-NAIL = rgb(0.68, 0.50, 0.40)
+SKIN = rgb(0.57, 0.43, 0.30)
+NAIL = rgb(0.64, 0.50, 0.39)
 KNIT = rgb(0.64, 0.55, 0.40)
 JACKET = rgb(0.17, 0.27, 0.28)
 LINING = rgb(0.09, 0.13, 0.16)
@@ -315,7 +315,7 @@ def build_arms(rig):
             col = tuple(v * tone for v in SKIN)
             if n.dot(-b) > 0.5 and (c - rig.head(f"hand_{s}")).dot(f) > 0:
                 col = shade(col, 1.10)
-            return (col[0] * (1 + 0.02 * warm), col[1] * (1 - 0.09 * warm), col[2] * (1 - 0.08 * warm))
+            return (col[0] * (1 - 0.03 * warm), col[1] * (1 - 0.08 * warm), col[2] * (1 - 0.07 * warm))
 
         paint(skin, skin_colour)
         whole.add(skin)

@@ -20,7 +20,7 @@ def hand(at, f, b, shape="relax", pole=(0.75, -0.65, -0.15), tool=False):
     return {"at": at, "f": f, "b": b, "shape": shape, "pole": pole, "tool": 1.0 if tool else 0.0}
 
 
-REST = hand((0.215, -0.265, 0.385), (-0.22, 0.05, 1.0), (0.80, 0.58, 0.10))
+REST = hand((0.27, -0.45, 0.25), (-0.10, -0.25, 1.0), (1.0, 0.25, 0.0), "loose")
 
 
 def pose(r=REST, l=REST, **body):
@@ -93,12 +93,12 @@ def wave(t, length, cycles=1, shift=0.0):
 def idle(t, n):
     b, late = wave(t, n), wave(t, n, shift=-0.12)
     drift = wave(t, n, 2, 0.2)
-    return pose(move(REST, (0.002 * drift, 0.006 * late, 0.002 * b)),
+    return pose(move(REST, (0.002 * drift, 0.008 * late, 0.002 * b)),
                 move(REST, (-0.002 * drift, 0.005 * wave(t, n, shift=-0.2), 0)),
                 drop=0.002 * (1 - b), lean=0.006 * b, eyez=0.0025 * b, sway=0.004 * wave(t, n, shift=0.25))
 
 
-def gait(t, n, stride, lift, swing, bob, base, lean, tilt):
+def gait(t, n, stride, lift, swing, rise, bob, base, lean, tilt):
     phase = t / n
     a = math.sin(2 * math.pi * phase)
     lag = math.sin(2 * math.pi * (phase - 0.08))
@@ -115,7 +115,7 @@ def gait(t, n, stride, lift, swing, bob, base, lean, tilt):
     hands = []
     for sign in (1, -1):
         v = -lag * sign  # the arm goes opposite to its leg
-        hands.append(move(base, (-0.012 * v, 0.028 * abs(v) * swing / 0.07 - 0.012, swing * v),
+        hands.append(move(base, (-0.012 * v, rise * v, swing * v),
                           f=(-0.15, tilt + 0.25 * v * swing / 0.07, 1.0)))
     up = -math.cos(4 * math.pi * phase)
     return pose(*hands, drop=0.018 + bob * (1 - up) * 0.5, sway=0.018 * a, lean=lean, twist=0.05 * a,
@@ -123,12 +123,12 @@ def gait(t, n, stride, lift, swing, bob, base, lean, tilt):
 
 
 def walk(t, n):
-    return gait(t, n, 0.56, 0.085, 0.065, 0.030, hand((0.30, -0.47, 0.22), (0, 0, 1), (1.0, 0.25, 0.0)), 0.035, -0.45)
+    return gait(t, n, 0.56, 0.085, 0.10, 0.09, 0.030, hand((0.27, -0.36, 0.31), (0, 0, 1), (1.0, 0.25, 0.0), "loose"), 0.035, -0.10)
 
 
 def run(t, n):
-    base = hand((0.25, -0.27, 0.32), (0, 0, 1), (0.9, 0.35, 0.1), "fist")
-    return gait(t, n, 0.80, 0.20, 0.13, 0.055, base, 0.17, 0.40)
+    base = hand((0.25, -0.29, 0.34), (0, 0, 1), (0.9, 0.35, 0.1), "fist")
+    return gait(t, n, 0.80, 0.20, 0.13, 0.07, 0.055, base, 0.17, 0.40)
 
 
 def keyed(keys, loop=False):
@@ -150,7 +150,7 @@ def crouch():
 
 def pick_up():
     open_down = hand((0.09, -0.40, 0.36), (-0.15, -0.70, 0.70), (0.30, 0.75, 0.60), "open")
-    there = hand((0.06, -0.50, 0.34), (-0.15, -0.85, 0.50), (0.30, 0.55, 0.78), "open")
+    there = hand((0.06, -0.50, 0.36), (-0.30, -0.22, 0.93), (0.30, 0.55, 0.78), "open")
     got = dict(there, shape="bite")
     closed = dict(there, shape="fist")
     bring = hand((0.11, -0.19, 0.36), (-0.45, 0.30, 0.84), (0.75, -0.55, 0.20), "fist")
@@ -164,9 +164,9 @@ def pick_up():
 
 
 # rod: the right hand holds the handle, the left turns the crank of the reel under it
-ROD = hand((0.13, -0.215, 0.40), (-0.22, 0.62, 0.76), (0.95, 0.10, 0.20), "rod", tool=True)
+ROD = hand((0.09, -0.145, 0.42), (-0.22, 0.62, 0.76), (0.95, 0.10, 0.20), "rod", tool=True)
 REEL = (0.085, -0.285, 0.43)  # the crank's centre, in the right hand's eye space
-ROD_L = hand((-0.075, -0.285, 0.43), (-0.25, 0.10, 0.97), (0.85, -0.50, 0.10), "crank", pole=(0.9, -0.4, 0))
+ROD_L = hand((-0.035, -0.215, 0.45), (-0.25, 0.10, 0.97), (0.85, -0.50, 0.10), "crank", pole=(0.9, -0.4, 0))
 
 
 def hold_rod(t, n):
@@ -176,7 +176,7 @@ def hold_rod(t, n):
 
 
 def cast_rod():
-    loose = dict(REST, at=(0.20, -0.36, 0.34))
+    loose = dict(REST, at=(0.22, -0.42, 0.30))
     ready = dict(ROD_L)
     back = hand((0.19, -0.085, 0.36), (0.10, 0.88, -0.46), (0.96, 0.05, 0.25), "rod", tool=True)
     flick = hand((0.11, -0.16, 0.47), (-0.18, 0.28, 0.94), (0.92, 0.35, 0.10), "rod", tool=True)
@@ -216,11 +216,11 @@ def two_handed(at, way, back, **body):
 
 def chop():
     # start and end: the axe low in front, where the last blow stopped
-    low = dict(at=(0.08, -0.25, 0.40), way=(-0.25, 0.25, 0.93), back=(0.95, 0.15, 0.20))
+    low = dict(at=(0.11, -0.19, 0.39), way=(-0.18, 0.72, 0.67), back=(0.95, 0.15, 0.20))
     top = dict(at=(0.19, -0.03, 0.30), way=(0.22, 0.80, -0.55), back=(0.95, 0.10, 0.30))
     over = dict(at=(0.20, -0.02, 0.27), way=(0.25, 0.68, -0.69), back=(0.95, 0.10, 0.30))
-    hit = dict(at=(0.06, -0.29, 0.42), way=(-0.36, 0.34, 0.87), back=(0.90, 0.25, 0.40))
-    bite = dict(hit, at=(0.06, -0.283, 0.415))
+    hit = dict(at=(0.05, -0.27, 0.45), way=(-0.40, 0.12, 0.91), back=(0.90, 0.25, 0.40))
+    bite = dict(hit, at=(0.05, -0.262, 0.445))
     return [(0.0, two_handed(**low, lean=0.10)),
             (0.55, two_handed(**top, lean=-0.07, twist=-0.16)),
             (0.75, two_handed(**over, lean=-0.10, twist=-0.19)),
@@ -230,10 +230,10 @@ def chop():
 
 
 def mine():
-    ready = dict(at=(0.10, -0.22, 0.39), way=(-0.20, 0.55, 0.81), back=(0.95, 0.15, 0.15))
+    ready = dict(at=(0.11, -0.19, 0.38), way=(-0.12, 0.85, 0.51), back=(0.95, 0.15, 0.15))
     cocked = dict(at=(0.20, -0.04, 0.28), way=(0.15, 0.93, -0.33), back=(0.96, 0.05, 0.25))
-    hit = dict(at=(0.08, -0.17, 0.46), way=(-0.28, 0.50, 0.82), back=(0.92, 0.30, 0.25))
-    recoil = dict(hit, at=(0.09, -0.155, 0.43), way=(-0.26, 0.62, 0.74))
+    hit = dict(at=(0.08, -0.17, 0.46), way=(-0.32, 0.18, 0.93), back=(0.92, 0.30, 0.25))
+    recoil = dict(hit, at=(0.09, -0.155, 0.43), way=(-0.28, 0.36, 0.89))
     return [(0.0, two_handed(**ready, lean=0.05)),
             (0.50, two_handed(**cocked, lean=-0.05, twist=-0.15)),
             (0.66, two_handed(**cocked, lean=-0.07, twist=-0.17)),
@@ -254,7 +254,8 @@ def row(t, n):
 
 def hold_map(t, n):
     b, late = wave(t, n), wave(t, n, shift=-0.2)
-    sheet = hand((0.205, -0.215, 0.43), (-0.10, 0.80, 0.60), (0.55, -0.55, 0.63), "under", pole=(0.8, -0.6, 0))
+    # the sheet's side edges are pinched where the two grip bones are
+    sheet = hand((0.20, -0.22, 0.40), (0.0, 0.64, 0.77), (1.0, 0.0, 0.0), "lantern", pole=(0.8, -0.6, 0), tool=True)
     return pose(move(sheet, (0.0, 0.006 * b, 0)), move(sheet, (0.0, 0.006 * late, 0)),
                 lean=0.04 + 0.006 * b, eyez=0.003 * b)
 
@@ -264,7 +265,7 @@ read_map = hold_map
 
 def eat():
     food = hand((0.13, -0.23, 0.36), (-0.55, 0.45, 0.70), (0.80, -0.20, 0.55), "bite")
-    mouth = hand((0.045, -0.135, 0.22), (-0.72, 0.62, 0.32), (0.35, -0.10, 0.93), "bite", pole=(0.8, -0.6, 0))
+    mouth = hand((0.02, -0.11, 0.19), (-0.72, 0.62, 0.32), (0.35, -0.10, 0.93), "bite", pole=(0.8, -0.6, 0))
     other = move(REST, (0.04, -0.12, -0.04))
     return [(0.0, pose(food, other)), (0.55, pose(mouth, other, lean=0.04)),
             (0.80, pose(move(mouth, (0, -0.012, 0)), other, lean=0.04, eyez=-0.01)),
@@ -333,10 +334,10 @@ def open_door():
     reach = hand((0.09, -0.23, 0.40), (-0.45, 0.10, 0.89), (0.60, 0.78, 0.15), "open")
     on = hand((0.06, -0.23, 0.44), (-0.55, 0.05, 0.83), (0.45, 0.89, 0.05), "latch")
     lifted = move(on, (0.0, -0.035, 0.0), f=(-0.55, -0.22, 0.80), shape="fist")
-    pushed = move(lifted, (-0.03, 0.01, 0.07))
+    pushed = move(lifted, (-0.07, 0.02, 0.07))
     return [(0.0, pose()), (0.40, pose(reach, REST, lean=0.05)), (0.62, pose(on, REST, lean=0.09)),
             (0.85, pose(lifted, REST, lean=0.09)),
-            (1.30, pose(pushed, REST, lean=0.22, twist=-0.08, drop=0.02, shback=0.10)),
+            (1.30, pose(pushed, REST, lean=0.30, twist=-0.08, drop=0.02, shback=0.10)),
             (1.65, pose(move(reach, (0, -0.02, 0)), REST, lean=0.06)), (2.0, pose())]
 
 
@@ -463,7 +464,7 @@ class Solver:
             l2 = (wrist - rig.head(f"lowerarm_{s}")).length
             forward = at - shoulder + Vector((0, 0, 0.15))
             for _ in range(4):
-                hand_turn = frame(way, forward) @ frame(axis, f0).transposed()
+                hand_turn = frame(way, forward.normalized() + Vector((0, 0, -0.35))) @ frame(axis, f0).transposed()
                 goal = at - hand_turn @ (grip - wrist)
                 elbow, end = two_bone(shoulder, goal, l1, l2, vec("pole"))
                 forward = end - elbow

@@ -62,8 +62,9 @@ def props(kind, matrices, rig):
         rod_(reel + Vector((-0.02, 0, 0)), reel + Vector((0.02, 0, 0)), 0.026, metal)
         rod_(reel, at + axis * 0.05, 0.006, metal)
         left, _ = grip("L")
-        rod_(reel + Vector((0.02, 0, 0)), left, 0.005, metal)
-        rod_(left - Vector((0.018, 0, 0)), left + Vector((0.012, 0, 0)), 0.008, red)
+        if (left - reel).length < 0.11:
+            rod_(reel + Vector((0.02, 0, 0)), left, 0.005, metal)
+            rod_(left - Vector((0.018, 0, 0)), left + Vector((0.012, 0, 0)), 0.008, red)
     elif kind in ("axe", "pick"):
         head = at + axis * 0.48
         rod_(at - axis * 0.24, head + axis * 0.03, 0.0175, wood)
@@ -111,8 +112,8 @@ def props(kind, matrices, rig):
         left, right = matrices["GripL"].translation, matrices["GripR"].translation
         across = (left - right).normalized()
         middle = (left + right) / 2
-        away = Vector((0, -0.62, 0.78))
-        corners = [middle + across * x + away * y for x, y in ((-0.2, -0.07), (0.2, -0.07), (0.2, 0.23), (-0.2, 0.23))]
+        away = grip("R")[1]
+        corners = [middle + across * x + away * y for x, y in ((-0.2, -0.12), (0.2, -0.12), (0.2, 0.18), (-0.2, 0.18))]
         mesh = bpy.data.meshes.new("sheet")
         mesh.from_pydata(corners, [], [(0, 1, 2, 3)])
         mesh.materials.append(paper)
@@ -125,6 +126,7 @@ def props(kind, matrices, rig):
 def scene_setup():
     sc = bpy.context.scene
     sc.render.engine = "BLENDER_EEVEE"
+    sc.eevee.taa_render_samples = 16
     sc.view_settings.view_transform = "Standard"
     world = bpy.data.worlds.new("sky")
     sc.world = world
@@ -217,7 +219,8 @@ def render_all(out, rig, arms, body, actions):
             paths.append(q)
         sheet(paths, path(label or f"sheet-{name}"), cols)
 
-    from_eye("Idle", 0, -12, path("idle"))
+    from_eye("Idle", 0, 0, path("idle"))
+    strip("Walk", (0, 8, 16, 25), None, -6)
     from_eye("Idle", 0, -72, path("look-down"))
     from_eye("Walk", 8, -62, path("walk-down"))
     strip("CastRod", (0, 14, 27, 32, 36, 41, 49, 66), "rod", -8)
@@ -236,6 +239,7 @@ def render_all(out, rig, arms, body, actions):
     from_eye("WarmHands", 6, -16, path("warm"))
     from_eye("HoldLantern", 0, -14, path("lantern"), "lantern")
     from_eye("HoldMug", 0, -18, path("mug"), "mug")
+    from_eye("HoldRod", 0, 0, path("rod"), "rod")
 
     # every grip, seen from the Eye through a narrow lens
     paths = []

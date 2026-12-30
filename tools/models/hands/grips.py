@@ -18,6 +18,7 @@ CYLINDERS = {"rod": (0.015, 0.55), "axe": (0.0175, 0.50), "oar": (0.018, 0.40), 
              "crank": (0.008, 0.10)}
 # angles for hands that hold nothing round: fingers (knuckle, middle, tip), then the thumb
 FREE = {
+    "loose": [8, 12, 8, 10, 14, 10, 13, 18, 11, 16, 20, 13, 6, 0, 6, 6],
     "relax": [20, 26, 18, 23, 30, 20, 26, 34, 22, 30, 38, 24, 8, 0, 8, 10],
     "flat": [4, 6, 4, 6, 8, 5, 8, 10, 6, 10, 12, 8, 0, -8, 4, 4],
     "open": [10, 14, 8, 8, 10, 6, 12, 16, 8, 16, 20, 10, 0, -14, 0, 0],
@@ -97,21 +98,31 @@ def wrap(rig, s, name):
 
     angles, gaps, chains = [], {}, {}
     for finger in FINGERS[:4]:
-        m = Matrix.Identity(4)
-        for j in (1, 2, 3):
-            bone = f"{finger}_0{j}_{s}"
-            best = 0
-            for angle in range(0, LIMITS[j - 1] + 1, 2):
-                pts = hand.placed(bone, m @ about(rig.head(bone), turn(rig, s, bone, angle)))
-                gap = clear(pts, centre, axis, radius).min()
-                if gap < -0.0012 and angle > 0:
-                    break
-                best = angle
-                if gap <= 0.0003:
-                    break
-            angles.append(best)
-            m = m @ about(rig.head(bone), turn(rig, s, bone, best))
-            gaps[bone] = clear(hand.placed(bone, m), centre, axis, radius).min()
+        # if a slanted handle would still cut a joint, the knuckle opens further and the finger tries again
+        for open_by in range(0, 41, 4):
+            m, found, depth_in = Matrix.Identity(4), [], {}
+            for j in (1, 2, 3):
+                bone = f"{finger}_0{j}_{s}"
+                best, free = 0, False
+                for angle in range((-30, -12, -4)[j - 1], LIMITS[j - 1] + 1, 2):
+                    pts = hand.placed(bone, m @ about(rig.head(bone), turn(rig, s, bone, angle)))
+                    gap = clear(pts, centre, axis, radius).min()
+                    if gap < -0.0012:
+                        if free:
+                            break
+                        continue
+                    best, free = angle, True
+                    if gap <= 0.0003 and angle >= 0:
+                        break
+                if j == 1:
+                    best -= open_by
+                found.append(best)
+                m = m @ about(rig.head(bone), turn(rig, s, bone, best))
+                depth_in[bone] = clear(hand.placed(bone, m), centre, axis, radius).min()
+            if min(depth_in.values()) > -0.0025:
+                break
+        angles += found
+        gaps.update(depth_in)
         chains[finger] = m
     # where the index and middle tips ended: the thumb should meet them
     tips = [chains[n] @ rig.tail(f"{n}_03_{s}") for n in ("index", "middle")]
