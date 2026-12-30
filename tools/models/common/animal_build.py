@@ -3,6 +3,7 @@ import os
 import sys
 
 import bpy
+from mathutils import Vector
 
 import animal_motion as motion
 import animal_rig as rigging
@@ -11,8 +12,8 @@ import animal_view as view
 
 
 def keep_held_poses():
-    """The FBX exporter is told to leave unchanging channels out, which also loses a pose that is held
-    away from rest (a sitting tail). Those keep a key at each end."""
+    """The FBX exporter is told to leave unchanging channels out, but what a reader puts in a missing
+    one differs. Only scale, which no action touches, is left out: turning and moving always have keys."""
     from io_scene_fbx.fbx_utils import AnimationCurveNodeWrapper as Curves
 
     plain = Curves.simplify
@@ -21,10 +22,17 @@ def keep_held_poses():
 
     def simplify(self, fac, step, force_keep=False):
         plain(self, fac, step, force_keep)
-        if self._frame_times_array is None:
+        if self._frame_times_array is None or all(abs(d - 1) < 1e-6 for d in self.default_values):
             return
-        for values, mask, default in zip(self._frame_values_array, self._frame_write_mask_array, self.default_values):
-            if not mask.any() and abs(values - default).max() > 1e-3:
+        # moving: only the hips ever leave their place
+        if "T" in self.fbx_gname and "Hips" not in str(self.elem_keys):
+            return
+        if "T" in self.fbx_gname:
+            # the hips carry the whole body: every frame
+            self._frame_write_mask_array[:] = True
+            return
+        for mask in self._frame_write_mask_array:
+            if not mask.any():
                 mask[0] = mask[-1] = True
 
     simplify.held = True
@@ -70,6 +78,8 @@ def build(species, spec, lods, out):
     made, slide = species.actions(rig, bones)
     for n, e in slide.items():
         print(f"SLIDE {name} {n}: planted foot misses its place by at most {e * 1000:.1f} mm; speed {species.GAITS[n]['speed']} m/s")
+    for action in getattr(species, "GROUNDED", []):
+        ground(rig, meshes, made[action])
     wanted = poses(rig, {a.name: a for a in made.values()})
     keep_held_poses()
     export(name, rig, meshes, out)
@@ -119,11 +129,50 @@ def previews(species, spec, rig, meshes, made, out):
     studio.shot(f"{out}/preview-{low}-head.png", [lod0], P(head[0] + 1.3 * s, head[1] + 0.2 * s, 0.9 * s), P(head[0] + 0.07 * s, head[1]), lens=105)
     for level, ob in ((1, lod1), (2, lod2)):
         studio.shot(f"{out}/preview-{low}-lod{level}.png", [ob], P(5.2 * s * tall, 1.7 * s, 4.5 * s * tall), mid, lens=85, size=(640, 360))
+    for act in getattr(species, "GROUNDED", []):
+        motion.use(rig, made[act])
+        bpy.context.scene.frame_set(int(made[act].frame_range[1]) // 4)
+        near = P(mid_f, 0.1)
+        for view_name, eye, size in (("side", P(mid_f, 0.12, 4), 1.0), ("front", P(mid_f + 4, 0.12, 0), 1.0),
+                                     ("top", P(mid_f - 0.01, 4, 0), 1.0), ("quarter", P(mid_f + 1.8, 1.3, 2.4), None),
+                                     ("game", P(mid_f - 0.6, 0.5, 1.3), None)):
+            studio.shot(f"{out}/preview-{low}-{act.lower()}-{view_name}.png", [lod0], eye, near, lens=105,
+                        ortho=size, size=(800, 600), background=(0.45, 0.52, 0.66))
     for act in species.SHEETS.get(name, []):
         frames = made[act].frame_range[1]
         if act in ("LieDown", "Sit"):
             frames *= 8 / 7  # the last cell is the last frame
         view.sheet(f"{out}/preview-{low}-sheet-{act.lower()}.png", studio, lod0, rig, made[act], frames, out, motion.use, spec.get("frame", s), spec.get("mid_f"))
+
+
+def shape_at(mesh):
+    deps = bpy.context.evaluated_depsgraph_get()
+    got = mesh.evaluated_get(deps)
+    return [got.matrix_world @ v.co for v in got.data.vertices]
+
+
+def ground(rig, meshes, action):
+    """Moves the hips on every frame so that the lowest point of the skin rests 2 mm above the ground."""
+    rest(rig)
+    motion.use(rig, action)
+    hips = rig.pose.bones["Hips"]
+    up = rig.data.bones["Hips"].matrix_local.to_3x3().inverted() @ Vector((0, 0, 1))
+    first, last = (int(round(x)) for x in action.frame_range)
+    for frame in range(first, last + 1):
+        bpy.context.scene.frame_set(frame)
+        low = min(p.z for p in shape_at(meshes[0]))
+        hips.location += up * (0.001 - low)
+        hips.keyframe_insert("location", frame=frame)
+    bpy.context.scene.frame_set(first)
+    bpy.context.view_layer.update()
+    for mesh in meshes:
+        pts = shape_at(mesh)
+        body = {g.index for g in mesh.vertex_groups if g.name.startswith(("Spine", "Hips", "Chest"))}
+        belly = min(p.z for p, v in zip(pts, mesh.data.vertices) if v.groups and max(v.groups, key=lambda g: g.weight).group in body)
+        print(f"GROUND belly {belly * 100:.1f} cm")
+        print(f"GROUND {action.name} {mesh.name}: lowest {min(p.z for p in pts) * 100:.2f} cm, highest {max(p.z for p in pts):.3f} m, "
+              f"long {max(p.y for p in pts) - min(p.y for p in pts):.2f} wide {max(p.x for p in pts) - min(p.x for p in pts):.2f}")
+    rest(rig)
 
 
 def poses(rig, actions, frames=None):
