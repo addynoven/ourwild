@@ -56,11 +56,22 @@ namespace Wildbrush.World
 
                 // The start is a little way out in front of the door, looking at the landmark.
                 int far = Math.Max(1, Far(homeX, homeZ, markX, markZ));
-                for (int step = 10; step >= 0; step--)
+                // Well clear of the water: banks and shores wander a few metres from where they were drawn.
+                bool Clear(int x, int z) => toWater[z * Field.N + x] >= 40 && toSea[z * Field.N + x] >= 80;
+                bool found = false;
+                for (int step = 10; step >= 6 && !found; step--)
                 {
                     startX = homeX + (markX - homeX) * step / far;
                     startZ = homeZ + (markZ - homeZ) * step / far;
-                    if (!Wet(startZ * Field.N + startX)) break;
+                    found = Clear(startX, startZ);
+                }
+                for (int out_ = 7; out_ <= 30 && !found; out_++)
+                for (int turn = 0; turn < 16 && !found; turn++)
+                {
+                    Way(turn, out int wx, out int wz);
+                    startX = homeX + wx * out_ / 1024;
+                    startZ = homeZ + wz * out_ / 1024;
+                    found = Clear(startX, startZ);
                 }
                 if (lighthouse) Level(markX, markZ, 5, 10);
                 OpenView();

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using static Wildbrush.World.Field;
 
 namespace Wildbrush.World
@@ -29,6 +30,32 @@ namespace Wildbrush.World
                 return Smooth(wide + 9, wide - 2, aside) * (1024 - (int)(t / 3)) >> 10;
             }
 
+            /// <summary>How much this dry spot wants to be wood: more by water, less on steep and high ground.</summary>
+            private int Woodiness(int x, int z, int treeLine)
+            {
+                int i = z * Field.N + x;
+                return Fractal(x, z, 44, salt + 102) + Smooth(220, 40, toWater[i]) * 420 / 1024
+                    - Smooth(110, 260, Slope(i)) * 900 / 1024 - Smooth(treeLine - 6 * Metre, treeLine, h[i]) * 2200 / 1024;
+            }
+
+            /// <summary>The level of <see cref="Woodiness"/> that leaves a fair share of the land wooded.</summary>
+            private int Enough(int treeLine)
+            {
+                var wants = new List<int>();
+                for (int z = 2; z < Field.N - 2; z += 3)
+                for (int x = 2; x < Field.N - 2; x += 3)
+                {
+                    int i = z * Field.N + x;
+                    if (Wet(i) || Far(Mid, Mid, x, z) > 165) continue;
+                    bool clearing = Fractal(x, z, 30, salt + 103) < 1350;
+                    wants.Add(clearing || toSea[i] < 90 ? -10000 : Woodiness(x, z, treeLine));
+                }
+                if (wants.Count == 0) return 4096;
+                wants.Sort();
+                // The highest sixth are trees.
+                return wants[wants.Count * 5 / 6] - 100;
+            }
+
             public void Cover()
             {
                 // How full of trees: the noise above this is wood.
@@ -38,6 +65,8 @@ namespace Wildbrush.World
                 int treeLine = kind == WorldKind.Mountains ? 17 * Metre : 24 * Metre;
                 int bloom = code.Flowers == Amount.Many ? 1900 : code.Flowers == Amount.Few ? 3000 : 2500;
                 int stony = code.Rocks == Amount.Many ? 2500 : 3250;
+
+                if (code.Trees == Amount.Auto) from = Math.Min(from, Enough(treeLine));
 
                 for (int z = 2; z < Field.N - 2; z++)
                 for (int x = 2; x < Field.N - 2; x++)
@@ -72,10 +101,7 @@ namespace Wildbrush.World
                     int tree = 0;
                     if (code.Trees != Amount.None && !top)
                     {
-                        int n = Fractal(x, z, 44, salt + 102);
-                        n += Smooth(220, 40, near) * 420 / 1024;
-                        n -= Smooth(110, 260, slope) * 900 / 1024;
-                        n -= Smooth(treeLine - 6 * Metre, treeLine, high) * 2200 / 1024;
+                        int n = Woodiness(x, z, treeLine);
                         tree = Smooth(from - 150, from + 300, n);
                         tree = tree * (1024 - clearing) >> 10;
                         tree = tree * homes >> 10;
