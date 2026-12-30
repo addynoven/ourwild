@@ -58,6 +58,7 @@ namespace Wildbrush.Adventure.Play
         private readonly List<Post> posts = new List<Post>();
         private readonly List<Lying> lying = new List<Lying>();
         private readonly List<Dust> dust = new List<Dust>();
+        private readonly List<Built> leaving = new List<Built>();
         private CardBook book = new CardBook();
         private Transform root;
         private float look;
@@ -258,7 +259,9 @@ namespace Wildbrush.Adventure.Play
                 Built old = post.Standing[i];
                 if (keep.Contains(old.Step)) continue;
                 old.Solid?.Set("it", null);
-                if (old.Seen != null) Object.Destroy(old.Seen);
+                // It sinks away under the dust while the new one rises.
+                old.Age = 0f;
+                if (old.Seen != null) leaving.Add(old);
                 Cloud(old.At);
                 post.Standing.RemoveAt(i);
             }
@@ -305,6 +308,17 @@ namespace Wildbrush.Adventure.Play
                     built.Seen.transform.position = built.At + Vector3.down * ((1f - t) * .7f);
                     built.Seen.transform.localScale = Vector3.one * (built.Scale * Mathf.Lerp(.85f, 1f, t));
                 }
+            for (int i = leaving.Count - 1; i >= 0; i--)
+            {
+                Built old = leaving[i];
+                old.Age += step;
+                float t = Mathf.SmoothStep(0f, 1f, old.Age / RiseTime);
+                old.Seen.transform.position = old.At + Vector3.down * (t * 1.2f);
+                old.Seen.transform.localScale = Vector3.one * (old.Scale * Mathf.Lerp(1f, .4f, t));
+                if (old.Age < RiseTime) continue;
+                Object.Destroy(old.Seen);
+                leaving.RemoveAt(i);
+            }
             for (int i = dust.Count - 1; i >= 0; i--)
             {
                 Dust one = dust[i];
