@@ -314,9 +314,20 @@ float4 HazeOver(float3 w)
 float3 Fogged(float3 c, float3 w)
 {
     if (_RoomCount < .5) return Hazed(Lit(c), w);
-    float room = RoomAt(w).x;
-    float3 own = lerp(Lit(c), c, room);
-    return lerp(Hazed(own, w), own, room * smoothstep(16., 9., distance(w, _WorldSpaceCameraPos)));
+    float4 room = RoomAt(w);
+    float3 own = lerp(Lit(c), c, room.x);
+    float d = distance(w, _WorldSpaceCameraPos);
+    // A lit room shines through the mist of the evening; a dark one sinks into it like the trees round it.
+    float clear = lerp(smoothstep(16., 9., d), .35 + .65 * smoothstep(90., 24., d), room.y);
+    return lerp(Hazed(own, w), own, room.x * clear);
+}
+
+// Where lamps and fires add up, a colour gets full but keeps its hue: honey stays honey and never burns out
+// to yellow and white. Below .72 nothing changes.
+float3 Full(float3 c)
+{
+    float most = max(c.r, max(c.g, c.b)), over = max(most - .72, 0.);
+    return c * ((min(most, .72) + .26 * (1. - exp(-over * 1.6))) / max(most, 1e-4));
 }
 
 // What fires and lamps add to a thing of colour c: warm whatever the hour's own light is, so a night fire
@@ -358,7 +369,11 @@ float3 Fronted(float3 c, float3 w)
     return done;
 }
 
-float3 Foreground(float3 c, float3 w) { return Fronted(c, w) + Firelight(c, w, float3(0, 0, 0)); }
+float3 Foreground(float3 c, float3 w)
+{
+    float3 done = Fronted(c, w) + Firelight(c, w, float3(0, 0, 0));
+    return _LookFire.x > 0. ? Full(done) : done;
+}
 
 // r = shade under trees, g = golden meadow, b = bare or stony ground.
 float3 ShadeAt(float2 world)
