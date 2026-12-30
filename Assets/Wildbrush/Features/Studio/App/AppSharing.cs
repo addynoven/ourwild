@@ -312,101 +312,94 @@ namespace Wildbrush.Studio
             else Show(Box.Open, Said("broken"));
         }
 
-        // ---- the boxes, in points (see TouchOverlay) ----
+        // ---- the screens, in points (see TouchOverlay, which softens and darkens the world behind) ----
 
         public void Draw(Rect safe)
         {
             if (box == Box.None) return;
-            float wide = Mathf.Min(560f, safe.width - 24f), high = Mathf.Min(320f, safe.height - 16f);
-            var on = new Rect(safe.center.x - wide / 2f, safe.y + 8f, wide, high);
-            Ui.Panel(on, Ui.Ground);
-            float x = on.x + 14f, y = on.y + 10f, inner = wide - 28f;
-            bool Press(float px, float py, float w, string what) => Ui.Button(new Rect(px, py, w, 48f), what) && !busy;
-            void Words(Rect at, string what) => Ui.Label(at, what, 15f, Ui.Ink);
-            void Say(string what, float tall)
-            {
-                Words(new Rect(x, y, inner, tall), what);
-                y += tall + 4f;
-            }
+            float wide = Mathf.Min(580f, safe.width - 32f), x = safe.center.x - wide / 2f;
+            float top = safe.y + Mathf.Max(6f, (safe.height - 340f) / 2f);
+            bool Press(float px, float py, float w, string what, bool main = false, float size = 21f) =>
+                Ui.Button(new Rect(px, py, w, 48f), what, size, main) && !busy;
+            void Title(string what) => Ui.Name(new Rect(safe.x, top, safe.width, 44f), what, 30f, Ui.Cream);
+            void Words(float y, float tall, string what, float size = 15f) => Ui.Label(new Rect(x, y, wide, tall), what, size, Ui.Cream);
+            float half = wide / 2f, third = wide / 3f;
 
             if (box == Box.Terms)
             {
-                Say("Before you share", 28f);
-                Say("A shared world or brush can be seen by anyone with its link, with the names you give it. Share only what is " +
-                    "yours to share. No hateful, sexual, violent or illegal words. Others can report it, and reported things are " +
-                    "hidden and may be removed. You can delete what you shared.", 130f);
-                if (Press(x, on.yMax - 58f, inner / 2f - 4f, "I accept"))
+                Title("Before you share");
+                Words(top + 62f, 150f, "A shared world or brush can be seen by anyone with its link, with the names you give it. Share only " +
+                    "what is yours to share. No hateful, sexual, violent or illegal words. Others can report it, and reported things " +
+                    "are hidden and may be removed. You can delete what you shared.", 16f);
+                if (Press(x, top + 236f, half, "I accept", true))
                 {
                     PlayerPrefs.SetInt(TermsKey, 1);
                     PlayerPrefs.Save();
                     Show(Box.Share);
                 }
-                if (Press(x + inner / 2f + 4f, on.yMax - 58f, inner / 2f - 4f, "Not now")) Show(Box.None);
+                if (Press(x + half, top + 236f, half, "Not now")) Show(Box.None);
                 return;
             }
             if (box == Box.Report)
             {
-                Say(line, 60f);
-                if (Press(x, on.yMax - 58f, inner / 2f - 4f, "Report") && visitedId != null)
+                Title("Report this world");
+                Words(top + 80f, 80f, line, 16f);
+                if (Press(x, top + 200f, half, "Report", true) && visitedId != null)
                     StartCoroutine(Ask("POST", "/api/worlds/" + visitedId + "/report", new byte[0], null, (bytes, error) =>
                     {
                         Show(Box.None);
                         studio.Say(bytes != null ? "reported, thank you" : Said(error), 4f);
                     }));
-                if (Press(x + inner / 2f + 4f, on.yMax - 58f, inner / 2f - 4f, "Cancel")) Show(Box.None);
+                if (Press(x + half, top + 200f, half, "Cancel")) Show(Box.None);
                 return;
             }
             if (box == Box.Share)
             {
-                Say("Share your world", 24f);
-                Words(new Rect(x, y, 110f, 44f), "World's name");
-                worldName = Ui.Field(new Rect(x + 116f, y, inner - 116f, 44f), worldName, 40);
-                y += 50f;
-                Words(new Rect(x, y, 110f, 44f), "Your name");
-                maker = Ui.Field(new Rect(x + 116f, y, inner - 116f, 44f), maker, 40);
-                y += 50f;
+                Title("Share this world");
+                float fields = half - 12f;
+                Ui.Caps(x, top + 56f, "World's name", 11f, Ui.Cream, false);
+                worldName = Ui.Field(new Rect(x, top + 70f, fields, 44f), worldName, 40, 22f);
+                Ui.Caps(x + half + 12f, top + 56f, "Your name", 11f, Ui.Cream, false);
+                maker = Ui.Field(new Rect(x + half + 12f, top + 70f, fields, 44f), maker, 40, 22f);
                 Mine mine = Read<Mine>(SharesKey);
-                float third = (inner - 12f) / 3f;
-                if (Press(x, y, third, "Share")) ShareWorld(null);
-                if (Press(x + third + 6f, y, third, "Save as file")) SaveFile();
-                if (studio.HasOldWorld && Press(x + 2f * (third + 6f), y, third, "My old world"))
+                if (Press(x, top + 128f, third, "Share", true)) ShareWorld(null);
+                if (Press(x + third, top + 128f, third, "Save as file")) SaveFile();
+                if (studio.HasOldWorld && Press(x + 2f * third, top + 128f, third, "My old world"))
                 {
                     studio.BringOldBack();
                     Show(Box.None);
                 }
-                y += 52f;
                 if (mine.all.Count > 0)
                 {
                     // The last one shared; updating keeps its link.
                     Shared last = mine.all[0];
-                    if (Press(x, y, third, "Link again")) Send(last.id);
-                    if (Press(x + third + 6f, y, third, "Update it")) ShareWorld(last);
-                    if (Press(x + 2f * (third + 6f), y, third, "Delete it")) Drop(last);
+                    Ui.Caps(safe.center.x, top + 186f, "Last shared", 11f, Ui.Cream);
+                    if (Press(x, top + 202f, third, "Link again", false, 18f)) Send(last.id);
+                    if (Press(x + third, top + 202f, third, "Update it", false, 18f)) ShareWorld(last);
+                    if (Press(x + 2f * third, top + 202f, third, "Delete it", false, 18f)) Drop(last);
                 }
             }
             else
             {
-                Say("Open a friend's world", 24f);
-                typed = Ui.Field(new Rect(x, y, inner - 196f, 48f), typed, 120);
-                if (Press(x + inner - 190f, y, 90f, "Paste")) typed = GUIUtility.systemCopyBuffer ?? "";
-                if (Press(x + inner - 94f, y, 94f, "Open")) Follow(typed);
-                y += 58f;
-                float half = inner / 2f - 4f;
-                if (Press(x, y, half, "Open a world file"))
+                Title("Visit a world");
+                Ui.Caps(x, top + 62f, "A friend's link", 11f, Ui.Cream, false);
+                typed = Ui.Field(new Rect(x, top + 76f, wide - 200f, 46f), typed, 120, 20f);
+                if (Press(x + wide - 196f, top + 76f, 96f, "Paste")) typed = GUIUtility.systemCopyBuffer ?? "";
+                if (Press(x + wide - 96f, top + 76f, 96f, "Open", true)) Follow(typed);
+                if (Press(x, top + 150f, half, "Open a world file"))
                 {
                     if (studio.HasOwnWorld) line = "Your world now is kept as \"My old world\".";
                     Phone.Pick("AppSharing");
                 }
                 Hidden hidden = Read<Hidden>(HiddenKey);
-                if (hidden.makers.Count + hidden.worlds.Count > 0 && Press(x + half + 8f, y, half, "Show hidden again"))
+                if (hidden.makers.Count + hidden.worlds.Count > 0 && Press(x + half, top + 150f, half, "Show hidden again"))
                 {
                     Write(HiddenKey, new Hidden());
                     line = "Nothing is hidden now.";
                 }
-                y += 56f;
             }
-            Words(new Rect(x, on.yMax - 108f, inner, 48f), line);
-            if (Press(x + inner - 110f, on.yMax - 56f, 110f, "Close")) Show(Box.None);
+            Words(top + 250f, 40f, line);
+            if (Press(safe.center.x - 60f, top + 290f, 120f, "Close", false, 19f)) Show(Box.None);
         }
     }
 }

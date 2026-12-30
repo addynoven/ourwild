@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
+using Wildbrush.Scenery;
 using Wildbrush.World;
 using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
@@ -44,7 +45,9 @@ namespace Wildbrush.Studio
         private readonly Dictionary<int, Vector2> looks = new Dictionary<int, Vector2>();
         private PaintGesture brush;
         private int thumb = -1, sizing = -1, pointing = -1;
-        private bool menu, more, asking, settings;
+        private bool menu, more, asking, settings, about;
+        private const string QualityKey = "quality";
+        private static readonly string[] Qualities = { "Auto", "Light", "Fine" };
         /// <summary>The world behind a menu or a question, softened, and the picture of it beside the menu.</summary>
         private RenderTexture soft, still;
         private float opened;
@@ -59,6 +62,7 @@ namespace Wildbrush.Studio
             var overlay = new GameObject("Touch").AddComponent<TouchOverlay>();
             overlay.studio = studio;
             overlay.sharing = sharing;
+            Quality.Wanted = PlayerPrefs.GetInt(QualityKey, 0);
             sharing.Overlay = overlay;
             studio.Touch("on 1 " + (Screen.dpi > 0f ? Screen.dpi / 160f : 2f).ToString(System.Globalization.CultureInfo.InvariantCulture) + " 1");
             return overlay;
@@ -95,7 +99,7 @@ namespace Wildbrush.Studio
                 if (thumb >= 0) Rest();
                 held.Clear();
                 looks.Clear();
-                menu = more = asking = settings = false;
+                menu = more = asking = settings = about = false;
                 mode = state.mode;
             }
             if (typing != null) Typing();
@@ -111,7 +115,8 @@ namespace Wildbrush.Studio
         private void Back()
         {
             if (sharing.Back()) return;
-            if (menu && settings) settings = false;
+            if (menu && about) about = false;
+            else if (menu && settings) settings = false;
             else if (menu || more) menu = more = false;
             else if (asking) asking = false;
             else if (state.mode == "page" || state.mode == "sky") studio.Touch("close");
@@ -131,10 +136,10 @@ namespace Wildbrush.Studio
         /// <summary>A still of the world is taken when a full screen opens, and let go when it closes.</summary>
         private void Backdrop()
         {
-            bool full = menu || asking;
+            bool full = menu || asking || sharing.Open;
             if (full && soft == null)
             {
-                still = studio.Shot(640);
+                still = studio.Shot(1280);
                 soft = Ui.Soften(still);
                 opened = Time.unscaledTime;
             }
@@ -186,7 +191,8 @@ namespace Wildbrush.Studio
                 }
             if (menu || more || asking)
             {
-                menu = more = asking = settings = false;
+                // A screen of words is not left by a tap beside them.
+                if (!menu) more = asking = false;
                 return;
             }
             // The Sky panel is the game's: it is told where the finger lifts.
@@ -284,7 +290,8 @@ namespace Wildbrush.Studio
         private void Lay()
         {
             keys.Clear();
-            if (typing != null) return;
+            // The sharing screens have the whole picture to themselves.
+            if (typing != null || sharing.Open) return;
             float left = safe.x, right = safe.xMax, top = safe.y, bottom = safe.yMax;
             // While the question stands, only its two answers can be pressed.
             if (asking)
@@ -344,7 +351,7 @@ namespace Wildbrush.Studio
             }
             if (walk || state.mode == "paint")
             {
-                Key list = Add(new Rect(left + 14f, top + 8f, 56f, 56f), "", () => { menu = true; settings = more = false; }, "menu");
+                Key list = Add(new Rect(left + 14f, top + 8f, 56f, 56f), "", () => { menu = true; settings = about = more = false; }, "menu");
                 Key skies = Add(new Rect(right - 134f, top + 8f, 56f, 56f), "", () => { more = false; studio.Touch("sky"); }, state.night ? "moon" : "sky");
                 Key map = Add(new Rect(right - 70f, top + 8f, 56f, 56f), "", () => studio.Touch("map"), "map");
                 foreach (Key key in new[] { list, skies, map })
@@ -384,10 +391,22 @@ namespace Wildbrush.Studio
         {
             var list = new List<(string words, Action run, bool? on)>();
             void Entry(string what, Action run) => list.Add((what, () => { menu = false; run(); }, null));
+            if (about)
+            {
+                Words(new Rect(safe.center.x - 60f, safe.yMax - 66f, 120f, 52f), "Back", () => about = false, 22f, true);
+                return;
+            }
             if (settings)
             {
                 list.Add(("Sound", () => studio.Touch("sound"), !state.muted));
                 list.Add(("Always show controls", () => studio.Touch("always"), state.always));
+                list.Add(("Quality: " + Qualities[Quality.Wanted].ToLowerInvariant(), () =>
+                {
+                    Quality.Wanted = (Quality.Wanted + 1) % Qualities.Length;
+                    PlayerPrefs.SetInt(QualityKey, Quality.Wanted);
+                    PlayerPrefs.Save();
+                }, null));
+                list.Add(("About and privacy", () => about = true, null));
                 list.Add(("Back", () => settings = false, null));
             }
             else
@@ -406,7 +425,8 @@ namespace Wildbrush.Studio
                     }
                 }
                 list.Add(("Settings", () => settings = true, null));
-                Add(new Rect(safe.x + safe.width * .56f, safe.yMax - 66f, 56f, 56f), "", () => { menu = false; sharing.Photo(); }, "photo");
+                Key photo = Add(new Rect(safe.x + safe.width * .56f, BesideTop + safe.width * .18f + 70f, 120f, 48f), "Photo", () => { menu = false; sharing.Photo(); }, "photo");
+                photo.Left = true;
             }
             float high = Mathf.Min(52f, (safe.height - 24f) / list.Count);
             float y = safe.center.y - list.Count * high / 2f;
@@ -452,13 +472,14 @@ namespace Wildbrush.Studio
             {
                 Ui.Alpha = Ui.Come(Time.unscaledTime - opened, .2f);
                 Ui.Picture(screen, soft, Color.white);
-                Ui.Fill(screen, new Color(Ui.Night.r, Ui.Night.g, Ui.Night.b, asking ? .72f : .66f));
+                Ui.Fill(screen, new Color(Ui.Night.r, Ui.Night.g, Ui.Night.b, sharing.Open ? .8f : asking ? .72f : .66f));
                 if (asking)
                 {
                     Ui.Name(new Rect(0f, safe.center.y - 72f, screen.width, 52f), "Leave Wildbrush?", 40f, Ui.Cream);
                     Ui.Caps(screen.width / 2f, safe.center.y - 12f, "Your world is saved", 11f, Ui.Cream);
                 }
-                else Beside();
+                else if (menu && about) About();
+                else if (menu) Beside();
                 float come = Ui.Come(Time.unscaledTime - opened - .05f, .18f);
                 foreach (Key key in keys) Draw(key, come);
                 Ui.Alpha = 1f;
@@ -479,13 +500,26 @@ namespace Wildbrush.Studio
         }
 
         /// <summary>Beside the list: the world as it is, and what it is.</summary>
+        private float BesideTop => safe.center.y - (safe.width * .18f + 118f) / 2f;
+
         private void Beside()
         {
-            float wide = safe.width * .36f, x = safe.x + safe.width * .56f, high = wide * .5f, y = safe.center.y - (high + 70f) / 2f - 16f;
+            float wide = safe.width * .36f, x = safe.x + safe.width * .56f, high = wide * .5f, y = BesideTop;
             Ui.Picture(new Rect(x, y, wide, high), still, Color.white);
             Ui.Name(new Rect(x, y + high + 8f, wide, 34f), state.visiting ? "A friend's world" : "Your world", 26f, Ui.Cream, TextAnchor.MiddleLeft);
             string hour = new[] { "Dawn", "Day", "Evening", "Night" }[SkyPanel.Part(studio.Hour)];
             Ui.Caps(x, y + high + 46f, state.season + "  ·  " + hour + (state.visiting ? "" : "  ·  Saved"), 11f, Ui.Cream, false);
+        }
+
+        private void About()
+        {
+            float wide = Mathf.Min(520f, safe.width - 48f), x = safe.center.x - wide / 2f, top = safe.y + Mathf.Max(8f, (safe.height - 340f) / 2f);
+            Ui.Name(new Rect(safe.x, top, safe.width, 44f), "Wildbrush", 30f, Ui.Cream);
+            Ui.Caps(safe.center.x, top + 48f, "Version " + Application.version, 11f, Ui.Cream);
+            Ui.Label(new Rect(x, top + 74f, wide, 190f),
+                "Paint a world, then walk in it.\n\nNo ads and no tracking. Your world stays on this phone. It leaves it only when you " +
+                "share it or save it as a file. A shared world or brush, with the names you give it, is kept on the sharing server " +
+                "until you delete it.\n\nFraunces and Figtree are used under the SIL Open Font License.", 14f, Ui.Cream);
         }
 
         private void DrawSize()
@@ -506,7 +540,12 @@ namespace Wildbrush.Studio
             // A pressed thing dips a little.
             float dip = held.ContainsValue(key) && !Ui.Still ? 2f : 0f;
             Color colour = key.Gold ? Ui.Gold : Ui.Cream;
-            if (key.Icon != null)
+            if (key.Icon != null && key.Left)
+            {
+                Ui.Icon(new Rect(key.At.x, key.At.center.y - 12f + dip, 24f, 24f), key.Icon, colour);
+                Ui.Caps(key.At.x + 34f, key.At.center.y - 7f + dip, key.Words, 11f, colour, false);
+            }
+            else if (key.Icon != null)
             {
                 bool named = key.Words.Length > 0;
                 var middle = new Vector2(key.At.center.x, (named ? key.At.y + 22f : key.At.center.y) + dip);

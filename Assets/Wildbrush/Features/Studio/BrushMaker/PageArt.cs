@@ -7,16 +7,17 @@ using Canvas = Wildbrush.Scenery.Paint.Canvas;
 
 namespace Wildbrush.Studio
 {
-    /// <summary>The sketchbook page's own pictures, painted in code, and its two fonts (OFL, see CREDITS.md).</summary>
+    /// <summary>The brush maker's own pictures, painted in code, and its two fonts (OFL, see CREDITS.md).</summary>
     internal sealed class PageArt
     {
-        public static readonly Color Ink = new Color32(51, 40, 28, 255);
-        public static readonly Color Faint = new Color32(51, 40, 28, 150);
-        public static readonly Color Brown = new Color32(138, 90, 34, 255);
-        private static readonly Color PaperColor = new Color32(241, 231, 209, 255);
+        public static readonly Color Ink = new Color32(255, 246, 228, 255);
+        public static readonly Color Faint = new Color32(255, 246, 228, 165);
+        public static readonly Color Brown = new Color32(247, 207, 139, 255);
+        /// <summary>The ground of the page, the dark of the menus.</summary>
+        private static readonly Color Ground = new Color32(11, 16, 41, 255);
 
         public readonly Font Serif, Sans;
-        public readonly Texture2D Paper, Stroke, Ring, Window, Blot;
+        public readonly Texture2D Window, Blot;
         private readonly Dictionary<Subject, Texture2D> things = new Dictionary<Subject, Texture2D>();
         private readonly Dictionary<(Subject, BrushTint), Texture2D> tinted = new Dictionary<(Subject, BrushTint), Texture2D>();
         private readonly List<Texture2D> made = new List<Texture2D>();
@@ -25,9 +26,6 @@ namespace Wildbrush.Studio
         {
             Serif = Resources.Load<Font>("Fonts/Fraunces-Light");
             Sans = Resources.Load<Font>("Fonts/Figtree-Medium");
-            Paper = Keep(PaintPaper());
-            Stroke = Keep(PaintStroke());
-            Ring = Keep(PaintRing());
             Window = Keep(PaintWindow());
             var blot = new Canvas(64, 64);
             blot.Polygon(Jagged(32, 32, 27, 27, 24, .09f, 5), Color.white);
@@ -117,65 +115,7 @@ namespace Wildbrush.Studio
         private static float Grain(float x, float y) =>
             (Mathf.PerlinNoise(x * .03f, y * .03f) - .5f) * .05f + (Mathf.PerlinNoise(x * .41f, y * .37f) - .5f) * .025f;
 
-        private static Texture2D PaintPaper()
-        {
-            const int w = 780, h = 440;
-            var x = new Canvas(w, h);
-            var r = new System.Random(3);
-            var edge = new List<Vector2>();
-            float Rag() => (float)r.NextDouble() * 3f;
-            for (int i = 0; i <= 60; i++) edge.Add(new Vector2(3 + i * (w - 6) / 60f, Rag()));
-            for (int i = 1; i <= 34; i++) edge.Add(new Vector2(w - Rag(), 3 + i * (h - 6) / 34f));
-            for (int i = 59; i >= 0; i--) edge.Add(new Vector2(3 + i * (w - 6) / 60f, h - Rag()));
-            for (int i = 33; i > 0; i--) edge.Add(new Vector2(Rag(), 3 + i * (h - 6) / 34f));
-            x.Polygon(edge, (px, py) =>
-            {
-                float g = Grain(px, py);
-                return new Color(PaperColor.r + g, PaperColor.g + g, PaperColor.b + g, 1f);
-            });
-            return Upload(x, w, h);
-        }
-
-        private static Texture2D PaintStroke()
-        {
-            const int w = 256, h = 64;
-            var x = new Canvas(w, h);
-            var r = new System.Random(9);
-            var gold = new Color32(247, 207, 139, 255);
-            var path = new List<Vector2>();
-            float Rag(float much) => (float)r.NextDouble() * much;
-            for (int i = 0; i <= 14; i++) path.Add(new Vector2(14 + i * 16, 8 + Rag(7)));
-            path.Add(new Vector2(252, 14));
-            path.Add(new Vector2(238, 30));
-            path.Add(new Vector2(250, 42));
-            for (int i = 14; i >= 0; i--) path.Add(new Vector2(12 + i * 16, 52 + Rag(8)));
-            path.Add(new Vector2(3, 44));
-            path.Add(new Vector2(14, 30));
-            path.Add(new Vector2(5, 16));
-            x.Polygon(path, gold);
-            for (int i = 0; i < 26; i++)
-            {
-                float y = 10 + Rag(44), from = Rag(200);
-                x.Line(new Vector2(from, y), new Vector2(from + 20 + Rag(40), y + Rag(4) - 2), 1.2f, new Color(1f, .93f, .75f, .35f));
-            }
-            return Upload(x, w, h);
-        }
-
-        private static Texture2D PaintRing()
-        {
-            var x = new Canvas(128, 128);
-            var r = new System.Random(4);
-            var path = new List<Vector2>();
-            for (int i = 0; i <= 52; i++)
-            {
-                float a = i * Mathf.PI * 2f / 48f - 1.9f, k = 58f + (float)r.NextDouble() * 1.6f + (i > 46 ? 2.5f : 0f);
-                path.Add(new Vector2(64 + Mathf.Cos(a) * k, 64 + Mathf.Sin(a) * k * .97f));
-            }
-            x.Stroke(path, 3.6f, new Color32(190, 133, 60, 255));
-            return Upload(x, 128, 128);
-        }
-
-        /// <summary>Paper with a ragged hole: laid over the living patch, so it sits in the page like a painting.</summary>
+        /// <summary>The dark with a ragged hole: laid over the living patch, so it sits in the page like a painting.</summary>
         private static Texture2D PaintWindow()
         {
             const int w = 310, h = 280;
@@ -187,7 +127,7 @@ namespace Wildbrush.Studio
                 float d = Mathf.Pow(dx * dx * dx * dx + dy * dy * dy * dy, .25f);
                 d += (Mathf.PerlinNoise(px * .045f, py * .045f) - .5f) * .16f + (Mathf.PerlinNoise(px * .2f, py * .2f) - .5f) * .05f;
                 float g = Grain(px * 2f, py * 2f);
-                return new Color(PaperColor.r + g, PaperColor.g + g, PaperColor.b + g, Mathf.Clamp01((d - .9f) * 14f));
+                return new Color(Ground.r + g * .2f, Ground.g + g * .2f, Ground.b + g * .2f, Mathf.Clamp01((d - .9f) * 14f));
             });
             return Upload(x, w, h);
         }

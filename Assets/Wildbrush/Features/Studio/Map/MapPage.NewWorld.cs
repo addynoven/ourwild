@@ -5,7 +5,7 @@ using Wildbrush.World;
 
 namespace Wildbrush.Studio
 {
-    /// <summary>"New world": a leaf of paper over the map with kind cards, a line for words and Surprise me.</summary>
+    /// <summary>"New world": a dark screen over the map with the kinds, a line for words and Surprise me.</summary>
     internal sealed partial class MapPage
     {
         private bool choosing;
@@ -13,7 +13,6 @@ namespace Wildbrush.Studio
         private IEnumerator<float> building;
         private float built;
         private WorldData next;
-        private Texture2D leaf;
 
         private void Choose()
         {
@@ -23,7 +22,6 @@ namespace Wildbrush.Studio
             understood = null;
             building = null;
             kind = Maker.Kinds.Count > 0 ? Maker.Kinds[0].key : null;
-            if (leaf == null) leaf = Keep(Upload(MapIcons.Paper(560, 420), 560, 420));
         }
 
         private Rect Leaf()
@@ -105,26 +103,24 @@ namespace Wildbrush.Studio
         {
             if (!choosing) return;
             float u = LeafUnit;
-            Picture(Leaf(), leaf);
-            Words(Spot(0f, 22f, 560f, 44f), "A new world", serif, 34f * u, InkColor, false);
+            Ui.Fill(new Rect(0f, 0f, Screen.width, Screen.height), new Color(Ui.Night.r, Ui.Night.g, Ui.Night.b, .93f));
+            Ui.Name(Spot(0f, 22f, 560f, 44f), "New world", 34f * u, Cream);
             if (building != null)
             {
-                Words(Spot(0f, 180f, 560f, 44f), "painting it... " + Mathf.RoundToInt(built * 100f) + " %", serif, 24f * u, InkColor, false);
+                Ui.Name(Spot(0f, 180f, 560f, 44f), "painting it... " + Mathf.RoundToInt(built * 100f) + " %", 24f * u, Cream);
                 return;
             }
             for (int i = 0; i < Maker.Kinds.Count; i++)
             {
                 (string key, string name) = Maker.Kinds[i];
-                if (key == kind && words.Length == 0) Picture(Card(i), stroke);
-                Words(Card(i), name, serif, 20f * u, InkColor, false);
+                Ui.Word(Card(i), name, 20f * u, key == kind && words.Length == 0);
             }
-            Words(Spot(0f, 214f, 560f, 24f), "or say it: a foggy island with a lake", sans, 15f * u, PencilColor, false);
-            Field(Spot(60f, 244f, 440f, 40f), "map-words", 19f * u, 120);
-            if (understood != null) Words(Spot(20f, 294f, 520f, 24f), understood, sans, 13f * u, Rust, false);
-            Words(Spot(40f, 340f, 180f, 48f), "Surprise me", serif, 22f * u, InkColor, false);
-            Picture(Spot(250f, 340f, 160f, 48f), stroke);
-            Words(Spot(250f, 340f, 160f, 48f), "Make it", serif, 24f * u, InkColor, false);
-            Words(Spot(430f, 340f, 100f, 48f), "Back", serif, 20f * u, PencilColor, false);
+            Ui.Caps(Spot(280f, 0f, 0f, 0f).x, Spot(0f, 220f, 0f, 0f).y, "or say it: a foggy island with a lake", 11f * u, Cream);
+            Field(Spot(60f, 244f, 440f, 40f), "map-words", 20f * u, 120);
+            if (understood != null) Ui.Label(Spot(20f, 294f, 520f, 24f), understood, 13f * u, Gold);
+            Ui.Word(Spot(40f, 340f, 180f, 48f), "Surprise me", 22f * u, false);
+            Ui.Word(Spot(250f, 340f, 160f, 48f), "Make it", 24f * u, true);
+            Ui.Word(Spot(430f, 340f, 100f, 48f), "Back", 20f * u, false);
         }
     }
 }

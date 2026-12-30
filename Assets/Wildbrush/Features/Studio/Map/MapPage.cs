@@ -38,9 +38,9 @@ namespace Wildbrush.Studio
         private readonly Dictionary<MapTool, Texture2D> icons = new Dictionary<MapTool, Texture2D>();
         private readonly List<Texture2D> made = new List<Texture2D>();
         private readonly List<Vector2> pencil = new List<Vector2>();
-        private Texture2D ring, stroke, dot, me;
+        private Texture2D dot, me;
         private Font serif, sans;
-        private GUIStyle style, field;
+        private GUIStyle style, field, bare;
         private StudioScreen studio;
         private MapDesk desk;
         private Kept sheet;
@@ -97,12 +97,8 @@ namespace Wildbrush.Studio
             page = MapLayout.Of(Screen.width, Screen.height, held, StudioScreen.Touching);
             serif = Resources.Load<Font>("Fonts/Fraunces-Light");
             sans = Resources.Load<Font>("Fonts/Figtree-Medium");
-            ring = Keep(Upload(MapIcons.Ring(), MapIcons.Side, MapIcons.Side));
-            stroke = Keep(Upload(MapIcons.Stroke(), MapIcons.StrokeWide, MapIcons.StrokeHigh));
             dot = Keep(Upload(MapIcons.Dot(), MapIcons.Side, MapIcons.Side));
             me = Keep(Upload(MapIcons.Walker(), MapIcons.Side, MapIcons.Side));
-            foreach ((MapTool tool, string _, string _, PageRect _) in page.Tools)
-                icons[tool] = Keep(Upload(MapIcons.Tool(tool), MapIcons.Side, MapIcons.Side));
             if (held) walked = sheet = Ready(walked, true);
             else drawn = sheet = Ready(drawn, false);
         }
@@ -458,11 +454,11 @@ namespace Wildbrush.Studio
         }
 
         /// <summary>Words to press; a stroke of gold lies behind the one that is chosen or wanted.</summary>
-        private void Choice(Rect at, string what, bool marked)
-        {
-            if (marked) Picture(at, stroke);
-            Words(at, what, serif, at.height * .52f, marked ? InkColor : Cream, !marked);
-        }
+        private void Choice(Rect at, string what, bool marked) => Ui.Word(at, what, at.height * .5f, marked);
+
+        /// <summary>The kit's icon for each of the map's tools.</summary>
+        private static string IconOf(MapTool tool) => tool == MapTool.Hill ? "hills" : tool == MapTool.Rock ? "barerock"
+            : tool == MapTool.Open ? "erase" : tool.ToString().ToLowerInvariant();
 
         private void Tools()
         {
@@ -470,9 +466,10 @@ namespace Wildbrush.Studio
             foreach ((MapTool tool, string name, string key, PageRect r) in page.Tools)
             {
                 bool chosen = desk.Tool == tool;
-                if (chosen) Picture(new Rect(r.X + 6f * u, r.Y - 2f * u, 66f * u, 66f * u), ring);
-                Picture(new Rect(r.X + 10f * u, r.Y + 3f * u, 56f * u, 56f * u), icons[tool]);
-                Words(new Rect(r.X - 8f * u, r.Y + 64f * u, r.W + 16f * u, 20f * u), name, sans, 14f * u, chosen ? Gold : Cream, true);
+                Color colour = chosen ? Gold : Cream;
+                if (chosen) Ui.Icon(new Rect(r.X + 8f * u, r.Y, 62f * u, 62f * u), "ring", Gold);
+                Ui.Icon(new Rect(r.X + 20f * u, r.Y + 12f * u, 38f * u, 38f * u), IconOf(tool), colour);
+                Ui.Caps(r.X + r.W / 2f, r.Y + 64f * u, name, 12f * u, colour);
                 if (key.Length > 0 && !StudioScreen.Touching) Words(new Rect(r.X, r.Y, 14f * u, 16f * u), key, sans, 11f * u, Cream, true);
             }
             Choice(At(page.Undo), "Undo", false);
@@ -503,13 +500,21 @@ namespace Wildbrush.Studio
 
         private void Field(Rect at, string name, float size, int longest)
         {
+            // On the paper a name is written on a shade of it; on the dark, on a line.
+            bool dark = name != "map-name";
+            if (bare == null) bare = new GUIStyle { alignment = TextAnchor.MiddleCenter };
             if (field == null) field = PaperField();
+            GUIStyle line = dark ? bare : field;
+            if (dark) Ui.Draw(new Rect(at.x, at.yMax - 4f, at.width, 6f), "field", Cream);
+            if (dark) bare.normal.textColor = bare.focused.textColor = bare.hover.textColor = bare.active.textColor = Cream;
             field.font = serif != null ? serif : GUI.skin.font;
             field.fontSize = Mathf.RoundToInt(size);
+            bare.font = field.font;
+            bare.fontSize = field.fontSize;
             GUI.SetNextControlName(name);
             Color caret = GUI.skin.settings.cursorColor;
-            GUI.skin.settings.cursorColor = InkColor;
-            words = GUI.TextField(at, words, longest, field);
+            GUI.skin.settings.cursorColor = dark ? Cream : InkColor;
+            words = GUI.TextField(at, words, longest, line);
             GUI.skin.settings.cursorColor = caret;
             if (!focus) return;
             GUI.FocusControl(name);

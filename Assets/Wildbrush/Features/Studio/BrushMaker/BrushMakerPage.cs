@@ -295,7 +295,7 @@ namespace Wildbrush.Studio
                 unfocus = false;
             }
 
-            Image(art.Paper, 0, 0, PageWide, PageTall);
+            Ui.Fill(new Rect(0f, 0f, Screen.width, Screen.height), Ui.Ground);
             Tab(40, "Make", Leaf.Make);
             Tab(200, "Brushes", Leaf.Brushes);
             if (leaf == Leaf.Make) MakeLeaf();
@@ -355,8 +355,8 @@ namespace Wildbrush.Studio
             Color? colour = null)
         {
             float wide = Wide(words, size, heading);
-            if (chosen) Image(art.Stroke, x - size * .7f, y - size * .15f, wide + size * 1.4f, size * 1.75f);
-            Text(x, y, words, size, heading, colour ?? PageArt.Ink);
+            if (chosen) Ui.Stroke(At(x, y, wide, size * 1.35f), words.Length);
+            Text(x, y, words, size, heading, chosen ? Ui.Night : colour ?? PageArt.Ink);
             Press(x - 8, y - 6, wide + 16, size * 1.5f + 12, press);
             return wide;
         }
@@ -386,7 +386,7 @@ namespace Wildbrush.Studio
                 int at = draft.Picks.FindIndex(p => p.Subject == subject);
                 BrushTint tint = at >= 0 ? draft.Picks[at].Tint : BrushTint.None;
                 Image(art.Picture(subject, tint), x + 10, y + 2, 92, 98, null, ScaleMode.ScaleToFit);
-                if (at >= 0) Image(art.Ring, x + 2, y - 4, 108, 108);
+                if (at >= 0) Ui.Draw(At(x + 2, y - 4, 108, 108), "ring", Ui.Gold);
                 Text(x + 56 - Wide(BrushDraft.Words(subject), 18, false) / 2, y + 104, BrushDraft.Words(subject), 18, false,
                     PageArt.Ink);
                 Press(x, y, 112, 128, () => Grows(subject));
@@ -457,7 +457,7 @@ namespace Wildbrush.Studio
             string typed = GUI.TextField(at, draft.Name, 40, field);
             if (typed != draft.Name) draft.Name = typed;
             if (draft.Name.Length == 0 && !typing) Text(500, 648, BrushDraft.Suggest(draft, seed), 32, true, PageArt.Faint);
-            Image(Texture2D.whiteTexture, 500, 694, 520, 2, PageArt.Faint);
+            Ui.Draw(At(500, 692, 520, 7), "field", PageArt.Faint);
             string under = draft.After.Length > 0 ? "after " + draft.After : "name it";
             Text(500, 700, under, 17, false, PageArt.Faint);
         }
@@ -466,17 +466,17 @@ namespace Wildbrush.Studio
         {
             Text(1110, y, words, 26, true, PageArt.Ink);
             Text(1420, y + 6, names[at], 19, false, PageArt.Brown);
-            Image(art.Stroke, 1110, y + 46, 410, 12, new Color(.8f, .78f, .72f, 1f));
+            Ui.Draw(At(1110, y + 48, 410, 8), "line", PageArt.Faint);
             for (int i = 0; i < BrushDraft.Steps; i++)
             {
                 int step = i;
-                Image(Texture2D.whiteTexture, 1117 + i * 98, y + 46, 4, 12, new Color(.55f, .46f, .3f, .7f));
+                Ui.Draw(At(1115 + i * 98, y + 48, 8, 8), "knob", PageArt.Faint);
                 Press(1070 + i * 98, y + 30, 98, 46, () =>
                 {
                     if (step != at) Change(d => set(d, step));
                 });
             }
-            Image(art.Blot, 1103 + at * 98, y + 36, 32, 32, new Color32(214, 160, 70, 255));
+            Ui.Draw(At(1105 + at * 98, y + 38, 28, 28), "knob", Ui.Gold);
         }
 
         private void Words(float y, string title, string[] items, Func<int, bool> on, Action<int> press)
@@ -511,7 +511,7 @@ namespace Wildbrush.Studio
                 {
                     BrushTint tint = Tints[i];
                     Image(art.Blot, 1110 + i * 46, 350, 38, 38, PageArt.Swatch(tint));
-                    if (draft.Picks[selected].Tint == tint) Image(art.Ring, 1104 + i * 46, 344, 50, 50);
+                    if (draft.Picks[selected].Tint == tint) Ui.Draw(At(1104 + i * 46, 344, 50, 50), "ring", Ui.Gold);
                     Press(1108 + i * 46, 348, 44, 44, () => Change(d =>
                     {
                         Pick p = d.Picks[selected];
@@ -534,15 +534,15 @@ namespace Wildbrush.Studio
         private void Card(BrushRecipe recipe, float x, float y)
         {
             bool chosen = picked != null && picked.Id == recipe.Id;
-            if (chosen) Image(art.Stroke, x - 6, y + 64, 184, 34);
-            BrushDraft inside = BrushDraft.From(recipe);
+                        BrushDraft inside = BrushDraft.From(recipe);
             for (int i = inside.Picks.Count - 1; i >= 0; i--)
             {
                 Image(art.Picture(inside.Picks[i].Subject, inside.Picks[i].Tint), x + 8 + i * 34, y + 6 + i % 2 * 6, 62, 58, null,
                     ScaleMode.ScaleToFit);
             }
             string name = recipe.Name.Length > 18 ? recipe.Name.Substring(0, 17) + "\u2026" : recipe.Name;
-            Text(x + 4, y + 68, name, 18, false, PageArt.Ink);
+            if (chosen) Ui.Stroke(At(x + 4, y + 68, Wide(name, 18, false), 24), name.Length);
+            Text(x + 4, y + 68, name, 18, false, chosen ? Ui.Night : PageArt.Ink);
             Press(x, y, 176, 98, () =>
             {
                 picked = recipe;
