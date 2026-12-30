@@ -40,7 +40,7 @@ namespace Wildbrush.Adventure.Play
             if (atDesk || tower.Still == null || tower.Next <= tower.Scene.Pieces.Count) return;
             atDesk = true;
             bool real = tower.Place.Type == PlaceType.RadioTower;
-            desk = Out(tower, real ? 1.2f : 0f, 1f, real ? 2.4f : 7.2f, false);
+            desk = real ? Out(tower, 1.2f, 1f, 2.4f, false) : Out(tower, Scene.RadioX, .75f, Scene.RadioZ, false);
             beacon = tower.At + Vector3.up * (real ? 38.2f : 0f);
             lamp = desk + Vector3.up;
             if (tower.Building == null) return;

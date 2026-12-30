@@ -130,15 +130,24 @@ namespace Wildbrush.Adventure.Play
 
         private void OfferFind(Site site, ref Offer offer)
         {
+            Lying best = null;
+            float least = offer.Far;
             foreach (Lying one in site.Finds)
             {
                 if (one.Gone >= 0f || one.Shown == null) continue;
                 float far = Play.Aim(one.At, 2.6f);
-                if (far >= offer.Far) continue;
-                Lying it = one;
-                offer = new Offer { At = one.At + Vector3.up * .1f, Far = far, Words = "take the " + Items.Of(one.What.Item).Name.ToLowerInvariant(), Do = () => Reach(site, it) };
+                if (far >= least) continue;
+                least = far;
+                best = one;
             }
+            if (best != null) offer = OfferOf(site, best, least);
         }
+
+        // Apart, so that nothing is made while nothing is offered.
+        private Offer OfferOf(Site site, Lying one, float far) => new Offer
+        {
+            At = one.At + Vector3.up * .1f, Far = far, Words = "take the " + Items.Of(one.What.Item).Name.ToLowerInvariant(), Do = () => Reach(site, one)
+        };
 
         private void Reach(Site site, Lying one)
         {

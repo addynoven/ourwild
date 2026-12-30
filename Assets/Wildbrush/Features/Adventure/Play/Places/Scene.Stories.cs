@@ -6,6 +6,8 @@ namespace Wildbrush.Adventure.Play
     /// <summary>What happened here: the main thing of each kind of place, and the traces put round it.</summary>
     public sealed partial class Scene
     {
+        public const float RadioX = 1.9f, RadioZ = 7.7f;
+
         private void Compose()
         {
             switch (Place.Type)
@@ -24,6 +26,9 @@ namespace Wildbrush.Adventure.Play
                 case PlaceType.Lighthouse:
                     // The tower itself is a thing of the world (Places.Lighthouses).
                     Keep(0f, 0f, 6.9f);
+                    // An old radio on a crate by the way: where a map has no radio tower, it is mended here.
+                    Set("Crate", RadioX, RadioZ, 12f, 1.05f);
+                    Set("ItemRadioPart", RadioX, RadioZ, 30f, 2.2f, .78f, room: false);
                     ViewSeat();
                     Cache(Roll(60f, 80f), 9f);
                     Boat(Roll(140f, 220f), 9.5f);

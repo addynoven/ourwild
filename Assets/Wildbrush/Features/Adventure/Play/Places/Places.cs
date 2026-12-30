@@ -148,6 +148,12 @@ namespace Wildbrush.Adventure.Play
             site.Trees = null;
             site.Solids.Clear();
             site.Seats.Clear();
+            // The bear may have carried the walker home from right beside a find.
+            foreach (Lying one in site.Finds)
+            {
+                if (one.Shown != null) UnityEngine.Object.Destroy(one.Shown);
+                one.Shown = null;
+            }
         }
 
         private Vector3 Out(Site site, float x, float y, float z, bool level)
@@ -241,12 +247,13 @@ namespace Wildbrush.Adventure.Play
                     if (!bed.Bed) continue;
                     float far = Play.Aim(bed.At, 2.2f) + .3f;
                     if (far >= offer.Far) continue;
-                    WorldSeat tent = bed;
-                    offer = new Offer { At = tent.At, Words = "lie down in the tent", Far = far, Do = () => Lie(tent) };
+                    offer = OfferOf(bed, far);
                 }
             }
             return offer.Do != null;
         }
+
+        private Offer OfferOf(WorldSeat tent, float far) => new Offer { At = tent.At, Words = "lie down in the tent", Far = far, Do = () => Lie(tent) };
 
         /// <summary>Into the tent; E then sleeps until morning, as in any bed.</summary>
         private void Lie(WorldSeat tent)
