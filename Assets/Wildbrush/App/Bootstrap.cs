@@ -74,6 +74,7 @@ namespace Wildbrush.App
             // The adventure's proof spot: its own place, no world file read or written.
             if (!phone && Array.IndexOf(Environment.GetCommandLineArgs(), "-proof") >= 0)
             {
+                ProofSpot.stage = Argument("-stage");
                 ProofSpot.Open(kit, camera, Argument("-shots"), Array.IndexOf(Environment.GetCommandLineArgs(), "-standins") >= 0,
                     Argument("-time"), Argument("-plan"));
                 yield break;
@@ -134,6 +135,7 @@ namespace Wildbrush.App
             else if (tour != null) Tour.Start(studio, camera, Path.GetFullPath(tour));
             else if (stills != null) Stills.Start(studio, camera, Path.GetFullPath(stills));
             else if (coast != null) SeaStills.Start(studio, Path.GetFullPath(coast));
+            else if (shots != null && Array.IndexOf(Environment.GetCommandLineArgs(), "-adventure") >= 0) AdventureShots.Start(studio, Path.GetFullPath(shots));
             else if (shots != null) Shots.Start(studio, Path.GetFullPath(shots));
             else if (pages != null) PageStills.Start(studio, Path.GetFullPath(pages));
             else if (worlds != null) WorldStills.Start(studio, Path.GetFullPath(worlds));

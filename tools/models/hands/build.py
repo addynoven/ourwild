@@ -152,5 +152,5 @@ def held(bone, action):
 
 
 actions_at = {name: value[2][10] for name, value in actions.items()}
-check("PlayerArms", [held("GripR", "HoldRod"), held("index_03_r", "HoldMug"), held("Eye", "WarmHands")])
+check("PlayerArms", [held("GripR", "HoldRod"), held("index_03_r", "HoldMug"), held("Eye", "WarmHands"), held("GripL", "Mine")])
 check("PlayerBody", [held("foot_r", "Walk"), held("calf_l", "Run"), held("Eye", "Walk")])
