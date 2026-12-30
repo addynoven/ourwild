@@ -54,6 +54,19 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void TheShapeOfTheWaterTellsItsKind()
+        {
+            float shore;
+            Assert.AreEqual(WaterKind.Stream, WaterShape.Measure((x, z) => Math.Abs(x) < 4, 1, 0, out shore));
+            Assert.That(shore, Is.InRange(2f, 5f));
+            Assert.AreEqual(WaterKind.SmallLake, WaterShape.Measure((x, z) => x * x + z * z < 30 * 30, 5, 5, out shore));
+            Assert.That(shore, Is.InRange(20f, 26f));
+            Assert.AreEqual(WaterKind.BigLake, WaterShape.Measure((x, z) => x * x + z * z < 90 * 90, 60, 0, out shore));
+            // A pond is no stream, however small.
+            Assert.AreEqual(WaterKind.SmallLake, WaterShape.Measure((x, z) => x * x + z * z < 25, 0, 0, out shore));
+        }
+
+        [Test]
         public void WeightsHaveALongTailAndStayInTheirRange()
         {
             var random = new Random(3);
