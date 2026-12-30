@@ -244,7 +244,7 @@ namespace Wildbrush.Studio
                 jumpHint = Walker != null && Coach.Hint(Lesson.Jump),
                 shown = Walker != null && Coach.Buttons,
                 always = Coach.Always,
-                night = DayClock.Beacon(World.Hour) > .5f,
+                night = World.Hour >= 19.5f || World.Hour < 5.5f,
                 visiting = Visiting,
                 muted = sounds != null && sounds.Muted,
                 stopped = World.Stopped,

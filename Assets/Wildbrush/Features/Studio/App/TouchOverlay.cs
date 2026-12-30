@@ -121,6 +121,9 @@ namespace Wildbrush.Studio
 
         private Rect SizeSlider => new Rect(safe.x + 14f, safe.y + 84f, 48f, safe.height - 182f);
 
+        /// <summary>The fingers that are down, and those already seen to lift (their last state lingers).</summary>
+        private readonly HashSet<int> live = new HashSet<int>(), gone = new HashSet<int>();
+
         private void Fingers()
         {
             if (Touchscreen.current == null) return;
@@ -129,12 +132,19 @@ namespace Wildbrush.Studio
                 TouchPhase phase = touch.phase.ReadValue();
                 if (phase == TouchPhase.None) continue;
                 int id = touch.touchId.ReadValue();
+                if (gone.Contains(id)) continue;
                 Vector2 raw = touch.position.ReadValue();
                 var pixel = new Vector2(raw.x, Screen.height - raw.y);
                 Vector2 at = pixel / point;
-                if (touch.press.wasPressedThisFrame) Down(id, at, pixel);
-                if (touch.press.isPressed) Moved(id, at, pixel);
-                if (touch.press.wasReleasedThisFrame) Lifted(id, at, pixel, phase == TouchPhase.Canceled);
+                // A quick tap comes and goes between two frames: it is still a press and then a lift.
+                if (live.Add(id)) Down(id, at, pixel);
+                if (phase != TouchPhase.Ended && phase != TouchPhase.Canceled) Moved(id, at, pixel);
+                else
+                {
+                    Lifted(id, at, pixel, phase == TouchPhase.Canceled);
+                    live.Remove(id);
+                    gone.Add(id);
+                }
             }
         }
 
