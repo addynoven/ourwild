@@ -252,8 +252,8 @@ namespace Wildbrush.Studio
                 float dx = x + .5f - ShadeSize / 2f, dz = z + .5f - ShadeSize / 2f;
                 float d = Mathf.Sqrt(dx * dx + dz * dz) / Radius;
                 var v = (byte)(strength * Mathf.Clamp01((1.05f - d) * 2.5f));
-                pixels[z * ShadeSize + x] = new Color32(recipe.Ground == GroundLook.Woods ? v : (byte)0,
-                    recipe.Ground == GroundLook.Meadow ? v : (byte)0, recipe.Ground == GroundLook.Stones ? v : (byte)0, 0);
+                pixels[z * ShadeSize + x] = new Color32(recipe.Underfoot == GroundLook.Woods ? v : (byte)0,
+                    recipe.Underfoot == GroundLook.Meadow ? v : (byte)0, recipe.Underfoot == GroundLook.Stones ? v : (byte)0, 0);
             }
             shadeMap.SetPixels32(pixels);
             shadeMap.Apply(false);

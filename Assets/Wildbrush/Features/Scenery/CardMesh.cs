@@ -37,7 +37,7 @@ namespace Wildbrush.Scenery
 
         /// <summary>A standing tree. <paramref name="birth"/> is when it starts to grow in.</summary>
         public void Tree(in Plant p, float birth) =>
-            Quad(p, p.Width, 0f, p.Height, false, new Vector4(p.Look % Textures.TreeLooks, p.Yaw, birth, 0));
+            Quad(p, p.Width, 0f, p.Height, false, new Vector4(p.Look % Textures.TreeLooks, p.Yaw, birth, 0), OfTree(p));
 
         /// <summary>Three tiers of boughs, seen only from above.</summary>
         public void TreeTop(in Plant p, float birth)
@@ -52,14 +52,13 @@ namespace Wildbrush.Scenery
         {
             bool mirrored = (p.Id & 1) == 1;
             Quad(p, p.Width, 0f, p.Height, mirrored,
-                new Vector4(Textures.Slot(p.Kind, p.Look), p.Yaw, birth, p.Kind == PlantKind.Grass ? 0 : 1));
+                new Vector4(Textures.Slot(p.Kind, p.Look), p.Yaw, birth, p.Kind == PlantKind.Grass ? 0 : 1), Of(p));
         }
 
-        private void Quad(in Plant p, float width, float low, float high, bool mirrored, Vector4 info)
+        private void Quad(in Plant p, float width, float low, float high, bool mirrored, Vector4 info, Color color)
         {
             var foot = new Vector3(p.X, p.Y, p.Z);
             float half = width * .5f, u = mirrored ? 1 : 0;
-            Color color = Of(p);
             Vertex(foot, color, new Vector2(u, 0), new Vector2(-half, low), info);
             Vertex(foot, color, new Vector2(u, 1), new Vector2(-half, high), info);
             Vertex(foot, color, new Vector2(1 - u, 1), new Vector2(half, high), info);
@@ -70,7 +69,7 @@ namespace Wildbrush.Scenery
         private void Ring(in Plant p, float up, float half, Vector4 info)
         {
             var centre = new Vector3(p.X, p.Y + up, p.Z);
-            Color color = Of(p);
+            Color color = OfTree(p);
             Vertex(centre, color, new Vector2(0, 0), new Vector2(-half, -half), info);
             Vertex(centre, color, new Vector2(0, 1), new Vector2(-half, half), info);
             Vertex(centre, color, new Vector2(1, 1), new Vector2(half, half), info);
@@ -93,6 +92,14 @@ namespace Wildbrush.Scenery
             if (!p.Tinted) return (Color32)new Color(p.R, p.G, p.B);
             bright = true;
             return new Color(p.R, p.G, p.B);
+        }
+
+        // For the tree shader, alpha 0 says the tint is a strong one: its trees differ in light, not in hue.
+        private Color OfTree(in Plant p)
+        {
+            Color color = Of(p);
+            if (p.Tinted && color.maxColorComponent > 2f) color.a = 0f;
+            return color;
         }
 
         private void Vertex(Vector3 foot, Color color, Vector2 uv, Vector2 offset, Vector4 info)

@@ -101,7 +101,7 @@ float3 MistTint(float x) { return lerp(_Mist0.rgb, _Mist1.rgb, smoothstep(-.8, .
 
 // A far treeline. Solid all the way down; it thins into the mist by the height of the view ray
 // alone, so it never ends in an edge, whatever height the eye is at.
-float3 Treeline(float3 c, float3 d, TEXTURE2D(map), float far, float height, float k, float shift, float2 fade)
+float3 Treeline(float3 c, float3 d, TEXTURE2D(map), float far, float height, float k, float shift, float2 fade, float seed)
 {
     float flat = max(length(d.xz), .05);
     // Seen from a height the far woods are small and low on the horizon, not a wall that runs out
@@ -115,11 +115,18 @@ float3 Treeline(float3 c, float3 d, TEXTURE2D(map), float far, float height, flo
     if (v > 1. || rise <= fade.x) return c;
     float u = atan2(d.x, d.z) / 6.2831853 * 2. + shift;
     float a = SAMPLE_TEXTURE2D_LOD(map, sampler_Ridge0, float2(u, max(v, .004)), 0).a;
+    // The slope behind the trees rises a little way up between the trunks, raggedly, in the trees' own
+    // colour, and turns to haze only further down: a gap there showed as a pale drip. The foot line is
+    // the one Painters.Ridge draws.
+    float foot = 1. - (300. - 70. * sin(u * 6.2831853 + seed) - 34. * sin(u * 12.566371 + 1.)) / 512.;
+    float slope = foot + .045 + .05 * ns(float2(u * 260., seed));
+    a = max(a, smoothstep(slope + .012, slope - .012, v));
+    float melt = smoothstep(foot - .24, foot + .02, v);
     float x = AirX(d);
     float3 air = AirAt(x, d.y);
     float3 tree = lerp(air * float3(.76, .66, .78), air * float3(.46, .68, .84), smoothstep(-.8, .7, x));
     // Only ever darken towards the tree colour: a line never paints pale shapes over the one behind.
-    return lerp(c, tree, smoothstep(.3, .55, a) * k * 2. * smoothstep(fade.x, fade.y, rise));
+    return lerp(c, tree, smoothstep(.3, .55, a) * melt * k * 2. * smoothstep(fade.x, fade.y, rise));
 }
 
 // The whole backdrop: air, streaked clouds, three treelines and the mist at their feet. The sky
@@ -133,9 +140,9 @@ float3 SkyColor(float3 d)
         float k = smoothstep(.52, .72, fb(float2(d.x * 2.2 + d.z * .9 + d.y * 1.5 + _Now * .004, d.y * 11.))) * smoothstep(.12, .3, d.y);
         c = lerp(c, MistTint(x) * float3(1.03, 1.01, .99), k * .55);
     }
-    c = Treeline(c, d, _Ridge2, 235., 130., .24, .43, float2(.01, .26));
-    c = Treeline(c, d, _Ridge1, 160., 78., .36, .18, float2(.0, .22));
-    c = Treeline(c, d, _Ridge0, 105., 44., .50, .73, float2(-.02, .18));
+    c = Treeline(c, d, _Ridge2, 235., 130., .24, .43, float2(.01, .26), 14.);
+    c = Treeline(c, d, _Ridge1, 160., 78., .36, .18, float2(.0, .22), 8.);
+    c = Treeline(c, d, _Ridge0, 105., 44., .50, .73, float2(-.02, .18), 3.);
     return lerp(c, lerp(Air(float3(d.x, .02, d.z)), MistTint(x), .25), smoothstep(.05, -.04, d.y + .065 * Lifted()) * .8);
 }
 

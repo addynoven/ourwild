@@ -503,7 +503,7 @@ namespace Wildbrush.Land
             foreach (PaintLayer layer in world.Painted)
             {
                 BrushRecipe recipe = layer.Recipe;
-                if (recipe == null || recipe.Ground != look) continue;
+                if (recipe == null || recipe.Underfoot != look) continue;
                 for (int tz = z0 / PaintLayer.Tile; tz <= z1 / PaintLayer.Tile; tz++)
                 for (int tx = x0 / PaintLayer.Tile; tx <= x1 / PaintLayer.Tile; tx++)
                 {

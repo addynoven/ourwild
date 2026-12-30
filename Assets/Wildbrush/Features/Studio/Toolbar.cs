@@ -66,8 +66,10 @@ namespace Wildbrush.Studio
         private static Rect Group(int g)
         {
             Rect first = Place(0);
-            float size = Size * .8f, gap = size * .25f;
-            return new Rect(first.x - (Groups.Count - g) * (size + gap) - Size * .5f, first.y + (first.height - size) / 2, size, size);
+            float size = Size * .8f;
+            // Far enough apart for the word under each, also in a small window.
+            float step = Mathf.Max(size * 1.25f, Mathf.Max(10, Screen.height / 90) * 3.8f);
+            return new Rect(first.x - (Groups.Count - g) * step - Size * .5f, first.y + (first.height - size) / 2, size, size);
         }
 
         /// <summary>A tool of the open group, in a row above its button.</summary>

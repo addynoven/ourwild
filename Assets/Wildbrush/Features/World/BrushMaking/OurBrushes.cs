@@ -18,7 +18,7 @@ namespace Wildbrush.World
                 Grass(-.25f, 0f)),
             Make("lavender-slope", "Lavender slope", "flower", GroundLook.Meadow, NoteVoice.Chime, 15, .12f,
                 Draws.Butterfly | Draws.Rabbit, false,
-                Grow(GrowKind.Flower, .75f, .7f, 1.05f, BrushTint.Lavender, .2f), Tinted(Grow(GrowKind.Bush, .06f, .8f, 1.3f), BrushTint.Sky),
+                Grow(GrowKind.Flower, .9f, 1f, 1.4f, BrushTint.Lavender, .2f), Tinted(Grow(GrowKind.Bush, .34f, .6f, 1f), BrushTint.Lavender),
                 Grass(.15f, .15f)),
             Make("reed-bank", "Reed bank", "flower", GroundLook.Meadow, NoteVoice.Plop, 10, .3f,
                 Draws.Duck | Draws.Firefly, false,

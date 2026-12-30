@@ -58,6 +58,8 @@ Shader "Wildbrush/Tree"
                 float kind = frac(i.data.y * 13.73 + i.data.x * .37);
                 float3 hue = lerp(float3(.85, .95, 1.15), float3(1.45, 1.3, .85), frac(kind * 7.31));
                 if (kind > .93) hue = float3(2.3, 1.05, .8);
+                // A strong tint (snow; told by the card's alpha) keeps the light and dark, not the hues.
+                hue = lerp(dot(hue, float3(.3, .55, .15)).xxx, hue, i.color.a);
                 c *= lerp(float3(1, 1, 1), hue * 1.12, above);
                 if (_Top < .5)
                 {
@@ -81,6 +83,9 @@ Shader "Wildbrush/Tree"
                     c *= lerp(.72, 1.4, r) * lerp(.72, 1.12, saturate(side * .5 + .5));
                     c += (float3(.01, .06, .05) + float3(.34, .19, .06) * saturate(side)) * r * r;
                 }
+                // Snow is white: the painted pine under it is teal, and the tint alone leaves it mint.
+                float white = dot(c, float3(.3, .55, .15));
+                c = lerp(lerp(c, white * float3(1.05, 1.08, 1.13), .93), c, i.color.a);
                 clip(a - .02);
                 c = RowMist(c, i.w, _Top < .5 ? smoothstep(.6, .05, i.uv.y) : .25);
                 return float4(Fogged(c, i.w), a);

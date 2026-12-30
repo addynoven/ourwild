@@ -152,6 +152,21 @@ namespace Wildbrush.World
         /// <summary>The name of the brush this one was remixed from; empty when it was not.</summary>
         public string After = "";
         public GroundLook Ground;
+        /// <summary>
+        /// The look the ground is drawn with in the world. A meadow of lavender lies on the cool stony colour:
+        /// on the golden one the orange wins over the flowers from above.
+        /// </summary>
+        public GroundLook Underfoot
+        {
+            get
+            {
+                if (Ground == GroundLook.Meadow)
+                    foreach (Growth g in Grows)
+                        if (g.Kind == GrowKind.Flower && g.Tint == BrushTint.Lavender && g.Density >= .5f)
+                            return GroundLook.Stones;
+                return Ground;
+            }
+        }
         /// <summary>How strongly the ground takes its look, 0 to 1.</summary>
         public float Cover = 1f;
         public NoteVoice Voice;
