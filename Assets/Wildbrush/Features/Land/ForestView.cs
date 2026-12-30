@@ -146,7 +146,7 @@ namespace Wildbrush.Land
             boulders = Some("BoulderA", "BoulderB", "BoulderC");
             stones = Some("RockMossyA", "RockMossyB", "RockMossyC", "RockFlat", "RockSlab", "RockPile");
             ferns = Some("FernA", "FernB");
-            lying = Some("BranchesFallen", "LogLying", "BranchesFallen", "LogLying", "RootArch");
+            lying = Some("BranchesFallen", "LogLying", "BranchesFallen", "Stump", "LogLying", "RootArch");
             tallGrass = Some("GrassTallA", "GrassTallB", "GrassTallC");
             shortGrass = Models.Get("GrassShort");
             reeds = Models.Get("Reeds");
