@@ -1,0 +1,242 @@
+diff --git a/Assets/Wildbrush/Features/Studio/StudioScreen.Pages.cs b/Assets/Wildbrush/Features/Studio/StudioScreen.Pages.cs
+index aa030a7..f88deba 100644
+--- a/Assets/Wildbrush/Features/Studio/StudioScreen.Pages.cs
++++ b/Assets/Wildbrush/Features/Studio/StudioScreen.Pages.cs
+@@ -11,12 +11,8 @@ namespace Wildbrush.Studio
+     /// <summary>The empty places of <see cref="StudioPages"/>, and what a page may ask of the screen.</summary>
+     public sealed partial class StudioScreen
+     {
+-        /// <summary>How fast the look moves on to another season, in seasons a second.</summary>
+-        private const float SeasonSpeed = .5f;
+-
+         private IStudioPage page;
+         private Func<IStudioPage> pageFrom;
+-        private float season;
+         private GUIStyle button;
+ 
+         public bool PageOpen => page != null;
+@@ -58,24 +54,12 @@ private void Took(Area area)
+                 return;
+             }
+             Herd.Animals.Clear();
++            prints?.Clear(World);
+             changed = new Area();
+             View.Load(World);
+             Edited();
+         }
+ 
+-        private void ShowSeason()
+-        {
+-            season = (int)World.Season;
+-            Atmosphere.Season(season);
+-        }
+-
+-        private void GlideSeason()
+-        {
+-            // The short way round the year.
+-            season = Mathf.Repeat(Mathf.MoveTowardsAngle(season * 90f, (int)World.Season * 90f, Time.unscaledDeltaTime * SeasonSpeed * 90f) / 90f, 4f);
+-            Atmosphere.Season(season);
+-        }
+-
+         private static void MuteKeyFollows()
+         {
+             Soundscape.MuteKey = StudioPages.Map != null ? Key.N : Key.M;
+diff --git a/Assets/Wildbrush/Features/Studio/StudioScreen.Season.cs b/Assets/Wildbrush/Features/Studio/StudioScreen.Season.cs
+new file mode 100644
+index 0000000..4aa43b6
+--- /dev/null
++++ b/Assets/Wildbrush/Features/Studio/StudioScreen.Season.cs
+@@ -0,0 +1,101 @@
++using UnityEngine;
++using Wildbrush.Land;
++using Wildbrush.Scenery;
++using Wildbrush.Scenery.Paint;
++using Wildbrush.World;
++
++namespace Wildbrush.Studio
++{
++    /// <summary>The season: its button, its key (O), the slow change, and the tracks it takes.</summary>
++    public sealed partial class StudioScreen
++    {
++        private readonly SeasonGlide glide = new SeasonGlide();
++        private readonly Texture2D[] seasonFaces = new Texture2D[4];
++        private Footprints prints;
++
++        private void ShowSeason()
++        {
++            glide.Set(World.Season);
++            Weather.Show(glide);
++            prints?.Clear(World);
++        }
++
++        private void GlideSeason()
++        {
++            glide.Tick(World.Season, Time.unscaledDeltaTime);
++            Weather.Show(glide);
++        }
++
++        private void NextSeason()
++        {
++            if (Visiting) return;
++            World.Season = (Season)(((int)World.Season + 1) % 4);
++            said = World.Season.ToString().ToLowerInvariant();
++            sayUntil = Time.unscaledTime + 2.5f;
++            Edited();
++        }
++
++        /// <summary>Once a frame while walking, after the animals have moved.</summary>
++        private void Tracks()
++        {
++            Weather.Indoors = Walker != null && Walker.Indoors;
++            if (prints == null) prints = new Footprints();
++            if (Walker != null)
++            {
++                if (Walker.Grounded && !Walker.Indoors && Walker.Rowing == 0) prints.Step(World, Walker, Walker.Position);
++                foreach (Wildlife.Animal a in Herd.Animals)
++                {
++                    if (a.Kind == Wildlife.Kind.Deer) prints.Step(World, a, a.At, .75f);
++                    else if (a.Kind == Wildlife.Kind.Fox) prints.Step(World, a, a.At, .5f);
++                    else if (a.Kind == Wildlife.Kind.Rabbit) prints.Step(World, a, a.At, .35f);
++                }
++            }
++            prints.Draw();
++        }
++
++        /// <summary>Where the season's face stands: under the row of word buttons, at the right.</summary>
++        private static Rect SeasonAt()
++        {
++            float side = Small * 4.2f;
++            return new Rect(Screen.width - side - Small * .6f, Small * 5.8f, side, side);
++        }
++
++        private bool SeasonTakes(Vector2 pointer, bool pressed)
++        {
++            if (brush.Stroking || Visiting || Walker != null || Moving || Quiet || Shutter) return false;
++            if (!SeasonAt().Contains(new Vector2(pointer.x, Screen.height - pointer.y))) return false;
++            if (pressed) NextSeason();
++            return true;
++        }
++
++        private void DrawSeason()
++        {
++            if (Visiting || Walker != null || Moving || Quiet || Shutter) return;
++            int now = (int)World.Season;
++            if (seasonFaces[now] == null) seasonFaces[now] = Face(World.Season);
++            Rect at = SeasonAt();
++            GUI.color = new Color(.08f, .09f, .2f, .42f);
++            GUI.DrawTexture(at, Texture2D.whiteTexture);
++            GUI.color = Color.white;
++            float pad = at.width * .08f;
++            GUI.DrawTexture(new Rect(at.x + pad, at.y + pad, at.width - 2 * pad, at.height - 2 * pad), seasonFaces[now]);
++        }
++
++        private static Texture2D Face(Season season)
++        {
++            Color32[] texels = Painters.SeasonIcon(season).Mips(128, 128, .01f)[0];
++            for (int i = 0; i < texels.Length; i++)
++            {
++                // The canvas is premultiplied, the screen is not.
++                Color32 c = texels[i];
++                if (c.a == 0) continue;
++                texels[i] = new Color32((byte)Mathf.Min(255, c.r * 255 / c.a), (byte)Mathf.Min(255, c.g * 255 / c.a),
++                    (byte)Mathf.Min(255, c.b * 255 / c.a), c.a);
++            }
++            var face = new Texture2D(128, 128, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
++            face.SetPixels32(texels);
++            face.Apply(false, true);
++            return face;
++        }
++    }
++}
+diff --git a/Assets/Wildbrush/Features/Studio/StudioScreen.cs b/Assets/Wildbrush/Features/Studio/StudioScreen.cs
+index dcbe266..30efc9f 100644
+--- a/Assets/Wildbrush/Features/Studio/StudioScreen.cs
++++ b/Assets/Wildbrush/Features/Studio/StudioScreen.cs
+@@ -254,6 +254,7 @@ private void Update()
+             if (!paged)
+             {
+                 if (keys != null && keys.hKey.wasPressedThisFrame) help = !help;
++                if (keys != null && keys.oKey.wasPressedThisFrame) NextSeason();
+                 if (Visiting && keys != null && keys.kKey.wasPressedThisFrame) WebPage.Keep();
+                 Time_(keys);
+             }
+@@ -279,6 +280,7 @@ private void Update()
+             Ripples();
+             Hint(Time.unscaledDeltaTime);
+             sounds.Tick(Time.deltaTime, focus, low ? Walker.Yaw : Orbit.Yaw, Walker, life, Atmosphere.Night);
++            Tracks();
+             creatures.Show(low);
+             sea.Show(true);
+             // From above the gulls are seen too; nobody is down there to scare them.
+@@ -432,7 +434,7 @@ private void ReadMouse(Mouse mouse)
+             if (wheel != 0f) Orbit.Zoom(Mathf.Sign(wheel));
+             if (Moving) return;
+ 
+-            if (ButtonsTake(mouse, at)) return;
++            if (ButtonsTake(mouse, at) || SeasonTakes(at, mouse.leftButton.wasPressedThisFrame)) return;
+             if (PanelTakes(mouse, at)) return;
+             bool onBar = toolbar.Over(at, out Tool picked);
+             if (!onBar && OnLand(at, out Vector3 point)) aim = point;
+@@ -656,6 +658,7 @@ private void OnGUI()
+         {
+             if (DrawPage()) return;
+             DrawButtons();
++            DrawSeason();
+             if (Walker == null && !Moving) toolbar.Draw(Tool);
+             ShapingReadout();
+             if (Veil > 0f)
+@@ -685,9 +688,9 @@ private void OnGUI()
+             if (text == null || text.fontSize != size)
+                 text = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = size };
+             string line = Walker != null
+-                ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  " + (Visiting ? VisitHelp : "Tab paints  ·  ") + "T time (hold stops)  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide"
++                ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  " + (Visiting ? VisitHelp : "Tab paints  ·  ") + "T time (hold stops)  ·  O season  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide"
+                 : "drag paints  ·  [ ] size  ·  , . strength  ·  ; ' cliff height  ·  V kind  ·  right-drag turns  ·  wheel zooms  ·  Q turns a thing  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  "
+-                    + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide";
++                    + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  O season  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide";
+             var at = new Rect(0, Walker != null ? Screen.height - size * 2.4f : size * .6f, Screen.width, size * 2f);
+             text.normal.textColor = new Color(.08f, .05f, .12f, .55f);
+             GUI.Label(new Rect(at.x + 1, at.y + 1, at.width, at.height), line, text);
+diff --git a/Assets/Wildbrush/Features/Studio/StudioSounds.cs b/Assets/Wildbrush/Features/Studio/StudioSounds.cs
+index b804df4..1560ef5 100644
+--- a/Assets/Wildbrush/Features/Studio/StudioSounds.cs
++++ b/Assets/Wildbrush/Features/Studio/StudioSounds.cs
+@@ -112,7 +112,7 @@ public void Tick(float dt, Vector3 at, float yaw, Explorer walker, CabinLife lif
+             forestTone.cutoffFrequency = riverTone.cutoffFrequency = seaTone.cutoffFrequency = muffle;
+             float height = Mathf.Clamp01((at.y - world.Height(at.x, at.z) - 6f) / 30f);
+             forest.volume = Mathf.Lerp(forest.volume,
+-                (.25f + .55f * woods) * outside * (down ? 1f - .6f * height : .5f) * (1f - .5f * night), ease);
++                (.25f + .55f * woods) * (world.Season == Season.Winter ? .35f : 1f) * outside * (down ? 1f - .6f * height : .5f) * (1f - .5f * night), ease);
+             float near = Mathf.Clamp01(1f - waterFar / 34f);
+             river.volume = Mathf.Lerp(river.volume, near * near * .75f * outside * (down ? 1f - .7f * height : .25f), ease);
+             river.panStereo = Mathf.Lerp(river.panStereo, waterFar > 2f ? Side(waterWay, yaw) * .6f : 0f, ease);
+@@ -122,9 +122,9 @@ public void Tick(float dt, Vector3 at, float yaw, Explorer walker, CabinLife lif
+             sea.panStereo = Mathf.Lerp(sea.panStereo, seaFar > 3f && seaFar < 60f ? Side(seaWay, yaw) * .5f : 0f, ease);
+             Gulls(dt, at, yaw, night, down);
+             Oars(walker);
+-            crickets.volume = Mathf.Lerp(crickets.volume, night * .45f * outside, ease);
++            crickets.volume = Mathf.Lerp(crickets.volume, (world.Season == Season.Winter ? 0f : night * .45f * outside), ease);
+ 
+-            balcony.volume = Mathf.Lerp(balcony.volume, down && walker.OnBalcony ? .45f : 0f, ease);
++            balcony.volume = Mathf.Lerp(balcony.volume, down && walker.OnBalcony ? .45f : down && world.Season == Season.Winter ? .16f * outside : 0f, ease);
+             Lights(at, down);
+             Cabins(dt, at, yaw, down, life);
+             if (down) Voices(dt, at, yaw, night);
+@@ -225,6 +225,7 @@ private string Underfoot(Vector3 at)
+             foreach (Thing t in world.Things)
+                 if (at.y > Things.DeckHeight - .08f && Things.OnDeck(t, at.x, at.z)) return "wood";
+             if (at.y < WorldData.WaterLevel + .08f && world.Height(at.x, at.z) < WorldData.WaterLevel) return "mud";
++            if (world.Season == Season.Winter && world.Shore(at.x, at.z) < -1.8f) return "snow";
+             string painted = Shaping.StepSound(world, at.x, at.z);
+             // Painted sand has its own steps; "stone0" keeps the recording of a stone put down out of them.
+             if (painted == "gravel") return "sand";
+@@ -269,7 +270,8 @@ private void Voices(float dt, Vector3 at, float yaw, float night)
+             if (nextBird <= 0f)
+             {
+                 nextBird = Between(1.6f, 5f);
+-                if (trees.Count > 0 && night < .5f)
++                float singing = world.Season == Season.Winter ? .2f : world.Season == Season.Autumn ? .6f : 1f;
++                if (trees.Count > 0 && night < .5f && random.NextDouble() < singing)
+                 {
+                     Plant tree = trees[random.Next(trees.Count)];
+                     var to = new Vector3(tree.X - at.x, 0, tree.Z - at.z);
