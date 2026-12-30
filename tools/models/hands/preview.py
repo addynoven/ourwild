@@ -38,27 +38,87 @@ def cylinder(a, b, r0, r1, material, sides=9):
 
 
 def props(kind, matrices, rig):
-    """Plain stand-ins for the held things, only to judge the grip."""
+    """Plain stand-ins of the real sizes, only to judge the grip."""
     made = []
-    grip = matrices["GripR"]
-    at = grip.translation
-    axis = grip.to_3x3().col[1].normalized()
     wood = flat("prop_wood", rgb(0.30, 0.18, 0.08))
+    metal = flat("prop_metal", rgb(0.35, 0.38, 0.42))
+    red = flat("prop_red", rgb(0.60, 0.22, 0.14))
+    paper = flat("prop_paper", rgb(0.78, 0.72, 0.55))
+
+    def grip(side):
+        m = matrices[f"Grip{side}"]
+        return m.translation.copy(), m.to_3x3().col[1].normalized()
+
+    def rod_(a, b, r, mat, sides=12):
+        made.append(cylinder(a, b, r, r, mat, sides))
+
+    at, axis = grip("R")
+    down, up = Vector((0, 0, -1)), Vector((0, 0, 1))
+    forward = Vector((0, -1, 0))
     if kind == "rod":
-        made.append(cylinder(at - axis * 0.16, at + axis * 0.10, 0.015, 0.014, wood))
-        made.append(cylinder(at + axis * 0.10, at + axis * 1.5, 0.008, 0.002, wood))
-    elif kind == "mug":
-        up = Vector((0, 0, 1))
-        hand_rest = bpy.data.objects["PlayerRig"].data.bones["hand_r"].matrix_local.to_3x3()
-        back = matrices["hand_r"].to_3x3() @ hand_rest.inverted() @ rig.hand["r"][2]
-        centre = at - back * 0.014
-        made.append(cylinder(centre - up * 0.05, centre + up * 0.05, 0.034, 0.036, flat("prop_mug", rgb(0.65, 0.25, 0.15)), 12))
+        rod_(at - axis * 0.10, at + axis * 0.16, 0.015, wood)
+        made.append(cylinder(at + axis * 0.16, at + axis * 1.6, 0.009, 0.002, wood))
+        reel = at + axis * 0.05 - Vector((0, 0, 0.055))
+        rod_(reel + Vector((-0.02, 0, 0)), reel + Vector((0.02, 0, 0)), 0.026, metal)
+        rod_(reel, at + axis * 0.05, 0.006, metal)
+        left, _ = grip("L")
+        rod_(reel + Vector((0.02, 0, 0)), left, 0.005, metal)
+        rod_(left - Vector((0.018, 0, 0)), left + Vector((0.012, 0, 0)), 0.008, red)
+    elif kind in ("axe", "pick"):
+        head = at + axis * 0.48
+        rod_(at - axis * 0.24, head + axis * 0.03, 0.0175, wood)
+        side = axis.cross(Vector((1, 0, 0))).normalized()
+        if side.z > 0:
+            side = -side
+        made.append(cylinder(head - side * 0.04, head + side * 0.13, 0.035, 0.004, metal, 4))
+        if kind == "pick":
+            made.append(cylinder(head, head - side * 0.15, 0.025, 0.004, metal, 4))
+    elif kind == "oar":
+        for side in "RL":
+            c, a = grip(side)
+            out = a if (a.x < 0) == (side == "R") else -a
+            rod_(c - out * 0.07, c + out * 0.9, 0.018, wood)
     elif kind == "lantern":
-        down = Vector((0, 0, -1))
-        made.append(cylinder(at, at + down * 0.07, 0.004, 0.004, wood))
-        made.append(cylinder(at + down * 0.07, at + down * 0.10, 0.02, 0.055, wood))
-        made.append(cylinder(at + down * 0.10, at + down * 0.21, 0.045, 0.045, flat("prop_glow", rgb(1.0, 0.65, 0.25), 3.0)))
-        made.append(cylinder(at + down * 0.21, at + down * 0.235, 0.058, 0.05, wood))
+        for k in range(14):
+            p0, p1 = (at + Vector((0, math.sin(t) * 0.028, math.cos(t) * 0.028 - 0.028))
+                      for t in (k / 14 * 6.283, (k + 1) / 14 * 6.283))
+            rod_(p0, p1, 0.004, metal, 6)
+        top = at + down * 0.056
+        made.append(cylinder(top, top + down * 0.035, 0.02, 0.055, wood))
+        rod_(top + down * 0.035, top + down * 0.14, 0.045, flat("prop_glow", rgb(1.0, 0.65, 0.25), 3.0))
+        made.append(cylinder(top + down * 0.14, top + down * 0.165, 0.058, 0.05, wood))
+    elif kind == "mug":
+        rest = bpy.data.objects["PlayerRig"].data.bones["hand_r"].matrix_local.to_3x3()
+        way = matrices["hand_r"].to_3x3() @ rest.inverted() @ rig.hand["r"][0]
+        way = (way - axis * way.dot(axis)).normalized()
+        body = at + way * 0.058
+        rod_(body - axis * 0.05, body + axis * 0.05, 0.038, red)
+        rod_(at - axis * 0.032, at + axis * 0.032, 0.007, red)
+        for k in (-0.032, 0.032):
+            rod_(at + axis * k, body + axis * k - way * 0.036, 0.007, red)
+    elif kind == "map":
+        rod_(at - axis * 0.14, at + axis * 0.20, 0.020, paper)
+    elif kind == "can":
+        rod_(at - axis * 0.06, at + axis * 0.06, 0.011, metal)
+        body = at + down * 0.12
+        for k in (-0.06, 0.06):
+            rod_(at + axis * k, body + axis * k, 0.008, metal)
+        rod_(body - axis * 0.085, body + axis * 0.085, 0.065, red)
+        rod_(body + axis * 0.07, body + axis * 0.24 + up * 0.07, 0.012, red)
+    elif kind == "bite":
+        rod_(at - axis * 0.035, at + axis * 0.035, 0.014, red)
+    elif kind == "sheet":
+        left, right = matrices["GripL"].translation, matrices["GripR"].translation
+        across = (left - right).normalized()
+        middle = (left + right) / 2
+        away = Vector((0, -0.62, 0.78))
+        corners = [middle + across * x + away * y for x, y in ((-0.2, -0.07), (0.2, -0.07), (0.2, 0.23), (-0.2, 0.23))]
+        mesh = bpy.data.meshes.new("sheet")
+        mesh.from_pydata(corners, [], [(0, 1, 2, 3)])
+        mesh.materials.append(paper)
+        ob = bpy.data.objects.new("prop", mesh)
+        bpy.context.collection.objects.link(ob)
+        made.append(ob)
     return made
 
 
@@ -149,63 +209,47 @@ def render_all(out, rig, arms, body, actions):
     def path(n):
         return os.path.join(out, f"preview-{n}.png")
 
-    from_eye("Idle", 0, -12, path("idle"))
-    from_eye("Walk", 8, -68, path("walk-down"))
-    from_eye("Idle", 0, -80, path("straight-down"))
-    from_eye("PickUp", 23, -48, path("pickup"))
-    from_eye("HoldRod", 0, -16, path("rod"), "rod")
-    from_eye("WarmHands", 6, -16, path("warm"))
-    from_eye("WarmHands", 33, -16, path("warm-rub"))
-    from_eye("HoldMug", 0, -16, path("mug"), "mug")
-    from_eye("HoldLantern", 0, -8, path("lantern"), "lantern")
-    for name, shots, held in (("CastRod", (0, 8, 14, 20, 24, 27, 33, 48), "rod"),
-                              ("PickUp", (0, 11, 19, 24, 30, 36, 43, 52), None),
-                              ("Chop", (0, 8, 15, 20, 25, 28, 33, 40), "rod"),
-                              ("OpenDoor", (0, 12, 18, 23, 30, 39, 47, 55), None),
-                              ("Run", (0, 3, 6, 9, 11, 14, 17, 20), None),
-                              ("ReadMap", (0, 60), None)):
+    def strip(name, shots, held, pitch, cols=4, label=None):
         paths = []
         for k, frame_no in enumerate(shots):
-            p = os.path.join(out, f"tmp-{name}-{k}.png")
-            from_eye(name, frame_no, -10 if name == "CastRod" else -22, p, held, (640, 360))
-            paths.append(p)
-        sheet(paths, path(f"sheet-{name}"), 4 if len(paths) > 2 else 2)
+            q = os.path.join(out, f"tmp-{name}-{k}.png")
+            from_eye(name, frame_no, pitch, q, held, (640, 360))
+            paths.append(q)
+        sheet(paths, path(label or f"sheet-{name}"), cols)
 
-    # the right hand from close by, to judge shape and bent fingers
+    from_eye("Idle", 0, -12, path("idle"))
+    from_eye("Idle", 0, -72, path("look-down"))
+    from_eye("Walk", 8, -62, path("walk-down"))
+    strip("CastRod", (0, 14, 27, 32, 36, 41, 49, 66), "rod", -8)
+    strip("ReelRod", (0, 6, 12, 18), "rod", -28)
+    strip("Chop", (0, 9, 17, 23, 26, 28, 30, 40), "axe", -14)
+    strip("Mine", (0, 9, 15, 20, 25, 28, 34, 40), "pick", -10)
+    strip("PickUp", (0, 12, 23, 29, 33, 45, 56, 66), None, -52)
+    strip("OpenDoor", (0, 12, 19, 26, 32, 39, 48, 58), None, -18)
+    strip("Knock", (0, 11, 14, 17), None, -8)
+    strip("Row", (0, 15, 30, 45), "oar", -30)
+    strip("Water", (0, 21, 48, 72), "can", -26)
+    strip("Eat", (0, 17, 24, 30), "bite", -12)
+    strip("Pet", (0, 14, 29, 44), None, -48)
+    strip("Run", (0, 5, 10, 16), None, -15)
+    from_eye("HoldMap", 0, -30, path("map"), "sheet")
+    from_eye("WarmHands", 6, -16, path("warm"))
+    from_eye("HoldLantern", 0, -14, path("lantern"), "lantern")
+    from_eye("HoldMug", 0, -18, path("mug"), "mug")
+
+    # every grip, seen from the Eye through a narrow lens
     paths = []
-    for name, frame_no in (("Idle", 0), ("HoldRod", 0), ("Chop", 25), ("WarmHands", 6)):
+    for name, frame_no, held in (("HoldRod", 0, "rod"), ("Chop", 0, "axe"), ("HoldLantern", 0, "lantern"),
+                                 ("HoldMug", 0, "mug"), ("HoldRod", 0, "map"), ("Water", 0, "can"),
+                                 ("Row", 0, "oar"), ("Eat", 0, "bite")):
         matrices = set_frame(name, frame_no)
-        wrist = matrices["hand_r"].translation
-        aim = wrist.lerp(matrices["middle_02_r"].translation, 0.6)
-        made = props("rod", matrices, rig) if name in ("HoldRod", "Chop") else []
-        for k, direction in enumerate(((-0.8, 0.3, 0.6), (0.8, -0.2, 0.5), (-0.1, -0.5, 0.9), (0.1, 0.8, -0.5))):
-            p = os.path.join(out, f"tmp-close-{name}-{k}.png")
-            look(camera, aim + Vector(direction).normalized() * 0.42, aim, 34)
-            shoot(p, (480, 400))
-            paths.append(p)
+        if held == "map":
+            continue
+        made = props(held, matrices, rig)
+        look(camera, matrices["Eye"].translation, matrices["GripR"].translation, 24)
+        q = os.path.join(out, f"tmp-grip-{len(paths)}.png")
+        shoot(q, (480, 400))
+        paths.append(q)
         for ob in made:
             bpy.data.objects.remove(ob)
-    sheet(paths, path("close-hands"), 4)
-
-    matrices = set_frame("Idle", 0)
-    for name, at, target, fov in (("outside", Vector((-1.5, -2.2, 1.45)), Vector((0, 0, 0.82)), 42),
-                                  ("boots", Vector((-0.45, -0.75, 0.6)), Vector((0, -0.05, 0.12)), 36),
-                                  ("15m", Vector((-6, -13.7, 1.65)), Vector((0, 0, 0.9)), 30)):
-        look(camera, at, target, fov)
-        shoot(path(name))
-    # black silhouette on pale fog
-    black = flat("black", (0, 0, 0))
-    b = next(n for n in black.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-    b.inputs["Specular IOR Level"].default_value = 0
-    for ob in (arms[0], body[0]):
-        ob.data.materials[0] = black
-    ground.hide_render = True
-    bg = next(n for n in sc.world.node_tree.nodes if n.type == "BACKGROUND")
-    bg.inputs["Color"].default_value = (*rgb(0.80, 0.82, 0.85), 1)
-    bg.inputs["Strength"].default_value = 1.0
-    look(camera, Vector((-1.5, -2.2, 1.3)), Vector((0, 0, 0.82)), 42)
-    shoot(path("silhouette"))
-    for ob in (arms[0], body[0]):
-        ob.data.materials[0] = bpy.data.materials["Solid"]
-    for ob in arms[1:] + body[1:]:
-        ob.hide_render = False
+    sheet(paths, path("grips"), 4)
