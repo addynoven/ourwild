@@ -12,7 +12,7 @@ internal static class Runner
 {
     // The every-brush frozen world rounds differently outside the editor. This is the hash of its heights
     // here: exactly this mismatch is expected, any other one means the heights really changed.
-    private const string HeightsOutsideUnity = "3ABA69D454EB472ADC1117BE827F70761073D9EE1B8E932";
+    private const string HeightsOutsideUnity = "46D9866CC174888B4B692B536E51ADD93AF24317AAA05FB";
 
     private static int passed, failed, needUnity, skipped, outside;
 

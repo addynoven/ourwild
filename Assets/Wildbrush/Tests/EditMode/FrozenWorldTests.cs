@@ -199,11 +199,18 @@ namespace Wildbrush.Tests
                 Assert.That(Fingerprint(WorldStore.Load(File_(w.name, ".wild"))), Is.EqualTo(File.ReadAllText(File_(w.name, ".txt"))), w.name);
         }
 
+        // Water painted on high ground now brings the land round it down into a valley (World/Shores.cs), so these
+        // strokes make lower land than they did when the sample files were saved. With that switched off the old
+        // prints come back. Saved worlds keep their land and their .txt; a world whose strokes now differ has the
+        // new print in .strokes.txt.
+        private static string Strokes(string name) =>
+            File.Exists(File_(name, ".strokes.txt")) ? File_(name, ".strokes.txt") : File_(name, ".txt");
+
         [Test]
         public void TheSameStrokesStillGiveTheSameWorlds()
         {
             foreach (var w in Worlds)
-                Assert.That(Fingerprint(Painted(w.seed, w.paint)), Is.EqualTo(File.ReadAllText(File_(w.name, ".txt"))), w.name);
+                Assert.That(Fingerprint(Painted(w.seed, w.paint)), Is.EqualTo(File.ReadAllText(Strokes(w.name))), w.name);
         }
 
         [Test]
