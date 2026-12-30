@@ -44,7 +44,7 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
     <div class="bar"><i id="fill"></i></div>
     <p id="status" class="small">Fetching the forest…</p>
     <p class="small">Drag paints · 1 to 6 picks the brush · Space steps in · WASD and mouse walk · E uses ·
-      F flies, C sinks · Tab paints again · T time · M sound · P photo</p>
+      F flies, C sinks · Tab paints again · T time · O season · M map · N sound · P photo</p>
   </div>
   <button id="full" type="button">Full screen</button>
 </div>
@@ -84,7 +84,7 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   });
 
   var sharing = share.walking;
-  var total = Number('13.6') || 0, painting = false;
+  var total = Number('14.0') || 0, painting = false;
   // The game speaks to one object: this page's part, and sharing's.
   window.wildbrush = Object.assign(share, {
     painting: function (done) {
@@ -103,12 +103,12 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   });
 
   var script = document.createElement('script');
-  script.src = 'Build/b50a4c6a5d7b7e5e02650fb4c1c4ec4a.loader.js';
+  script.src = 'Build/53eb32a3020ff704a325ee38753c3b27.loader.js';
   script.onload = function () {
     createUnityInstance(canvas, {
-      dataUrl: 'Build/bb02ab6741f1f21adc3fecbe117eef00.data.unityweb',
-      frameworkUrl: 'Build/8d3d7c9451292f4961023cde50d87dab.framework.js.unityweb',
-      codeUrl: 'Build/5fce36731c9182d41730f3519824f342.wasm.unityweb',
+      dataUrl: 'Build/163ee3dbb9c23f6d855f747437588b87.data.unityweb',
+      frameworkUrl: 'Build/a5b9d9c2a313132b9dbd25756515a2dd.framework.js.unityweb',
+      codeUrl: 'Build/eafe8cfa787f75700ad95e03b6f86dd4.wasm.unityweb',
       streamingAssetsUrl: 'StreamingAssets',
       companyName: 'Wildbrush Studio',
       productName: 'Wildbrush',
