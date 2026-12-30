@@ -21,7 +21,7 @@ namespace Wildbrush.Adventure
             // Step 1: a roof, a fire, something second-hand. 10 to 15 minutes each.
             Card("kitchen", 1, "A small kitchen", "An old stove, a shelf, a place for the pot.", "plan_kitchen", Ids(),
                 Ids("fish_stew", "berry_jam", "store_shelf"),
-                N("wood", 12), N("stone", 10), N("clay", 4));
+                N("wood", 12), N("stone", 12), N("clay", 4));
             Card("workshop", 1, "A shed with a bench", "Boards, nails and glass begin here.", "plan_workshop", Ids("kitchen_1"),
                 Ids("plank", "nail", "cloth", "glass", "lamp_oil", "pick"),
                 N("wood", 14), N("stone", 8), N("rope", 2), N("resin", 3));
@@ -30,53 +30,53 @@ namespace Wildbrush.Adventure
                 N("wood", 12), N("moss", 10), N("feather", 4));
             Card("pier", 1, "A few boards on the water", "Deep enough for bigger fish.", "plan_pier", Ids(),
                 Ids("bait_minnow"),
-                N("wood", 16), N("stone", 8), N("rope", 3), N("resin", 2));
+                N("wood", 18), N("stone", 10), N("rope", 4));
             Card("greenhouse", 1, "Glass against the wind", "Two beds, and the first green in rows.", "plan_greenhouse", Ids("kitchen_1", "workshop_1"),
                 Ids("seed_carrot", "seed_potato"),
-                N("plank", 12), N("glass", 6), N("clay", 6));
+                N("plank", 12), N("glass", 6), N("clay", 4));
             Card("bedroom", 1, "A room under the roof", "A real bed. The mornings begin lighter.", "plan_bedroom", Ids("kitchen_1", "workshop_1"),
                 Ids("rested", "bag_belt"),
                 N("plank", 14), N("cloth", 2), N("feather", 5));
 
             // Step 2: well made. 20 to 30 minutes each.
             Card("workshop", 2, "A proper workshop", "Every tool has its nail, and an edge again.", null, Ids("workshop_1"),
-                Ids("axe_fine", "rod_fine"),
-                N("plank", 20), N("nail", 18), N("stone", 14), N("lamp_oil", 2));
+                Ids("axe_fine", "rod_fine", "plank_fine"),
+                N("plank", 22), N("nail", 18), N("stone", 16), N("lamp_oil", 2));
             Card("kitchen", 2, "A kitchen that smells of pie", "A tiled stove, and a pantry behind the door.", null, Ids("kitchen_1", "workshop_1"),
                 Ids("berry_pie", "store_pantry"),
-                N("clay", 12), N("plank", 16), N("nail", 12), N("herb_mint", 6));
+                N("clay", 10), N("plank", 16), N("nail", 12), N("herb_mint", 6));
             Card("pier", 2, "A pier with a bench", "Feet over the water, a lamp for late evenings.", null, Ids("pier_1", "workshop_1"),
                 Ids("bait_feather"),
-                N("plank", 24), N("nail", 18), N("rope", 5), N("lamp_oil", 2));
+                N("plank", 22), N("nail", 12), N("rope", 5), N("lamp_oil", 2));
             Card("reading", 2, "Shelves up to the ceiling", "Books, ink, and room to spread out a map.", null, Ids("reading_1", "workshop_1"),
                 Ids("compass", "draw_plans"),
-                N("plank", 20), N("cloth", 3), N("mush_ink", 5), N("nail", 6));
+                N("plank", 16), N("cloth", 2), N("mush_ink", 4), N("nail", 6));
             Card("greenhouse", 2, "Four beds and a bench", "Tomatoes like it here. So do I.", null, Ids("greenhouse_1", "workshop_1"),
                 Ids("seed_tomato", "seed_herb", "salad"),
-                N("glass", 15), N("plank", 14), N("nail", 12), N("clay", 6));
+                N("glass", 15), N("plank", 14), N("nail", 12), N("moss", 8));
             Card("bedroom", 2, "Quilts and a round window", "Sleep as long as you like, wake when you want.", null, Ids("bedroom_1"),
                 Ids("sleep_any"),
-                N("cloth", 5), N("feather", 10), N("plank", 14), N("flower_white", 8), N("glass", 3));
+                N("cloth", 3), N("feather", 8), N("plank", 14), N("flower_white", 8), N("glass", 3));
 
             // Step 3: rich and finished, the picture one takes. About 40 minutes each.
             Card("workshop", 3, "The good workshop", "A small forge, and a pack that carries more.", "plan_forge", Ids("workshop_2"),
-                Ids("pick_fine", "bag_pack"),
-                N("nail", 36), N("clay", 12), N("plank", 30), N("cloth", 3), N("stone", 24));
+                Ids("pick_fine", "glass_fine", "nail_fine", "bag_pack"),
+                N("nail", 30), N("clay", 10), N("plank", 30), N("cloth", 3), N("stone", 24));
             Card("kitchen", 3, "The long table", "Copper, warm lamps, a chair for everybody.", null, Ids("kitchen_2"),
                 Ids("long_table"),
-                N("plank", 32), N("nail", 24), N("lamp_oil", 5), N("clay", 12), N("crystal", 3), N("mush_fly", 4));
+                N("plank", 30), N("nail", 18), N("clay", 8), N("crystal", 3), N("mush_fly", 4));
             Card("pier", 3, "Lights along the water", "The fish come to look. So does the fox.", null, Ids("pier_2"),
                 Ids("bait_glow"),
                 N("plank", 40), N("lamp_oil", 5), N("mush_glow", 8), N("rope", 8), N("nail", 24));
             Card("greenhouse", 3, "A garden under glass", "Six beds, warm all year, a vine along the ridge.", "plan_glasshouse", Ids("greenhouse_2"),
                 Ids("grow_warm"),
-                N("glass", 30), N("nail", 24), N("plank", 20), N("clay", 10), N("crystal", 4), N("herb_yarrow", 6));
+                N("glass", 21), N("plank", 20), N("nail", 12), N("crystal", 3), N("herb_yarrow", 6));
             Card("reading", 3, "The library", "A radio on the desk, and maps of everything further out.", null, Ids("reading_2"),
                 Ids("radio", "map_wide"),
-                N("plank", 34), N("cloth", 5), N("crystal", 5), N("lamp_oil", 4), N("mush_ink", 6), N("nail", 12));
+                N("plank", 34), N("cloth", 3), N("crystal", 4), N("lamp_oil", 2), N("mush_ink", 6));
             Card("bedroom", 3, "A window for the stars", "A telescope, and quilts in blue and red.", "plan_stars", Ids("bedroom_2"),
                 Ids("telescope"),
-                N("glass", 12), N("crystal", 6), N("cloth", 6), N("plank", 24), N("flower_blue", 10), N("mush_fly", 6));
+                N("glass", 6), N("crystal", 4), N("cloth", 4), N("plank", 20), N("flower_blue", 10), N("feather", 8));
         }
     }
 
@@ -94,7 +94,7 @@ namespace Wildbrush.Adventure
             ["store_shelf"] = "A shelf: 20 more places in the store",
             ["store_books"] = "A chest under the desk: 20 more places",
             ["store_pantry"] = "A pantry: 40 more places in the store",
-            ["bag_basket"] = "A basket: 5 more places to carry things",
+            ["bag_basket"] = "A basket: room for four more kinds, and more at each picking",
             ["bag_belt"] = "A belt with pockets: 4 more places",
             ["bag_pack"] = "A real pack: 8 more places",
             ["bait_minnow"] = "Minnows as bait: perch and pike bite sooner",
@@ -113,8 +113,10 @@ namespace Wildbrush.Adventure
         /// <summary>Which knowledge makes which thing come easier, and by how much.</summary>
         private static readonly (string known, float times, string[] items)[] easier =
         {
-            ("axe_fine", 1.5f, new[] { "wood" }),
-            ("pick_fine", 1.6f, new[] { "iron", "crystal", "stone" }),
+            ("axe_fine", 1.5f, new[] { "wood", "resin" }),
+            ("bag_basket", 1.5f, new[] { "reed", "moss", "feather", "herb_mint", "herb_yarrow", "flower_blue", "flower_white", "berry_red", "berry_blue",
+                "mush_bolete", "mush_fly", "mush_chanterelle", "mush_morel", "mush_ink", "mush_glow" }),
+            ("pick_fine", 2f, new[] { "iron", "crystal", "stone" }),
             ("rod_fine", 1.3f, new[] { "fish_minnow", "fish_perch", "fish_trout", "fish_pike", "fish_char", "fish_eel" }),
             ("bait_minnow", 1.5f, new[] { "fish_perch", "fish_pike" }),
             ("bait_feather", 1.5f, new[] { "fish_trout", "fish_char" }),

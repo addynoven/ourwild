@@ -88,6 +88,9 @@ namespace Wildbrush.Adventure
             Later("cloth", "Cloth", Station.Workbench, 12, "cloth", 1, N("reed", 5), N("moss", 2));
             Later("glass", "Glass", Station.Workbench, 15, "glass", 3, N("stone", 3), N("resin"));
             Later("lamp_oil", "Lamp oil", Station.Workbench, 20, "lamp_oil", 1, N("resin", 2));
+            Later("plank_fine", "Planks, sawn thin", Station.Workbench, 6, "plank", 3, N("wood"));
+            Later("nail_fine", "Nails from the forge", Station.Workbench, 10, "nail", 10, N("iron"));
+            Later("glass_fine", "Glass from the forge", Station.Workbench, 18, "glass", 5, N("stone", 3), N("resin"));
             Later("pick", "Pick", Station.Workbench, 15, "pick", 1, N("stone", 4), N("stick", 2), N("rope"));
             Learn("axe_fine", "A sharper axe", Station.Workbench, 30, "axe_fine", "axe_fine", N("iron", 2), N("stone", 4), N("cloth"));
             Learn("rod_fine", "A longer rod", Station.Workbench, 30, "rod_fine", "rod_fine", N("rope", 3), N("feather", 2), N("iron"));

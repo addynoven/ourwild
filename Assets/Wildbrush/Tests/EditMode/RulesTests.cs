@@ -38,13 +38,14 @@ namespace Wildbrush.Tests
         };
 
         /// <summary>The recipe one would take for a thing, or null for what lies in the forest or grows.</summary>
-        private static Recipe Maker(string item) =>
-            Land.Any(p => p.items.Any(i => i.item == item)) ? null : Book.Recipes.First(r => r.Gives == item);
+        private static Recipe Maker(AdventureState state, string item) =>
+            Land.Any(p => p.items.Any(i => i.item == item)) ? null
+                : Book.Recipes.Where(r => r.Gives == item).OrderByDescending(r => r.Behind == null || state.Known.Contains(r.Behind) ? r.Count : 0).First();
 
         /// <summary>Down to what lies in the forest. Adds the minutes of work by hand and the seconds things stand and cook.</summary>
-        private static void Raw(string item, int count, IDictionary<string, int> into, ref double hands, ref double waits)
+        private static void Raw(AdventureState state, string item, int count, IDictionary<string, int> into, ref double hands, ref double waits)
         {
-            Recipe recipe = Maker(item);
+            Recipe recipe = Maker(state, item);
             if (recipe == null)
             {
                 into[item] = (into.TryGetValue(item, out int had) ? had : 0) + count;
@@ -53,7 +54,7 @@ namespace Wildbrush.Tests
             int times = (count + recipe.Count - 1) / recipe.Count;
             hands += times * Hand;
             waits += times * recipe.Seconds;
-            foreach (Need need in recipe.Needs) Raw(need.Item, need.Count * times, into, ref hands, ref waits);
+            foreach (Need need in recipe.Needs) Raw(state, need.Item, need.Count * times, into, ref hands, ref waits);
         }
 
         private struct Round
@@ -70,7 +71,7 @@ namespace Wildbrush.Tests
         {
             var raw = new Dictionary<string, int>();
             double hands = 0, waits = 0;
-            foreach (Need need in needs) Raw(need.Item, shared ? state.Cost(need) : need.Count, raw, ref hands, ref waits);
+            foreach (Need need in needs) Raw(state, need.Item, shared ? state.Cost(need) : need.Count, raw, ref hands, ref waits);
             double pace = !helped ? 1 : state.Known.Contains("rested") ? 1.2 : 1.1;
             var work = new List<(string place, double walk, double minutes)>();
             foreach ((string place, double walk, (string item, double rate)[] items) in Land)
@@ -94,10 +95,12 @@ namespace Wildbrush.Tests
         /// <summary>One card alone, as if nothing helped: what its price tag says.</summary>
         private static Round Price(UpgradeCard card, int players) => Gather(AdventureState.Begin("a", players), card.Needs, true, false);
 
-        private static readonly string[] Order =
+        /// <summary>What a player with a little sense has in mind on each way out: two rooms, as soon as there are two.</summary>
+        private static readonly string[][] Outings =
         {
-            "kitchen_1", "workshop_1", "reading_1", "pier_1", "greenhouse_1", "bedroom_1", "workshop_2", "kitchen_2", "pier_2",
-            "reading_2", "greenhouse_2", "bedroom_2", "workshop_3", "kitchen_3", "pier_3", "reading_3", "greenhouse_3", "bedroom_3"
+            new[] { "kitchen_1" }, new[] { "workshop_1" }, new[] { "reading_1", "pier_1" }, new[] { "greenhouse_1", "bedroom_1" },
+            new[] { "workshop_2", "kitchen_2" }, new[] { "pier_2", "reading_2" }, new[] { "greenhouse_2", "bedroom_2" },
+            new[] { "workshop_3", "kitchen_3" }, new[] { "pier_3", "reading_3" }, new[] { "greenhouse_3", "bedroom_3" }
         };
 
         /// <summary>The whole cabin, from the first fire: minutes at which each card stands.</summary>
@@ -105,27 +108,30 @@ namespace Wildbrush.Tests
         {
             AdventureState state = AdventureState.Begin("a", players);
             var stood = new List<(string, double, double)>();
+            var tools = new List<Recipe>();
             double clock = FirstEvening(state);
-            foreach (string id in Order)
+            foreach (string[] outing in Outings)
             {
-                UpgradeCard card = Book.Card(id);
-                if (card.Behind != null && state.Known.Add(card.Behind) && id != "kitchen_1") clock += LookAround / players;
-                Assert.IsTrue(state.Open(card), id + " cannot be built when its turn comes");
-                Round round = Gather(state, card.Needs, true, true);
-                clock += round.Minutes + Building;
-                foreach (Need need in card.Needs)
+                UpgradeCard[] cards = outing.Select(Book.Card).ToArray();
+                foreach (UpgradeCard card in cards)
                 {
-                    state.Store.Places = 500;
-                    state.Store.Add(need.Item, state.Cost(need));
+                    if (card.Behind != null && state.Known.Add(card.Behind) && card.Id != "kitchen_1") clock += LookAround / players;
+                    Assert.IsTrue(state.Open(card), card.Id + " cannot be built when its turn comes");
                 }
-                Assert.IsTrue(state.Build(state.Me, card), id);
-                stood.Add((id, clock, round.Idle));
-                // Tools as soon as they can be made: everybody a pick, the better edges once for all.
-                foreach (Recipe tool in Book.Recipes.Where(r => r.Id == "pick" && id == "workshop_1" || r.Gives == null && card.Opens.Contains(r.Behind) && r.At == Station.Workbench))
+                // The tools the last rooms taught are made on the way: a pick and a basket for each, the rest is learned once.
+                Need[] needs = cards.SelectMany(c => c.Needs).Select(n => new Need(n.Item, state.Cost(n))).Concat(tools.SelectMany(t => t.Needs.Select(n => new Need(n.Item, n.Count * (t.Gives == null ? 1 : players))))).ToArray();
+                Round round = Gather(state, needs, false, true);
+                clock += round.Minutes;
+                foreach (Recipe tool in tools) state.Made(tool);
+                state.Store.Places = 500;
+                foreach (UpgradeCard card in cards)
                 {
-                    clock += Gather(state, tool.Needs, false, true).Minutes;
-                    state.Made(tool);
+                    foreach (Need need in card.Needs) state.Store.Add(need.Item, state.Cost(need));
+                    Assert.IsTrue(state.Build(state.Me, card), card.Id);
+                    stood.Add((card.Id, clock += Building, card == cards[0] ? round.Idle : 0));
                 }
+                tools = Book.Recipes.Where(r => r.At == Station.Workbench && cards.Any(c => c.Opens.Contains(r.Behind)) && (r.Id == "pick" || r.Gives == null)).ToList();
+                if (cards[0].Id == "kitchen_1") tools.Add(Book.Recipe("basket"));
             }
             return stood;
         }
@@ -143,6 +149,14 @@ namespace Wildbrush.Tests
             return minutes;
         }
 
+        /// <summary>To the test's own output, and with RULES_TABLE=file also there: tools/check.sh shows only what fails.</summary>
+        private static void Print(StringBuilder table)
+        {
+            TestContext.Out.WriteLine(table);
+            string file = Environment.GetEnvironmentVariable("RULES_TABLE");
+            if (!string.IsNullOrEmpty(file)) System.IO.File.AppendAllText(file, table + "\n");
+        }
+
         [Test]
         public void EveryCardCostsWhatItsStepSays()
         {
@@ -156,7 +170,7 @@ namespace Wildbrush.Tests
                 if (rounds[0].Minutes < least || rounds[0].Minutes > most) wrong.Add($"{card.Id}: {rounds[0].Minutes:0.0} minutes");
                 if (rounds[0].Waits > rounds[0].Minutes / 3) wrong.Add($"{card.Id}: {rounds[0].Waits:0.0} minutes at the bench");
             }
-            TestContext.Out.WriteLine(table);
+            Print(table);
             Assert.IsEmpty(wrong, string.Join("\n", wrong) + "\n" + table);
         }
 
@@ -165,9 +179,9 @@ namespace Wildbrush.Tests
         {
             List<(string card, double at, double idle)>[] games = Enumerable.Range(1, 4).Select(PlayThrough).ToArray();
             var table = new StringBuilder("stands after minutes 1      2      3      4 players\n");
-            for (int i = 0; i < Order.Length; i++)
-                table.AppendLine($"{Order[i],-14}" + string.Concat(games.Select(g => $"{g[i].at,7:0}")));
-            TestContext.Out.WriteLine(table);
+            for (int i = 0; i < games[0].Count; i++)
+                table.AppendLine($"{games[0][i].card,-14}" + string.Concat(games.Select(g => $"{g[i].at,7:0}")));
+            Print(table);
             Assert.That(games[0][0].at, Is.InRange(25, 35), "the first session\n" + table);
             double alone = games[0].Last().at;
             Assert.That(alone, Is.InRange(300, 360), "the whole cabin\n" + table);
@@ -275,7 +289,8 @@ namespace Wildbrush.Tests
             Assert.IsTrue(state.Players.All(p => p.Bag.Places == Perks.Bag + 5));
             state.Built.UnionWith(new[] { "kitchen_1", "workshop_1" });
             state.Known.Add("plan_greenhouse");
-            foreach (Need need in Book.Card("greenhouse_1").Needs) state.Store.Add(need.Item, state.Cost(need));
+            foreach (Need need in Book.Card("greenhouse_1").Needs) state.Store.Add(need.Item, 60);
+            state.Store.Places = state.Store.Used;
             Assert.IsTrue(state.Build(state.Me, Book.Card("greenhouse_1")));
             Assert.AreEqual(AdventureState.FirstSeeds, state.Store.Count("seed_carrot"));
             Assert.AreEqual(1f, Perks.Yield(state, "wood"));
@@ -286,7 +301,7 @@ namespace Wildbrush.Tests
         [Test]
         public void TheGoalsLeadFromTheFirstFireToTheTower()
         {
-            var world = new WorldData(3, 256);
+            var world = new WorldData(3);
             world.Spots.Add(new MapPlace { Type = PlaceType.Cave, X = 50f, Z = 0f, Radius = 12f });
             world.Spots.Add(new MapPlace { Type = PlaceType.Cave, X = -90f, Z = 0f, Radius = 12f });
             AdventureState state = AdventureState.Begin("a");

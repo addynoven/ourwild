@@ -115,7 +115,11 @@ namespace Wildbrush.Adventure
             // A card that opens a seed brings the first handful.
             foreach (string opened in card.Opens)
                 if (Items.Of(opened).Kind == ItemKind.Seed)
+                {
+                    // Never lost to a full store: without them no garden begins.
+                    if (Store.Room(opened) < FirstSeeds) Store.Places++;
                     Store.Add(opened, FirstSeeds);
+                }
             return true;
         }
 
