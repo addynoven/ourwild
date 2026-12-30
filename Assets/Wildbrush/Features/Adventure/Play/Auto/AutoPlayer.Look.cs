@@ -3,6 +3,8 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Wildbrush.Core;
+using Wildbrush.Explore;
 using Wildbrush.Scenery;
 using Wildbrush.World;
 
@@ -42,7 +44,37 @@ namespace Wildbrush.Adventure.Play
         {
             float a = (place.Yaw + aside) * Mathf.Deg2Rad;
             float x = place.X + Mathf.Sin(a) * far, z = place.Z + Mathf.Cos(a) * far;
-            yield return Shot(name, Ground(x, z), Mathf.Atan2(place.X - x, place.Z - z) * Mathf.Rad2Deg, pitch);
+            Vector3 at = OpenStand(x, z, Mathf.Atan2(place.X - x, place.Z - z) * Mathf.Rad2Deg, Mathf.Min(9f, far * .7f));
+            yield return Shot(name, at, Mathf.Atan2(place.X - at.x, place.Z - at.z) * Mathf.Rad2Deg, pitch);
+        }
+
+        /// <summary>
+        /// The dry stand nearest to this spot that has no trunk within a step and none in the way for so many
+        /// metres: a picture from inside a pine shows nothing.
+        /// </summary>
+        private static Vector3 OpenStand(float x, float z, float yaw, float open)
+        {
+            const float Reach = 7f;
+            var trees = new List<Plant>();
+            float around = Reach + open + 1f, a = yaw * Mathf.Deg2Rad, sin = Mathf.Sin(a), cos = Mathf.Cos(a);
+            Scatter.Trees(World, x - around, z - around, around * 2f, trees);
+            for (int i = 0; i < 100; i++)
+            {
+                // Sunflower steps: every spot around once, the near ones first.
+                float r = Reach * Mathf.Sqrt(i / 100f), turn = i * 2.39996f;
+                float px = x + Mathf.Cos(turn) * r, pz = z + Mathf.Sin(turn) * r;
+                if (World.Height(px, pz) < Water + .15f) continue;
+                bool free = true;
+                foreach (Plant tree in trees)
+                {
+                    float dx = tree.X - px, dz = tree.Z - pz, ahead = dx * sin + dz * cos, aside = Mathf.Abs(dx * cos - dz * sin);
+                    if (dx * dx + dz * dz > 3.2f && (ahead < 0f || ahead > open || aside > .9f + ahead * .12f)) continue;
+                    free = false;
+                    break;
+                }
+                if (free) return Ground(px, pz);
+            }
+            return Ground(x, z);
         }
 
         /// <summary>One group of pictures; what fails in it is noted and the next one is taken.</summary>
@@ -93,21 +125,33 @@ namespace Wildbrush.Adventure.Play
                     best = new Vector2(x, z);
                 }
             Hour(16f);
-            yield return Shot("forest-deep", Ground(best.x, best.y), 30f, 0f, 2f);
+            yield return Shot("forest-deep", OpenStand(best.x, best.y, 30f, 6f), 30f, 0f, 2f);
         }
 
         private IEnumerator LakeHours()
         {
             if (!Spots.First(World, PlaceType.Lake, out MapPlace lake)) yield return new Trial.Failed("no lake");
+            // From the shore some way beside the cabin: its lit windows and the water in one picture, never from
+            // under the pier.
             MapPlace home = CabinPlace;
             var towards = new Vector2(home.X - lake.X, home.Z - lake.Z).normalized;
-            float r = 0f;
-            while (r < lake.Radius * 2f && World.Height(lake.X + towards.x * r, lake.Z + towards.y * r) < Water + .1f) r += .5f;
-            float x = lake.X + towards.x * (r + 1.5f), z = lake.Z + towards.y * (r + 1.5f);
+            var from = Vector2.zero;
+            foreach (float aside in new[] { 48f, -48f, 70f, -70f, 95f, -95f, 30f, -30f })
+            {
+                float a = aside * Mathf.Deg2Rad, r = 0f;
+                var way = new Vector2(towards.x * Mathf.Cos(a) - towards.y * Mathf.Sin(a), towards.x * Mathf.Sin(a) + towards.y * Mathf.Cos(a));
+                while (r < lake.Radius * 2f && World.Height(lake.X + way.x * r, lake.Z + way.y * r) < Water + .1f) r += .5f;
+                from = new Vector2(lake.X + way.x * (r + 1.5f), lake.Z + way.y * (r + 1.5f));
+                float rise = World.Height(from.x, from.y) - Water;
+                if (r < lake.Radius * 2f && rise > .1f && rise < 2.5f && !Spots.Free(World, from.x, from.y, 3f)) break;
+            }
+            var aim = new Vector2(Mathf.Lerp(lake.X, home.X, .55f), Mathf.Lerp(lake.Z, home.Z, .55f));
+            float yaw = Mathf.Atan2(aim.x - from.x, aim.y - from.y) * Mathf.Rad2Deg;
+            Vector3 stand = OpenStand(from.x, from.y, yaw, 9f);
             foreach (float hour in new[] { 6.4f, 12f, 18.6f, 23.5f })
             {
                 Hour(hour);
-                yield return Shot($"lake-{(int)hour:00}h", Ground(x, z), Mathf.Atan2(-towards.x, -towards.y) * Mathf.Rad2Deg, 3f);
+                yield return Shot($"lake-{(int)hour:00}h", stand, yaw, 2f);
             }
         }
 
@@ -183,16 +227,25 @@ namespace Wildbrush.Adventure.Play
         {
             Hour(15f);
             Vector3 from = Stage();
+            from = OpenStand(from.x, from.z, 0f, 9f);
             foreach (string name in new[] { "Fox", "Rabbit", "Bear", "Deer", "Stag", "Duck", "Owl", "Songbird" })
             {
                 Model model = Models.Get(name);
                 GameObject shown = Models.Spawn(model, Play.Root);
-                shown.transform.SetPositionAndRotation(Ground(from.x, from.z + 6f), Quaternion.Euler(0f, 105f, 0f));
-                if (model.Actions.TryGetValue("Idle", out AnimationClip idle)) idle.SampleAnimation(shown, .3f);
-                yield return Shot("animal-" + name.ToLowerInvariant(), from, 0f, 9f);
+                // A bear from six metres, a songbird from one and a half.
+                float far = Mathf.Clamp(model.Bounds.size.magnitude * 2.2f, 1.6f, 6f);
+                Vector3 at = Ground(from.x, from.z + far);
+                shown.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, 125f, 0f));
+                using (var pose = new ActionMixer(shown, model.Actions))
+                {
+                    int idle = pose.Find("Idle", "Stand", "Perch", "Sit");
+                    pose.Set((idle, 1f));
+                    AutoRules.LookAt(from + Vector3.up * Explorer.EyeHeight, at + Vector3.up * model.Bounds.size.y * .5f, out _, out float down);
+                    yield return Shot("animal-" + name.ToLowerInvariant(), from, 0f, down);
+                }
                 Destroy(shown);
             }
-            Report.Note("animals are the models set 6 m off, not the ones the animals part moves");
+            Report.Note("animals are the models set before the camera, not the ones the animals part moves");
         }
 
         private IEnumerator Places()
@@ -212,6 +265,7 @@ namespace Wildbrush.Adventure.Play
         {
             Hour(17f);
             Vector3 from = Stage();
+            from = OpenStand(from.x, from.z, 0f, 9f);
             Walker.Put(from, 0f, 8f, false);
             foreach (string tool in new[] { "axe", "rod", "lantern", "mug", "basket", "pick", "map", "compass" })
             {

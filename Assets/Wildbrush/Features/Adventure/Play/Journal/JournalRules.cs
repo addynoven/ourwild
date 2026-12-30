@@ -264,7 +264,7 @@ namespace Wildbrush.Adventure.Play
             : Math.Max(1, Math.Round(kg * 1000)).ToString("0", CultureInfo.InvariantCulture) + " g";
 
         public static string Hours(double seconds) => seconds < 3600
-            ? (int)(seconds / 60) + " minutes"
+            ? (int)(seconds / 60) + ((int)(seconds / 60) == 1 ? " minute" : " minutes")
             : (seconds / 3600).ToString("0.0", CultureInfo.InvariantCulture) + " hours";
     }
 }
