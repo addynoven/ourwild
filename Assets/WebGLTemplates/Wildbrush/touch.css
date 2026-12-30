@@ -67,3 +67,41 @@
   .cover { gap: 12px; padding: 12px 20px }
   .box { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px) }
 }
+
+/* The menu look (tools/ui): thin icons straight on the world, names in Fraunces, small words in spaced
+   capitals, gold only for what is chosen. */
+.touch button, .touch .word, .touch .note, .touch .writing input { font-family: Figtree, system-ui, sans-serif; color: #fff6e4 }
+.touch svg { stroke-width: 1.4; filter: drop-shadow(0 1px 3px #0b1029) }
+.touch .round, .touch .pill { background: none; border: 0 }
+.touch .round::before { content: ""; position: absolute; inset: -12px; border-radius: 50%; z-index: -1;
+  background: radial-gradient(closest-side, rgba(11, 16, 41, .55), rgba(11, 16, 41, 0)) }
+.touch .pill, .touch .use, .touch .item { font: 300 21px/1.2 Fraunces, Georgia, serif; text-shadow: 0 1px 6px #0b1029 }
+.touch .use { right: 112px; bottom: 56px; width: auto; min-width: 76px; height: 60px; border-radius: 0 }
+.touch .use, .touch .pill.explore, .touch .item.on { color: #0b1029; text-shadow: none; border: 0;
+  background: url(stroke0.svg) center / 100% 100% no-repeat }
+.touch .use, .touch .pill.explore { filter: none }
+.touch .pill.explore { right: 6px; bottom: 10px; min-height: 60px; padding: 0 30px; font-size: 22px }
+/* The stroke is white on nothing: gold shows through it as a mask would. */
+.touch .use, .touch .pill.explore, .touch .item.on { background: none; isolation: isolate; position: absolute }
+.touch .item.on { position: relative }
+.touch .use::before, .touch .pill.explore::before, .touch .item.on::before { content: ""; position: absolute; inset: 0; z-index: -1;
+  background: #f7cf8b; -webkit-mask: url(stroke0.svg) center / 100% 100% no-repeat; mask: url(stroke0.svg) center / 100% 100% no-repeat }
+.touch .stick { background: rgba(11, 16, 41, .25); border: 1.500px solid #fff6e4 }
+.touch .stick i { background: #fff6e4 }
+.touch .stick.running { border-color: #f7cf8b }
+.touch .word { font: 300 19px Fraunces, Georgia, serif; text-shadow: 0 1px 8px #0b1029 }
+.touch .size::before { left: 23.500px; width: 1px; background: rgba(255, 246, 228, .75) }
+.touch .size i { left: 15px; width: 18px; height: 18px; margin-bottom: -9px; background: #f7cf8b }
+.touch::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 130px; pointer-events: none;
+  background: linear-gradient(0deg, rgba(11, 16, 41, .8), rgba(11, 16, 41, 0)); opacity: 0 }
+.touch.painting::before, .touch:has(.painting:not([hidden]))::before { opacity: 1 }
+.touch .tool { font: 500 11px Figtree, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase }
+.touch .tool svg, .touch .tool.on svg { width: 48px; height: 48px; padding: 10px; background: none; border: 0; border-radius: 0; color: inherit }
+.touch .tool.on { color: #f7cf8b }
+.touch .tool.on svg { background: url(ring.svg) center / 100% 100% no-repeat;
+  filter: brightness(0) saturate(100%) invert(85%) sepia(30%) saturate(700%) hue-rotate(340deg) }
+.touch .sheet { border: 0; border-radius: 0; background: rgba(11, 16, 41, .94) }
+.touch .item { background: none; border: 0; border-radius: 0 }
+.touch .writing { background: #0b1029 }
+.touch .writing input { font: 300 20px Fraunces, Georgia, serif; background: none; border-radius: 0; border-bottom: 1px solid #fff6e4 }
+#step { background: rgba(11, 16, 41, .55); font-family: Fraunces, Georgia, serif; font-weight: 300 }

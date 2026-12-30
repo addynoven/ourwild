@@ -85,22 +85,22 @@
   // ---- the page ----
 
   var ICONS = {
-    hills: 'M3 19l6-11 4 6 3-4 5 9z',
-    water: 'M3 8c3-3 5 3 9 0s6 3 9 0M3 15c3-3 5 3 9 0s6 3 9 0',
-    tree: 'M12 3l6 9h-3l4 6H5l4-6H6zM12 18v3',
-    flower: 'M12 12v9M12 12a3 3 0 100-6 3 3 0 000 6zM12 18c3 0 4-2 4-3',
-    stones: 'M3 18l4-8 5 2 3-4 6 10z',
-    cabin: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6',
-    erase: 'M4 15l9-9 6 6-7 7H8zM9 10l6 6',
-    more: 'M6 12h.1M12 12h.1M18 12h.1',
-    menu: 'M4 7h16M4 12h16M4 17h16',
-    map: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14',
-    undo: 'M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2',
-    up: 'M12 20V5M5 12l7-7 7 7',
+    hills: 'M2.500 19c2-5.500 4-8.500 7-8.500 2.500 0 3.500 2.500 4.500 4.500 1-1 2-2 3.500-2 2 0 3 3 4 6z',
+    water: 'M3 8c3-2.500 5 2.500 8.500 0s6 2.500 9.500 0M3 13c3-2.500 5 2.500 8.500 0s6 2.500 9.500 0M3 18c3-2.500 5 2.500 8.500 0s6 2.500 9.500 0',
+    tree: 'M12 3-4 6h2l-4 5h2.500L5 18h14l-3.500-4H18l-4-5h2zM12 18v3.500',
+    flower: 'M10.2 8.5a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0M12 6.700c-2-4-5 0-1.700 1.300-4.300.7-1.800 4.700.8 2 0 4.300 4 3 2.500-.2 4 1.600 3.500-3.100-.1-2.300 2.500-3.500-1.500-5-1.500-.8zM12 12v9M12 18c2-3 4-3 5.500-2.700',
+    stones: 'M3 19c0-5 2.500-9 7-9 4 0 5 3 6 4.500 2.500 0 5 1.500 5 4.500z',
+    cabin: 'M3.500 12 12 4.500l8.500 7.500M6 10v9.500h12V10M10.500 19.500V15h3v4.500',
+    erase: 'M4 15 9-9.500 7 6L12.500 20H8zM9 10.500l7 6',
+    more: 'M5 12h.1M12 12h.1M19 12h.1',
+    menu: 'M4 7h16M4 12h11M4 17h16',
+    map: 'M4 6 5-2 6 2.500 5-2v13.500l-5 2L9 17.500l-5 2zM9 4v13.500M15 6.500V20',
+    undo: 'M8 5 4 9l4 4M4 9h9a6 5 0 0 1 0 10H9',
+    up: 'M12 19V6M6.500 11 12 5.500 17.500 11',
     down: 'M12 4v15M5 12l7 7 7-7',
-    close: 'M6 6l12 12M18 6L6 18',
-    sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M5 19l1.500-1.500M17.500 6.500L19 5',
-    moon: 'M15 4a8.500 8.500 0 105 13 7 7 0 01-5-13z'
+    close: 'M6 6l12 12M18 6 6 18',
+    sun: 'M8.4 13a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0M12 5.500V7M5.800 8.300l1.100 1M18.200 8.300l-1.100 1M3.500 15H5M19 15h1.500M3 19.500h18',
+    moon: 'M15 3.500A9 9 0 1 0 20.500 16 7.500 7.500 0 0 1 15 3.500z'
   };
 
   root.wildtouch = function (stage, canvas, phone, ratio) {
@@ -275,7 +275,7 @@
     size.addEventListener('pointerup', function () { sizing = null; });
     size.addEventListener('pointercancel', function () { sizing = null; });
     var row = make('div', 'row');
-    var explore = tap('pill explore', null, 'Explore', function () { say('explore'); });
+    var explore = tap('pill explore', null, 'Step inside', function () { say('explore'); });
     var painting = group('painting', [undo, size, row, explore]);
     var more = make('div', 'sheet more');
     more.hidden = true;

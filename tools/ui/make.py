@@ -273,6 +273,10 @@ def make():
             f.write(text + "\n")
         subprocess.run(["rsvg-convert", source, "-o", os.path.join(OUT, name + ".bytes")], check=True)
     sky_pictures()
+    # The page in a browser draws the same stroke and ring from its own files.
+    web = os.path.join(ROOT, "Assets/WebGLTemplates/Wildbrush")
+    for name in ("stroke0", "ring"):
+        shutil.copy(os.path.join(SVG, name + ".svg"), os.path.join(web, name + ".svg"))
 
 
 # ---- the sheet -----------------------------------------------------------------------------------------

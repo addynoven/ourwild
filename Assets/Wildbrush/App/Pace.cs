@@ -22,6 +22,7 @@ namespace Wildbrush.App
         private float since, settle = 4f;
         private int frames, step, good;
         private bool coarse;
+        private int asked;
         // A phone that cannot keep 60 even coarsely is held at a steady 30, and drawn finer again.
         private int slowly;
         private bool halved;
@@ -40,6 +41,16 @@ namespace Wildbrush.App
                 coarse = true;
                 Set(Mathf.Max(step, 2));
             }
+            // A choice from the settings holds; "auto" goes back to measuring.
+            if (Quality.Wanted != asked)
+            {
+                asked = Quality.Wanted;
+                if (asked != 0) Set(asked == 1 ? 4 : 1);
+                settle = 4f;
+                since = 0f;
+                frames = 0;
+            }
+            if (asked != 0) return;
             // Not while the land is still being built, and not across a hidden tab.
             if (settle > 0f)
             {
