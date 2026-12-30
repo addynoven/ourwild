@@ -31,8 +31,8 @@ namespace Wildbrush.Scenery
             Each("haze", 1.25f, .6f, 1f, 1f);                   // the low mist of the palette, times this
             Each("mist", .50f, .10f, .32f, .28f);               // fog lying in layers between the trees
             Each("richness", .35f, 0f, .35f, .35f);             // how much stronger than the palette the colours are
-            Each("front", .55f, .30f, .70f, .75f);              // how deep the dark front is
-            Each("paintFront", .80f, .70f, .85f, .70f);         // the painted filter's dark front and edges
+            Each("front", .42f, .24f, .52f, .58f);              // how deep the dark front is
+            Each("paintFront", .50f, .40f, .55f, .50f);         // the painted filter's dark front and edges
             Each("stars", 0f, 0f, 0f, 1.6f);
             Each("window", 0f, 0f, .35f, .60f);                 // windows glowing warm from outside
             Colours("frontColour", new[] { .50f, .62f, .80f }, new[] { .62f, .74f, .82f }, new[] { .46f, .58f, .80f }, new[] { .40f, .52f, .84f });
@@ -46,6 +46,7 @@ namespace Wildbrush.Scenery
             Set("floor.moss", .8f);
             Set("floor.leaves", .7f);
             Set("floor.damp", .8f);
+            Set("front.painted", .35f);   // how much of the painted game's own near shade stays under it
             Set("front.down", .8f);       // looking down at the boots lifts the dark front this much
             Set("fire.warm", .7f);        // firelight keeps its own warm colour in the blue of the night
             Set("fire.fog", .5f);         // its glow in the fog
