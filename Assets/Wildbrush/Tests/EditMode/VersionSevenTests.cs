@@ -59,7 +59,7 @@ namespace Wildbrush.Tests
             WorldData read = ThereAndBack(world);
             Assert.AreEqual(WorldData.MostNames, read.Names.Count);
             Assert.AreEqual(new string('é', 31), read.Names[0].Text);
-            Assert.AreEqual(WorldData.Half, read.Names[0].X);
+            Assert.AreEqual(Classic.Half, read.Names[0].X);
             Assert.AreEqual(0f, read.Names[0].Z);
             Assert.AreEqual(PlaceKind.Land, read.Names[0].Kind);
             Assert.AreEqual(WorldData.LongestMadeFrom, read.MadeFrom.Length);
@@ -104,7 +104,7 @@ namespace Wildbrush.Tests
         public void AnOlderWorldIsSummerWithoutNames()
         {
             string path = Temp();
-            const int cells = WorldData.Size * WorldData.Size;
+            const int cells = Classic.Size * Classic.Size;
             try
             {
                 using (var zip = new GZipStream(File.Create(path), CompressionLevel.Fastest))
@@ -112,7 +112,7 @@ namespace Wildbrush.Tests
                 {
                     to.Write(0x57494c44);
                     to.Write(6);
-                    to.Write(WorldData.Size);
+                    to.Write(Classic.Size);
                     to.Write(11);
                     to.Write(new byte[cells * 6]);
                     to.Write(0); // brushes
@@ -155,7 +155,7 @@ namespace Wildbrush.Tests
             brush.Begin(Tool.Hills, 14f, -40f, -30f);
             brush.End();
             WorldData before = world.Clone(), made = new WorldData(99) { MadeFrom = "other", Season = Season.Spring };
-            made.Land[WorldData.Cell(10, 10)] = 80;
+            made.Land[Classic.Cell(10, 10)] = 80;
             made.Things.Add(new Thing { Kind = ThingKind.Rock, X = 3f, Z = 3f, Size = 1f });
 
             Assert.IsFalse(brush.Replace(made).Empty);
@@ -174,7 +174,7 @@ namespace Wildbrush.Tests
             // The stroke from before is still there to take back.
             brush.Undo();
             Assert.IsFalse(brush.WasWhole);
-            Assert.AreEqual(0, world.Land[WorldData.Cell(152, 162)]);
+            Assert.AreEqual(0, world.Land[Classic.Cell(152, 162)]);
             Assert.IsFalse(world.SameAs(before));
         }
 

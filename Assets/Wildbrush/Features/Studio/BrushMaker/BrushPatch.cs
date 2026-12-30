@@ -28,7 +28,7 @@ namespace Wildbrush.Studio
         private readonly CardMesh cards = new CardMesh();
         private readonly ShadeMesh blobs = new ShadeMesh();
         private Texture keptShade;
-        private Vector4 keptRect;
+        private Vector4 keptRect, keptWindow;
         private float keptSea, keptPaint, keptCliff;
         private float around = 25f, high = 6f;
         private string shown;
@@ -96,11 +96,13 @@ namespace Wildbrush.Studio
             if (rendering != camera) return;
             keptShade = Shader.GetGlobalTexture("_ShadeMap");
             keptRect = Shader.GetGlobalVector("_ShadeRect");
+            keptWindow = Shader.GetGlobalVector("_WindowRect");
             keptSea = Shader.GetGlobalFloat("_HasSea");
             keptPaint = Shader.GetGlobalFloat("_HasPaint");
             keptCliff = Shader.GetGlobalFloat("_HasCliff");
             Shader.SetGlobalTexture("_ShadeMap", shadeMap);
             Shader.SetGlobalVector("_ShadeRect", new Vector4(-ShadeSize / 2f, -ShadeSize / 2f, 1f / ShadeSize, 0));
+            Shader.SetGlobalVector("_WindowRect", new Vector4(-ShadeSize / 2f, -ShadeSize / 2f, 1f / ShadeSize, 0));
             Shader.SetGlobalFloat("_HasSea", 0f);
             Shader.SetGlobalFloat("_HasPaint", 0f);
             Shader.SetGlobalFloat("_HasCliff", 0f);
@@ -111,6 +113,7 @@ namespace Wildbrush.Studio
             if (rendered != camera) return;
             Shader.SetGlobalTexture("_ShadeMap", keptShade);
             Shader.SetGlobalVector("_ShadeRect", keptRect);
+            Shader.SetGlobalVector("_WindowRect", keptWindow);
             Shader.SetGlobalFloat("_HasSea", keptSea);
             Shader.SetGlobalFloat("_HasPaint", keptPaint);
             Shader.SetGlobalFloat("_HasCliff", keptCliff);

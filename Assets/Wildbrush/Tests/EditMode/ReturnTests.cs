@@ -85,9 +85,9 @@ namespace Wildbrush.Tests
             {
                 to.Write(0x57494c44);
                 to.Write(1);
-                to.Write(WorldData.Size);
+                to.Write(Classic.Size);
                 to.Write(42);
-                var map = new byte[WorldData.Size * WorldData.Size];
+                var map = new byte[Classic.Size * Classic.Size];
                 for (int i = 0; i < 5; i++) to.Write(map); // before recipes: raise, water and three brushes
                 to.Write(1);
                 to.Write(1f);

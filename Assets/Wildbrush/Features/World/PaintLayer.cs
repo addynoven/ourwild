@@ -9,7 +9,9 @@ namespace Wildbrush.World
     /// </summary>
     public sealed class PaintLayer
     {
-        public const int Tile = 32, Across = WorldData.Size / Tile, TileCells = Tile * Tile;
+        public const int Tile = 32, TileCells = Tile * Tile;
+        /// <summary>The size of the world it is painted in, and how many tiles that is each way.</summary>
+        public readonly int Size, Across;
 
         public readonly string Id;
         /// <summary>Null if the text could not be understood: the layer is then kept, but not drawn.</summary>
@@ -17,17 +19,23 @@ namespace Wildbrush.World
         /// <summary>The recipe as the world's file has it, saved again just so.</summary>
         public readonly string Text;
         /// <summary>Null where nothing is painted.</summary>
-        public readonly byte[][] Tiles = new byte[Across * Across][];
+        public readonly byte[][] Tiles;
 
-        public PaintLayer(BrushRecipe recipe)
+        public PaintLayer(BrushRecipe recipe, int size = WorldData.SmallSize)
         {
+            Size = size;
+            Across = size / Tile;
+            Tiles = new byte[Across * Across][];
             Id = recipe.Id;
             Recipe = recipe;
             Text = BrushFile.Write(recipe);
         }
 
-        public PaintLayer(string id, string text)
+        public PaintLayer(string id, string text, int size = WorldData.SmallSize)
         {
+            Size = size;
+            Across = size / Tile;
+            Tiles = new byte[Across * Across][];
             Id = id;
             Text = text;
             BrushRecipe read = BrushFile.Read(text, new List<string>());
@@ -37,6 +45,9 @@ namespace Wildbrush.World
         private PaintLayer(PaintLayer other)
         {
             Id = other.Id;
+            Size = other.Size;
+            Across = other.Across;
+            Tiles = new byte[Across * Across][];
             Recipe = other.Recipe;
             Text = other.Text;
             for (int i = 0; i < Tiles.Length; i++) Tiles[i] = (byte[])other.Tiles[i]?.Clone();
@@ -64,10 +75,10 @@ namespace Wildbrush.World
         /// <summary>The strength at a point in metres, blended between cells, 0 to 255.</summary>
         public float Sample(float x, float z)
         {
-            float gx = x + WorldData.Half - .5f, gz = z + WorldData.Half - .5f;
+            float gx = x + Size / 2f - .5f, gz = z + Size / 2f - .5f;
             int ix = (int)Math.Floor(gx), iz = (int)Math.Floor(gz);
             float fx = gx - ix, fz = gz - iz;
-            float Read(int a, int b) => a < 0 || b < 0 || a >= WorldData.Size || b >= WorldData.Size ? 0f : At(a, b);
+            float Read(int a, int b) => a < 0 || b < 0 || a >= Size || b >= Size ? 0f : At(a, b);
             float near = Read(ix, iz) + (Read(ix + 1, iz) - Read(ix, iz)) * fx;
             float far = Read(ix, iz + 1) + (Read(ix + 1, iz + 1) - Read(ix, iz + 1)) * fx;
             return near + (far - near) * fz;
@@ -96,7 +107,7 @@ namespace Wildbrush.World
         /// <summary>Is there a tile with paint anywhere in this rectangle of metres?</summary>
         public bool Touches(float x0, float z0, float x1, float z1)
         {
-            int Index(float v) => Math.Max(0, Math.Min(Across - 1, (int)Math.Floor((v + WorldData.Half) / Tile)));
+            int Index(float v) => Math.Max(0, Math.Min(Across - 1, (int)Math.Floor((v + Size / 2f) / Tile)));
             for (int z = Index(z0); z <= Index(z1); z++)
             for (int x = Index(x0); x <= Index(x1); x++)
                 if (Tiles[z * Across + x] != null)
@@ -106,6 +117,7 @@ namespace Wildbrush.World
 
         public bool SamePaint(PaintLayer other)
         {
+            if (other != null && other.Size != Size) return false;
             for (int i = 0; i < Tiles.Length; i++)
             {
                 byte[] a = Tiles[i], b = other?.Tiles[i];

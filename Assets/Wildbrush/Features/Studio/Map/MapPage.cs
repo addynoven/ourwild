@@ -136,7 +136,7 @@ namespace Wildbrush.Studio
         {
             Area area = sheet.Memory.Changed(studio.World);
             if (area.Empty) return;
-            if (area.MaxX - area.MinX >= WorldData.Size - 1) sheet.Painter.DirtyAll();
+            if (area.MaxX - area.MinX >= sheet.Painter.Field.World.Size - 1) sheet.Painter.DirtyAll();
             else sheet.Painter.Dirty(area);
             sheet.Painter.NamesDue();
         }

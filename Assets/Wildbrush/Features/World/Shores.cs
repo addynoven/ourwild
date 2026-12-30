@@ -36,14 +36,14 @@ namespace Wildbrush.World
                 return Rim + slope * Math.Max(0f, far);
             }
 
-            int x0 = Cell(x - reach), x1 = Cell(x + reach), z0 = Cell(z - reach), z1 = Cell(z + reach);
+            int x0 = Cell(world, x - reach), x1 = Cell(world, x + reach), z0 = Cell(world, z - reach), z1 = Cell(world, z + reach);
             bool lowered = false;
             for (int cz = z0; cz <= z1; cz++)
             for (int cx = x0; cx <= x1; cx++)
             {
                 int land = painting.Get(Painting.LandMap, cx, cz);
                 int cliff = anyCliff ? painting.Get(cliffs, cx, cz) : 0;
-                float wx = cx + .5f - WorldData.Half, wz = cz + .5f - WorldData.Half;
+                float wx = cx + .5f - world.Half, wz = cz + .5f - world.Half;
                 float most = Most(wx, wz);
                 // A cabin keeps a level place to stand on.
                 foreach (Cabin c in world.Cabins)
@@ -73,19 +73,19 @@ namespace Wildbrush.World
             if (lowered) area.Add(Area.Around(x, z, reach + 1f));
         }
 
-        private static int Cell(float v) => Math.Max(0, Math.Min(WorldData.Size - 1, (int)Math.Floor(v + WorldData.Half)));
+        private static int Cell(WorldData world, float v) => Math.Max(0, Math.Min(world.Size - 1, (int)Math.Floor(v + world.Half)));
 
         /// <summary>The highest raised ground that can be seen from here, looking every few metres, and by how much the most was raised.</summary>
         private static float Highest(WorldData world, float x, float z, float reach, out float raised)
         {
             float highest = Rim;
             raised = 0f;
-            for (int cz = Cell(z - reach); cz <= Cell(z + reach); cz += 6)
-            for (int cx = Cell(x - reach); cx <= Cell(x + reach); cx += 6)
+            for (int cz = Cell(world, z - reach); cz <= Cell(world, z + reach); cz += 6)
+            for (int cx = Cell(world, x - reach); cx <= Cell(world, x + reach); cx += 6)
             {
-                int land = world.Land[WorldData.Cell(cx, cz)];
+                int land = world.Land[world.Cell(cx, cz)];
                 if (land <= 0) continue;
-                float wx = cx + .5f - WorldData.Half, wz = cz + .5f - WorldData.Half;
+                float wx = cx + .5f - world.Half, wz = cz + .5f - world.Half;
                 raised = Math.Max(raised, land * WorldData.LandStep);
                 highest = Math.Max(highest, world.Base(wx, wz) + land * WorldData.LandStep);
             }

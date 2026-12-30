@@ -236,8 +236,8 @@ namespace Wildbrush.Land
             // The cliffs' rocks near the sea, a cell at a time.
             var loose = new List<Crag>();
             const float cell = Cliffs.Cell;
-            for (float z = -WorldData.Half; z < WorldData.Half; z += cell)
-            for (float x = -WorldData.Half; x < WorldData.Half; x += cell)
+            for (float z = -world.Half; z < world.Half; z += cell)
+            for (float x = -world.Half; x < world.Half; x += cell)
             {
                 float shore = coast.At(x + cell * .5f, z + cell * .5f);
                 if (shore < -9f || shore > 14f) continue;
@@ -256,9 +256,9 @@ namespace Wildbrush.Land
                 }
             // Along the waterline: walls take bursts, flat beaches take rolls.
             const float step = 2.4f;
-            for (float z = -WorldData.Half + 1f; z < WorldData.Half - 1f; z += step)
+            for (float z = -world.Half + 1f; z < world.Half - 1f; z += step)
             {
-                for (float x = -WorldData.Half + 1f; x < WorldData.Half - 1f; x += step)
+                for (float x = -world.Half + 1f; x < world.Half - 1f; x += step)
                 {
                     float shore = coast.At(x, z);
                     if (Mathf.Abs(shore) > step * .5f || !coast.Seaward(x, z, out float dx, out float dz)) continue;
@@ -502,7 +502,7 @@ namespace Wildbrush.Land
             back.SetUVs(2, rests);
             yield return true;
             back.SetTriangles(triangles, 0, false);
-            back.bounds = new Bounds(Vector3.zero, new Vector3(WorldData.Size * 2f, 40f, WorldData.Size * 2f));
+            back.bounds = new Bounds(Vector3.zero, new Vector3(WorldData.BigSize * 2f, 40f, WorldData.BigSize * 2f));
             (mesh, back) = (back, mesh);
             filter.sharedMesh = mesh;
             draws.enabled = true;

@@ -182,6 +182,25 @@ test("a version 7 world with season, names and code is taken, and they are check
   assert.equal((await share(longest)).status, 201, `a code of ${long.length} characters`);
 });
 
+test("a big world, kept tile by tile, is taken, and version 8 is refused as newer", async () => {
+  // Written by BigWorldTests.WriteTheServersBigSample: maps, a brush, a cabin, a rock and a name far out.
+  const bytes = readFileSync(join(root, "test/worlds/big.wild"));
+  const unpacked = gunzipSync(bytes);
+  assert.deepEqual([unpacked.readInt32LE(4), unpacked.readInt32LE(8)], [9, 1536]);
+  const made = await share(bytes);
+  assert.equal(made.status, 201);
+  const { id } = await made.json();
+  assert.equal((await (await call("GET", `/api/worlds/${id}`)).json()).version, 9);
+  const other = Buffer.from(unpacked);
+  other.writeInt32LE(8, 4);
+  assert.deepEqual(await error(await share(gzipSync(other))), [422, "newer"]);
+  // The land's first tile: its number lies after the header and the count of tiles.
+  const badTile = Buffer.from(unpacked);
+  badTile.writeUInt16LE(48 * 48, 20);
+  assert.deepEqual(await error(await share(gzipSync(badTile))), [400, "broken"]);
+  assert.deepEqual(await error(await share(gzipSync(unpacked.subarray(0, unpacked.length - 1)))), [400, "broken"]);
+});
+
 test("names are cleaned to short plain text", async () => {
   const name = encodeURIComponent("  <b>Fern</b>\u0007\u202e \n  hollow " + "x".repeat(60));
   const { id } = await (await share(undefined, `name=${name}`)).json();

@@ -54,6 +54,15 @@ without sea or cliff is computed exactly as before. `Bay.cs` makes the ready-mad
 page opens with `?world=lighthouse-bay` as a visit, like a shared one (below): nothing is saved unless the
 player takes it with "Make it mine" or K.
 
+## Worlds of two sizes
+
+`WorldData.Size` is 384 (walking radius 165 m) or 1536 (741 m); everything that depended on the small circle asks
+the world. Small worlds are saved as version 7, big ones as version 9 with maps tile by tile. A big world is shown
+in pieces: `World/Streaming.cs` says which 128 m blocks are opened into 32 m patches around the walker or camera,
+the rest stays coarse with flat trees (`Land/WorldView.Big.cs`). Building stops starting new pieces after 2 ms a
+frame. Upper limits: 20 open blocks (320 patches, reused), 144 coarse tiles, shade and leaf pictures of 512x512
+that follow the walker, one 1536x1536 picture each for sea and painted ground, 48 MB of undo.
+
 ## Sharing
 
 `server/` is a small Cloudflare Worker (see its README: limits, checks, deploy steps).

@@ -74,11 +74,11 @@ namespace Wildbrush.World
         /// Where a visitor stands to see what was seen from above: flying at the camera, or as near to it
         /// as one can fly, looking at what the camera circled.
         /// </summary>
-        public static Departure FromAbove(float eyeX, float eyeY, float eyeZ, float yaw, float pitch,
+        public static Departure FromAbove(WorldData world, float eyeX, float eyeY, float eyeZ, float yaw, float pitch,
             float targetX, float targetY, float targetZ, float eyeHeight, float ceiling)
         {
             float x = eyeX, y = eyeY, z = eyeZ;
-            float far = (float)Math.Sqrt(x * x + z * z), most = WorldData.WalkRadius - 2f;
+            float far = (float)Math.Sqrt(x * x + z * z), most = world.WalkRadius - 2f;
             if (far > most)
             {
                 x *= most / far;

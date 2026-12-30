@@ -8,7 +8,7 @@ namespace Wildbrush.Scenery
     public static class Meshes
     {
         /// <summary>The ground over a rectangle, one vertex every <paramref name="step"/> metres.</summary>
-        public static void Terrain(Mesh mesh, ILand land, float x0, float z0, float width, float depth, float step)
+        public static void Terrain(Mesh mesh, ILand land, float x0, float z0, float width, float depth, float step, float skirt = 0f)
         {
             int nx = Mathf.CeilToInt(width / step), nz = Mathf.CeilToInt(depth / step);
             var points = new Vector3[(nx + 1) * (nz + 1)];
@@ -44,6 +44,7 @@ namespace Wildbrush.Scenery
                 indices[i++] = b;
                 indices[i++] = b + 1;
             }
+            if (skirt > 0f) Hang(ref points, ref normals, ref shape, ref indices, nx, nz, skirt);
             mesh.Clear();
             mesh.indexFormat = IndexFormat.UInt32;
             mesh.vertices = points;
@@ -51,6 +52,33 @@ namespace Wildbrush.Scenery
             mesh.uv = shape;
             mesh.triangles = indices;
             mesh.RecalculateBounds();
+        }
+
+        /// <summary>
+        /// A strip hung down from the four edges, so that no light shows where ground of another fineness
+        /// meets this one. Seen from either side.
+        /// </summary>
+        private static void Hang(ref Vector3[] points, ref Vector3[] normals, ref Vector2[] shape, ref int[] indices,
+            int nx, int nz, float depth)
+        {
+            var edge = new List<int>();
+            for (int x = 0; x < nx; x++) edge.Add(x);
+            for (int z = 0; z < nz; z++) edge.Add(z * (nx + 1) + nx);
+            for (int x = nx; x > 0; x--) edge.Add(nz * (nx + 1) + x);
+            for (int z = nz; z > 0; z--) edge.Add(z * (nx + 1));
+            int from = points.Length, at = indices.Length;
+            System.Array.Resize(ref points, from + edge.Count);
+            System.Array.Resize(ref normals, from + edge.Count);
+            System.Array.Resize(ref shape, from + edge.Count);
+            System.Array.Resize(ref indices, at + edge.Count * 12);
+            for (int i = 0; i < edge.Count; i++)
+            {
+                points[from + i] = points[edge[i]] + Vector3.down * depth;
+                normals[from + i] = normals[edge[i]];
+                shape[from + i] = shape[edge[i]];
+                int next = (i + 1) % edge.Count, a = edge[i], b = edge[next], c = from + i, d = from + next;
+                foreach (int v in new[] { a, b, c, b, d, c, a, c, b, b, c, d }) indices[at++] = v;
+            }
         }
 
         /// <summary>A flat sheet at height y.</summary>

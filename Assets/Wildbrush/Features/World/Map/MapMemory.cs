@@ -15,8 +15,8 @@ namespace Wildbrush.World
         public Area Changed(WorldData now)
         {
             var area = new Area();
-            if (kept == null || kept.Seed != now.Seed)
-                area = new Area { MinX = -WorldData.Half, MinZ = -WorldData.Half, MaxX = WorldData.Half, MaxZ = WorldData.Half };
+            if (kept == null || kept.Seed != now.Seed || kept.Size != now.Size)
+                area = new Area { MinX = -now.Half, MinZ = -now.Half, MaxX = now.Half, MaxZ = now.Half };
             else Compare(kept, now, ref area);
             kept = now.Clone();
             return area;
@@ -24,7 +24,7 @@ namespace Wildbrush.World
 
         private static void Compare(WorldData was, WorldData now, ref Area area)
         {
-            const int n = WorldData.Size;
+            int n = now.Size;
             int x0 = n, z0 = n, x1 = -1, z1 = -1;
             void Cell(int i)
             {
@@ -51,7 +51,7 @@ namespace Wildbrush.World
                 {
                     byte[] a = layer.Tiles[t], b = other?.Tiles[t];
                     if (a == null ? PaintLayer.Blank(b) : b == null ? PaintLayer.Blank(a) : ((ReadOnlySpan<byte>)a).SequenceEqual(b)) continue;
-                    int cell = t / PaintLayer.Across * PaintLayer.Tile * n + t % PaintLayer.Across * PaintLayer.Tile;
+                    int cell = t / layer.Across * PaintLayer.Tile * n + t % layer.Across * PaintLayer.Tile;
                     Cell(cell);
                     Cell(cell + (PaintLayer.Tile - 1) * (n + 1));
                 }
@@ -61,7 +61,7 @@ namespace Wildbrush.World
                 if (now.Find(layer.Id) == null)
                     Tiles(layer, null);
             if (x1 >= 0)
-                area = new Area { MinX = x0 - WorldData.Half, MinZ = z0 - WorldData.Half, MaxX = x1 + 1 - WorldData.Half, MaxZ = z1 + 1 - WorldData.Half };
+                area = new Area { MinX = x0 - now.Half, MinZ = z0 - now.Half, MaxX = x1 + 1 - now.Half, MaxZ = z1 + 1 - now.Half };
 
             var cabins = new HashSet<Cabin>(was.Cabins);
             foreach (Cabin c in now.Cabins)
@@ -75,11 +75,11 @@ namespace Wildbrush.World
             foreach (Thing t in things) area.Add(Area.Around(t.X, t.Z, ThingRules.Of(t.Kind).Reach(t)));
 
             // What has been walked since.
-            for (int iz = 0; iz < WorldData.SeenSize; iz++)
-            for (int ix = 0; ix < WorldData.SeenSize; ix++)
+            for (int iz = 0; iz < now.SeenSize; iz++)
+            for (int ix = 0; ix < now.SeenSize; ix++)
                 if (was.WasSeen(ix, iz) != now.WasSeen(ix, iz))
                 {
-                    float x = (ix + .5f) * WorldData.SeenCell - WorldData.Half, z = (iz + .5f) * WorldData.SeenCell - WorldData.Half;
+                    float x = (ix + .5f) * WorldData.SeenCell - now.Half, z = (iz + .5f) * WorldData.SeenCell - now.Half;
                     area.Add(Area.Around(x, z, WorldData.SeenCell));
                 }
         }

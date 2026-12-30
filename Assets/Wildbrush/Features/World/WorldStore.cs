@@ -13,7 +13,9 @@ namespace Wildbrush.World
         // 2 added where the walker left, 3 the time of day, 4 brushes as recipes, kept tile by tile,
         // 5 the sea, cliffs and placed things, 6 land in sixteenths up and down, painted ground, more
         // kinds of things, each with a size and a seed, 7 the season, names, the generator's code, where one has been
-        private const int Version = 7;
+        // Version 9 keeps big worlds, maps tile by tile. 8 belongs to another line of the game and is
+        // refused as a newer one. A world that needs nothing new is still written as 7, for older games.
+        private const int Version = 7, BigVersion = 9;
         private const int MostThings = Things.Most;
         private const int LongestRecipe = BrushFile.LongestText * 4; // bytes
         private const int MostCabins = 4096;
@@ -26,18 +28,13 @@ namespace Wildbrush.World
             using (var to = new BinaryWriter(zip))
             {
                 to.Write(Magic);
-                to.Write(Version);
-                to.Write(WorldData.Size);
+                int version = world.Big ? BigVersion : Version;
+                to.Write(version);
+                to.Write(world.Size);
                 to.Write(world.Seed);
-                var land = new byte[world.Land.Length * 2];
-                for (int i = 0; i < world.Land.Length; i++)
-                {
-                    land[i * 2] = (byte)world.Land[i];
-                    land[i * 2 + 1] = (byte)(world.Land[i] >> 8);
-                }
-                to.Write(land);
-                foreach (byte[] map in world.Maps) to.Write(map);
-                WritePainted(to, world);
+                if (version == BigVersion) WriteTiledMaps(to, world);
+                else WriteWholeMaps(to, world);
+                WritePainted(to, world, version);
                 to.Write(world.Cabins.Count);
                 foreach (Cabin c in world.Cabins)
                 {
@@ -85,13 +82,83 @@ namespace Wildbrush.World
             else File.Move(fresh, path);
         }
 
+        private static void WriteWholeMaps(BinaryWriter to, WorldData world)
+        {
+            var land = new byte[world.Land.Length * 2];
+            for (int i = 0; i < world.Land.Length; i++)
+            {
+                land[i * 2] = (byte)world.Land[i];
+                land[i * 2 + 1] = (byte)(world.Land[i] >> 8);
+            }
+            to.Write(land);
+            foreach (byte[] map in world.Maps) to.Write(map);
+        }
+
+        /// <summary>The land, then each map: how many tiles are not empty, then each with its number, rising.</summary>
+        private static void WriteTiledMaps(BinaryWriter to, WorldData world)
+        {
+            const int tile = PaintLayer.Tile;
+            int across = world.Size / tile;
+            for (int plane = 0; plane <= WorldData.Layers; plane++)
+            {
+                int wide = plane == 0 ? 2 : 1;
+                Array map = plane == 0 ? (Array)world.Land : world.Maps[plane - 1];
+                var block = new byte[PaintLayer.TileCells * wide];
+                bool Read(int t)
+                {
+                    int x = t % across * tile, z = t / across * tile;
+                    for (int row = 0; row < tile; row++)
+                        Buffer.BlockCopy(map, world.Cell(x, z + row) * wide, block, row * tile * wide, tile * wide);
+                    return !PaintLayer.Blank(block);
+                }
+                var used = new List<int>();
+                for (int t = 0; t < across * across; t++)
+                    if (Read(t))
+                        used.Add(t);
+                to.Write(used.Count);
+                foreach (int t in used)
+                {
+                    Read(t);
+                    to.Write((ushort)t);
+                    to.Write(block);
+                }
+            }
+        }
+
+        private static void ReadTiledMaps(BinaryReader from, WorldData world, string path)
+        {
+            const int tile = PaintLayer.Tile;
+            int across = world.Size / tile;
+            for (int plane = 0; plane <= WorldData.Layers; plane++)
+            {
+                int wide = plane == 0 ? 2 : 1;
+                Array map = plane == 0 ? (Array)world.Land : world.Maps[plane - 1];
+                int count = from.ReadInt32();
+                if (count < 0 || count > across * across) throw new InvalidDataException("Bad tile count: " + path);
+                for (int i = 0, last = -1; i < count; i++)
+                {
+                    int t = from.ReadUInt16();
+                    if (t <= last || t >= across * across) throw new InvalidDataException("Bad tile: " + path);
+                    last = t;
+                    byte[] block = Bytes(from, PaintLayer.TileCells * wide, path);
+                    int x = t % across * tile, z = t / across * tile;
+                    for (int row = 0; row < tile; row++)
+                        Buffer.BlockCopy(block, row * tile * wide, map, world.Cell(x, z + row) * wide, tile * wide);
+                }
+            }
+        }
+
         /// <summary>Was this file written by a later game than this one?</summary>
         public static bool IsNewer(string path)
         {
             using (var file = File.OpenRead(path))
             using (var zip = new GZipStream(file, CompressionMode.Decompress))
             using (var from = new BinaryReader(zip))
-                return from.ReadInt32() == Magic && from.ReadInt32() > Version;
+            {
+                if (from.ReadInt32() != Magic) return false;
+                int version = from.ReadInt32();
+                return version > Version && version != BigVersion;
+            }
         }
 
         /// <summary>Null if there is no file. Throws <see cref="InvalidDataException"/> if it is not a world.</summary>
@@ -105,11 +172,14 @@ namespace Wildbrush.World
                 try
                 {
                     int magic = from.ReadInt32(), version = from.ReadInt32();
-                    if (magic != Magic || version < 1 || version > Version || from.ReadInt32() != WorldData.Size)
+                    bool known = version >= 1 && version <= Version || version == BigVersion;
+                    int size = magic == Magic && known ? from.ReadInt32() : 0;
+                    if (size != WorldData.SmallSize && !(version == BigVersion && size == WorldData.BigSize))
                         throw new InvalidDataException("Not a world of this version: " + path);
-                    var world = new WorldData(from.ReadInt32());
-                    ReadMaps(from, world, version, path);
-                    if (version >= 4) ReadPainted(from, world, path);
+                    var world = new WorldData(from.ReadInt32(), size);
+                    if (version == BigVersion) ReadTiledMaps(from, world, path);
+                    else ReadMaps(from, world, version, path);
+                    if (version >= 4) ReadPainted(from, world, version, path);
                     else
                         // Before recipes, the three brushes had a whole map each, in this order.
                         foreach (BrushRecipe recipe in new[] { BrushRecipe.Forest, BrushRecipe.Meadow, BrushRecipe.Rocks })
@@ -144,7 +214,7 @@ namespace Wildbrush.World
 
         private static void ReadMaps(BinaryReader from, WorldData world, int version, string path)
         {
-            const int cells = WorldData.Size * WorldData.Size;
+            int cells = world.Size * world.Size;
             if (version >= 6)
             {
                 byte[] land = Bytes(from, cells * 2, path);
@@ -179,7 +249,7 @@ namespace Wildbrush.World
                     t.Size = from.ReadSingle();
                     t.Seed = from.ReadInt32();
                 }
-                if (!(Math.Abs(t.X) <= WorldData.Half && Math.Abs(t.Z) <= WorldData.Half && t.Length >= 0f && t.Length <= Things.LongestPier + 1f
+                if (!(Math.Abs(t.X) <= world.Half && Math.Abs(t.Z) <= world.Half && t.Length >= 0f && t.Length <= Things.LongestPier + 1f
                       && Math.Abs(t.Yaw) < 100000f && t.Size >= Things.SmallestSize && t.Size <= Things.LargestSize))
                     throw new InvalidDataException("A thing is out of the world: " + path);
                 world.Things.Add(t);
@@ -216,7 +286,7 @@ namespace Wildbrush.World
             to.Write((byte)((uint)world.Season <= (uint)Season.Spring ? world.Season : Season.Summer));
             int names = Math.Min(world.Names.Count, WorldData.MostNames);
             to.Write(names);
-            float Inside(float v) => float.IsNaN(v) ? 0f : Math.Max(-WorldData.Half, Math.Min(WorldData.Half, v));
+            float Inside(float v) => float.IsNaN(v) ? 0f : Math.Max(-world.Half, Math.Min(world.Half, v));
             for (int i = 0; i < names; i++)
             {
                 PlaceName name = world.Names[i];
@@ -242,7 +312,7 @@ namespace Wildbrush.World
                 int kind = from.ReadByte();
                 if (kind >= WorldData.PlaceKinds) throw new InvalidDataException("Unknown place: " + path);
                 var name = new PlaceName { Kind = (PlaceKind)kind, X = from.ReadSingle(), Z = from.ReadSingle() };
-                if (!(Math.Abs(name.X) <= WorldData.Half && Math.Abs(name.Z) <= WorldData.Half))
+                if (!(Math.Abs(name.X) <= world.Half && Math.Abs(name.Z) <= world.Half))
                     throw new InvalidDataException("A name is out of the world: " + path);
                 name.Text = ReadShort(from, WorldData.LongestName, path);
                 name.Own = from.ReadBoolean();
@@ -276,7 +346,7 @@ namespace Wildbrush.World
         }
 
         /// <summary>Each brush that has paint: its name, its recipe, and only the tiles it touched.</summary>
-        private static void WritePainted(BinaryWriter to, WorldData world)
+        private static void WritePainted(BinaryWriter to, WorldData world, int version)
         {
             var painted = new List<PaintLayer>();
             foreach (PaintLayer layer in world.Painted)
@@ -294,13 +364,14 @@ namespace Wildbrush.World
                 to.Write(tiles.Count);
                 foreach (int i in tiles)
                 {
-                    to.Write((byte)i);
+                    if (version == BigVersion) to.Write((ushort)i);
+                    else to.Write((byte)i);
                     to.Write(layer.Tiles[i]);
                 }
             }
         }
 
-        private static void ReadPainted(BinaryReader from, WorldData world, string path)
+        private static void ReadPainted(BinaryReader from, WorldData world, int version, string path)
         {
             int layers = from.ReadInt32();
             if (layers < 0 || layers > WorldData.MostPainted) throw new InvalidDataException("Bad brush count: " + path);
@@ -308,12 +379,12 @@ namespace Wildbrush.World
             {
                 string id = ReadText(from, path), text = ReadText(from, path);
                 if (world.Find(id) != null) throw new InvalidDataException("A brush is there twice: " + path);
-                var layer = new PaintLayer(id, text);
+                var layer = new PaintLayer(id, text, world.Size);
                 int tiles = from.ReadInt32();
                 if (tiles < 0 || tiles > layer.Tiles.Length) throw new InvalidDataException("Bad tile count: " + path);
                 for (int i = 0; i < tiles; i++)
                 {
-                    int at = from.ReadByte();
+                    int at = version == BigVersion ? from.ReadUInt16() : from.ReadByte();
                     if (at >= layer.Tiles.Length) throw new InvalidDataException("Bad tile: " + path);
                     layer.Tiles[at] = Bytes(from, PaintLayer.TileCells, path);
                 }
@@ -323,11 +394,11 @@ namespace Wildbrush.World
 
         private static void ReadWholeMap(BinaryReader from, WorldData world, BrushRecipe recipe, string path)
         {
-            byte[] map = Bytes(from, WorldData.Size * WorldData.Size, path);
-            var layer = new PaintLayer(recipe);
-            for (int z = 0; z < WorldData.Size; z++)
-            for (int x = 0; x < WorldData.Size; x++)
-                layer.Set(x, z, map[WorldData.Cell(x, z)]);
+            byte[] map = Bytes(from, world.Size * world.Size, path);
+            var layer = new PaintLayer(recipe, world.Size);
+            for (int z = 0; z < world.Size; z++)
+            for (int x = 0; x < world.Size; x++)
+                layer.Set(x, z, map[world.Cell(x, z)]);
             if (!layer.Empty) world.Painted.Add(layer);
         }
     }

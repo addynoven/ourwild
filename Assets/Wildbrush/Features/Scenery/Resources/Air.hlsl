@@ -28,6 +28,11 @@ float _Night, _Lamplight, _Haze;
 float _Season;
 float4 _SeasonBlend; // autumn, winter, spring, and 1 while a glide sets them (World/Seasons.cs)
 float4 _ShadeRect; // xy = corner, z = 1 / size
+float4 _WindowRect; // the same for the shade and leaf pictures; w = 1: they cover only part of a big world
+
+float2 WindowUv(float2 world) { return (world - _WindowRect.xy) * _WindowRect.z; }
+// Nothing outside a picture that covers only part of the world; a whole one goes on with its edge.
+float InWindow(float2 uv) { return _WindowRect.w > .5 && any(abs(uv - .5) > .5) ? 0. : 1.; }
 TEXTURE2D(_ShadeMap);
 SAMPLER(sampler_ShadeMap);
 // r = metres to the sea's shore (World/Coast.cs), g = the cliff brush, b = openness to waves. Set by Land/WorldView.
@@ -242,7 +247,7 @@ float3 Foreground(float3 c, float3 w)
 // r = shade under trees, g = golden meadow, b = bare or stony ground.
 float3 ShadeAt(float2 world)
 {
-    return SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, (world - _ShadeRect.xy) * _ShadeRect.z, 0).rgb;
+    return SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, WindowUv(world), 0).rgb * InWindow(WindowUv(world));
 }
 
 float3 GroundColor(float2 world)
@@ -284,7 +289,7 @@ float3 GroundColor(float2 world)
     c = lerp(c, float3(.25, .22, .30), shade.b * .5);
     c = PaintedGround(c, world);
     float leaves = _HasLeafMap > .5
-        ? SAMPLE_TEXTURE2D_LOD(_LeafMap, sampler_ShadeMap, (world - _ShadeRect.xy) * _ShadeRect.z, 0).r : shade.r;
+        ? SAMPLE_TEXTURE2D_LOD(_LeafMap, sampler_ShadeMap, WindowUv(world), 0).r * InWindow(WindowUv(world)) : shade.r;
     c = SeasonGround(c, world, float3(leaves, shade.g, shade.b), inland);
     return lerp(c, c * float3(.42, .50, .72), shade.r);
 }
@@ -305,7 +310,7 @@ float3 GroundPaint(float3 w)
     float2 p = float2(w.x, -w.z);
     float3 c = GroundColor(w.xz);
     float3 bank = lerp(float3(.24, .17, .26), float3(.46, .31, .33), fb(p * float2(1.3, 2.6)));
-    float wet = SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, (w.xz - _ShadeRect.xy) * _ShadeRect.z, 0).a * (1. - _SunPatch);
+    float wet = SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, WindowUv(w.xz), 0).a * InWindow(WindowUv(w.xz)) * (1. - _SunPatch);
     // By the sea the beach is sand, not a river's dark bank.
     float river = 1. - smoothstep(-11., -7., Shore(w.xz)) * (1. - smoothstep(.04, .3, wet));
     c = lerp(c, bank, river * max(smoothstep(-.15, -.62, w.y), smoothstep(.04, .5, wet) * smoothstep(.55, -.1, w.y + .35 * fb(p * .9))));

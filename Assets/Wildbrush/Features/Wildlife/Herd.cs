@@ -115,7 +115,7 @@ namespace Wildbrush.Wildlife
         /// <summary>Would this kind be at home at this spot?</summary>
         public bool Suits(Kind kind, float x, float z)
         {
-            if (x * x + z * z > WorldData.WalkRadius * WorldData.WalkRadius) return false;
+            if (x * x + z * z > world.WalkRadius * world.WalkRadius) return false;
             float height = Ground(x, z);
             if (kind == Kind.Duck) return height < WorldData.WaterLevel - .25f;
             if (height < WorldData.WaterLevel + .12f) return false;
@@ -252,7 +252,7 @@ namespace Wildbrush.Wildlife
         {
             Vector3 d = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
             float x = a.At.x + d.x * far, z = a.At.z + d.z * far;
-            if (x * x + z * z > WorldData.WalkRadius * WorldData.WalkRadius) return false;
+            if (x * x + z * z > world.WalkRadius * world.WalkRadius) return false;
             if (a.Kind == Kind.Duck) return Ground(x, z) < WorldData.WaterLevel - .2f;
             return Ground(x, z) > WorldData.WaterLevel + .08f && !NearCabin(x, z, .5f);
         }

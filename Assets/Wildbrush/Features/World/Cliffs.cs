@@ -47,7 +47,7 @@ namespace Wildbrush.World
         public const float Cell = 6f;
         private const int Tries = 16;
         private const float Reach = 10f, Drop = 1.7f, Slim = 2f, Sunk = -2f, Turf = .15f;
-        private const int Across = (int)(WorldData.Size / Cell);
+        private static int Across(WorldData world) => (int)(world.Size / Cell);
 
         private sealed class Offer
         {
@@ -122,13 +122,13 @@ namespace Wildbrush.World
             ulong h = 1469598103934665603UL ^ (ulong)(uint)world.Seed;
             unchecked
             {
-                int x0 = Math.Max(0, (int)(cx + WorldData.Half) - 15), x1 = Math.Min(WorldData.Size - 1, (int)(cx + WorldData.Half) + 15);
-                int z0 = Math.Max(0, (int)(cz + WorldData.Half) - 15), z1 = Math.Min(WorldData.Size - 1, (int)(cz + WorldData.Half) + 15);
+                int x0 = Math.Max(0, (int)(cx + world.Half) - 15), x1 = Math.Min(world.Size - 1, (int)(cx + world.Half) + 15);
+                int z0 = Math.Max(0, (int)(cz + world.Half) - 15), z1 = Math.Min(world.Size - 1, (int)(cz + world.Half) + 15);
                 byte[] water = world.Maps[(int)Layer.Water], cliff = world.Maps[(int)Layer.Cliff];
                 for (int z = z0; z <= z1; z++)
                 for (int x = x0; x <= x1; x++)
                 {
-                    int c = WorldData.Cell(x, z);
+                    int c = world.Cell(x, z);
                     ulong v = (ushort)world.Land[c] | (ulong)water[c] << 16 | (ulong)cliff[c] << 24;
                     h = (h ^ v) * 1099511628211UL;
                 }
@@ -221,8 +221,8 @@ namespace Wildbrush.World
         {
             var found = new Offer();
             int seed = world.Seed;
-            float x0 = i * Cell - WorldData.Half, z0 = j * Cell - WorldData.Half;
-            Tufts(ground, i, j, seed, found.Tufts);
+            float x0 = i * Cell - world.Half, z0 = j * Cell - world.Half;
+            Tufts(ground, world.Half, i, j, seed, found.Tufts);
             int grassy = 0;
             for (int q = 0; q < Tries; q++)
             {
@@ -297,11 +297,11 @@ namespace Wildbrush.World
         }
 
         /// <summary>Grass along every brow: flat behind, falling away in front.</summary>
-        private static void Tufts(Ground ground, int i, int j, int seed, List<Crag> into)
+        private static void Tufts(Ground ground, float half, int i, int j, int seed, List<Crag> into)
         {
             const float gap = .75f;
             const int across = (int)(Cell / gap);
-            float x0 = i * Cell - WorldData.Half, z0 = j * Cell - WorldData.Half;
+            float x0 = i * Cell - half, z0 = j * Cell - half;
             for (int b = 0; b < across; b++)
             for (int a = 0; a < across; a++)
             {
@@ -328,10 +328,12 @@ namespace Wildbrush.World
 
             public Offer Of(int i, int j)
             {
-                if (i < 0 || j < 0 || i >= Across || j >= Across) return Nothing;
-                int id = j * Across + i;
+                WorldData world = World;
+                int across = Across(world);
+                if (i < 0 || j < 0 || i >= across || j >= across) return Nothing;
+                int id = j * across + i;
                 if (now.TryGetValue(id, out Offer offer)) return offer;
-                float x0 = i * Cell - WorldData.Half, z0 = j * Cell - WorldData.Half;
+                float x0 = i * Cell - world.Half, z0 = j * Cell - world.Half;
                 if (!Rises(Ground, x0, z0)) return now[id] = Nothing;
                 ulong sign = Sign(World, x0 + Cell / 2, z0 + Cell / 2);
                 if (!Known.TryGetValue(id, out offer) || offer.Sign != sign)
@@ -347,12 +349,13 @@ namespace Wildbrush.World
             public bool Stands(int i, int j, int depth)
             {
                 Offer a = Of(i, j);
-                float rank = a.Rank + (j * Across + i) * 1e-6f;
+                int across = Across(World);
+                float rank = a.Rank + (j * across + i) * 1e-6f;
                 for (int v = j - 2; v <= j + 2; v++)
                 for (int u = i - 2; u <= i + 2; u++)
                 {
                     Offer b = Of(u, v);
-                    if (!b.Has || (u == i && v == j) || b.Rank + (v * Across + u) * 1e-6f <= rank) continue;
+                    if (!b.Has || (u == i && v == j) || b.Rank + (v * across + u) * 1e-6f <= rank) continue;
                     float dx = b.X - a.X, dz = b.Z - a.Z, near = .32f * (a.Wide + b.Wide);
                     if (dx * dx + dz * dz <= near * near && (depth <= 0 || Stands(u, v, depth - 1))) return false;
                 }
@@ -389,10 +392,10 @@ namespace Wildbrush.World
         public static void Dress(WorldData world, float x0, float z0, float size, List<Crag> into)
         {
             Site site = Begin(world);
-            int from = (int)Math.Ceiling((x0 + WorldData.Half) / Cell), to = (int)Math.Ceiling((x0 + size + WorldData.Half) / Cell);
-            int back = (int)Math.Ceiling((z0 + WorldData.Half) / Cell), front = (int)Math.Ceiling((z0 + size + WorldData.Half) / Cell);
-            for (int j = Math.Max(0, back); j < Math.Min(Across, front); j++)
-            for (int i = Math.Max(0, from); i < Math.Min(Across, to); i++)
+            int from = (int)Math.Ceiling((x0 + world.Half) / Cell), to = (int)Math.Ceiling((x0 + size + world.Half) / Cell);
+            int back = (int)Math.Ceiling((z0 + world.Half) / Cell), front = (int)Math.Ceiling((z0 + size + world.Half) / Cell);
+            for (int j = Math.Max(0, back); j < Math.Min(Across(world), front); j++)
+            for (int i = Math.Max(0, from); i < Math.Min(Across(world), to); i++)
                 RocksOf(site, i, j, into);
         }
 
@@ -576,7 +579,7 @@ namespace Wildbrush.World
             };
             float r = Cliffs.Radius(made);
             float far = (float)Math.Sqrt(x * x + z * z);
-            if (far > WorldData.WalkRadius || WorldData.WaterLevel - world.Height(x, z) > Deepest) return false;
+            if (far > world.WalkRadius || WorldData.WaterLevel - world.Height(x, z) > Deepest) return false;
             foreach (Cabin c in world.Cabins)
                 if ((c.X - x) * (c.X - x) + (c.Z - z) * (c.Z - z) < (r + 4.5f) * (r + 4.5f))
                     return false;

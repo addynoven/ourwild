@@ -10,13 +10,16 @@ namespace Wildbrush.Land
     /// </summary>
     public sealed class CoastView
     {
-        private const int N = WorldData.Size, MostRings = 16;
+        private const int MostRings = 16;
+        /// <summary>Cells each way of the world shown: its pictures cover all of it.</summary>
+        private int N;
 
-        private readonly Texture2D map, rim;
-        private readonly Color32[] pixels = new Color32[N * N];
+        private Texture2D map;
+        private readonly Texture2D rim;
+        private Color32[] pixels;
         private readonly Color32[] rimPixels = new Color32[Coast.Around];
         /// <summary>The shore as last shown, in quarter metres, to find what moved.</summary>
-        private readonly sbyte[] shown = new sbyte[N * N];
+        private sbyte[] shown;
         private readonly Vector4[] rings = new Vector4[MostRings];
         private int version = -1, ringAt;
         private bool cliffs;
@@ -29,9 +32,7 @@ namespace Wildbrush.Land
 
         public CoastView()
         {
-            map = new Texture2D(N, N, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             rim = new Texture2D(Coast.Around, 1, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear };
-            Shader.SetGlobalTexture("_SeaMap", map);
             Shader.SetGlobalTexture("_SeaRim", rim);
             Shader.SetGlobalFloat("_RippleCount", 0f);
             Shader.SetGlobalFloat("_Quality", Scenery.Quality.Step);
@@ -43,6 +44,7 @@ namespace Wildbrush.Land
         public void Load(WorldData next)
         {
             world = next;
+            if (N != next.Size) Resize(next.Size);
             ripples.Show(next);
             spray.Show(next);
             version = -1;
@@ -60,13 +62,27 @@ namespace Wildbrush.Land
             map.Apply(false);
         }
 
+        private void Resize(int size)
+        {
+            N = size;
+            if (map != null) Object.Destroy(map);
+            if (ground != null) Object.Destroy(ground);
+            ground = null;
+            groundPixels = null;
+            Shader.SetGlobalFloat("_HasPaint", 0f);
+            map = new Texture2D(N, N, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            Shader.SetGlobalTexture("_SeaMap", map);
+            pixels = new Color32[N * N];
+            shown = new sbyte[N * N];
+        }
+
         /// <summary>
         /// After painting: brings the pictures up to date. <paramref name="moved"/> is where the shore
         /// moved; true when the sea on the horizon changed, so the land beyond must be built again.
         /// </summary>
         public bool Touch(Area area, out Area moved)
         {
-            int Index(float v) => Mathf.Clamp(Mathf.FloorToInt(v + WorldData.Half), 0, N - 1);
+            int Index(float v) => Mathf.Clamp(Mathf.FloorToInt(v + world.Half), 0, N - 1);
             bool dry = Cliffs(Index(area.MinX - 6), Index(area.MinZ - 6), Index(area.MaxX + 6), Index(area.MaxZ + 6));
             bool horizon = Shore(out moved, out bool shore);
             // Something put into the sea or taken out of it stirs the water.
@@ -99,7 +115,7 @@ namespace Wildbrush.Land
             }
             for (int z = z0; z <= z1; z++)
             for (int x = x0; x <= x1; x++)
-                pixels[z * N + x].g = (byte)(world.CliffAt(x + .5f - WorldData.Half, z + .5f - WorldData.Half) * 255f + .5f);
+                pixels[z * N + x].g = (byte)(world.CliffAt(x + .5f - world.Half, z + .5f - world.Half) * 255f + .5f);
             return true;
         }
 
@@ -129,7 +145,7 @@ namespace Wildbrush.Land
             if (x1 >= 0)
             {
                 changed = true;
-                moved = new Area { MinX = x0 - WorldData.Half, MinZ = z0 - WorldData.Half, MaxX = x1 + 1 - WorldData.Half, MaxZ = z1 + 1 - WorldData.Half };
+                moved = new Area { MinX = x0 - world.Half, MinZ = z0 - world.Half, MaxX = x1 + 1 - world.Half, MaxZ = z1 + 1 - world.Half };
             }
             bool horizon = false;
             for (int a = 0; a < Coast.Around; a++)
@@ -151,12 +167,12 @@ namespace Wildbrush.Land
         {
             if (moved.Empty) return;
             const float reach = 24f;
-            int Index(float v) => Mathf.Clamp(Mathf.FloorToInt(v + WorldData.Half), 0, N - 1);
+            int Index(float v) => Mathf.Clamp(Mathf.FloorToInt(v + world.Half), 0, N - 1);
             Coast coast = world.Coast;
             for (int z = Index(moved.MinZ - reach); z <= Index(moved.MaxZ + reach); z++)
             for (int x = Index(moved.MinX - reach); x <= Index(moved.MaxX + reach); x++)
             {
-                float wx = x + .5f - WorldData.Half, wz = z + .5f - WorldData.Half;
+                float wx = x + .5f - world.Half, wz = z + .5f - world.Half;
                 pixels[z * N + x].b = Mathf.Abs(coast.At(wx, wz)) < 16f ? (byte)(coast.Openness(wx, wz) * 255f + .5f) : (byte)0;
             }
         }

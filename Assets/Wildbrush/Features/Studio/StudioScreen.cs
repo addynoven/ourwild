@@ -86,12 +86,12 @@ namespace Wildbrush.Studio
         {
             view = camera;
             view.nearClipPlane = .1f;
-            view.farClipPlane = 1500f;
+            view.farClipPlane = World.Big ? 4000f : 1500f;
             savePath = path;
             World = visit ?? LoadOrNew();
             brush = new Painting(World);
             View = new WorldView(kit, World);
-            Orbit = new OrbitCamera(camera);
+            Orbit = new OrbitCamera(camera, World);
             ring = new BrushRing();
             toolbar = new Toolbar();
             Herd = new Herd(World, World.Seed);
@@ -287,6 +287,7 @@ namespace Wildbrush.Studio
             }
             bool low = Walker != null;
             Vector3 focus = low ? Walker.Position : Orbit.Target;
+            view.farClipPlane = World.Big ? 4000f : 1500f;
             View.Tick(focus, view, low && !Moving, 6, low && Walker.Indoors);
             if (low) life.Tick(World, focus.x, focus.y, focus.z, Mathf.Min(Time.deltaTime, .05f));
             View.Live(life, focus, low);
@@ -498,7 +499,7 @@ namespace Wildbrush.Studio
                         else last = mid;
                     }
                     point = ray.GetPoint(t);
-                    return new Vector2(point.x, point.z).magnitude <= WorldData.WalkRadius;
+                    return new Vector2(point.x, point.z).magnitude <= World.WalkRadius;
                 }
                 last = t;
             }

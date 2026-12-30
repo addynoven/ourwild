@@ -16,7 +16,7 @@ namespace Wildbrush.Tests
         {
             for (int z = z0; z < z1; z++)
             for (int x = x0; x < x1; x++)
-                world.Land[WorldData.Cell(x + (int)WorldData.Half, z + (int)WorldData.Half)] = (short)(metres * 16 + 1); // shaped land never ends on a whole quarter
+                world.Land[Classic.Cell(x + (int)Classic.Half, z + (int)Classic.Half)] = (short)(metres * 16 + 1); // shaped land never ends on a whole quarter
         }
 
         private static List<Crag> Dressed(WorldData world)
@@ -136,7 +136,7 @@ namespace Wildbrush.Tests
             var world = new WorldData(7);
             for (int z = -10; z < 10; z++)
             for (int x = -10; x < 10; x++)
-                world.Maps[(int)Layer.Cliff][WorldData.Cell(x + 192, z + 192)] = 255;
+                world.Maps[(int)Layer.Cliff][Classic.Cell(x + 192, z + 192)] = 255;
             int steepYetGrown = 0;
             for (float z = -20f; z <= 20f; z += .5f)
             for (float x = -20f; x <= 20f; x += .5f)
@@ -170,20 +170,20 @@ namespace Wildbrush.Tests
             var world = new WorldData(7);
             const int size = 72;
             // Sea to the west, a headland of raised land beside it.
-            for (int z = 0; z < WorldData.Size; z++)
-            for (int x = 0; x < WorldData.Size; x++)
-                if (x - WorldData.Half < -12 + 5 * Mathf.Sin((z - WorldData.Half) * .09f))
-                    world.Maps[(int)Layer.Sea][WorldData.Cell(x, z)] = 255;
+            for (int z = 0; z < Classic.Size; z++)
+            for (int x = 0; x < Classic.Size; x++)
+                if (x - Classic.Half < -12 + 5 * Mathf.Sin((z - Classic.Half) * .09f))
+                    world.Maps[(int)Layer.Sea][Classic.Cell(x, z)] = 255;
             world.Coast.Dirty();
             for (int z = -10; z < 34; z++)
             for (int x = -16; x < 26; x++)
             {
                 float edge = Mathf.Sqrt((x - 6) * (x - 6) / 1.4f + (z - 12) * (z - 12)) + 2.5f * Mathf.Sin(x * .31f) + 2f * Mathf.Sin(z * .43f);
-                world.Land[WorldData.Cell(x + 192, z + 192)] = (short)(16 * (edge < 17 ? 7.5f : 0));
+                world.Land[Classic.Cell(x + 192, z + 192)] = (short)(16 * (edge < 17 ? 7.5f : 0));
             }
             // A cove cut into it.
             for (int z = 6; z < 15; z++)
-            for (int x = -18; x < -2; x++) world.Land[WorldData.Cell(x + 192, z + 192)] = 0;
+            for (int x = -18; x < -2; x++) world.Land[Classic.Cell(x + 192, z + 192)] = 0;
             foreach (var (kind, x, z) in new[]
             {
                 (ThingKind.SeaStack, -23f, 2f), (ThingKind.SeaStack, -27f, 8f), (ThingKind.Boulder, -15f, -6f), (ThingKind.Rock, -13f, -9f),

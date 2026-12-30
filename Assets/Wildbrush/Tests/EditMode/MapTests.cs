@@ -221,12 +221,12 @@ namespace Wildbrush.Tests
         {
             var world = new WorldData(9);
             // Sea east of x = 20, but for a narrow tongue of land out into it and a round bite out of the land.
-            for (int cz = 0; cz < WorldData.Size; cz++)
-            for (int cx = 0; cx < WorldData.Size; cx++)
+            for (int cz = 0; cz < Classic.Size; cz++)
+            for (int cx = 0; cx < Classic.Size; cx++)
             {
-                float x = cx + .5f - WorldData.Half, z = cz + .5f - WorldData.Half;
+                float x = cx + .5f - Classic.Half, z = cz + .5f - Classic.Half;
                 bool sea = x > 20f && !(x < 70f && Math.Abs(z - 40f) < 8f) || (x - 16f) * (x - 16f) + (z + 40f) * (z + 40f) < 26f * 26f;
-                if (sea) world.Maps[(int)Layer.Sea][WorldData.Cell(cx, cz)] = 255;
+                if (sea) world.Maps[(int)Layer.Sea][Classic.Cell(cx, cz)] = 255;
             }
             world.Coast.Dirty();
             var painter = new MapPainter(world);
@@ -242,9 +242,9 @@ namespace Wildbrush.Tests
         public void AStraightShoreHasNeitherBayNorCape()
         {
             var world = new WorldData(9);
-            for (int cz = 0; cz < WorldData.Size; cz++)
-            for (int cx = WorldData.Size / 2 + 20; cx < WorldData.Size; cx++)
-                world.Maps[(int)Layer.Sea][WorldData.Cell(cx, cz)] = 255;
+            for (int cz = 0; cz < Classic.Size; cz++)
+            for (int cx = Classic.Size / 2 + 20; cx < Classic.Size; cx++)
+                world.Maps[(int)Layer.Sea][Classic.Cell(cx, cz)] = 255;
             world.Coast.Dirty();
             Assert.That(Named(world).Select(n => n.Kind), Has.None.EqualTo(PlaceKind.Bay).And.None.EqualTo(PlaceKind.Cape));
         }

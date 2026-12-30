@@ -9,21 +9,41 @@ namespace Wildbrush.World
     /// </summary>
     public sealed class MapField
     {
-        public const int N = WorldData.Size;
+        /// <summary>Cells each way: the world's own.</summary>
+        public readonly int N;
 
         /// <summary>Metres of ground, and the same gently blurred for shading and height lines.</summary>
-        public readonly float[] Height = new float[N * N], Smooth = new float[N * N];
+        public float[] Height { get; private set; }
+        public float[] Smooth { get; private set; }
         /// <summary>Metres of water over the ground: positive under water.</summary>
-        public readonly float[] Wet = new float[N * N];
+        public float[] Wet { get; private set; }
         /// <summary>Metres inland to sea, positive at sea.</summary>
-        public readonly float[] Shore = new float[N * N];
+        public float[] Shore { get; private set; }
         /// <summary>0 to 1.</summary>
-        public readonly float[] Woods = new float[N * N], Meadow = new float[N * N], Rock = new float[N * N],
-            Sand = new float[N * N], Grass = new float[N * N];
+        public float[] Woods { get; private set; }
+        public float[] Meadow { get; private set; }
+        public float[] Rock { get; private set; }
+        public float[] Sand { get; private set; }
+        public float[] Grass { get; private set; }
 
         public readonly WorldData World;
 
-        public MapField(WorldData world) => World = world;
+        public MapField(WorldData world)
+        {
+            World = world;
+            N = world.Size;
+            float[] Grid() => new float[N * N];
+            Height = Grid();
+            Smooth = Grid();
+            Wet = Grid();
+            Shore = Grid();
+            Woods = Grid();
+            Meadow = Grid();
+            Rock = Grid();
+            Sand = Grid();
+            Grass = Grid();
+            row = Grid();
+        }
 
         public void Read() => Read(0, 0, N - 1, N - 1);
 
@@ -47,7 +67,7 @@ namespace Wildbrush.World
             for (int cx = x0; cx <= x1; cx++)
             {
                 int i = cz * N + cx;
-                float x = cx + .5f - WorldData.Half, z = cz + .5f - WorldData.Half;
+                float x = cx + .5f - World.Half, z = cz + .5f - World.Half;
                 float h = World.Height(x, z);
                 float shore = sea ? World.Shore(x, z) : -Coast.Far;
                 Height[i] = h;
@@ -84,7 +104,7 @@ namespace Wildbrush.World
                 }
                 // Past the walking ground the land rises into wooded hills.
                 float r = (float)Math.Sqrt(x * x + z * z);
-                float far = Noise.Smooth(WorldData.WalkRadius + 2f, WorldData.WalkRadius + 30f, r + (Noise.Value(x * .05f, z * .05f) - .5f) * 30f);
+                float far = Noise.Smooth(World.WalkRadius + 2f, World.WalkRadius + 30f, r + (Noise.Value(x * .05f, z * .05f) - .5f) * 30f);
                 if (far > 0f && shore < -4f) woods = Math.Max(woods, far * (.55f + .45f * Noise.Value(x * .04f + 9f, z * .04f)));
 
                 Woods[i] = woods;
@@ -96,7 +116,7 @@ namespace Wildbrush.World
         }
 
         private const int Reach = 2;
-        private readonly float[] row = new float[N * N];
+        private float[] row;
 
         internal void Blur(int x0, int z0, int x1, int z1)
         {
@@ -124,7 +144,9 @@ namespace Wildbrush.World
         /// <summary>A field blended between cell middles, at a point in metres.</summary>
         public static float At(float[] field, float x, float z)
         {
-            float gx = x + WorldData.Half - .5f, gz = z + WorldData.Half - .5f;
+            // The field is square and centred, so its length says how large it is.
+            int N = (int)Math.Round(Math.Sqrt(field.Length));
+            float gx = x + N / 2f - .5f, gz = z + N / 2f - .5f;
             gx = gx < 0f ? 0f : gx > N - 1.001f ? N - 1.001f : gx;
             gz = gz < 0f ? 0f : gz > N - 1.001f ? N - 1.001f : gz;
             int ix = (int)gx, iz = (int)gz, i = iz * N + ix;

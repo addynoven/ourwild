@@ -134,14 +134,14 @@ namespace Wildbrush.World
             var area = new Area();
             if (tool == MapTool.Lake || tool == MapTool.River) return area;
             float reach = radius * (tool == MapTool.Mountain ? 1.15f : 1f);
-            int x0 = Math.Max(0, (int)Math.Floor(x - reach + WorldData.Half)), x1 = Math.Min(WorldData.Size - 1, (int)Math.Ceiling(x + reach + WorldData.Half));
-            int z0 = Math.Max(0, (int)Math.Floor(z - reach + WorldData.Half)), z1 = Math.Min(WorldData.Size - 1, (int)Math.Ceiling(z + reach + WorldData.Half));
+            int x0 = Math.Max(0, (int)Math.Floor(x - reach + World.Half)), x1 = Math.Min(World.Size - 1, (int)Math.Ceiling(x + reach + World.Half));
+            int z0 = Math.Max(0, (int)Math.Floor(z - reach + World.Half)), z1 = Math.Min(World.Size - 1, (int)Math.Ceiling(z + reach + World.Half));
             bool land = tool == MapTool.Woods || tool == MapTool.Meadow || tool == MapTool.Sand || tool == MapTool.Rock
                 || tool == MapTool.Hill || tool == MapTool.Mountain;
             for (int cz = z0; cz <= z1; cz++)
             for (int cx = x0; cx <= x1; cx++)
             {
-                float wx = cx + .5f - WorldData.Half, wz = cz + .5f - WorldData.Half;
+                float wx = cx + .5f - World.Half, wz = cz + .5f - World.Half;
                 float d = (float)Math.Sqrt((wx - x) * (wx - x) + (wz - z) * (wz - z)) / reach;
                 if (d >= 1f) continue;
                 float soft = 1f - Noise.Smooth(.45f, 1f, d);
@@ -203,7 +203,7 @@ namespace Wildbrush.World
 
         private bool[] WetCells()
         {
-            var cells = new bool[WorldData.Size * WorldData.Size];
+            var cells = new bool[World.Size * World.Size];
             byte[] water = World.Maps[(int)Layer.Water], sea = World.Maps[(int)Layer.Sea];
             for (int i = 0; i < cells.Length; i++) cells[i] = water[i] >= 128 || sea[i] >= 128;
             return cells;
@@ -213,12 +213,12 @@ namespace Wildbrush.World
         private Area RunToWater()
         {
             var area = new Area();
-            int cx = (int)Math.Floor(lastX + WorldData.Half), cz = (int)Math.Floor(lastZ + WorldData.Half), reach = (int)RiverSeeks;
+            int cx = (int)Math.Floor(lastX + World.Half), cz = (int)Math.Floor(lastZ + World.Half), reach = (int)RiverSeeks;
             float best = float.MaxValue, toX = 0f, toZ = 0f;
-            for (int z = Math.Max(0, cz - reach); z <= Math.Min(WorldData.Size - 1, cz + reach); z++)
-            for (int x = Math.Max(0, cx - reach); x <= Math.Min(WorldData.Size - 1, cx + reach); x++)
+            for (int z = Math.Max(0, cz - reach); z <= Math.Min(World.Size - 1, cz + reach); z++)
+            for (int x = Math.Max(0, cx - reach); x <= Math.Min(World.Size - 1, cx + reach); x++)
             {
-                if (!wet[WorldData.Cell(x, z)]) continue;
+                if (!wet[World.Cell(x, z)]) continue;
                 float dx = x - cx, dz = z - cz, far = (float)Math.Sqrt(dx * dx + dz * dz);
                 if (far > reach) continue;
                 // Water ahead is preferred to water the river has come past.
@@ -226,8 +226,8 @@ namespace Wildbrush.World
                 float score = far * (1.6f - .6f * ahead);
                 if (score >= best) continue;
                 best = score;
-                toX = x + .5f - WorldData.Half;
-                toZ = z + .5f - WorldData.Half;
+                toX = x + .5f - World.Half;
+                toZ = z + .5f - World.Half;
             }
             if (best == float.MaxValue) return area;
             float fromX = lastX, fromZ = lastZ, ex = toX - fromX, ez = toZ - fromZ, length = (float)Math.Sqrt(ex * ex + ez * ez);

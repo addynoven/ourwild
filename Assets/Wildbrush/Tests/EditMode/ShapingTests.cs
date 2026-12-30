@@ -205,9 +205,9 @@ namespace Wildbrush.Tests
         {
             var world = new WorldData(11);
             byte[] sea = world.Maps[(int)Layer.Sea];
-            for (int z = 0; z < WorldData.Size; z++)
-            for (int x = 222; x < WorldData.Size; x++) // east of x = 30
-                sea[WorldData.Cell(x, z)] = 255;
+            for (int z = 0; z < Classic.Size; z++)
+            for (int x = 222; x < Classic.Size; x++) // east of x = 30
+                sea[Classic.Cell(x, z)] = 255;
             world.Coast.Dirty();
             var brush = new Painting(world);
             Assert.Less(world.Height(36f, 0f), WorldData.WaterLevel);
@@ -228,9 +228,9 @@ namespace Wildbrush.Tests
         {
             var world = new WorldData(11);
             byte[] sea = world.Maps[(int)Layer.Sea];
-            for (int z = 0; z < WorldData.Size; z++)
-            for (int x = 222; x < WorldData.Size; x++)
-                sea[WorldData.Cell(x, z)] = 255;
+            for (int z = 0; z < Classic.Size; z++)
+            for (int x = 222; x < Classic.Size; x++)
+                sea[Classic.Cell(x, z)] = 255;
             world.Coast.Dirty();
             float at = 36f;
             while (world.Shore(at, 0f) > -4f) at -= .25f;
@@ -248,9 +248,9 @@ namespace Wildbrush.Tests
         {
             var world = new WorldData(11);
             byte[] sea = world.Maps[(int)Layer.Sea];
-            for (int z = 0; z < WorldData.Size; z++)
-            for (int x = 222; x < WorldData.Size; x++)
-                sea[WorldData.Cell(x, z)] = 255;
+            for (int z = 0; z < Classic.Size; z++)
+            for (int x = 222; x < Classic.Size; x++)
+                sea[Classic.Cell(x, z)] = 255;
             world.Coast.Dirty();
             var brush = new Painting(world);
             Press(brush, Tool.Raise, 36f, 0f, 14f, 1f);

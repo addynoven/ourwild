@@ -112,15 +112,15 @@ namespace Wildbrush.World
             while (length < LongestPier && Depth(world, x + ax * (start + length - 2f), z + az * (start + length - 2f)) < 1.1f) length += 1f;
             pier = new Thing { Kind = ThingKind.Pier, X = x + ax * start, Z = z + az * start, Yaw = yaw, Length = length };
             float ex = pier.X + ax * length, ez = pier.Z + az * length;
-            return Depth(world, ex, ez) > .1f && Inside(ex, ez) && Inside(pier.X, pier.Z);
+            return Depth(world, ex, ez) > .1f && Inside(world, ex, ez) && Inside(world, pier.X, pier.Z);
         }
 
-        private static bool Inside(float x, float z) => x * x + z * z < WorldData.WalkRadius * WorldData.WalkRadius;
+        private static bool Inside(WorldData world, float x, float z) => x * x + z * z < world.WalkRadius * world.WalkRadius;
 
         /// <summary>Would a boat lying here be all afloat, inside the world and clear of pier and tower?</summary>
         public static bool Floats(WorldData world, float x, float z, float yaw)
         {
-            if (!Inside(x, z)) return false;
+            if (!Inside(world, x, z)) return false;
             Way(yaw, out float wx, out float wz);
             for (int i = -1; i <= 1; i++)
             {
@@ -179,7 +179,7 @@ namespace Wildbrush.World
         public static bool Lighthouse(WorldData world, float x, float z, float yaw, out Thing house)
         {
             house = new Thing { Kind = ThingKind.Lighthouse, X = x, Z = z, Yaw = yaw };
-            if (!Inside(x, z)) return false;
+            if (!Inside(world, x, z)) return false;
             foreach (Cabin c in world.Cabins)
                 if ((c.X - x) * (c.X - x) + (c.Z - z) * (c.Z - z) < 10f * 10f)
                     return false;
