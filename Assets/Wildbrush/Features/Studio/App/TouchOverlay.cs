@@ -344,7 +344,7 @@ namespace Wildbrush.Studio
 
         private void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || state == null || studio.Shutter) return;
+            if (state == null || studio.Shutter) return;
             GUI.depth = -10;
             GUI.matrix = Matrix4x4.Scale(new Vector3(point, point, 1f));
             if (words == null)
@@ -353,6 +353,15 @@ namespace Wildbrush.Studio
                     alignment = TextAnchor.MiddleCenter, wordWrap = true, clipping = TextClipping.Overflow,
                     font = Resources.Load<Font>("Fonts/Figtree-Medium"), padding = new RectOffset()
                 };
+            if (Event.current.type == EventType.Repaint) DrawKeys();
+            // The sharing boxes are IMGUI's own buttons and fields: they need the taps, not only the drawing.
+            sharing.Draw(point, safe, words);
+            GUI.matrix = Matrix4x4.identity;
+            GUI.color = Color.white;
+        }
+
+        private void DrawKeys()
+        {
             if (state.mode == "walk")
             {
                 Fill(Stick, disc, new Color(Night.r, Night.g, Night.b, .35f));
@@ -370,9 +379,6 @@ namespace Wildbrush.Studio
             foreach (Key key in keys) Draw(key);
             if (asking) Line(new Rect(safe.center.x - 160f, safe.center.y - 60f, 320f, 40f), "Leave Wildbrush?", 22, Ink);
             if (state.say.Length > 0 && !menu && !more) Line(new Rect(safe.x + 150f, safe.y + 70f, safe.width - 300f, 30f), state.say, 16, Ink);
-            sharing.Draw(point, safe, words);
-            GUI.matrix = Matrix4x4.identity;
-            GUI.color = Color.white;
         }
 
         private void Behind()
