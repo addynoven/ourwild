@@ -246,10 +246,15 @@ namespace Wildbrush.Adventure.Play
             }
         }
 
-        private bool Seen(Vector3 at, bool indoorsThing)
+        /// <summary>
+        /// Could one watch this spot now? A thing in the house is hidden by the walls from further out; one
+        /// outside is hidden from inside.
+        /// </summary>
+        private bool Seen(Vector3 at, bool inTheHouse)
         {
             Vector3 to = at - Play.Walker.Eye;
-            return (indoorsThing || !Play.Walker.Indoors) && to.magnitude < 80f && Vector3.Angle(Play.Camera.transform.forward, to) < 60f;
+            bool walls = inTheHouse ? !Play.Walker.Indoors && to.magnitude > 9f : Play.Walker.Indoors;
+            return !walls && to.magnitude < 80f && Vector3.Angle(Play.Camera.transform.forward, to) < 60f;
         }
 
         private void Lay(Lying thing, string model, Vector3 at, float yaw, float scale)
