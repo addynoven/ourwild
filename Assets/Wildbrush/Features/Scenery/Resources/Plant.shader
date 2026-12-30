@@ -82,7 +82,11 @@ Shader "Wildbrush/Plant"
 #ifdef WILDBRUSH_PHONE
                 return float4(Lit(Foreground(c, i.w)) * i.fog.a + i.fog.rgb, a);
 #else
-                return float4(Fogged(Foreground(c, i.w), i.w), a);
+                float3 near = Foreground(c, i.w);
+                // Grass keeps a lit edge in the dark front: its tips warm against the low sun, pale under the moon.
+                if (i.data.w < .5)
+                    near += c * smoothstep(.45, 1., i.uv.y) * (_LookRim.rgb * (2. * smoothstep(.3, -.6, AirX(normalize(i.w - _WorldSpaceCameraPos)))) + _LookMoon.rgb);
+                return float4(Fogged(near, i.w), a);
 #endif
             }
             ENDHLSL

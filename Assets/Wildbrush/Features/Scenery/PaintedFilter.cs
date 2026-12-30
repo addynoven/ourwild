@@ -14,6 +14,12 @@ namespace Wildbrush.Scenery
         /// <summary>0 as ever; more and the painting fades out near the eye, so that outlines there stay sharp.</summary>
         public static float NearClear;
 
+        /// <summary>0 as ever; towards 1 the filter's own dark edges and dark front lift.</summary>
+        public static float Open;
+
+        /// <summary>How much more they lift while the eye looks down at its own feet, where all the picture is foreground.</summary>
+        public static float DownOpen;
+
         private readonly Material material;
 
         private sealed class Data
@@ -38,8 +44,13 @@ namespace Wildbrush.Scenery
             {
                 if (rendering == camera && !Off)
                 {
-                    filter.ConfigureInput(NearClear > 0f ? ScriptableRenderPassInput.Depth : ScriptableRenderPassInput.None);
-                    Shader.SetGlobalFloat("_PaintNear", NearClear);
+                    LookFile.Tick();
+                    // A phone's one pass does not read the depth: it is not asked for there.
+                    float near = PhoneLook.On ? 0f : NearClear;
+                    filter.ConfigureInput(near > 0f ? ScriptableRenderPassInput.Depth : ScriptableRenderPassInput.None);
+                    Shader.SetGlobalFloat("_PaintNear", near);
+                    float down = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.4f, .85f, -camera.transform.forward.y));
+                    Shader.SetGlobalFloat("_PaintOpen", Mathf.Clamp01(Open + (1f - Open) * DownOpen * down));
                     camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(filter);
                 }
             };
@@ -112,7 +123,7 @@ namespace Wildbrush.Scenery
                 builder.UseTexture(data.Result, AccessFlags.Write);
                 builder.AllowPassCulling(false);
                 builder.AllowGlobalStateModification(true);
-                if (NearClear > 0f) builder.UseAllGlobalTextures(true);
+                if (NearClear > 0f && !PhoneLook.On) builder.UseAllGlobalTextures(true);
                 builder.SetRenderFunc((Data d, UnsafeGraphContext context) => Run(d, CommandBufferHelpers.GetNativeCommandBuffer(context.cmd), w, h));
                 resources.cameraColor = data.Result;
             }
