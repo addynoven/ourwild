@@ -65,7 +65,10 @@ namespace Wildbrush.Studio
             Hold(true);
             Arrived();
             View.Finish(Walker.Position, view, true);
+            Departure? left = World.Left;
             adventure.Begin(this);
+            // The parts have built the cabin and the caves only now.
+            if (left.HasValue) Walker.Back(left.Value);
         }
 
         /// <summary>Back to the player's own world, seen from above.</summary>

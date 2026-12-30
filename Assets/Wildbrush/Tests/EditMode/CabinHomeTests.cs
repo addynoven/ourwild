@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using Wildbrush.Adventure.Play;
+using Wildbrush.Explore;
+using Wildbrush.World;
 
 namespace Wildbrush.Tests
 {
@@ -108,6 +110,31 @@ namespace Wildbrush.Tests
             Assert.IsFalse(house.Blocked(free, .3f, false));
             Assert.AreEqual(indoors.y, free.y, 1e-3f, "still on the kitchen floor");
             Assert.Less((free - indoors).magnitude, 1.5f);
+        }
+
+        [Test]
+        public void WhoLeftOnTheFloorComesBackOntoIt()
+        {
+            var world = new WorldData(5);
+            var home = new CabinHouse(new Vector3(0f, world.Height(0f, 0f), 0f), 30f);
+            home.Grow(built, room => plans.TryGetValue(room, out Plan plan) ? plan : null);
+            Vector3 stood = home.Out(new Vector3(1f, .6f, .5f));
+            var left = new Departure { X = stood.x, Y = stood.y, Z = stood.z, Yaw = 40f, Pitch = -5f };
+            var walker = new Explorer(world, left);
+            walker.Add(home);
+            walker.Back(left);
+            Assert.AreEqual(stood.y, walker.Position.y, 1e-3f);
+            Assert.AreEqual(stood.x, walker.Position.x, 1e-3f);
+            Assert.AreEqual(40f, walker.Yaw, 1e-3f);
+
+            // On the open land nothing changes.
+            left.X = left.Z = 40f;
+            left.Y = world.Height(40f, 40f);
+            walker = new Explorer(world, left);
+            walker.Add(home);
+            Vector3 was = walker.Position;
+            walker.Back(left);
+            Assert.AreEqual(was, walker.Position);
         }
 
         [Test]
