@@ -73,8 +73,6 @@ namespace Wildbrush.App
             Air();
             Walker();
             Body();
-            Atmosphere.Richness = .35f;
-            PaintedFilter.NearClear = 1f;
             Light(hour, 1f);
         }
 
@@ -347,31 +345,31 @@ namespace Wildbrush.App
         /// <summary>The hour's light, the mist thicker in the morning, and what the fire and windows light.</summary>
         private void Light(float at, float flicker)
         {
-            // Stronger colours at evening, night and morning; the noon stays as the palette has it.
-            Atmosphere.Richness = at > 9f && at < 16f ? 0f : .35f;
+            // Fog, colours, the dark front and the painted filter of the hour are the look on foot
+            // (Scenery/Look.cs, look.json beside the game): the same here as in every world.
             Atmosphere.Day(at);
             Atmosphere.Fog(0f);
-            bool morning = at >= 4.5f && at < 9f;
-            Shader.SetGlobalFloat("_FogStart", morning ? 6f : 10f);
-            Shader.SetGlobalFloat("_FogDensity", morning ? .040f : .027f);
-            Shader.SetGlobalFloat("_DeepNear", 1f);
             Shader.SetGlobalFloat("_Season", 0f);
+            // In the room the glass is clear; from outside the windows glow.
+            Weather.Indoors = walker != null && walker.Indoors;
 
             float dark = Mathf.Lerp(.55f, 1f, Atmosphere.Night);
             int n = 0;
-            void Lamp(Vector3 where, float reach, Color colour, float strength)
+            // fire: how much of a fire it is, which glows in the fog.
+            void Lamp(Vector3 where, float reach, Color colour, float strength, float fire = .15f)
             {
                 if (n >= spots.Length) return;
                 spots[n] = new Vector4(where.x, where.y, where.z, reach);
-                colours[n++] = colour * strength;
+                colours[n] = colour * strength;
+                colours[n++].w = fire;
             }
             var warm = new Color(1f, .52f, .2f);
-            Lamp(Ground(SpotPlan.Fire) + Vector3.up * .7f, 9f, warm, 1.7f * dark * flicker);
+            Lamp(Ground(SpotPlan.Fire) + Vector3.up * .7f, Mathf.Max(9f, Atmosphere.Look.Get("fire.reach")), warm, 1.7f * dark * flicker, 1f);
             // Six of the cabin's lamps; the last place is the lantern's.
             for (int i = 0; i < shape.lamps.Length && i < 6; i++)
                 Lamp(OfCabin(shape.lamps[i].x, shape.lamps[i].y, shape.lamps[i].z), 4.5f, warm, .8f * dark);
             if (body != null && body.Held == 2 && walker != null)
-                Lamp(walker.Eye + Quaternion.Euler(0, walker.Yaw, 0) * new Vector3(.25f, -.35f, .55f), 7f, warm, 1.3f * dark);
+                Lamp(walker.Eye + Quaternion.Euler(0, walker.Yaw, 0) * new Vector3(.25f, -.35f, .55f), 7f, warm, 1.3f * dark, .4f);
             Shader.SetGlobalVectorArray("_SpotLights", spots);
             Shader.SetGlobalVectorArray("_SpotColours", colours);
             Shader.SetGlobalFloat("_SpotCount", n);
