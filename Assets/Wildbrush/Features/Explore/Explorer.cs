@@ -98,6 +98,21 @@ namespace Wildbrush.Explore
             Eye = Ducked(feet + Vector3.up * EyeHeight);
         }
 
+        /// <summary>
+        /// Back to where one left once more, now that the buildings are there (<see cref="Add"/>): on the cabin's
+        /// floor or in the cave, and not on the land under or over it.
+        /// </summary>
+        public void Again(Departure left)
+        {
+            if (Rowing > 0 || left.Flying) return;
+            // Which floor carries, and whether the land is hollow, is asked for feet at this height.
+            feet = new Vector3(left.X, left.Y, left.Z);
+            feet = Return(left);
+            Yaw = left.Yaw;
+            Pitch = left.Pitch;
+            Eye = Ducked(feet + Vector3.up * EyeHeight);
+        }
+
         /// <summary>What to remember so the walker can come back to this.</summary>
         public Departure Leaving => new Departure { X = feet.x, Y = feet.y, Z = feet.z, Yaw = Yaw, Pitch = Pitch, Flying = pilot.Flying, Boat = Rowing };
 
