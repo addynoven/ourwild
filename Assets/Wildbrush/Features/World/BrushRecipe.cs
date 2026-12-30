@@ -46,6 +46,20 @@ namespace Wildbrush.World
         Firefly = 256
     }
 
+    /// <summary>The few colours a brush may give what grows. Each one is soft enough to sit in the painted world.</summary>
+    public enum BrushTint
+    {
+        None,
+        Snow,
+        Gold,
+        Rust,
+        Rose,
+        Lavender,
+        Sky,
+        Moss,
+        Char
+    }
+
     /// <summary>What every plant or rock of one kind has in common, whatever the recipe.</summary>
     public sealed class KindRules
     {
@@ -106,6 +120,8 @@ namespace Wildbrush.World
         public float Clump;
         /// <summary>Bushes: more golden ones. Grass: taller, in metres.</summary>
         public float Gold, Taller;
+        /// <summary>A colour laid over it; grass takes the ground's colour and has none.</summary>
+        public BrushTint Tint;
         public float SizeMin, SizeMax, BigMin = KindRules.BigRockMin, BigMax = KindRules.BigRockMax;
         /// <summary>Metres above the water, rise for each metre, and metres to water and to a cabin.</summary>
         public float HeightMin, HeightMax = Never, SlopeMin, SlopeMax = Never, WaterMin, WaterMax = Never, CabinMin, CabinMax = Never;
@@ -133,6 +149,8 @@ namespace Wildbrush.World
     public sealed class BrushRecipe
     {
         public string Id, Name, Maker = "", Icon;
+        /// <summary>The name of the brush this one was remixed from; empty when it was not.</summary>
+        public string After = "";
         public GroundLook Ground;
         /// <summary>How strongly the ground takes its look, 0 to 1.</summary>
         public float Cover = 1f;

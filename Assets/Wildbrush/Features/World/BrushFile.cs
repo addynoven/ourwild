@@ -17,10 +17,10 @@ namespace Wildbrush.World
         private const float Loudest = .5f, Widest = 30f, HighestLand = 60f, Steepest = 10f, FarthestWater = 30f, FarthestCabin = 60f;
 
         private static readonly string[] Icons = { "tree", "flower", "stones" };
-        private static readonly string[] Heads = { "version", "id", "name", "maker", "icon", "ground", "note", "woods", "attracts", "grows" };
+        private static readonly string[] Heads = { "version", "id", "name", "maker", "icon", "ground", "note", "woods", "attracts", "grows", "after" };
 
         private static readonly string[] Fields =
-            { "kind", "looks", "spacing", "density", "clump", "gold", "taller", "size", "big", "height", "slope", "water", "cabin" };
+            { "kind", "looks", "spacing", "density", "clump", "gold", "taller", "size", "big", "height", "slope", "water", "cabin", "tint" };
 
         /// <summary>Null if there is anything wrong; every mistake found is added to the list.</summary>
         public static BrushRecipe Read(string text, List<string> mistakes)
@@ -56,7 +56,8 @@ namespace Wildbrush.World
                 Name = check.Text(top, "", "name", 1, LongestName, null),
                 Maker = check.Text(top, "", "maker", 0, LongestName, ""),
                 Icon = check.Word(top, "", "icon", Icons),
-                Woods = check.Flag(top, "", "woods")
+                Woods = check.Flag(top, "", "woods"),
+                After = check.Text(top, "", "after", 0, LongestName, "")
             };
             if (recipe.Id != null && !IsId(recipe.Id))
                 mistakes.Add($"id: \"{recipe.Id}\" may only have small letters, digits and -");
@@ -106,7 +107,7 @@ namespace Wildbrush.World
             g.Density = check.Number(from, at, "density", grass ? -1f : 0f, 1f, null);
             if (grass)
             {
-                foreach (string field in new[] { "looks", "spacing", "clump", "gold", "size", "big", "height", "slope", "water", "cabin" })
+                foreach (string field in new[] { "looks", "spacing", "clump", "gold", "size", "big", "height", "slope", "water", "cabin", "tint" })
                     if (from.ContainsKey(field))
                         check.Mistakes.Add($"{at}{field}: grass grows everywhere, it only has density and taller");
                 g.Taller = check.Number(from, at, "taller", 0f, 1f, 0f);
@@ -116,14 +117,17 @@ namespace Wildbrush.World
             if (from.ContainsKey("gold") && kind != GrowKind.Bush) check.Mistakes.Add($"{at}gold: only bushes have it");
             if (from.ContainsKey("big") && kind != GrowKind.Rock) check.Mistakes.Add($"{at}big: only rocks have it");
             g.Gold = check.Number(from, at, "gold", 0f, 1f, 0f);
+            if (from.ContainsKey("tint")) g.Tint = check.Choice<BrushTint>(from, at, "tint");
             g.Clump = check.Number(from, at, "clump", 0f, 1f, 0f);
             g.Spacing = check.Number(from, at, "spacing", rules.LeastSpacing, Widest, rules.Spacing);
             if (from.TryGetValue("looks", out object looks))
             {
                 var chosen = new List<int>();
-                foreach (object look in check.List(looks, at + "looks", 1, rules.Looks))
-                    if (look is double n && n == Math.Floor(n) && n >= 0 && n < rules.Looks && !chosen.Contains((int)n)) chosen.Add((int)n);
-                    else check.Mistakes.Add($"{at}looks: {look} is not one of 0 to {rules.Looks - 1}, each once");
+                // The birches are painted after the pines; a recipe may ask for them by number.
+                int painted = kind == GrowKind.Pine ? rules.Looks + Planting.BirchLooks : rules.Looks;
+                foreach (object look in check.List(looks, at + "looks", 1, painted))
+                    if (look is double n && n == Math.Floor(n) && n >= 0 && n < painted && !chosen.Contains((int)n)) chosen.Add((int)n);
+                    else check.Mistakes.Add($"{at}looks: {look} is not one of 0 to {rules.Looks - 1}{(painted > rules.Looks ? " (and the birches after them)" : "")}, each once");
                 g.Looks = chosen.ToArray();
             }
             check.Span(from, at, "size", rules.SmallestSize, rules.LargestSize, ref g.SizeMin, ref g.SizeMax);
@@ -169,6 +173,7 @@ namespace Wildbrush.World
             to.Append(",\"note\":{\"voice\":").Append(Quote(r.Voice.ToString().ToLowerInvariant()));
             to.Append(",\"step\":").Append(r.Step).Append(",\"volume\":").Append(Number(r.Volume)).Append('}');
             if (r.Woods) to.Append(",\"woods\":true");
+            if (!string.IsNullOrEmpty(r.After)) to.Append(",\"after\":").Append(Quote(r.After));
             var animals = new List<string>();
             foreach (Draws d in (Draws[])Enum.GetValues(typeof(Draws)))
                 if (d != Draws.None && (r.Attracts & d) != 0)
@@ -212,6 +217,7 @@ namespace Wildbrush.World
                 Two("slope", g.SlopeMin, g.SlopeMax, usual.SlopeMin, usual.SlopeMax);
                 Two("water", g.WaterMin, g.WaterMax, usual.WaterMin, usual.WaterMax);
                 Two("cabin", g.CabinMin, g.CabinMax, usual.CabinMin, usual.CabinMax);
+                if (g.Tint != BrushTint.None) to.Append(",\"tint\":").Append(Quote(g.Tint.ToString().ToLowerInvariant()));
             }
             to.Append('}');
         }
