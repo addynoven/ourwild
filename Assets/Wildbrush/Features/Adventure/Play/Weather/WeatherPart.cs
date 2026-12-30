@@ -27,7 +27,11 @@ namespace Wildbrush.Adventure.Play
         /// <summary>The weather of this moment.</summary>
         public WeatherNow Now { get; private set; }
 
+        /// <summary>To look at it without waiting for the day: <c>-weather rain</c>, <c>after</c>, <c>mist</c> or <c>wind</c>.</summary>
+        public static string Forced;
+
         private GameObject shown;
+        private MeshRenderer drawn;
         private Mesh mesh;
         private Material material;
         private float hole;
@@ -35,6 +39,9 @@ namespace Wildbrush.Adventure.Play
 
         public override void Begin()
         {
+            string[] args = System.Environment.GetCommandLineArgs();
+            int at = System.Array.IndexOf(args, "-weather");
+            if (at >= 0 && at + 1 < args.Length) Forced = args[at + 1];
             var shader = Resources.Load<Shader>("Rain");
             if (shader != null)
             {
@@ -43,11 +50,11 @@ namespace Wildbrush.Adventure.Play
                 shown = new GameObject("Rain");
                 shown.transform.SetParent(Play.Root, false);
                 shown.AddComponent<MeshFilter>().sharedMesh = mesh;
-                var renderer = shown.AddComponent<MeshRenderer>();
-                renderer.sharedMaterial = material;
-                renderer.shadowCastingMode = ShadowCastingMode.Off;
-                renderer.receiveShadows = false;
-                renderer.enabled = false;
+                drawn = shown.AddComponent<MeshRenderer>();
+                drawn.sharedMaterial = material;
+                drawn.shadowCastingMode = ShadowCastingMode.Off;
+                drawn.receiveShadows = false;
+                drawn.enabled = false;
             }
             Tell(default, false);
         }
@@ -55,6 +62,10 @@ namespace Wildbrush.Adventure.Play
         public override void Tick(float step)
         {
             WeatherNow now = WeatherPlan.At(Play.World.Seed, Play.State.Day, Play.Hour);
+            if (Forced == "rain") now = new WeatherNow { Rain = 1f, Clouds = 1f, Wet = 1f, Wind = .35f };
+            else if (Forced == "after") now = new WeatherNow { Clouds = .6f, Wet = .7f, Break = 1f };
+            else if (Forced == "mist") now = new WeatherNow { Mist = 1f };
+            else if (Forced == "wind") now = new WeatherNow { Wind = 1f };
             Now = now;
             bool winter = Play.World.Season == Season.Winter;
             ICaves caves = Play.Get<ICaves>();
@@ -68,7 +79,7 @@ namespace Wildbrush.Adventure.Play
             Tell(now, winter);
             Rain = winter ? 0f : now.Rain * (1f - .85f * deep);
             Atmosphere.Thick(now.Mist);
-            if (shown != null) shown.GetComponent<Renderer>().enabled = !winter && (now.Rain > 0f || now.Wet > 0f);
+            if (drawn != null) drawn.enabled = !winter && (now.Rain > 0f || now.Wet > 0f);
 
             // Mushrooms grow after it (Gathering).
             if (!winter && now.Rain > .3f && Play.State.Number("rain") != Play.State.Day) Play.State.Numbers["rain"] = Play.State.Day;

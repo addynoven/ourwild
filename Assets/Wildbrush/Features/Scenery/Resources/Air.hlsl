@@ -388,14 +388,19 @@ float3 WetOver(float3 c, float3 w, float3 n)
     float wet = _Weather.y;
     if (wet <= 0.) return c;
     if (_RoomCount > .5) wet *= 1. - RoomAt(w).x;
+#ifdef WILDBRUSH_PHONE
+    // A phone keeps the darker colour and leaves the sheen.
+    return lerp(c, c * _WetLook.rgb, wet);
+#else
     float3 v = normalize(_WorldSpaceCameraPos - w);
     float faced = dot(n, n) > .5 ? 1. : 0.;
     float3 up = lerp(float3(0, 1, 0), n, faced);
     float graze = 1. - saturate(dot(up, v));
     float pool = smoothstep(.52, .74, ns(w.xz * .3 + 4.)) * smoothstep(.88, .97, up.y) * faced * _RainLook.w;
     float3 sky = Air(normalize(float3(-v.x, abs(v.y) + .08, -v.z)));
-    float sheen = graze * graze * graze * lerp(.12, saturate(up.y), faced) * _WetLook.a * (1. + 2. * pool);
+    float sheen = graze * graze * graze * lerp(.12, saturate(up.y), faced) * _WetLook.a * (1. + 1.5 * pool);
     return lerp(c, c * _WetLook.rgb, wet) + sky * (sheen * wet);
+#endif
 }
 
 // r = shade under trees, g = golden meadow, b = bare or stony ground.

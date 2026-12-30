@@ -34,7 +34,7 @@ What is `internal` in Studio, Land, Scenery, Explore, Wildlife, Sound and World 
 
 `IHands.Do(deed, at, touch, done)`: `touch` runs at every stroke, so three times for `chop` and `mine`; `done` runs once in every case, also when it was broken off.
 
-**What a part must ask others for** is in `Between.cs`: `IHands` (10, Hands), `ICabin` (20, Cabin), `ICaves` (25, Caves), `IPlants` (30, Gathering), `IAnimals` (40, Animals).
+**What a part must ask others for** is in `Between.cs`: `IHands` (10, Hands), `ICabin` (20, Cabin), `ICaves` (25, Caves), `IPlants` (30, Gathering), `IAnimals` (40, Animals). The weather (15, `Weather/`) is `IRain` (in `Sounds.cs`): `Play.Get<IRain>()?.Rain`, 0 to 1; shaders read the global `_Rain`. When it rains is `WeatherPlan.At(seed, day, hour)`, from the seed and the day alone; a rainy day writes `State.Numbers["rain"]`. Look at it with `-weather rain`, `after`, `mist` or `wind`.
 
 **Words of `Tell(what, which, amount, at)`.** Only these; whoever does it tells it, once:
 
