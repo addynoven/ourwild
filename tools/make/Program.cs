@@ -26,7 +26,7 @@ internal static class Program
                 {
                     Made made = WorldMaker.Build(WorldCode.Of(kind, s * 7919 + 4821));
                     Draw(made, sheet, across * N, s % across * N, s / across * N);
-                    Console.WriteLine($"  {made.Code}  {made.Kind}");
+                    Console.WriteLine($"  {made.Code}  {made.Kind}  {string.Join(",", made.Sights.ConvertAll(f => f.Kind.ToString()))}");
                 }
                 string path = Path.Combine(args[1], $"sheet-{kind.ToString().ToLowerInvariant()}.png");
                 Png(path, sheet, across * N, down * N);
@@ -136,6 +136,11 @@ internal static class Program
             if (t.Kind == ThingKind.Lighthouse) Dot(t.X, t.Z, 3, 255, 220, 60);
             else if (t.Kind == ThingKind.Boat) Dot(t.X, t.Z, 1, 120, 70, 30);
             else if (t.Kind == ThingKind.Boulder) Dot(t.X, t.Z, 0, 90, 90, 95);
+        // A purple ring marks what is there to be found.
+        foreach (Sight f in made.Sights)
+            for (int a = 0; a < 64; a++)
+            for (int r = 9; r <= 10; r++)
+                Put((int)(f.X + WorldData.Half + Math.Sin(a * Math.PI / 32) * r), (int)(f.Z + WorldData.Half + Math.Cos(a * Math.PI / 32) * r), 150, 40, 200);
         foreach (Cabin c in world.Cabins) Dot(c.X, c.Z, 3, 220, 50, 40);
         Dot(made.StartX, made.StartZ, 1, 255, 255, 255);
         if (!made.Lighthouse) Dot(made.LandmarkX, made.LandmarkZ, 1, 255, 220, 60);

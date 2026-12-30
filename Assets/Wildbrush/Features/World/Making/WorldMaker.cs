@@ -3,6 +3,15 @@ using System.Collections.Generic;
 
 namespace Wildbrush.World
 {
+    /// <summary>Something worth coming across, away from the start.</summary>
+    public enum SightKind { Hermit, StoneRing, Meadow, Boat }
+
+    public struct Sight
+    {
+        public SightKind Kind;
+        public float X, Z;
+    }
+
     /// <summary>A made world and where its important places are, in metres.</summary>
     public sealed class Made
     {
@@ -14,6 +23,7 @@ namespace Wildbrush.World
         /// <summary>The lighthouse, or the middle of the bare hilltop.</summary>
         public float LandmarkX, LandmarkZ;
         public bool Lighthouse;
+        public readonly List<Sight> Sights = new List<Sight>();
     }
 
     /// <summary>

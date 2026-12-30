@@ -31,6 +31,7 @@ namespace Wildbrush.Tests
                     code.LakeSize = Any<LakeSize>(); code.River = Any<Choice>(); code.Lighthouse = Any<Choice>();
                     code.Cabin = Any<CabinCount>(); code.LakePlace = Any<Place>(); code.CabinPlace = Any<Place>();
                     code.LighthousePlace = Any<Place>(); code.HillPlace = Any<Place>(); code.Sea = Any<Side>();
+                    code.Shape = Any<IslandShape>();
                 }
                 string text = code.ToString();
                 Assert.That(WorldCode.TryParse(text.ToUpperInvariant().Replace('-', ' '), out WorldCode read), Is.True, text);
@@ -222,7 +223,10 @@ namespace Wildbrush.Tests
             Made made = WorldMaker.Build(code);
             result.Milliseconds = clock.ElapsedMilliseconds;
             WorldData world = made.World;
-            var walk = new Walk(world, made.StartX, made.StartZ);
+            var walk = new Walk(world, made.StartX, made.StartZ, false);
+            // With a boat at hand, water is a way too.
+            if (world.Things.Exists(t => t.Kind == ThingKind.Boat && walk.Near(t.X, t.Z, 25f)))
+                walk = new Walk(world, made.StartX, made.StartZ, true);
             void Check(bool right, string what)
             {
                 if (!right) result.Wrong.Add($"{code}: {what}");
@@ -241,14 +245,22 @@ namespace Wildbrush.Tests
             float landShare = dry / (float)cells, woodShare = woods / (float)Math.Max(1, dry);
             result.Land = landShare;
             result.Wood = woodShare;
-            Check(landShare > (made.Kind == WorldKind.Island ? .2f : .4f), "too little land " + landShare);
+            Check(landShare > (made.Kind == WorldKind.Island ? .12f : .4f), "too little land " + landShare);
             if (made.Kind == WorldKind.DeepWoods) Check(woodShare > .5f, "too few trees " + woodShare);
             else Check(woodShare > .08f && woodShare < .75f, "trees " + woodShare);
             Check(made.Kind != WorldKind.Lakes || 1f - landShare > .04f, "no lakes to speak of");
             Check(made.Kind != WorldKind.Island && made.Kind != WorldKind.Coast || made.Lighthouse, "no lighthouse by the sea");
 
-            Check(world.Cabins.Count == 1, "cabins " + world.Cabins.Count);
-            if (world.Cabins.Count == 1)
+            Check(world.Cabins.Count == 1 || world.Cabins.Count == 2 && made.Sights.Exists(f => f.Kind == SightKind.Hermit), "cabins " + world.Cabins.Count);
+            Check(made.Sights.Count >= 1 && made.Sights.Count <= 2, "finds " + made.Sights.Count);
+            foreach (Sight f in made.Sights)
+            {
+                float away = (float)Math.Sqrt((f.X - made.StartX) * (f.X - made.StartX) + (f.Z - made.StartZ) * (f.Z - made.StartZ));
+                Check(away >= 60f, f.Kind + " is next to the start");
+                Check(walk.Near(f.X, f.Z, 20f), f.Kind + " cannot be reached");
+                Check(world.Underwater(f.X, f.Z) == (f.Kind == SightKind.Boat), f.Kind + " is wet or dry, wrongly");
+            }
+            if (world.Cabins.Count >= 1)
             {
                 Cabin c = world.Cabins[0];
                 float low = float.MaxValue, high = float.MinValue;
@@ -306,7 +318,7 @@ namespace Wildbrush.Tests
             private const int R = 170, W = R * 2 + 1;
             private readonly bool[] reached = new bool[W * W];
 
-            public Walk(WorldData world, float fromX, float fromZ)
+            public Walk(WorldData world, float fromX, float fromZ, bool boat)
             {
                 var height = new float[W * W];
                 for (int i = 0; i < height.Length; i++) height[i] = float.NaN;
@@ -329,7 +341,7 @@ namespace Wildbrush.Tests
                         if (a * a + b * b > 165 * 165 || reached[(b + R) * W + a + R]) continue;
                         float there = Height(a, b);
                         if (there - here > .6f && world.CliffAt(a, b) > .25f) continue;
-                        if (there < WorldData.WaterLevel - 1.1f && there < here) continue;
+                        if (!boat && there < WorldData.WaterLevel - 1.1f && there < here) continue;
                         reached[(b + R) * W + a + R] = true;
                         line.Enqueue((a, b));
                     }
@@ -377,6 +389,55 @@ namespace Wildbrush.Tests
             Assert.That(WorldWords.Read("deep woods with a small cabin in the north").Code.Kind, Is.EqualTo(WorldKind.DeepWoods));
             Assert.That(WorldWords.Read("").Code.Kind, Is.EqualTo(WorldKind.Surprise));
             Assert.That(WorldWords.Read("a quiet valley").Code, Is.EqualTo(WorldWords.Read("a quiet valley").Code));
+        }
+
+        [Test]
+        public void IslandsDifferInShape()
+        {
+            foreach (IslandShape shape in (IslandShape[])Enum.GetValues(typeof(IslandShape)))
+            {
+                if (shape == IslandShape.Auto) continue;
+                var code = WorldCode.Of(WorldKind.Island, 4);
+                code.Shape = shape;
+                WorldData world = WorldMaker.Make(code);
+                if (shape == IslandShape.Isles || shape == IslandShape.Skerries) Assert.That(Pieces(world), Is.GreaterThan(1), shape.ToString());
+                if (shape == IslandShape.Lagoon) Assert.That(world.Underwater(0f, 0f), Is.True, "a lagoon in the middle");
+                if (shape == IslandShape.Round) Assert.That(Pieces(world), Is.EqualTo(1));
+            }
+            Assert.That(WorldWords.Read("islands").Code.Shape, Is.EqualTo(IslandShape.Isles));
+            Assert.That(WorldWords.Read("a lagoon").Code.Shape, Is.EqualTo(IslandShape.Lagoon));
+            Assert.That(WorldWords.Read("a lagoon").Code.Kind, Is.EqualTo(WorldKind.Island));
+            Assert.That(WorldWords.Read("a sheltered bay").Code.Shape, Is.EqualTo(IslandShape.Crescent));
+            Assert.That(WorldWords.Read("a coast with a bay").Code.Kind, Is.EqualTo(WorldKind.Coast));
+        }
+
+        /// <summary>Pieces of dry land of some size.</summary>
+        private static int Pieces(WorldData world)
+        {
+            var seen = new HashSet<(int, int)>();
+            int pieces = 0;
+            for (int z = -160; z <= 160; z += 3)
+            for (int x = -160; x <= 160; x += 3)
+            {
+                if (seen.Contains((x, z)) || world.Underwater(x, z)) continue;
+                var line = new Stack<(int x, int z)>();
+                line.Push((x, z));
+                seen.Add((x, z));
+                int size = 0;
+                while (line.Count > 0)
+                {
+                    var (a, b) = line.Pop();
+                    size++;
+                    foreach (var (c, d) in new[] { (a + 3, b), (a - 3, b), (a, b + 3), (a, b - 3) })
+                        if (Math.Abs(c) <= 165 && Math.Abs(d) <= 165 && !seen.Contains((c, d)) && !world.Underwater(c, d))
+                        {
+                            seen.Add((c, d));
+                            line.Push((c, d));
+                        }
+                }
+                if (size >= 6) pieces++;
+            }
+            return pieces;
         }
 
         [Test]

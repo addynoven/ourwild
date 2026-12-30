@@ -40,14 +40,19 @@ namespace Wildbrush.World
         }
 
         public static readonly WordList English = new WordList(@"
-skip: a, an, the, with, and, or, of, in, on, at, to, some, there, is, are, be, i, me, my, want, would, like, make, please, world, map, place, land, side, that, has, have, it, its, surrounded, by, near, next
-kind Island: island, islands, isle, islet
+skip: a, an, the, with, and, or, of, in, on, at, to, some, there, is, are, be, i, me, my, want, would, like, make, please, world, map, place, land, side, that, has, have, it, its, surrounded, by, near, next, sheltered
+kind Island: island, isle, islet
+shape Isles: islands, isles, archipelago, islets
+shape Lagoon: lagoon, atoll, ring island, coral reef
+shape Crescent: bay, cove, crescent, crescent island, sheltered bay
+shape Long: long island, long narrow island, narrow island, long thin island
+shape Skerries: skerries, rocky islets, sea rocks
 kind Coast: coast, coastline, beach, seaside, shore
 kind Valley: valley, valleys, dale, glen
 kind Mountains: mountains, mountain, mountainous, alps, alpine, peaks
 kind Lakes: lake district, lakeland, land of lakes
 kind DeepWoods: deep woods, deep forest, dense forest, dense woods, thick forest, thick woods, jungle
-thing lake: lake, pond, tarn, lagoon
+thing lake: lake, pond, tarn
 things lake: lakes, ponds
 thing river: river, stream, creek, brook
 things river: rivers, streams

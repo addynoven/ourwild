@@ -26,6 +26,7 @@ namespace Wildbrush.World
     /// <summary>A place on the map, north up: left is west.</summary>
     public enum Place { Auto, Middle, North, South, East, West, NorthEast, NorthWest, SouthEast, SouthWest }
     public enum Side { Auto, North, East, South, West }
+    public enum IslandShape { Auto, Round, Crescent, Long, Isles, Lagoon, Skerries }
 
     /// <summary>
     /// What a world is made from: a kind, a seed and a few settings. As text it is two words and a number,
@@ -48,26 +49,29 @@ namespace Wildbrush.World
         public CabinCount Cabin;
         public Place LakePlace, CabinPlace, LighthousePlace, HillPlace;
         public Side Sea;
+        public IslandShape Shape;
 
         /// <summary>A code with the usual settings.</summary>
         public static WorldCode Of(WorldKind kind, int seed) =>
             new WorldCode { Kind = kind, Seed = (int)(((long)seed % Seeds + Seeds) % Seeds) };
 
         // The settings as one number, the most asked for first, so that codes stay short.
-        private static readonly int[] Sizes = { 4, 5, 4, 4, 4, 3, 3, 10, 4, 10, 4, 4, 3, 10, 5, 10 };
+        private static readonly int[] Sizes = { 4, 5, 7, 4, 4, 4, 3, 3, 10, 4, 10, 4, 4, 3, 10, 5, 10 };
 
         private int[] Settings() => new[]
         {
-            (int)Season, (int)Time, (int)Trees, (int)Lakes, (int)Hills, (int)LakeSize, (int)River, (int)LakePlace,
+            (int)Season, (int)Time, (int)Shape, (int)Trees, (int)Lakes, (int)Hills, (int)LakeSize, (int)River, (int)LakePlace,
             (int)Cabin, (int)CabinPlace, (int)Flowers, (int)Rocks, (int)Lighthouse, (int)LighthousePlace, (int)Sea, (int)HillPlace
         };
 
         private void Settings(int[] v)
         {
-            Season = (CodeSeason)v[0]; Time = (CodeTime)v[1]; Trees = (Amount)v[2]; Lakes = (Amount)v[3];
-            Hills = (Hills)v[4]; LakeSize = (LakeSize)v[5]; River = (Choice)v[6]; LakePlace = (Place)v[7];
-            Cabin = (CabinCount)v[8]; CabinPlace = (Place)v[9]; Flowers = (Amount)v[10]; Rocks = (Amount)v[11];
-            Lighthouse = (Choice)v[12]; LighthousePlace = (Place)v[13]; Sea = (Side)v[14]; HillPlace = (Place)v[15];
+            int i = 0;
+            Season = (CodeSeason)v[i++]; Time = (CodeTime)v[i++]; Shape = (IslandShape)v[i++]; Trees = (Amount)v[i++];
+            Lakes = (Amount)v[i++]; Hills = (Hills)v[i++]; LakeSize = (LakeSize)v[i++]; River = (Choice)v[i++];
+            LakePlace = (Place)v[i++]; Cabin = (CabinCount)v[i++]; CabinPlace = (Place)v[i++]; Flowers = (Amount)v[i++];
+            Rocks = (Amount)v[i++]; Lighthouse = (Choice)v[i++]; LighthousePlace = (Place)v[i++]; Sea = (Side)v[i++];
+            HillPlace = (Place)v[i++];
         }
 
         public override string ToString()

@@ -34,8 +34,99 @@ namespace Wildbrush.World
             private int Woodiness(int x, int z, int treeLine)
             {
                 int i = z * Field.N + x;
-                return Fractal(x, z, 44, salt + 102) + Smooth(220, 40, toWater[i]) * 420 / 1024
+                // Few sizes of noise and wide ones: woods in shapes, not in crumbs.
+                int period = kind == WorldKind.Lakes || kind == WorldKind.DeepWoods ? 72 : 54;
+                int noise = (Noise(x, z, period, salt + 102) * 5 + Noise(x, z, period / 3, salt + 106)) / 6;
+                return noise + Smooth(220, 40, toWater[i]) * 420 / 1024
                     - Smooth(110, 260, Slope(i)) * 900 / 1024 - Smooth(treeLine - 6 * Metre, treeLine, h[i]) * 2200 / 1024;
+            }
+
+            private int Clearing(int x, int z) => (Noise(x, z, 40, salt + 103) * 4 + Noise(x, z, 17, salt + 107)) / 5;
+
+            private readonly List<(int x, int z, int r)> meadows = new List<(int x, int z, int r)>();
+
+            /// <summary>A few meadows, each where one would be: by the cabin, on a shore, in a sunny clearing.</summary>
+            private void Meadows(int treeLine)
+            {
+                int count;
+                if (code.Flowers == Amount.None) return;
+                if (code.Flowers == Amount.Few) count = 1;
+                else if (code.Flowers == Amount.Many) count = 7;
+                // Some worlds are nearly all green.
+                else count = dice.Below(100) < 18 ? 0 : dice.Between(2, 4);
+                if (count > 0)
+                {
+                    Way(dice.Below(16), out int x, out int z);
+                    meadows.Add((homeX + x * 12 / 1024, homeZ + z * 12 / 1024, dice.Between(14, 19)));
+                }
+                while (meadows.Count < count)
+                {
+                    int r = dice.Between(15, 27), best = int.MinValue, bx = 0, bz = 0;
+                    bool shore = dice.Below(2) == 0;
+                    for (int t = 0; t < 200; t++)
+                    {
+                        int x = Mid + dice.Between(-135, 135), z = Mid + dice.Between(-135, 135), i = z * Field.N + x;
+                        if (Wet(i) || toSea[i] < 150 || Slope(i) > 100) continue;
+                        bool near = false;
+                        foreach (var m in meadows)
+                            if (Far(x, z, m.x, m.z) < r + m.r + 30) near = true;
+                        if (near) continue;
+                        int score = 4096 - Woodiness(x, z, treeLine);
+                        if (shore && toWater[i] >= 50 && toWater[i] <= 180) score += 4000;
+                        if (score <= best) continue;
+                        best = score;
+                        bx = x;
+                        bz = z;
+                    }
+                    if (best == int.MinValue) break;
+                    meadows.Add((bx, bz, r));
+                }
+                foreach (var f in finds)
+                    if (f.kind == SightKind.Meadow) meadows.Add((f.x, f.z, 17));
+            }
+
+            /// <summary>0 to 1024: how much of a meadow this spot is.</summary>
+            private int Bloom(int x, int z)
+            {
+                int most = 0, ragged = (Noise(x, z, 14, salt + 104) - 2048) / 260;
+                foreach (var m in meadows)
+                {
+                    int d = Far(x, z, m.x, m.z) + ragged;
+                    if (d < m.r) most = Math.Max(most, Smooth(m.r, m.r - 6, d));
+                }
+                return most;
+            }
+
+            /// <summary>Patches of wood too small to be a wood go, and in thick woods so do pinholes.</summary>
+            private void Crumbs(bool fill)
+            {
+                var seen = new bool[Cells];
+                var line = new int[Cells];
+                for (int from = 0; from < Cells; from++)
+                {
+                    bool tree = woods[from] >= 100;
+                    if (seen[from] || !tree && !fill) continue;
+                    seen[from] = true;
+                    line[0] = from;
+                    int end = 1;
+                    for (int at = 0; at < end; at++)
+                    {
+                        int c = line[at];
+                        foreach (int m in new[] { c - 1, c + 1, c - Field.N, c + Field.N })
+                        {
+                            if (m < 0 || m >= Cells || seen[m] || woods[m] >= 100 != tree) continue;
+                            seen[m] = true;
+                            line[end++] = m;
+                        }
+                    }
+                    if (end >= 220) continue;
+                    for (int at = 0; at < end; at++)
+                    {
+                        int c = line[at];
+                        if (tree) woods[c] = 0;
+                        else if (!Wet(c) && toSea[c] >= 90) woods[c] = 220;
+                    }
+                }
             }
 
             /// <summary>The level of <see cref="Woodiness"/> that leaves a fair share of the land wooded.</summary>
@@ -47,13 +138,24 @@ namespace Wildbrush.World
                 {
                     int i = z * Field.N + x;
                     if (Wet(i) || Far(Mid, Mid, x, z) > 165) continue;
-                    bool clearing = Fractal(x, z, 30, salt + 103) < 1350;
+                    bool clearing = Clearing(x, z) < 1300;
                     wants.Add(clearing || toSea[i] < 90 ? -10000 : Woodiness(x, z, treeLine));
                 }
                 if (wants.Count == 0) return 4096;
                 wants.Sort();
                 // The highest sixth are trees.
                 return wants[wants.Count * 5 / 6] - 100;
+            }
+
+            /// <summary>The cabins with open ground round them: all but the hermit's.</summary>
+            private IEnumerable<(int x, int z, int yaw)> Homes
+            {
+                get
+                {
+                    foreach (var c in cabins)
+                        if (!finds.Exists(f => f.kind == SightKind.Hermit && f.x == c.x && f.z == c.z))
+                            yield return c;
+                }
             }
 
             public void Cover()
@@ -63,10 +165,10 @@ namespace Wildbrush.World
                 if (code.Trees == Amount.Few) from = 2750;
                 else if (code.Trees == Amount.Many) from = Math.Min(from - 450, 1700);
                 int treeLine = kind == WorldKind.Mountains ? 17 * Metre : 24 * Metre;
-                int bloom = code.Flowers == Amount.Many ? 1900 : code.Flowers == Amount.Few ? 3000 : 2500;
                 int stony = code.Rocks == Amount.Many ? 2500 : 3250;
 
                 if (code.Trees == Amount.Auto) from = Math.Min(from, Enough(treeLine));
+                Meadows(treeLine);
 
                 for (int z = 2; z < Field.N - 2; z++)
                 for (int x = 2; x < Field.N - 2; x++)
@@ -77,13 +179,23 @@ namespace Wildbrush.World
                     bool top = !lighthouse && marked && Far(x, z, markX, markZ) < 20;
 
                     int bare = kind == WorldKind.Mountains ? 215 : 260;
-                    if (slope > bare || high > treeLine + 6 * Metre)
+                    // Rock shows in patches, with grass and scree between, not as one band round a hill.
+                    if ((slope > bare || high > treeLine + 6 * Metre) && Noise(x, z, 17, salt + 108) > (kind == WorldKind.Mountains ? 1900 : 900))
                         ground[i] = GroundPaint.Pack(GroundKind.Rock, Math.Min(GroundPaint.Strongest, 24 + Math.Max(0, slope - bare) / 3));
                     else if (top && Far(x, z, markX, markZ) < 7)
                         ground[i] = GroundPaint.Pack(GroundKind.Rock, 40);
 
                     int homes = 1024;
-                    foreach (var c in cabins) homes = Math.Min(homes, Smooth(11, 22, Far(x, z, c.x, c.z)));
+                    foreach (var c in Homes) homes = Math.Min(homes, Smooth(11, 22, Far(x, z, c.x, c.z)));
+                    // The hermit's cabin and the stone ring have only a small room among the trees.
+                    int hidden = 1000;
+                    foreach (var f in finds)
+                        if (f.kind == SightKind.Hermit || f.kind == SightKind.StoneRing)
+                        {
+                            int d = Far(x, z, f.x, f.z);
+                            if (d > 36) continue;
+                            hidden = Math.Min(hidden, d);
+                        }
                     homes = Math.Min(homes, Smooth(6, 14, Far(x, z, startX, startZ)));
                     int view = InView(x, z);
 
@@ -96,31 +208,29 @@ namespace Wildbrush.World
                         stones[i] = (byte)(rock * homes / 1024);
                     }
 
-                    // Clearings open in the woods, and flowers come up in them.
-                    int clearing = Smooth(1500, 1200, Fractal(x, z, 30, salt + 103));
+                    int bloom = toSea[i] < 100 || slope > 150 ? 0 : Bloom(x, z);
                     int tree = 0;
                     if (code.Trees != Amount.None && !top)
                     {
-                        int n = Woodiness(x, z, treeLine);
-                        tree = Smooth(from - 150, from + 300, n);
+                        int clearing = Smooth(1450, 1150, Clearing(x, z));
+                        tree = Smooth(from - 150, from + 300, Woodiness(x, z, treeLine));
                         tree = tree * (1024 - clearing) >> 10;
+                        // Trees stand close round what is hidden.
+                        if (hidden < 36 && slope < 200) tree = Math.Max(tree, Smooth(36, 24, hidden) * 900 >> 10);
+                        if (hidden < 1000) tree = tree * Smooth(8, 14, hidden) >> 10;
                         tree = tree * homes >> 10;
                         tree = tree * (1024 - view) >> 10;
+                        tree = tree * (1024 - bloom) >> 10;
                         if (toSea[i] < 90) tree = 0;
                         woods[i] = (byte)Math.Min(255, tree * 255 / 1024);
                     }
 
-                    if (code.Flowers == Amount.None || toSea[i] < 100 || slope > 150) continue;
-                    int drift = Fractal(x, z, 28, salt + 104);
-                    int flower = Smooth(bloom, bloom + 400, drift);
-                    flower = Math.Max(flower, clearing * (code.Flowers == Amount.Few ? 300 : 900) >> 10);
-                    // Round the cabin and along the view there is always something to see.
-                    int door = 1024;
-                    foreach (var c in cabins) door = Math.Min(door, Far(x, z, c.x, c.z) < 7 ? 0 : 1024);
-                    if (homes < 1024 || view > 0) flower = Math.Max(flower, Smooth(bloom - 800, bloom - 300, drift));
-                    flower = flower * (1024 - tree) >> 10;
-                    flowers[i] = (byte)Math.Min(255, (flower * door >> 10) * 230 / 1024);
+                    // Not on the doorstep.
+                    foreach (var c in cabins)
+                        if (Far(x, z, c.x, c.z) < 6) bloom = 0;
+                    flowers[i] = (byte)(bloom * 225 / 1024);
                 }
+                Crumbs(kind == WorldKind.DeepWoods || kind == WorldKind.Lakes);
             }
 
             public void Finish(Made made)
@@ -161,6 +271,22 @@ namespace Wildbrush.World
                         Kind = ThingKind.Boulder, X = At(rock.x), Z = At(rock.z), Yaw = dice.Below(360),
                         Size = 1f + dice.Below(5) * .25f, Seed = dice.Below(100000)
                     });
+                foreach (var f in finds)
+                {
+                    made.Sights.Add(new Sight { Kind = f.kind, X = At(f.x), Z = At(f.z) });
+                    if (f.kind == SightKind.Boat)
+                        world.Things.Add(new Thing { Kind = ThingKind.Boat, X = At(f.x), Z = At(f.z), Yaw = dice.Below(360) });
+                    if (f.kind != SightKind.StoneRing) continue;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        Way(k * 2, out int wx, out int wz);
+                        world.Things.Add(new Thing
+                        {
+                            Kind = ThingKind.Boulder, X = At(f.x + wx * 6 / 1024), Z = At(f.z + wz * 6 / 1024), Yaw = k * 45,
+                            Size = .75f + dice.Below(3) * .25f, Seed = dice.Below(100000)
+                        });
+                    }
+                }
                 if (boatX >= 0) world.Things.Add(new Thing { Kind = ThingKind.Boat, X = At(boatX), Z = At(boatZ), Yaw = boatYaw });
 
                 int yaw = marked ? Yaw(markX - startX, markZ - startZ) : 0;

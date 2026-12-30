@@ -65,6 +65,12 @@ namespace Wildbrush.World
                         kinds.Add(t.Value);
                         Note(t.Text, "kind " + t.Value);
                         break;
+                    case "shape":
+                        code.Shape = (IslandShape)Enum.Parse(typeof(IslandShape), t.Value);
+                        // A bay may be on any coast; the others are islands.
+                        kinds.Add(code.Shape == IslandShape.Crescent ? "Bay" : "Island");
+                        Note(t.Text, "island shape " + Lower(t.Value));
+                        break;
                     case "season":
                         code.Season = (CodeSeason)Enum.Parse(typeof(CodeSeason), t.Value);
                         Note(t.Text, "season " + Lower(t.Value));
@@ -113,6 +119,7 @@ namespace Wildbrush.World
                     kind = (WorldKind)Enum.Parse(typeof(WorldKind), name);
                     break;
                 }
+            if (kind == WorldKind.Surprise && kinds.Contains("Bay")) kind = WorldKind.Island;
             if (kind == WorldKind.Surprise)
             {
                 if (named.Contains("sea") || code.Lighthouse == Choice.Yes) kind = WorldKind.Coast;

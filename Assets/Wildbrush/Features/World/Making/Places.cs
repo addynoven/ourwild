@@ -76,6 +76,103 @@ namespace Wildbrush.World
                 if (lighthouse) Level(markX, markZ, 5, 10);
                 OpenView();
                 Moor();
+                Finds();
+            }
+
+            private readonly List<(SightKind kind, int x, int z)> finds = new List<(SightKind kind, int x, int z)>();
+
+            private int TreeLine => kind == WorldKind.Mountains ? 17 * Metre : 24 * Metre;
+
+            /// <summary>Deep enough all round for a boat to lie.</summary>
+            private bool Deep(int x, int z)
+            {
+                for (int b = -6; b <= 6; b += 3)
+                for (int a = -6; a <= 6; a += 3)
+                {
+                    int i = (z + b) * Field.N + x + a;
+                    if (!sea[i] && water[i] < 250) return false;
+                }
+                return true;
+            }
+
+            /// <summary>One or two things worth coming across, well away from the start.</summary>
+            private void Finds()
+            {
+                var choices = new List<SightKind> { SightKind.StoneRing };
+                if (code.Cabin == CabinCount.Auto && code.Trees != Amount.None) choices.Add(SightKind.Hermit);
+                if (code.Flowers != Amount.None) choices.Add(SightKind.Meadow);
+                choices.Add(SightKind.Boat);
+                int wanted = 1 + dice.Below(2);
+                while (finds.Count < wanted && choices.Count > 0)
+                {
+                    var choice = choices[dice.Below(choices.Count)];
+                    choices.Remove(choice);
+                    Seek(choice);
+                }
+                if (finds.Count == 0) Seek(SightKind.StoneRing);
+            }
+
+            private void Seek(SightKind what)
+            {
+                int best = int.MinValue, fx = 0, fz = 0;
+                for (int z = 40; z < Field.N - 40; z += 4)
+                for (int x = 40; x < Field.N - 40; x += 4)
+                {
+                    int i = z * Field.N + x, away = Far(x, z, startX, startZ);
+                    if (away < 65 || Far(Mid, Mid, x, z) > 148 || marked && Far(x, z, markX, markZ) < 30) continue;
+                    bool taken = false;
+                    foreach (var f in finds)
+                        if (Far(x, z, f.x, f.z) < 50) taken = true;
+                    if (taken) continue;
+                    int score = Noise(x, z, 9, salt + 130 + (uint)what) / 8;
+                    if (what == SightKind.Boat)
+                    {
+                        if (Far(x, z, homeX, homeZ) < 85 || !Deep(x, z)) continue;
+                        bool shore = false;
+                        for (int turn = 0; turn < 16 && !shore; turn++)
+                        {
+                            Way(turn, out int wx, out int wz);
+                            int m = (z + wz * 15 / 1024) * Field.N + x + wx * 15 / 1024;
+                            shore = mainland[m] && !Wet(m);
+                        }
+                        if (!shore) continue;
+                        score += away * 4;
+                    }
+                    else
+                    {
+                        if (!mainland[i] || toWater[i] < 90 || toSea[i] < 180 || cliff[i] > 0 || InView(x, z) > 0) continue;
+                        int rough = Rough(x, z);
+                        if (rough > 3 * Metre) continue;
+                        score -= rough / 2;
+                        if (what == SightKind.Hermit) score += Woodiness(x, z, TreeLine) + away;
+                        else if (what == SightKind.Meadow) score += Hidden(x, z) ? 2000 : 0;
+                        else score += away;
+                    }
+                    if (score <= best) continue;
+                    best = score;
+                    fx = x;
+                    fz = z;
+                }
+                if (best == int.MinValue) return;
+                finds.Add((what, fx, fz));
+                if (what == SightKind.Hermit)
+                {
+                    Level(fx, fz, 6, 12);
+                    cabins.Add((fx, fz, dice.Below(360)));
+                }
+                else if (what == SightKind.StoneRing) Level(fx, fz, 8, 15);
+            }
+
+            /// <summary>Is there ground between the start and this spot that hides it?</summary>
+            private bool Hidden(int x, int z)
+            {
+                int far = Far(startX, startZ, x, z), eye = h[startZ * Field.N + startX] + Metre * 8 / 5, there = h[z * Field.N + x] + Metre;
+                for (int s = 4; s < far - 8; s += 3)
+                {
+                    int i = (startZ + (z - startZ) * s / far) * Field.N + startX + (x - startX) * s / far;
+                    if (h[i] > eye + (int)((long)(there - eye) * s / far) + Metre / 2) return true;
+                }
+                return false;
             }
 
             /// <summary>A point of land by the water, for the lighthouse: the more water around, the better.</summary>
@@ -143,7 +240,7 @@ namespace Wildbrush.World
                 for (int x = 40; x < Field.N - 40; x += 3)
                 {
                     int i = z * Field.N + x;
-                    if (Wet(i) || cliff[i] > 0 || Far(Mid, Mid, x, z) > 130) continue;
+                    if (Wet(i) || !mainland[i] || cliff[i] > 0 || Far(Mid, Mid, x, z) > 130) continue;
                     int d = toWater[i] / 10;
                     long score = 0;
                     // Dry feet first of all.
@@ -277,14 +374,7 @@ namespace Wildbrush.World
                     if (x < 8 || z < 8 || x >= Field.N - 8 || z >= Field.N - 8 || Far(Mid, Mid, x, z) > 150) continue;
                     int d = (x - homeX) * (x - homeX) + (z - homeZ) * (z - homeZ);
                     if (d >= best) continue;
-                    bool deep = true;
-                    for (int b = -6; b <= 6 && deep; b += 3)
-                    for (int a = -6; a <= 6 && deep; a += 3)
-                    {
-                        int i = (z + b) * Field.N + x + a;
-                        deep = sea[i] || water[i] >= 250;
-                    }
-                    if (!deep || marked && Far(x, z, markX, markZ) < 14) continue;
+                    if (!Deep(x, z) || marked && Far(x, z, markX, markZ) < 14) continue;
                     best = d;
                     boatX = x;
                     boatZ = z;
