@@ -146,7 +146,7 @@ namespace Wildbrush.App
             return found;
         }
 
-        private static float Reach(SpotKind kind) => kind == SpotKind.Grass ? 38f : kind == SpotKind.Bush ? 80f : kind == SpotKind.Rock ? 110f : kind == SpotKind.Log ? 90f : 500f;
+        private static float Reach(SpotKind kind) => kind == SpotKind.Grass || kind == SpotKind.Tuft || kind == SpotKind.Flower ? 38f : kind == SpotKind.Mushroom ? 25f : kind == SpotKind.Reed ? 70f : kind == SpotKind.Bush ? 80f : kind == SpotKind.Rock ? 110f : kind == SpotKind.Log ? 90f : 500f;
 
         private void Place()
         {
@@ -156,7 +156,11 @@ namespace Wildbrush.App
             var kinds = new Dictionary<SpotKind, List<Model>>
             {
                 { SpotKind.Pine, Of(standing, "pine", 500f, "pine", "larch", "birch", "spruce", "tree") },
-                { SpotKind.Grass, Of(names, "grass", 38f, "grass", "reed") },
+                { SpotKind.Grass, Of(names.FindAll(n => !n.Contains("Short")), "grass", 38f, "grass") },
+                { SpotKind.Tuft, Of(names.Exists(n => n.Contains("GrassShort")) ? names.FindAll(n => n.Contains("Short")) : names, "grass", 38f, "grass") },
+                { SpotKind.Reed, Of(names, "grass", 70f, "reed") },
+                { SpotKind.Flower, Of(names, "bush", 38f, "flower") },
+                { SpotKind.Mushroom, Of(names, "rock", 25f, "mushroom") },
                 { SpotKind.Bush, Of(names, "bush", 80f, "bush", "fern", "shrub") },
                 { SpotKind.Rock, Of(names, "rock", 110f, "rock", "boulder", "stone") },
                 { SpotKind.Log, Of(names, "log", 90f, "fallen", "stump", "log") },

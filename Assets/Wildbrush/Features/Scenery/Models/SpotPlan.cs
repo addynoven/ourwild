@@ -5,7 +5,7 @@ using Wildbrush.World;
 
 namespace Wildbrush.Scenery
 {
-    public enum SpotKind { Pine, Grass, Bush, Rock, Log, Tent, Campfire }
+    public enum SpotKind { Pine, Grass, Bush, Rock, Log, Tent, Campfire, Tuft, Reed, Flower, Mushroom }
 
     public struct SpotThing
     {
@@ -93,7 +93,27 @@ namespace Wildbrush.Scenery
             {
                 float x = Next(-30f, 30f), z = Next(-9f, 24f), scale = Next(.35f, .7f), yaw = Next(0f, 360f);
                 if (z < Shore(x) + .4f || Taken(x, z, 0f)) continue;
-                Put(SpotKind.Grass, x, z, yaw, scale, .03f);
+                Put(SpotKind.Tuft, x, z, yaw, scale * 1.5f, .03f);
+            }
+            for (int i = 0; i < 260; i++)
+            {
+                float x = Next(-32f, 32f), off = Next(-.6f, .7f), scale = Next(.7f, 1.2f), yaw = Next(0f, 360f);
+                // In clumps, and none before the deck.
+                if (Mathf.Abs(x - Cabin.x) < 6.5f || Noise.Value(x * .3f, 9f) < .5f) continue;
+                Put(SpotKind.Reed, x, Shore(x) + off, yaw, scale, .08f);
+            }
+            for (int i = 0; i < 140; i++)
+            {
+                float x = Clearing.x + Next(-12f, 12f), z = Clearing.y + Next(-12f, 12f);
+                Put(SpotKind.Flower, x, z, Next(0f, 360f), Next(.8f, 1.2f), .02f);
+            }
+            int trees = plan.Things.FindAll(t => t.Kind == SpotKind.Pine).Count, mushrooms = 0;
+            for (int i = 0; i < plan.Things.Count && mushrooms < 40 && trees > 0; i += 7)
+            {
+                SpotThing tree = plan.Things[i];
+                if (tree.Kind != SpotKind.Pine) continue;
+                Put(SpotKind.Mushroom, tree.At.x + Next(-1f, 1f), tree.At.z + Next(-1f, 1f), Next(0f, 360f), Next(.7f, 1.3f), .01f);
+                mushrooms++;
             }
             for (int i = 0; i < 130; i++)
             {

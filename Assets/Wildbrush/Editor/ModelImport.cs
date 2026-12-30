@@ -35,7 +35,8 @@ namespace Wildbrush.Editor
             var model = (ModelImporter)assetImporter;
             model.globalScale = 1f;
             model.useFileScale = true;
-            model.bakeAxisConversion = true;
+            // Has to be said here; a still model just gets no clips.
+            model.animationType = ModelImporterAnimationType.Generic;
             model.preserveHierarchy = true; // the names of the LODs survive a file with one object
             model.importCameras = false;
             model.importLights = false;
@@ -54,7 +55,6 @@ namespace Wildbrush.Editor
             if (!Ours) return;
             var model = (ModelImporter)assetImporter;
             ModelImporterClipAnimation[] clips = model.defaultClipAnimations;
-            model.animationType = clips.Length > 0 ? ModelImporterAnimationType.Generic : ModelImporterAnimationType.None;
             model.importAnimation = clips.Length > 0;
             foreach (ModelImporterClipAnimation clip in clips) clip.loopTime = Scenery.ModelNames.Loops(clip.name);
             model.clipAnimations = clips;
