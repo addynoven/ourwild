@@ -163,16 +163,29 @@ def blades(m, n, rad, h, col, wind=0.6, w=0.014):
         m.two([b - sd, b + sd, tip], [rgba(col, 0), rgba(col, 0), rgba(k(col, 1.6), wind)])
 
 
-def octa(m, c, r, col, wind=0.0, squash=1.0):
+def octa(m, c, r, col, wind=0.0, squash=1.0, sides=4):
     """A small faceted fruit."""
     c = Vector(c)
-    ring = [c + polar(i * TAU / 4 + 0.4, r) for i in range(4)]
+    ring = [c + polar(i * TAU / sides + 0.4, r) for i in range(sides)]
     top, bot = c + UP * r * squash, c - UP * r * squash
-    for i in range(4):
-        a, b = ring[i], ring[(i + 1) % 4]
+    for i in range(sides):
+        a, b = ring[i], ring[(i + 1) % sides]
         for p, f in ((top, 1.25), (bot, 0.6)):
             q = [a, b, p]
             m.face(q, rgba(k(col, f * (0.85 + 0.15 * (i % 2))), wind), sum(q, Vector()) / 3 - c)
+
+
+def fruit(m, c, r, col, wind=0.0, squash=0.9):
+    """A round fruit with a dimple on top."""
+    c = Vector(c)
+    m.group()
+    hi = [c + polar(i * TAU / 6, r * 0.82, r * squash * 0.62) for i in range(6)]
+    lo = [c + polar(i * TAU / 6, r * 0.90, -r * squash * 0.45) for i in range(6)]
+    top, bot = c + UP * r * squash * 0.55, c - UP * r * squash
+    for i in range(6):
+        j = (i + 1) % 6
+        for q, f in (([top, hi[i], hi[j]], 1.2), ([hi[i], lo[i], lo[j], hi[j]], 1.0), ([lo[i], bot, lo[j]], 0.65)):
+            m.face(q, rgba(k(col, f), wind), sum(q, Vector()) / len(q) - c, True)
 
 
 def star(m, c, n, r, inner, col, centre, wind, tilt=(0, 0), cup=0.3, rc=0.3):
@@ -233,18 +246,10 @@ def cap_stem(m, lod, H, lean, stem_prof, cap_prof, cap_cols, under_z, under_cols
     rim = rings[-1]
     hub = top + Vector((0, 0, under_z))
     nr = stem_prof[-1][1] * 1.05
-    neck = [hub + polar(TAU * i / n, nr) for i in range(n)]
-    low = [p - UP * (gill if i % 2 else 0.0) for i, p in enumerate(rim)]
+    neck = [hub + polar(TAU * i / n, nr) - UP * (gill * 1.8 if i % 2 else 0.0) for i in range(n)]
     for i in range(n):
         i2 = (i + 1) % n
-        c = under_cols[i % len(under_cols)]
-        if lod == 0:
-            mid = (rim[i] + neck[i]) / 2 - UP * (gill * 1.6 if i % 2 else 0.0)
-            mid2 = (rim[i2] + neck[i2]) / 2 - UP * (gill * 1.6 if i2 % 2 else 0.0)
-            m.face([rim[i], mid, mid2, rim[i2]], rgba(c), -UP)
-            m.face([mid, neck[i], neck[i2], mid2], rgba(k(c, 0.75)), -UP)
-        else:
-            m.face([low[i], neck[i], neck[i2], low[i2]], rgba(c), -UP)
+        m.face([rim[i], neck[i], neck[i2], rim[i2]], rgba(under_cols[i % len(under_cols)]), -UP)
     return top
 
 
@@ -286,7 +291,7 @@ def fly_agaric(m, lod):
                 [(0, 0.052), (0.048, 0.046), (0.092, 0.024), (0.120, -0.004), (0.116, -0.012)])
         H = 0.19
         top = cap_stem(m, lod, H, lean, [(0, 0.030), (0.14, 0.036), (0.28, 0.018), (1, 0.015)], prof, red,
-                       -0.002, [white, k(white, 0.62)], white, 16, 0.0, 0.009)
+                       -0.002, [white, k(white, 0.62)], white, 12 if i == 0 else 10, 0.0, 0.009)
         if lod:
             continue
         m.group()
@@ -297,11 +302,11 @@ def fly_agaric(m, lod):
             up = [Vector((cx, 0, z)) + polar(a, 0.017, 0.012), Vector((cx, 0, z)) + polar(b, 0.017, 0.012)]
             dn = [Vector((cx, 0, z)) + polar(a, 0.038 + 0.008 * (j % 2), -0.022 - 0.008 * (j % 2)),
                   Vector((cx, 0, z)) + polar(b, 0.038 + 0.008 * ((j + 1) % 2), -0.022 - 0.008 * ((j + 1) % 2))]
-            m.two([up[0], up[1], dn[1], dn[0]], rgba(k(white, 0.9)))
+            m.face([up[0], up[1], dn[1], dn[0]], rgba(k(white, 0.9)), polar((a + b) / 2, 1.0, 0.8))
         # warts sit on the cap: interpolate height over the profile
         pts = [(0, prof[0][1])] + prof[1:4]
-        for j in range(11):
-            r = prof[3][0] * math.sqrt((j + 0.6) / 12.0)
+        for j in range(6):
+            r = prof[3][0] * math.sqrt((j + 0.6) / 7.0)
             a = j * 2.4
             zz = pts[-1][1]
             for (r0, z0), (r1, z1) in zip(pts, pts[1:]):
@@ -309,7 +314,7 @@ def fly_agaric(m, lod):
                     zz = z0 + (z1 - z0) * (r - r0) / max(1e-6, r1 - r0)
                     break
             c = top + polar(a, r, zz)
-            s = 0.014 * (1.0 - 0.35 * r / prof[3][0]) * m.rng.uniform(0.8, 1.25)
+            s = 0.017 * (1.0 - 0.35 * r / prof[3][0]) * m.rng.uniform(0.8, 1.25)
             base = [c + polar(a + t * TAU / 3, s, -0.002) for t in range(3)]
             tipp = c + UP * s * 0.75 + polar(a, s * 0.2)
             for t in range(3):
@@ -324,7 +329,7 @@ def chanterelle(m, lod):
              (-0.06, -0.12, 0.85, 4.2, 0.045), (0.11, -0.10, 0.5, 5.6, 0.03)]
     gold, deep, pale = (0.85, 0.40, 0.015), (0.60, 0.21, 0.006), (0.95, 0.58, 0.05)
     for lean in group_spots(m, lod, spots):
-        n = 18 if lod == 0 else 6
+        n = 12 if lod == 0 else 6
         H = 0.14
 
         def c(t):
@@ -364,12 +369,12 @@ def morel(m, lod):
              (-0.04, -0.11, 0.82, 4.2, 0.03)]
     ridge, pit = (0.36, 0.23, 0.10), (0.055, 0.030, 0.014)
     for lean in group_spots(m, lod, spots):
-        n, rows = (8, 5) if lod == 0 else (6, 2)
+        n, rows = (8, 4) if lod == 0 else (6, 2)
         H = 0.085
         stem(m, [(0, 0, 0), (lean * 0.3, 0, H * 0.5), (lean, 0, H * 1.1)], [0.034, 0.025, 0.028], 6 if lod == 0 else 4,
              (0.68, 0.58, 0.38), tip=False)
         base = Vector((lean, 0, H))
-        prof = [0.048, 0.064, 0.064, 0.055, 0.038, 0.0] if rows == 5 else [0.052, 0.064, 0.0]
+        prof = [0.048, 0.066, 0.061, 0.043, 0.0] if rows == 4 else [0.052, 0.064, 0.0]
         rings = []
         for j, r in enumerate(prof):
             z = 0.175 * j / rows
@@ -387,12 +392,9 @@ def morel(m, lod):
                 if lod:
                     m.face(q, rgba(ridge if (i + j) % 2 else mix(ridge, pit, 0.6)), out)
                     continue
-                dent = centre - out.normalized() * 0.016
-                inner = [p.lerp(dent, 0.28) for p in q]
+                dent = centre - out.normalized() * 0.020
                 for e in range(len(q)):
-                    e2 = (e + 1) % len(q)
-                    m.face([q[e], q[e2], inner[e2], inner[e]], rgba(ridge), out)
-                    m.face([inner[e], inner[e2], dent], [rgba(mix(ridge, pit, 0.75)), rgba(mix(ridge, pit, 0.75)), rgba(pit)], out)
+                    m.face([q[e], q[(e + 1) % len(q)], dent], [rgba(ridge), rgba(ridge), rgba(pit)], out)
     mushroom_foot(m, lod)
 
 
@@ -431,8 +433,8 @@ def ink_cap(m, lod):
         if lod:
             continue
         for row, (z, r) in enumerate(((0.05, 0.046), (0.085, 0.044), (0.12, 0.038))):
-            for i in range(6):
-                a = TAU * (i + 0.5 * row) / 6
+            for i in range(5):
+                a = TAU * (i + 0.5 * row) / 5
                 p0, p1 = base + polar(a - 0.33, r, z + 0.022), base + polar(a + 0.33, r, z + 0.022)
                 tipp = base + polar(a, r + 0.020, z - 0.008)
                 m.two([p0, p1, tipp], [rgba(white), rgba(white), rgba(mix(white, buff, 0.7))])
@@ -495,8 +497,8 @@ def herb_mint(m, lod):
             size = 0.125 * (1.0 - 0.35 * t)
             for side in (0, 1):
                 leaf(m, at, a + p * 1.57 + side * math.pi, size, size * (0.75 if lod == 0 else 0.9), 0.025,
-                     mix(green, (0.12, 0.36, 0.09), t), (t * 0.4, t * 0.8), 0.02, 2 if lod == 0 and i < 4 else 0)
-        if i % 2 == 0:
+                     mix(green, (0.12, 0.36, 0.09), t), (t * 0.4, t * 0.8), 0.02, 2 if lod == 0 and i < 3 else 0)
+        if i % 3 == 0:
             top = path[-1]
             for j in range(3 if lod == 0 else 1):
                 octa(m, top + UP * (0.012 + 0.022 * j), 0.019 - 0.004 * j, (0.42, 0.24, 0.55), 0.8, 0.8)
@@ -528,11 +530,11 @@ def herb_yarrow(m, lod):
         if lod:
             star(m, top + UP * 0.02, 6, 0.065, 0.04, (0.78, 0.74, 0.55), (0.7, 0.5, 0.1), 0.8, cup=0.05, rc=0)
             continue
-        for j in range(5):
-            aa = a + TAU * j / 5
-            c = top + (polar(aa, 0.042, 0.018) if j else UP * 0.033)
+        for j in range(4):
+            aa = a + TAU * j / 3
+            c = top + (polar(aa, 0.040, 0.018) if j else UP * 0.033)
             stem(m, [path[-2].lerp(top, 0.7), c], [0.003, 0.002], 3, (0.18, 0.22, 0.10), (0.6, 0.8), tip=False)
-            star(m, c, 6, 0.033, 0.018, (0.80, 0.77, 0.60), (0.65, 0.46, 0.08), 0.8, (0.2 * math.sin(aa), 0.2 * math.cos(aa)), 0.1, 0.35)
+            star(m, c, 5, 0.037, 0.022, (0.80, 0.77, 0.60), (0.65, 0.46, 0.08), 0.8, (0.2 * math.sin(aa), 0.2 * math.cos(aa)), 0.1, 0.35)
 
 
 def flower_blue(m, lod):
@@ -549,7 +551,12 @@ def flower_blue(m, lod):
             sc = 1.0 - 0.1 * j
             aa = a + (j - 1) * 1.3
             top = at + polar(aa, 0.022 if j else 0.0) - UP * 0.004
-            n = 5 if lod == 0 else 4
+            if lod:
+                rim = [top + polar(TAU * q / 3 + aa, 0.045, -0.066) for q in range(3)]
+                for q in range(3):
+                    m.face([top, rim[q], rim[(q + 1) % 3]], rgba((0.16, 0.22, 0.72), 0.85), polar(TAU * (q + 0.5) / 3 + aa, 1.0, 0.3))
+                continue
+            n = 5
             mid = [top + polar(TAU * q / n + aa, 0.022 * sc, -0.028 * sc) for q in range(n)]
             rim = [top + polar(TAU * (q + 0.5) / n + aa, 0.040 * sc, -0.066 * sc) for q in range(n)]
             low = [top + polar(TAU * q / n + aa, 0.024 * sc, -0.048 * sc) for q in range(n)]
@@ -585,8 +592,8 @@ def flower_tall(m, lod):
         hub = b + polar(a, 0.07, 0.13 * hs)
         if lod == 0:
             stem(m, [b * 0.5, hub], [0.004, 0.003], 3, (0.09, 0.19, 0.08), (0.0, 0.3), tip=False)
-        for j in range(7 if lod == 0 else 4):
-            leaf(m, hub, TAU * j / (7 if lod == 0 else 4), 0.095, 0.028, 0.02, green, (0.2, 0.4), 0.02)
+        for j in range(6 if lod == 0 else 4):
+            leaf(m, hub, TAU * j / (6 if lod == 0 else 4), 0.095, 0.028, 0.02, green, (0.2, 0.4), 0.02)
     for i, (b, a, hs) in enumerate(clump(m, 4 if lod == 0 else 3, 0.08)):
         h = 0.70 * hs
         path = bent(b, a, h, 0.07)
@@ -634,10 +641,11 @@ def bush_blueberry(m, lod):
         h = 0.62 - r * 0.7 + m.rng.uniform(-0.06, 0.06)
         mid = polar(a + 0.4, r * 0.4, h * 0.55)
         end = polar(a, r * 1.25, h)
-        stem(m, [polar(a, 0.03), mid, end], [0.016, 0.010, 0.005], 3, wood, (0.0, 0.4), tip=False)
+        pts = [polar(a, 0.03), mid, end] if lod == 0 else [polar(a, 0.03), end]
+        stem(m, pts, [0.016, 0.010, 0.005][:len(pts)], 3, wood, (0.0, 0.4), tip=False)
         ends.append((end, a, mid))
     for end, a, mid in ends:
-        for j in range(9 if lod == 0 else 5):
+        for j in range(11 if lod == 0 else 4):
             at = end.lerp(mid, (j % 3) * 0.28)
             aa = a + j * 2.2
             leaf(m, at, aa, 0.115 if lod == 0 else 0.17, 0.065 if lod == 0 else 0.10, m.rng.uniform(0.0, 0.07),
@@ -645,7 +653,7 @@ def bush_blueberry(m, lod):
     for i, (end, a, mid) in enumerate(ends[:7] if lod == 0 else ends[:3]):
         for j in range(4 if lod == 0 else 1):
             c = end + polar(a + (j - 1.5) * 0.5, 0.065, -0.035 - 0.022 * (j % 2))
-            octa(m, c, 0.026 if lod == 0 else 0.04, (0.055, 0.09, 0.36), 0.45)
+            octa(m, c, 0.028 if lod == 0 else 0.04, (0.055, 0.09, 0.36), 0.45, sides=3 if lod == 0 else 4)
 
 
 def moss_patch(m, lod):
@@ -670,6 +678,13 @@ def moss_patch(m, lod):
                 if lod and cc == (mid, mid, light):
                     pass
                 m.face(q, [rgba(c) for c in cc], sum(q, Vector()) / 3 - inside)
+        if lod == 0:
+            for i in range(12 if h < 2 else 6):
+                a = i * 2.39996
+                f = math.sqrt((i + 0.5) / 12.0)
+                b = Vector((x, y, hh * (1.0 - 0.55 * f * f) - 0.008)) + polar(a, rad[0] * 0.95 * f)
+                sd = polar(a + math.pi / 2, 0.016)
+                m.two([b - sd, b + sd, b + polar(a, 0.02, m.rng.uniform(0.03, 0.055))], [rgba(mid), rgba(mid), rgba(light, 0.2)])
         if lod == 0 and h < 3:
             for i in range(5):
                 a = m.rng.uniform(0, TAU)
@@ -680,40 +695,46 @@ def moss_patch(m, lod):
 
 
 def clay_bank(m, lod):
-    """A slumped bank of red-ochre clay: a dug face with ledges, lumps at its foot."""
+    """A dug bank of red-ochre clay: turf hanging over the top, level beds, deep gullies, lumps at the foot."""
     nx = 14 if lod == 0 else 6
-    cols = [(0.20, 0.065, 0.025), (0.46, 0.17, 0.045), (0.30, 0.10, 0.03), (0.56, 0.26, 0.07), (0.38, 0.15, 0.04)]
-    top_green = (0.07, 0.13, 0.03)
-    lv = [(0.0, -0.36), (0.10, -0.30), (0.13, -0.17), (0.28, -0.14), (0.31, -0.03), (0.47, 0.02), (0.53, 0.14), (0.36, 0.34), (0.0, 0.62)]
+    red, ochre, dark, pale = (0.23, 0.055, 0.020), (0.40, 0.165, 0.035), (0.10, 0.028, 0.014), (0.46, 0.27, 0.11)
+    turf, grass = (0.030, 0.060, 0.016), (0.09, 0.17, 0.03)
+    # (height, y, colour of the strip above this row)
+    lv = [(0.0, -0.34, dark), (0.13, -0.24, red), (0.16, -0.12, dark), (0.34, -0.10, ochre), (0.38, -0.02, pale),
+          (0.55, 0.04, red), (0.66, -0.13, turf), (0.73, 0.02, turf), (0.52, 0.36, turf), (0.0, 0.66, turf)]
     if lod:
-        lv = [lv[0], lv[2], lv[3], lv[5], lv[6], lv[8]]
+        lv = [lv[0], lv[1], lv[3], lv[5], lv[6], lv[7], lv[9]]
+    gully = [m.rng.uniform(0.14, 0.24) if i % 4 == 2 else m.rng.uniform(-0.04, 0.04) for i in range(nx + 1)]
+    crest = [m.rng.uniform(0.82, 1.15) for _ in range(nx + 1)]
     rows = []
-    for j, (z, y) in enumerate(lv):
+    for j, (z, y, _) in enumerate(lv):
         row = []
         for i in range(nx + 1):
             u = i / nx * 2 - 1
-            env = max(0.0, 1 - abs(u) ** 2.6)
-            jag = m.rng.uniform(-0.05, 0.05) if 0 < j < len(lv) - 1 else 0.0
-            scoop = 0.10 * max(0.0, 1 - ((u - 0.15) / 0.3) ** 2) if 0 < j < len(lv) - 2 else 0.0
-            row.append(Vector((u * 0.95 + m.rng.uniform(-0.025, 0.025), y * (0.55 + 0.45 * env) + jag + scoop, max(0.0, z * env + jag * 0.5 * env))))
+            env = max(0.0, 1 - abs(u) ** 2.4)
+            inner = z > 0 and z < 0.6
+            back = gully[i] if inner and y < 0.2 else 0.0
+            zz = z * env * (crest[i] if z > 0.3 else 1.0)
+            if lv[j][2] is turf and y < 0 and i % 2:
+                zz -= 0.10 * env  # ragged turf edge
+            row.append(Vector((u * 1.0 + m.rng.uniform(-0.025, 0.025), y * (0.55 + 0.45 * env) + back, max(0.0, zz))))
         rows.append(row)
     for j in range(len(lv) - 1):
         for i in range(nx):
             a, b, c, d = rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]
+            f = 0.55 if gully[i] > 0.1 or gully[i + 1] > 0.1 else 1.0 + 0.10 * ((i // 2) % 3 - 1)
             for q in ((a, b, c), (a, c, d)):
-                col = cols[(j + (i // 3) % 2) % len(cols)] if j < len(lv) - 3 else (top_green if j >= len(lv) - 2 else cols[2])
-                col = k(col, 1.0 + 0.12 * ((i + j) % 3 - 1))
-                m.face(q, rgba(col), Vector((0, -0.6, 0.7)))
+                m.face(q, rgba(k(lv[j][2], f if lv[j][2] is not turf else 1.0 + 0.5 * (i % 2))), Vector((0, -0.5, 0.8)) if j != 5 else Vector((0, -0.5, -0.8)))
     if lod == 0:
-        for i in range(9):
-            at = Vector((m.rng.uniform(-0.6, 0.6), m.rng.uniform(-0.58, -0.36), 0.0))
-            r = m.rng.uniform(0.035, 0.085)
-            octa(m, at + UP * r * 0.5, r, cols[1 + i % 3], 0.0, 0.7)
-        for i in range(14):
-            b = rows[-4][m.rng.randrange(1, nx)]
+        for i in range(8):
+            r = m.rng.uniform(0.09, 0.22)
+            block(m, 1, m.rng.uniform(-0.7, 0.7), m.rng.uniform(-0.55, -0.40), -0.02, r, r * 0.8, r * 0.55, m.rng.uniform(0, TAU), 900 + i,
+                  0.0, False, 0.01, 1.0, (red, ochre)[i % 2])
+        for i in range(16):
+            b = rows[6 if i % 2 else 7][m.rng.randrange(1, nx)]
             a = m.rng.uniform(0, TAU)
-            m.two([b + Vector((-0.012, 0, 0)), b + Vector((0.012, 0, 0)), b + polar(a, 0.08, 0.10)],
-                  [rgba(top_green), rgba(top_green), rgba(k(top_green, 1.8), 0.6)])
+            m.two([b + Vector((-0.016, 0, 0)), b + Vector((0.016, 0, 0)), b + polar(a, 0.09, 0.11)],
+                  [rgba(turf), rgba(turf), rgba(k(grass, 1.3), 0.6)])
 
 
 def feather_lying(m, lod):
@@ -818,7 +839,10 @@ def potato(m, lod, stage):
             star(m, tip, 5, 0.035, 0.022, (0.80, 0.74, 0.88), (0.95, 0.65, 0.05), 0.7, (0.4, 0), 0.15, 0.35 if lod == 0 else 0)
     if stage == 2:
         for x, y, r in ((0.13, -0.12, 0.050), (-0.10, -0.16, 0.042), (0.03, -0.19, 0.034), (-0.18, -0.04, 0.040)):
-            octa(m, (x, y, r * 0.62), r, (0.55, 0.34, 0.12), 0.0, 0.72)
+            if lod == 0:
+                fruit(m, (x, y, r * 0.62), r, (0.55, 0.34, 0.12), 0.0, 0.72)
+            else:
+                octa(m, (x, y, r * 0.62), r, (0.55, 0.34, 0.12), 0.0, 0.72)
 
 
 def tomato(m, lod, stage):
@@ -853,11 +877,14 @@ def tomato(m, lod, stage):
         for i, (t, a) in enumerate(((0.33, -1.6), (0.55, -0.6), (0.75, -2.4)) if ripe else ((0.45, -1.3), (0.68, -2.3))):
             hub = along(t) + polar(a, 0.085, -0.01)
             stem(m, [along(t), hub], [0.004, 0.003], 3, (0.10, 0.20, 0.06), (0.3, 0.5), tip=False)
-            for j in range((4 if ripe else 3) if lod == 0 else 1):
+            for j in range(3 if lod == 0 else 1):
                 c = hub + polar(a + j * 2.1, 0.028 if j else 0.0, -0.022 - 0.022 * j)
                 col = (0.70, 0.035, 0.008) if ripe and not (i == 2 and j > 1) else (0.30, 0.42, 0.05) if not ripe else (0.85, 0.28, 0.01)
-                r = (0.040 if ripe else 0.026) * (1.0 if lod == 0 else 1.5)
-                octa(m, c, r, col, 0.4, 0.88)
+                r = (0.040 if ripe else 0.028) * (1.0 if lod == 0 else 1.5)
+                if lod == 0:
+                    fruit(m, c, r, col, 0.4)
+                else:
+                    octa(m, c, r, col, 0.4, 0.88)
     if stage == 1 and lod == 0:
         star(m, along(0.92) + polar(-1.5, 0.06), 5, 0.022, 0.008, (0.95, 0.70, 0.03), (0.6, 0.3, 0.0), 0.7, (1.0, 0), 0.2, 0)
 
@@ -892,33 +919,37 @@ FOOT, STONE, TOPS = (0.028, 0.038, 0.062), (0.165, 0.195, 0.255), (0.34, 0.355, 
 MOSS_D, MOSS_M, MOSS_L = (0.045, 0.095, 0.014), (0.115, 0.215, 0.022), (0.25, 0.34, 0.045)
 
 
-def block(m, lod, x, y, z, w, d, h, yaw, seed, moss=0.0, under=True, tall=1.0, tone=1.0):
+def block(m, lod, x, y, z, w, d, h, yaw, seed, moss=0.0, under=True, tall=1.0, tone=1.0, stone=None, jag=0.0, peak=1.0):
     """One cracked, layered block with chipped edges. The same seed gives the same shape at every LOD.
     `moss` is the share of the rim the moss covers; `tall` the height at which the stone is no longer dark."""
     r = random.Random(seed)
     N = 12
     ang = [TAU * (i + r.uniform(-0.3, 0.3)) / N for i in range(N)]
-    rad = [r.uniform(0.90, 1.07) for _ in range(N)]
+    rad = [r.uniform(0.86, 1.13) for _ in range(N)]
     for i in r.sample(range(N), 3):
         rad[i] *= r.uniform(0.74, 0.86)
     chip = {i: r.uniform(0.62, 0.82) for i in r.sample(range(N), 3)}
     crack = r.uniform(0.34, 0.56)
-    levels = [(0.0, 0.94), (crack - 0.06, 1.03), (crack, 0.87), (crack + 0.04, 0.99), (0.84, 1.0), (1.0, 0.84)]
-    jr = [[r.uniform(0.97, 1.035) for _ in range(N)] for _ in levels]
+    levels = [(0.0, 0.96), (crack - 0.07, 1.02), (crack, 0.985), (crack + 0.035, 1.0), (0.87, 1.01), (1.0, 0.90)]
+    first = r.randrange(N)
+    split = {(first + q) % N for q in range(5)}  # the side the crack runs along
+    jr = [[r.uniform(0.93, 1.07) for _ in range(N)] for _ in levels]
     jz = [[r.uniform(-0.045, 0.045) for _ in range(N)] for _ in levels]
-    topz = [r.uniform(0.92, 1.08) for _ in range(N)]
-    slope = (r.uniform(-0.08, 0.08), r.uniform(-0.08, 0.08))
+    topz = [r.uniform(0.90 - jag, 1.08 + jag) for _ in range(N)]
+    slope = (r.uniform(-0.17, 0.17) * peak, r.uniform(-0.12, 0.12) * peak)
+    shrink = [r.uniform(0.66, 1.04) if peak > 0.5 else 1.0 for _ in range(N)]
+    lean = r.uniform(-0.09, 0.09) * peak
     shades = [r.choice((0.82, 0.93, 1.0, 1.1)) for _ in range(N)]
     idx = list(range(N)) if lod == 0 else [0, 2, 4, 6, 8, 10] if lod == 1 else [0, 3, 6, 9]
     use = list(range(len(levels))) if lod == 0 else [0, 2, 4, 5] if lod == 1 else [0, 4, 5]
-    p = 3.6
+    p = 3.0
 
     def pt(li, i, grow=1.0):
         frac, sc = levels[li]
         a = ang[i]
         c, s = math.cos(a), math.sin(a)
         sup = (abs(c) ** p + abs(s) ** p) ** (-1 / p)
-        rr = sup * rad[i] * sc * jr[li][i] * grow
+        rr = sup * rad[i] * sc * jr[li][i] * grow * (0.84 if li == 2 and i in split else 1.0) * (shrink[i] if li == 5 else 1.0)
         xx, yy = c * rr * w / 2, s * rr * d / 2
         zz = h * frac
         if li >= 4:
@@ -933,9 +964,10 @@ def block(m, lod, x, y, z, w, d, h, yaw, seed, moss=0.0, under=True, tall=1.0, t
     def col(q, base, f):
         zw = sum((m.mat @ v).z for v in q) / len(q)
         t = max(0.0, min(1.0, zw / tall))
-        return rgba(k(mix(FOOT, base, 0.12 + 0.88 * t ** 0.7), f * tone))
+        bed = (1.0, 0.86, 1.08, 0.94)[int(max(0.0, zw) / max(0.07, tall * 0.17)) % 4]
+        return rgba(k(mix(FOOT, stone or base, 0.25 + 0.75 * t ** 0.6), f * tone * bed))
 
-    with m.at(x, y, z, yaw):
+    with m.at(x, y, z, yaw, 1.0, lean):
         m.group()
         n = len(idx)
         for a in range(len(use) - 1):
@@ -945,8 +977,8 @@ def block(m, lod, x, y, z, w, d, h, yaw, seed, moss=0.0, under=True, tall=1.0, t
                 q = [pt(l0, i), pt(l0, j), pt(l1, j), pt(l1, i)]
                 c = sum(q, Vector()) / 4
                 out = Vector((c.x / (w * w), c.y / (d * d), 0))
-                crev = levels[l1][1] < 0.9 or levels[l0][1] < 0.9
-                base, f = (TOPS, 1.0) if l1 == 5 else (STONE, shades[i] * (0.55 if crev and lod == 0 else 1.0))
+                crev = lod == 0 and 2 in (l0, l1) and i in split and j in split
+                base, f = (TOPS, 1.0) if l1 == 5 else (STONE, shades[i] * (0.45 if crev else 1.0))
                 if l1 == 5:
                     out = out.normalized() + UP
                 for tri in ((q[0], q[1], q[2]), (q[0], q[2], q[3])):
@@ -954,7 +986,7 @@ def block(m, lod, x, y, z, w, d, h, yaw, seed, moss=0.0, under=True, tall=1.0, t
         last = use[-1]
         ring = [pt(last, i) for i in idx]
         mid = sum(ring, Vector()) / n
-        mid.z += h * r.uniform(-0.03, 0.06)
+        mid.z += h * r.uniform(-0.04, 0.05 + 0.17 * peak)
         covered = set()
         if moss > 0:
             start = r.randrange(N)
@@ -970,35 +1002,36 @@ def block(m, lod, x, y, z, w, d, h, yaw, seed, moss=0.0, under=True, tall=1.0, t
                 m.face(tri, col(tri, STONE, 0.5), -UP)
         if not covered:
             return
-        # moss: a lip raised over the edge and ragged tongues hanging down the sides
+        # moss: lies over the edge and hangs from it in narrow ragged strands
         m.group()
+        below = use[-2]
+        reach = min(h, 1.0)
         for s in range(n):
             i, j = idx[s], idx[(s + 1) % n]
             if i not in covered:
                 continue
-            thick = min(0.09, h * 0.09) + 0.008
-            e0, e1 = pt(last, i, 1.13) + UP * thick * 0.5, pt(last, j, 1.13) + UP * thick * 0.5
+            thick = min(0.07, h * 0.08) + 0.006
+            e0, e1 = pt(last, i, 1.07) + UP * thick, pt(last, j, 1.07) + UP * thick
+            f0, f1 = pt(below, i, 1.08), pt(below, j, 1.08)
             c0, c1 = pt(last, i).lerp(mid, 0.30) + UP * thick, pt(last, j).lerp(mid, 0.30) + UP * thick
-            m.face([c0, e0, e1], rgba(MOSS_M), UP)
-            m.face([c0, e1, c1], rgba(MOSS_L), UP)
-            m.face([c0, c1, mid + UP * thick * 0.6], rgba(MOSS_L if s % 2 else MOSS_M), UP)
-            out = (e0 + e1) / 2 - Vector((0, 0, (e0.z + e1.z) / 2))
-            steps = 2 if lod == 0 else 1
-            for q in range(steps):
-                a0, a1 = e0.lerp(e1, q / steps), e0.lerp(e1, (q + 1) / steps)
-                drop = h * r.uniform(0.14, 0.46)
-                tip = a0.lerp(a1, r.uniform(0.25, 0.75)) - UP * drop
+            out = (f0 + f1) / 2 - Vector((0, 0, (f0.z + f1.z) / 2))
+            for tri, col in (((c0, e0, e1), MOSS_M), ((c0, e1, c1), MOSS_L), ((c0, c1, mid + UP * thick), MOSS_L if s % 2 else MOSS_M)):
+                m.face(tri, rgba(col), UP)
+            m.face([e0, f0, f1], rgba(MOSS_M), out + UP * out.length)
+            m.face([e0, f1, e1], rgba(MOSS_L if s % 3 == 0 else MOSS_M), out + UP * out.length)
+            strands = 3 if lod == 0 else 1
+            for q in range(strands):
+                a0, a1 = f0.lerp(f1, q / strands), f0.lerp(f1, (q + 1) / strands)
+                drop = reach * r.choice((0.04, 0.09, 0.15, 0.24, 0.45))
+                tip = a0.lerp(a1, r.uniform(0.2, 0.8)) - UP * drop
                 tip.x *= 1.02
                 tip.y *= 1.02
                 m.face([a0, a1, tip], [rgba(MOSS_M), rgba(MOSS_M), rgba(MOSS_D)], out)
-            # the thickness of the lip, seen from below
-            m.face([e0, e1, pt(last, j) - UP * thick], rgba(MOSS_D), out - UP * out.length)
-            m.face([e0, pt(last, j) - UP * thick, pt(last, i) - UP * thick], rgba(MOSS_D), out - UP * out.length)
 
 
 def rock_flat(m, lod):
-    block(m, lod, 0.0, 0.0, -0.01, 0.64, 0.46, 0.17, 0.2, 11, 0.0, False, 0.20)
-    block(m, lod, 0.30, -0.14, -0.01, 0.22, 0.18, 0.09, 1.1, 12, 0.0, False, 0.20)
+    block(m, lod, 0.0, 0.0, -0.01, 0.64, 0.46, 0.17, 0.2, 11, 0.0, False, 0.20, peak=0.4)
+    block(m, lod, 0.30, -0.14, -0.01, 0.22, 0.18, 0.09, 1.1, 12, 0.0, False, 0.20, peak=0.4)
 
 
 def rock_mossy_a(m, lod):
@@ -1019,9 +1052,9 @@ def rock_mossy_c(m, lod):
 
 
 def rock_slab(m, lod):
-    block(m, lod, 0.0, 0.0, -0.02, 0.98, 0.68, 0.14, 0.0, 51, 0.0, False, 0.30)
-    block(m, lod, -0.05, 0.03, 0.11, 0.84, 0.58, 0.11, 0.14, 52, 0.0, True, 0.30)
-    block(m, lod, 0.06, 0.02, 0.21, 0.66, 0.50, 0.12, -0.08, 53, 0.55, True, 0.30)
+    block(m, lod, 0.0, 0.0, -0.02, 0.98, 0.68, 0.14, 0.0, 51, 0.0, False, 0.30, peak=0.4)
+    block(m, lod, -0.05, 0.03, 0.11, 0.84, 0.58, 0.11, 0.14, 52, 0.0, True, 0.30, peak=0.4)
+    block(m, lod, 0.06, 0.02, 0.21, 0.66, 0.50, 0.12, -0.08, 53, 0.55, True, 0.30, peak=0.4)
 
 
 def rock_pile(m, lod):
@@ -1041,23 +1074,23 @@ def stack(m, lod, spots, seed, tall):
 
 def boulder_a(m, lod):
     stack(m, lod, [
-        (-1.1, 0.1, -0.2, 2.9, 3.4, 1.7, 0.15, 0.0), (1.35, -0.1, -0.2, 2.5, 3.0, 1.35, -0.2, 0.5),
-        (-0.75, 0.2, 1.38, 3.1, 3.0, 1.3, -0.1, 0.45), (1.4, 0.3, 1.0, 1.9, 2.3, 1.05, 0.35, 0.6),
-        (-0.5, 0.35, 2.55, 2.3, 2.2, 1.15, 0.45, 0.66), (1.9, -1.5, -0.15, 1.1, 1.0, 0.7, 0.8, 0.4)], 100, 3.2)
+        (-0.35, 0.1, -0.3, 4.1, 3.6, 3.1, 0.2, 0.0), (1.55, -0.35, -0.3, 2.3, 2.7, 2.1, -0.35, 0.55),
+        (-0.8, 0.3, 2.2, 2.7, 2.5, 1.5, 0.6, 0.66), (-2.2, -0.7, -0.3, 1.5, 1.7, 1.6, 0.9, 0.4),
+        (1.5, -1.8, -0.2, 1.1, 0.9, 0.7, 0.3, 0.5)], 100, 2.4)
 
 
 def boulder_b(m, lod):
     stack(m, lod, [
-        (0.0, 0.0, -0.2, 3.0, 2.8, 1.9, 0.3, 0.0), (0.15, 0.15, 1.55, 2.5, 2.4, 1.8, -0.25, 0.45),
-        (-0.15, 0.25, 3.15, 2.1, 1.9, 1.5, 0.5, 0.0), (0.05, 0.3, 4.45, 1.45, 1.4, 0.95, -0.4, 0.75),
-        (1.75, -0.4, -0.2, 1.5, 1.6, 2.3, -0.5, 0.6), (-1.6, -0.6, -0.15, 1.2, 1.3, 1.0, 1.0, 0.5)], 200, 4.0)
+        (0.0, 0.0, -0.3, 3.0, 2.8, 3.3, 0.3, 0.0), (0.2, 0.2, 2.5, 2.2, 2.1, 2.4, -0.45, 0.0),
+        (0.0, 0.25, 4.5, 1.4, 1.3, 1.1, 0.4, 0.75), (1.35, -0.45, -0.3, 1.6, 1.7, 2.6, -0.6, 0.6),
+        (-1.45, -0.65, -0.3, 1.3, 1.4, 1.4, 1.0, 0.5)], 200, 3.0)
 
 
 def boulder_c(m, lod):
     stack(m, lod, [
-        (-1.7, 0.0, -0.2, 3.1, 2.9, 1.5, 0.1, 0.0), (1.4, 0.1, -0.2, 3.4, 3.3, 1.9, -0.15, 0.0),
-        (-1.5, 0.15, 1.2, 2.8, 2.5, 0.85, 0.3, 0.66), (1.25, 0.2, 1.58, 3.0, 2.8, 1.25, 0.1, 0.55),
-        (3.2, -0.6, -0.15, 1.3, 1.5, 0.95, 0.7, 0.5), (-0.2, -1.6, -0.15, 1.4, 1.0, 0.65, -0.4, 0.6)], 300, 2.9)
+        (-1.3, 0.0, -0.3, 3.8, 2.9, 2.0, 0.25, 0.0), (1.3, 0.15, -0.3, 3.6, 3.4, 2.8, -0.2, 0.55),
+        (-1.7, 0.2, 1.35, 2.4, 2.2, 1.1, 0.55, 0.66), (3.15, -0.5, -0.3, 1.5, 1.7, 1.5, 0.7, 0.5),
+        (-0.1, -1.5, -0.2, 1.6, 1.1, 0.8, -0.4, 0.6)], 300, 2.2)
 
 
 def cliff(m, lod, width, courses, seed, tall):
@@ -1073,13 +1106,18 @@ def cliff(m, lod, width, courses, seed, tall):
         for pi in range(pieces):
             w = span * shares[pi] / sum(shares)
             top = ci == len(courses) - 1
-            hh = h * r.uniform(0.7, 1.25) if top else h * r.uniform(0.97, 1.12)
+            hh = h * r.uniform(0.65, 1.35) if top else h * r.uniform(0.95, 1.45)
             yy = step + r.uniform(-0.35, 0.35)
-            block(m, lod, x + w / 2, yy, z, w * 1.07, depth * r.uniform(0.85, 1.1), hh, r.uniform(-0.12, 0.12), seed * 10 + n,
-                  (0.6 if r.random() < 0.65 else 0.0) if ci else 0.0, ci > 0, tall, r.choice((0.86, 0.95, 1.0, 1.08)))
+            zz = z - (r.uniform(0.0, 0.5) if ci else 0.0)
+            block(m, lod, x + w / 2, yy, zz, w * 1.14, depth * r.uniform(0.85, 1.1), hh, r.uniform(-0.18, 0.18), seed * 10 + n,
+                  (0.6 if r.random() < 0.6 else 0.0) if ci else 0.0, ci > 0, tall, r.choice((0.86, 0.95, 1.0, 1.08)), None, 0.10 if top else 0.0)
             x += w
             n += 1
         z += h * 0.92
+    for i, fx in enumerate((-0.34, 0.06, 0.37)):
+        hh = z * r.uniform(0.38, 0.68)
+        block(m, lod, fx * width + r.uniform(-0.4, 0.4), -1.35 + r.uniform(-0.2, 0.25), -0.3, r.uniform(1.3, 2.2), r.uniform(1.4, 1.9), hh,
+              r.uniform(-0.5, 0.5), seed * 10 + 80 + i, 0.55 if i != 1 else 0.0, False, tall, 1.04, None, 0.08)
 
 
 def cliff_a(m, lod):
@@ -1287,9 +1325,9 @@ def previews():
             bpy.data.objects.remove(o)
 
     drop(sheet(co, bg, SMALL, 4, 0.62, 0.75, "preview-mushrooms.png", 3.0, 45))
-    drop(sheet(co, bg, HERBS, 5, 1.05, 1.15, "preview-plants.png", 5.5, 47))
-    drop(sheet(co, bg, CROPS, 6, 0.75, 1.05, "preview-crops.png", 4.6, 45))
-    drop(sheet(co, bg, STONES, 3, 1.5, 1.4, "preview-stones.png", 5.2, 45))
+    drop(sheet(co, bg, HERBS, 5, 1.25, 1.35, "preview-plants.png", 7.6, 47))
+    drop(sheet(co, bg, CROPS, 6, 0.75, 1.05, "preview-crops.png", 6.0, 45))
+    drop(sheet(co, bg, STONES, 3, 1.5, 1.5, "preview-stones.png", 6.2, 45))
     # as one walks: eye at 1.65 m, the things 3 to 5 m away
     obs = []
     for i, (fn, nm) in enumerate(SMALL + HERBS[:8] + STONES[:4]):
