@@ -232,6 +232,14 @@ namespace Wildbrush.Studio
             keys.Clear();
             if (typing != null) return;
             float left = safe.x, right = safe.xMax, top = safe.y, bottom = safe.yMax;
+            // While the question stands, only its two answers can be pressed.
+            if (asking)
+            {
+                Add(new Rect(safe.center.x - 130f, safe.center.y, 120f, 52f), "Stay", () => asking = false, null, false, true);
+                Add(new Rect(safe.center.x + 10f, safe.center.y, 120f, 52f), "Quit", Application.Quit);
+                menu = more = false;
+                return;
+            }
             if (state.mode == "walk")
             {
                 Key jump = Add(new Rect(right - 108f, bottom - 108f, 82f, 82f), "", null, "up", true);
@@ -288,11 +296,6 @@ namespace Wildbrush.Studio
                         rest.Add((state.tools[i].name, () => { studio.Touch("tool " + chosen); more = false; }, i == state.tool));
                 }
                 Grid(rest, 5, 104f, true);
-            }
-            if (asking)
-            {
-                Add(new Rect(safe.center.x - 130f, safe.center.y, 120f, 52f), "Stay", () => asking = false, null, false, true);
-                Add(new Rect(safe.center.x + 10f, safe.center.y, 120f, 52f), "Quit", Application.Quit);
             }
         }
 
