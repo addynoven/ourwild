@@ -13,17 +13,47 @@ namespace Wildbrush.App
     {
         /// <summary>The clock stands at this hour (-time).</summary>
         public static float? Hour;
+        /// <summary>How long the map took to make; 0 when it was loaded.</summary>
+        private static float mapSeconds;
 
-        public static void Begin(StudioScreen studio, Kit kit, string folder, string seed, string players, string without, string resume)
+        /// <param name="mode">"auto", "look" or "walk" for a run by itself into the folder <paramref name="run"/>, else null.</param>
+        public static void Begin(StudioScreen studio, Kit kit, string folder, string seed, string players, string without, string resume,
+            string mode = null, string run = null)
         {
             if (without != null)
                 foreach (string name in without.Split(',')) Parts.Without.Add(name.Trim());
-            if (resume != null)
+            // A run by itself has no chance in it that is not of its seed.
+            if (!int.TryParse(seed, out int from) && !AdventureMaker.Seed(seed, out from)) from = mode != null ? 77 : Random.Range(1, 100000);
+            if (mode == null)
             {
-                AdventurePlay.Continue(studio, kit, Path.GetFullPath(resume));
+                Start(studio, kit, folder, from, players, resume != null ? Path.GetFullPath(resume) : null);
                 return;
             }
-            if (!int.TryParse(seed, out int from)) from = Random.Range(1, 100000);
+            run = Path.GetFullPath(run);
+            string path = Path.Combine(run, "adventure.wild");
+            AutoRun.Prepare(mode, run, from, path);
+            mapSeconds = 0f;
+            try
+            {
+                // Such a run writes over its file: it goes on in a copy, never in the one given.
+                if (resume != null && Path.GetFullPath(resume) != path) File.Copy(resume, path, true);
+                Start(studio, kit, run, from, players, resume != null ? path : null);
+            }
+            catch (System.Exception e)
+            {
+                AutoRun.Abort(e);
+                return;
+            }
+            AutoRun.Go(studio, mapSeconds);
+        }
+
+        private static void Start(StudioScreen studio, Kit kit, string folder, int from, string players, string resume)
+        {
+            if (resume != null)
+            {
+                AdventurePlay.Continue(studio, kit, resume);
+                return;
+            }
             if (!int.TryParse(players, out int many)) many = 1;
             float began = Time.realtimeSinceStartup;
             WorldData world = AdventureMaker.Whole(from, many);
@@ -32,8 +62,9 @@ namespace Wildbrush.App
                 world.Hour = Hour.Value;
                 world.Stopped = true;
             }
-            Debug.Log($"adventure {from}: made in {Time.realtimeSinceStartup - began:F1} s, {world.Spots.Count} places");
-            AdventurePlay.New(studio, kit, world, from.ToString(), many, Path.Combine(folder, "adventure.wild"));
+            mapSeconds = Time.realtimeSinceStartup - began;
+            Debug.Log($"adventure {from}: made in {mapSeconds:F1} s, {world.Spots.Count} places");
+            AdventurePlay.New(studio, kit, world, AdventureMaker.Code(from), many, Path.Combine(folder, "adventure.wild"));
         }
     }
 }

@@ -57,6 +57,55 @@ float Shore(float2 world) { return _HasSea > .5 ? (CoastAt(world).r - .5) * 32. 
 #include "Light.hlsl"
 // 0 as ever; the adventure spot sinks what is near into a deeper, blacker blue.
 float _DeepNear;
+// The look on foot (Scenery/Look.cs, set by Atmosphere). All 0 seen from above and until it is set: nothing changes then.
+float4 _LookAir;    // rgb = the low air's colour in this mood, a = how much of it
+float4 _LookAirWay; // x = 1: only towards the sun, y = more stars, z = fog lying in layers
+float4 _LookNear;   // rgb = what the deep front does to a colour, a = looking down lifts the dark front
+float4 _LookFloor;  // x = the forest floor, y = moss, z = fallen leaves, w = damp soil by the water
+float4 _LookRim;    // rgb = the warm edge of the low sun on grass and near things
+float4 _LookMoon;   // rgb = the moon's edge on trunks and tree tops
+float4 _LookFire;   // x = how much a fire keeps its own warm colour in the light of the hour, y = its glow in the fog
+float4 _LookWater;  // x = calmer lakes, y = more mirror, z = a dark edge under the bank
+// Windows glow warm from outside in the evening and at night; 0 while the eye is in a room (Scenery/Weather.cs).
+float _WindowWarm;
+// Rooms with a roof (Play.Lamps.Room): the daylight of their windows, and with lamps or a stove on a warm
+// fill light on everything in them. No room: the count is 0 and nothing changes.
+float4 _Rooms[8];     // xyz = the middle of the room, w = how warm its lamps make it, 0 to 1
+float4 _RoomSizes[8]; // xyz = half its width, height and depth, w = its turn in radians
+float _RoomCount;
+float4 _RoomDay;      // rgb = the light of the windows by day
+float4 _RoomWarm;     // rgb = the fill of the lamps, a = how dark the corners stay
+float _RoomGlow;      // how much a lit room's glass glows, seen from outside; 0 while the eye is in a room
+
+// x = 1 inside a room and 0 outside, soft through the wall; y = the warmth of its lamps;
+// z = 1 in the open room, less where two faces meet; w = 1 in and close round the room (its glass, its sills).
+float4 RoomAt(float3 w)
+{
+    float4 best = 0;
+    for (int r = 0; r < (int)_RoomCount; r++)
+    {
+        float3 p = w - _Rooms[r].xyz;
+        float s, c;
+        sincos(_RoomSizes[r].w, s, c);
+        p.xz = float2(p.x * c - p.z * s, p.x * s + p.z * c);
+        float3 in3 = _RoomSizes[r].xyz - abs(p);
+        float least = min(in3.x, min(in3.y, in3.z));
+        float inside = smoothstep(-.12, .06, least), about = smoothstep(-.6, -.15, least);
+        // Where two faces meet, a corner or the foot of a wall, the light is less.
+        float two = in3.x + in3.y + in3.z - max(in3.x, max(in3.y, in3.z));
+        float open = lerp(1., smoothstep(-.1, 1.1, two), _RoomWarm.a);
+        if (about > best.w) best = float4(inside, _Rooms[r].w, open, about);
+    }
+    return best;
+}
+
+// The light in a room on a face that looks along n: windows by day, lamps when they are on.
+float3 RoomLight(float4 room, float3 n)
+{
+    float3 day = _RoomDay.rgb * (1. - .85 * _Night);
+    float3 warm = _RoomWarm.rgb * (room.y * (.6 + .4 * _Night));
+    return (day * (1. - .7 * room.y) + warm) * room.z * (.88 + .12 * n.y);
+}
 
 // Integer hash: float hashes left one-pixel spikes. Same numbers as Core/Noise.cs.
 float Hash21(int2 p)
@@ -111,6 +160,8 @@ float3 AirAt(float x, float y)
     float g = exp(-away * 20. - (y - .15) * (y - .15) * 18.);
     float halo = exp(-away * 4.5 - y * y * 7.);
     c = lerp(c, _Halo.rgb, halo * .34);
+    // The mood of the hour on foot: the low air takes its colour, all round or only towards the sun.
+    c = lerp(c, _LookAir.rgb, _LookAir.a * exp(-y * y * 9.) * lerp(1., 1. - away, _LookAirWay.x));
     // By the sea the low sun is rose and gentler, so what stands against it keeps its shape.
     float3 rose = _HasSea > .5 ? float3(.99, .90, .99) : float3(1, 1, 1);
     return SeasonSky(lerp(c * lerp(float3(1, 1, 1), rose, halo), _SunGlow.rgb * rose * rose * rose, g * _SunGlow.a * (_HasSea > .5 ? .5 : 1.)));
@@ -202,6 +253,15 @@ void HazeParts(float3 w, out float3 k, out float f, out float3 mist, out float t
     float far = d - (_FogStart - 7.);
     float l = exp(-max(w.y + .6, 0.) * .30) * smoothstep(10., 46., far) * min(.62 * _Haze, .9);
     l = SeasonMist(l, w, d);
+    if (_LookAirWay.z > 0.)
+    {
+        // Fog in layers on foot: it thickens in soft steps with the distance, in ragged banks, so each row
+        // of trunks stands dark against a paler one. It lies low, by the height of the eye's own feet.
+        float low = exp(-max(w.y - _WorldSpaceCameraPos.y + 1.7, 0.) * .22);
+        float t = max(d - 6. + (ns(w.xz * .07 + _Now * .008) - .5) * 10., 0.) / 11.;
+        float stair = saturate((floor(t) + smoothstep(.3, .7, frac(t))) * .27);
+        l = max(l, low * stair * _LookAirWay.z);
+    }
     float x = AirX(v);
     float3 a = AirAt(x, max(v.y, 0.) * .7 + .02);
     float3 deep = lerp(a * float3(.80, .66, .80), a * float3(.50, .76, .94), smoothstep(-.8, .7, x));
@@ -212,12 +272,31 @@ void HazeParts(float3 w, out float3 k, out float f, out float3 mist, out float t
     thick = l * (1. - f * .4) * (1. - smoothstep(.75, 1., f));
 }
 
+// A fire glows in the fog between it and the eye. (The colour's alpha says how much of a fire a lamp is.)
+float3 FireInFog(float3 w)
+{
+    float3 sum = 0;
+    if (_LookFire.y <= 0.) return sum;
+    float3 v = w - _WorldSpaceCameraPos;
+    float d = length(v);
+    v /= max(d, 1e-4);
+    for (int n = 0; n < (int)_SpotCount; n++)
+    {
+        float3 to = _SpotLights[n].xyz - _WorldSpaceCameraPos;
+        // The point of the sight line nearest the fire, no further than the thing seen.
+        float along = clamp(dot(to, v), 0., d);
+        float fall = saturate(1. - length(to - v * along) / max(_SpotLights[n].w * 1.3, .1));
+        sum += _SpotColours[n].rgb * (fall * fall * fall * saturate(along * .12) * saturate(_SpotColours[n].a));
+    }
+    return sum * _LookFire.y;
+}
+
 float3 Hazed(float3 c, float3 w)
 {
     float3 k, mist;
     float f, thick;
     HazeParts(w, k, f, mist, thick);
-    return lerp(lerp(c, k, f), mist, thick);
+    return lerp(lerp(c, k, f), mist, thick) + FireInFog(w);
 }
 
 // The same as two parts to apply later: colour * a + rgb.
@@ -231,18 +310,55 @@ float4 HazeOver(float3 w)
     return float4(lerp(k * f, mist, thick), (1. - f) * (1. - thick));
 }
 
-float3 Fogged(float3 c, float3 w) { return Hazed(Lit(c), w); }
+// In a room the light is the room's own, not the hour's, and seen from close by no mist lies in it.
+float3 Fogged(float3 c, float3 w)
+{
+    if (_RoomCount < .5) return Hazed(Lit(c), w);
+    float room = RoomAt(w).x;
+    float3 own = lerp(Lit(c), c, room);
+    return lerp(Hazed(own, w), own, room * smoothstep(16., 9., distance(w, _WorldSpaceCameraPos)));
+}
+
+// What fires and lamps add to a thing of colour c: warm whatever the hour's own light is, so a night fire
+// is orange on the ground and the trunks, not blue.
+// n = 0 for something lit from every side.
+float3 Firelight(float3 c, float3 w, float3 n)
+{
+    float3 glow = SpotGlow(w, n);
+    float3 keep = lerp(float3(1, 1, 1), 1. / max(_LandTint.rgb, .2), saturate(_LookFire.x));
+    if (_RoomCount > .5)
+    {
+        // In a room the hour's light is not laid over it afterwards: nothing to make up for. And several
+        // lamps close together add up softly there, on top of the room's fill, so that no wall burns out.
+        float room = RoomAt(w).x;
+        keep = lerp(keep, float3(1, 1, 1), room);
+        glow = lerp(glow, glow / (1. + .5 * glow), room);
+    }
+    return (c + .03 * saturate(_LookFire.x)) * glow * keep;
+}
 
 // The foreground sinks into blue shade: the darkest thing in the picture is what is nearest.
-float3 Foreground(float3 c, float3 w)
+// Only the shade of it; Foreground adds the light of fires and lamps.
+float3 Fronted(float3 c, float3 w)
 {
+    float3 from = w - _WorldSpaceCameraPos;
+    float far = length(from);
+    // Looking down at one's own boots the whole picture is foreground: the shade lifts, so ground, boots and grass show.
+    float down = 1. - _LookNear.a * smoothstep(.35, .85, -from.y / max(far, 1e-3));
     // Snow keeps its light near the eye: the dark foreground mostly lifts in winter.
-    float near = smoothstep(11., 3., distance(w, _WorldSpaceCameraPos)) * _NearShade * (1. - .65 * SeasonWeights().y);
+    // In a room nothing of the forest's dark front.
+    if (_RoomCount > .5) down *= 1. - RoomAt(w).x;
+    float near = smoothstep(11., 3., far) * _NearShade * (1. - .65 * SeasonWeights().y) * down;
     float3 done = lerp(c, c * float3(.42, .64, .84) + float3(0., .008, .02), near);
     if (_DeepNear > 0.)
-        done = lerp(done, done * float3(.36, .50, .78) + float3(0., .004, .016), smoothstep(24., 3., distance(w, _WorldSpaceCameraPos)) * _DeepNear);
-    return done + c * SpotGlow(w, float3(0, 0, 0));
+    {
+        float3 deep = dot(_LookNear.rgb, float3(1, 1, 1)) > 0. ? _LookNear.rgb : float3(.36, .50, .78);
+        done = lerp(done, done * deep + float3(0., .004, .016), smoothstep(24., 3., far) * _DeepNear * down);
+    }
+    return done;
 }
+
+float3 Foreground(float3 c, float3 w) { return Fronted(c, w) + Firelight(c, w, float3(0, 0, 0)); }
 
 // r = shade under trees, g = golden meadow, b = bare or stony ground.
 float3 ShadeAt(float2 world)
@@ -303,6 +419,30 @@ float3 RowMist(float3 c, float3 w, float amount)
     return lerp(c, mist, drift * amount * .5 * Above());
 }
 
+// The forest floor on foot: brown needles under the trees, cushions of moss, fallen leaves in warm colours
+// lying in drifts, darker damp soil by the water. All from noise and the shade map, with soft edges.
+float3 ForestFloor(float3 c, float3 w, float wet)
+{
+    float2 p = float2(w.x, -w.z);
+    float3 shade = ShadeAt(w.xz);
+    float big = fb(p * .09 + 21.), mid = fb(p * .31 + 5.), fine = ns(p * 1.9 + 13.);
+    // Under the trees and on bare earth; the meadow keeps its grass.
+    float under = saturate(shade.r * 1.2 + shade.b) * (1. - .7 * shade.g);
+    float3 needles = lerp(float3(.30, .19, .13), float3(.47, .31, .17), mid);
+    float3 f = lerp(c, needles, under * smoothstep(.22, .55, big + (fine - .5) * .25) * .85);
+    float3 moss = lerp(float3(.15, .29, .12), float3(.35, .45, .16), fine);
+    f = lerp(f, moss, smoothstep(.50, .66, mid + (fine - .5) * .22) * (.3 + .55 * under) * _LookFloor.y);
+    // Leaves: small flecks, many where they have drifted together, gone before they would shimmer far off.
+    float drift = smoothstep(.42, .68, fb(p * .21 + 40.)) * (.35 + .65 * under);
+    float fleck = smoothstep(.70, .80, ns(p * 5.3 + ns(p * 1.1) * 2.));
+    float3 leaf = lerp(float3(.78, .40, .14), float3(.88, .64, .20), ns(p * 2.9 + 8.));
+    f = lerp(f, leaf, fleck * drift * saturate(1.4 - WB_FWIDTH(p.x) * 3.) * _LookFloor.z);
+    float3 soil = lerp(float3(.12, .10, .10), float3(.22, .16, .13), mid);
+    f = lerp(f, soil, smoothstep(.05, .45, wet + (mid - .5) * .2) * _LookFloor.w);
+    // The shade of the trees lies on it, lighter than on the old bare earth.
+    return f * lerp(float3(1, 1, 1), float3(.62, .66, .80), shade.r);
+}
+
 // The ground as painted: patches, grain, and purple-brown banks near the water.
 // (The shade map's alpha is how near painted water is.)
 float3 GroundPaint(float3 w)
@@ -314,6 +454,9 @@ float3 GroundPaint(float3 w)
     // By the sea the beach is sand, not a river's dark bank.
     float river = 1. - smoothstep(-11., -7., Shore(w.xz)) * (1. - smoothstep(.04, .3, wet));
     c = lerp(c, bank, river * max(smoothstep(-.15, -.62, w.y), smoothstep(.04, .5, wet) * smoothstep(.55, -.1, w.y + .35 * fb(p * .9))));
+    // On foot the earth is a painted forest floor; the sea's sand stays sand.
+    if (_LookFloor.x > 0.)
+        c = lerp(c, ForestFloor(c, w, wet), _LookFloor.x * (_HasSea > .5 ? smoothstep(-6., -11., Shore(w.xz)) : 1.));
     float above = Above();
 #ifndef WILDBRUSH_PHONE
     c *= lerp(.82 + .36 * fb(p * float2(2.2, 5.)), 1., above);

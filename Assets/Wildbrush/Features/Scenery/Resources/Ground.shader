@@ -16,6 +16,7 @@ Shader "Wildbrush/Ground"
             #include "Sea/Caustics.hlsl"
             #include "Sea/Swash.hlsl"
             #include "Rock.hlsl"
+            #include "Holes.hlsl"
 
             struct V
             {
@@ -60,6 +61,7 @@ Shader "Wildbrush/Ground"
 
             float4 Frag(V i) : SV_Target
             {
+                CutHoles(i.w);
                 // Slopes catch or lose the low sun, so hills read as hills; flat ground is unchanged.
                 float3 n = normalize(cross(ddy(i.w), ddx(i.w)));
                 if (n.y < 0) n = -n;

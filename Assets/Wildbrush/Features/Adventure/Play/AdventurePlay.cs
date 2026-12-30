@@ -96,7 +96,7 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Open one of <see cref="Pages"/>. <paramref name="about"/>: a <see cref="Station"/> for "craft", an id for others.</summary>
         public bool Open(string page, object about = null)
         {
-            if (!Pages.All.TryGetValue(page, out (Key key, Pages.Maker make) one)) return false;
+            if (Studio.PageOpen || Studio.Asleep || !Pages.All.TryGetValue(page, out (Key key, Pages.Maker make) one)) return false;
             Studio.Show(() => one.make(this, about), one.key);
             Tell("opened", page);
             return true;
@@ -170,6 +170,8 @@ namespace Wildbrush.Adventure.Play
                 Safe(part, part.Begin, "Begin");
             }
             Goals.Begin(State, World);
+            ForestPath way = ForestPath.Of(World);
+            if (way != null) Walker.Open = (x, z) => way.Distance(x, z) < ForestRules.PathBare;
             Tell("began", State.Code);
         }
 
@@ -183,24 +185,10 @@ namespace Wildbrush.Adventure.Play
                 second = 0f;
                 Walker.Haste = 1f + Kind("walk");
             }
-            foreach (Part part in parts) Safe(part, () => part.Tick(step), "Tick");
-            Props.Draw(Camera);
-            Lamps.Tick(Camera.transform.position);
-            // What happens while telling is heard in the next frame.
-            if (waiting.Count > 0)
-            {
-                Happening[] now = waiting.ToArray();
-                waiting.Clear();
-                foreach (Happening one in now)
-                {
-                    if (one.What == "lit") State.Numbers["fire"] = 1;
-                    Goals.Heard(State, World, one.What, one.Which, one.At.x, one.At.z);
-                    foreach (Part part in parts) Safe(part, () => part.Heard(one), "Heard");
-                }
-                foreach (Goal goal in Goals.Reach(State)) Tell("goal", goal.Id);
-            }
+            Live(step);
             offered = false;
             offer = new Offer { Far = float.PositiveInfinity };
+            if (Studio.PageOpen) return;
             if (keys != null)
                 foreach (KeyValuePair<string, (Key key, Pages.Maker make)> page in Pages.All)
                     if (page.Value.key != Key.None && keys[page.Value.key].wasPressedThisFrame)
@@ -218,6 +206,34 @@ namespace Wildbrush.Adventure.Play
                 }, "Offers");
         }
 
+        /// <summary>Under a page and in bed life goes on as always, only nobody acts: no keys, no offers.</summary>
+        void IAdventure.Under(float step)
+        {
+            Keys = null;
+            Mouse = null;
+            offered = false;
+            Live(step);
+        }
+
+        /// <summary>One frame of all parts, their things drawn, and what was told passed on.</summary>
+        private void Live(float step)
+        {
+            foreach (Part part in parts) Safe(part, () => part.Tick(step), "Tick");
+            Props.Draw(Camera);
+            Lamps.Tick(Camera.transform.position);
+            // What happens while telling is heard in the next frame.
+            if (waiting.Count == 0) return;
+            Happening[] now = waiting.ToArray();
+            waiting.Clear();
+            foreach (Happening one in now)
+            {
+                if (one.What == "lit") State.Numbers["fire"] = 1;
+                Goals.Heard(State, World, one.What, one.Which, one.At.x, one.At.z);
+                foreach (Part part in parts) Safe(part, () => part.Heard(one), "Heard");
+            }
+            foreach (Goal goal in Goals.Reach(State)) Tell("goal", goal.Id);
+        }
+
         void IAdventure.Draw()
         {
             foreach (Part part in parts) Safe(part, part.Draw, "Draw");
@@ -225,13 +241,15 @@ namespace Wildbrush.Adventure.Play
 
         bool IAdventure.Press()
         {
+            // Hands that are at something do not also open the door behind it.
+            if (Get<IHands>()?.Busy ?? false) return true;
             if (!offered || offer.Do == null) return false;
             offered = false;
             offer.Do();
             return true;
         }
 
-        string IAdventure.Hint => offered ? "E  " + offer.Words : null;
+        string IAdventure.Hint => offered && offer.Words != null ? "E  " + offer.Words : null;
         Vector3 IAdventure.HintAt => offer.At;
 
         /// <summary>A day of forty minutes: 28 of light (6 to 20 o'clock), 12 of dark.</summary>
@@ -239,6 +257,13 @@ namespace Wildbrush.Adventure.Play
 
         void IAdventure.Slept()
         {
+            // A nap by day (the cabin's better beds) is no new day.
+            float wake = Get<ICabin>()?.WakeHour ?? 7f;
+            if (wake != 7f)
+            {
+                World.Hour = wake;
+                return;
+            }
             State.Day++;
             Tell("morning", "", State.Day);
         }
@@ -261,6 +286,9 @@ namespace Wildbrush.Adventure.Play
         {
             foreach (Part part in parts) Safe(part, part.End, "End");
             if (Root != null) UnityEngine.Object.Destroy(Root.gameObject);
+            // Else the last lamps and warm rooms stay lit in the next world.
+            Shader.SetGlobalFloat("_SpotCount", 0f);
+            Shader.SetGlobalFloat("_RoomCount", 0f);
             Current = null;
         }
     }

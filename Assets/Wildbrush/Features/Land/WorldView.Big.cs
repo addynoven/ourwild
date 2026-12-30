@@ -23,7 +23,7 @@ namespace Wildbrush.Land
 
         private sealed class Tile
         {
-            public GameObject Root;
+            public GameObject Root, Flat;
             public Mesh Ground, Trees;
             public bool TreesStale = true, GroundStale;
         }
@@ -47,7 +47,7 @@ namespace Wildbrush.Land
                 Tile tile = tiles[i] = new Tile { Root = new GameObject("Far " + i), Ground = new Mesh(), Trees = new Mesh() };
                 tile.Root.transform.SetParent(root, false);
                 Kit.Show(tile.Root.transform, "Ground", tile.Ground, kit.Ground);
-                Kit.Show(tile.Root.transform, "Trees", tile.Trees, kit.Tree);
+                tile.Flat = Kit.Show(tile.Root.transform, "Trees", tile.Trees, kit.Tree);
                 TileGround(i);
             }
             lastFocus = Vector3.zero;

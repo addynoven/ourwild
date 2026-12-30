@@ -86,6 +86,8 @@ namespace Wildbrush.Studio
                     OpenPage(StudioPages.BrushMaker, Key.B);
                 else if (StudioPages.Adventure != null && Walker == null && !Visiting && keys.jKey.wasPressedThisFrame)
                     OpenPage(StudioPages.Adventure, Key.J);
+                else if (StudioPages.Cards != null && Walker == null && !Visiting && keys.gKey.wasPressedThisFrame)
+                    OpenPage(StudioPages.Cards, Key.G);
                 return page != null;
             }
             bool leave = keys != null && (keys.escapeKey.wasPressedThisFrame || !page.Typing && pageKey != Key.None && keys[pageKey].wasPressedThisFrame);
@@ -139,6 +141,7 @@ namespace Wildbrush.Studio
             if (Visiting) return all;
             if (StudioPages.BrushMaker != null) all.Add(("Brushes  B", () => OpenPage(StudioPages.BrushMaker, Key.B)));
             if (StudioPages.Adventure != null) all.Add(("Adventure  J", () => OpenPage(StudioPages.Adventure, Key.J)));
+            if (StudioPages.Cards != null) all.Add(("Cards  G", () => OpenPage(StudioPages.Cards, Key.G)));
             return all;
         }
 

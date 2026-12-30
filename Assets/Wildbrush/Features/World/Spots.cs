@@ -17,7 +17,11 @@ namespace Wildbrush.World
         public float X, Z, Yaw;
         /// <summary>Within this far no tree grows and the land is roughly level. For a lake its size.</summary>
         public float Radius;
-        /// <summary>Which of its kind: for its looks and what lies there.</summary>
+        /// <summary>
+        /// Which of its kind: for its looks and what lies there. Cave: 0 small, 1 water, 2 deep. Ruin: 0 chapel, 1 house,
+        /// 2 wall, 3 arch, 4 stone circle, 5 well. Quarry: 0 clay, 1 stone. Camp: 0 to 2. Clearing, berry patch and
+        /// mushroom wood: 0 to 3. Dens: their number, from 0.
+        /// </summary>
         public int Look;
     }
 

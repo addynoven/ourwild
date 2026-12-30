@@ -65,6 +65,9 @@ namespace Wildbrush.Wildlife
         private readonly List<Plant> trees = new List<Plant>();
         private float lookFor;
 
+        /// <summary>Kinds that stay away: an adventure has animals of its own (Features/Adventure/Play/Animals).</summary>
+        public readonly HashSet<Kind> Without = new HashSet<Kind>();
+
         /// <summary>The time of day; below zero means everyone is about.</summary>
         public float Hour = -1f;
 
@@ -160,7 +163,7 @@ namespace Wildbrush.Wildlife
                 Vector2 gap = new Vector2(a.At.x - walker.x, a.At.z - walker.z);
                 // Those whose hours are over go when one is not right beside them.
                 bool over = !Awake(a.Kind, Hour) && (gap.sqrMagnitude > 225f || a.Kind == Kind.Butterfly || a.Kind == Kind.Firefly);
-                if (a.Gone || over || gap.sqrMagnitude > Far * Far || !StillHome(a)) Animals.RemoveAt(i);
+                if (a.Gone || over || Without.Contains(a.Kind) || gap.sqrMagnitude > Far * Far || !StillHome(a)) Animals.RemoveAt(i);
             }
         }
 
@@ -178,6 +181,7 @@ namespace Wildbrush.Wildlife
         {
             foreach (var want in Wanted)
             {
+                if (Without.Contains(want.kind)) continue;
                 int have = 0;
                 foreach (Animal a in Animals)
                     if (a.Kind == want.kind)

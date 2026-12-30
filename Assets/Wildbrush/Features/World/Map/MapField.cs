@@ -45,6 +45,10 @@ namespace Wildbrush.World
             row = Grid();
         }
 
+        /// <summary>Look at the world only every so many metres and give the cells between the same: for a map of
+        /// a big world, where a pixel is several metres wide.</summary>
+        public int Step = 1;
+
         public void Read() => Read(0, 0, N - 1, N - 1);
 
         /// <summary>Read these cells (both ends included) again.</summary>
@@ -67,6 +71,21 @@ namespace Wildbrush.World
             for (int cx = x0; cx <= x1; cx++)
             {
                 int i = cz * N + cx;
+                // The first cell of each small square is looked at, the others copy it.
+                int ax = Math.Max(x0, cx - cx % Step), az = Math.Max(z0, cz - cz % Step);
+                if (ax != cx || az != cz)
+                {
+                    int from = az * N + ax;
+                    Height[i] = Height[from];
+                    Wet[i] = Wet[from];
+                    Shore[i] = Shore[from];
+                    Woods[i] = Woods[from];
+                    Meadow[i] = Meadow[from];
+                    Rock[i] = Rock[from];
+                    Sand[i] = Sand[from];
+                    Grass[i] = Grass[from];
+                    continue;
+                }
                 float x = cx + .5f - World.Half, z = cz + .5f - World.Half;
                 float h = World.Height(x, z);
                 float shore = sea ? World.Shore(x, z) : -Coast.Far;

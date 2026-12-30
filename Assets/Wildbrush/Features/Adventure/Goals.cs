@@ -57,8 +57,8 @@ namespace Wildbrush.Adventure
             Add("fox", "The fox keeps coming back. Be patient", "kitchen", s => s.Number("fox") >= .999);
             Add("rooms", "Make every room a good one", "reading pier greenhouse bedroom", s => Steps(s, 2) == Rooms);
             Add("caves", "Go into every cave", "iron", s => s.Number("map.Cave") > 0 && Been(s, PlaceType.Cave) >= s.Number("map.Cave"));
-            Add("parts", "Find three parts for the old radio tower", "map", s => Count(s, "radio_part") >= AdventureState.TowerParts || s.Known.Contains("tower"));
-            Add("tower", "Climb the hill and mend the radio tower", "parts", s => s.Known.Contains("tower"));
+            Add("parts", "Find three parts for the old radio", "map", s => Count(s, "radio_part") >= AdventureState.TowerParts || s.Known.Contains("tower"));
+            Add("tower", "Climb up to the old radio and mend it", "parts", s => s.Known.Contains("tower"));
 
             // And then there is time.
             Add("finished", "Finish the cabin, room by room", "rooms", s => Steps(s, 3) == Rooms);

@@ -103,6 +103,10 @@ Shader "Wildbrush/Tree"
                     float tips = smoothstep(.25, .95, i.uv.y) * above;
                     c += float3(.02, .07, .06) * tips;
                     c += float3(.36, .20, .07) * smoothstep(.55, .12, i.uv.x) * above * (.35 + .65 * tips);
+                    // The moon's edge down one side of the trunk and on the top of the crown.
+                    c += (c + .04) * _LookMoon.rgb * (smoothstep(.5, .1, i.uv.x) + smoothstep(.5, 1., i.uv.y)) * 1.5;
+                    // A fire near by warms the trunk.
+                    c += Firelight(c, i.w, float3(0, 0, 0));
                 }
                 else
                 {

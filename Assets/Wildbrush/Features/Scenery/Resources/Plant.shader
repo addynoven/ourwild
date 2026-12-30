@@ -16,6 +16,7 @@ Shader "Wildbrush/Plant"
             #pragma fragment Frag
             #pragma multi_compile _ WILDBRUSH_PHONE
             #include "Card.hlsl"
+            #include "Holes.hlsl"
 
             TEXTURE2D_ARRAY(_Pictures);
             SAMPLER(sampler_Pictures);
@@ -38,6 +39,7 @@ Shader "Wildbrush/Plant"
 
             float4 Frag(CardOut i) : SV_Target
             {
+                CutHoles(i.foot);
                 float4 t = SAMPLE_TEXTURE2D_ARRAY(_Pictures, sampler_Pictures, i.uv, i.data.x);
                 float a = Coverage(t.a, .45);
                 clip(a - .02);
@@ -82,7 +84,11 @@ Shader "Wildbrush/Plant"
 #ifdef WILDBRUSH_PHONE
                 return float4(Lit(Foreground(c, i.w)) * i.fog.a + i.fog.rgb, a);
 #else
-                return float4(Fogged(Foreground(c, i.w), i.w), a);
+                float3 near = Foreground(c, i.w);
+                // Grass keeps a lit edge in the dark front: its tips warm against the low sun, pale under the moon.
+                if (i.data.w < .5)
+                    near += c * smoothstep(.45, 1., i.uv.y) * (_LookRim.rgb * (2. * smoothstep(.3, -.6, AirX(normalize(i.w - _WorldSpaceCameraPos)))) + _LookMoon.rgb);
+                return float4(Fogged(near, i.w), a);
 #endif
             }
             ENDHLSL

@@ -18,7 +18,8 @@ namespace Wildbrush.Adventure.Play
         bool Busy { get; }
         /// <summary>
         /// Do this with the hands: "pickup", "chop", "castrod", "reelrod", "warmhands", "opendoor", "drink",
-        /// "readmap", "water", "mine". <paramref name="touch"/> runs when the hand meets the thing,
+        /// "readmap", "water", "mine". <paramref name="touch"/> runs each time hand or blade meets the
+        /// thing: once for most deeds, at every stroke for "chop" and "mine" (three, or two when strong),
         /// <paramref name="done"/> when it is over. False when busy.
         /// </summary>
         bool Do(string deed, Vector3 at, Action touch = null, Action done = null);
@@ -39,6 +40,8 @@ namespace Wildbrush.Adventure.Play
         int Step(string room);
         /// <summary>Everything one can work at that is there now, in world points (docs/adventure-parts.md, section 1).</summary>
         IReadOnlyList<StationAt> Stations { get; }
+        /// <summary>When the one who lay down last wakes: 7, or 12 and 18 for a nap.</summary>
+        float WakeHour { get; }
     }
 
     /// <summary>A place to work, in the world: stand at At, look along Yaw.</summary>
