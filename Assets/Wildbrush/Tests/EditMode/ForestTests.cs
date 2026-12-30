@@ -1,0 +1,151 @@
+using System;
+using NUnit.Framework;
+using Wildbrush.Scenery;
+using Wildbrush.World;
+
+namespace Wildbrush.Tests
+{
+    public class ForestTests
+    {
+        private static WorldData Mapped()
+        {
+            var world = new WorldData(5);
+            world.Spots.Add(new MapPlace { Type = PlaceType.Cabin, X = 0, Z = 0, Radius = 10 });
+            world.Spots.Add(new MapPlace { Type = PlaceType.Start, X = 90, Z = 20, Radius = 2 });
+            world.Spots.Add(new MapPlace { Type = PlaceType.Lake, X = -80, Z = -40, Radius = 30 });
+            return world;
+        }
+
+        [Test]
+        public void GrownTreesStandFourteenToTwentySixMetres()
+        {
+            int grown = 0;
+            for (long id = 1; id < 4000; id++)
+            {
+                float asked = 4f + id % 21, edge = id % 5 / 4f;
+                ForestTree look = ForestRules.Tree((int)(id % 12), asked, edge, id);
+                float tall = ForestRules.Tall(look, asked, edge, id);
+                if (!ForestRules.Grown(look))
+                {
+                    Assert.Less(tall, 20f, look.ToString());
+                    continue;
+                }
+                grown++;
+                Assert.GreaterOrEqual(tall, ForestRules.TallMin, look.ToString());
+                Assert.LessOrEqual(tall, ForestRules.TallMax, look.ToString());
+            }
+            Assert.Greater(grown, 2500);
+        }
+
+        [Test]
+        public void SpotsNextToEachOtherNeverGetTheSameOldPine()
+        {
+            for (int gz = -40; gz < 40; gz++)
+            for (int gx = -40; gx < 40; gx++)
+            {
+                int here = ForestRules.Variant(ForestRules.SpotId(1, gx, gz));
+                Assert.That(here, Is.InRange(0, 2));
+                Assert.AreNotEqual(here, ForestRules.Variant(ForestRules.SpotId(1, gx + 1, gz)));
+                Assert.AreNotEqual(here, ForestRules.Variant(ForestRules.SpotId(1, gx, gz + 1)));
+            }
+        }
+
+        [Test]
+        public void OldPinesDeepInsideBirchAndLarchAtTheEdges()
+        {
+            int light = 0, young = 0, lost = 0;
+            for (long id = 1; id < 3000; id++)
+            {
+                ForestTree deep = ForestRules.Tree(3, 18f, 0f, id);
+                Assert.That(deep, Is.Not.EqualTo(ForestTree.Birch).And.Not.EqualTo(ForestTree.Larch));
+                if (deep == ForestTree.PineBroken || deep == ForestTree.PineFallen) lost++;
+                ForestTree rim = ForestRules.Tree(3, 18f, 1f, id);
+                if (rim == ForestTree.Birch || rim == ForestTree.Larch) light++;
+                ForestTree small = ForestRules.Tree(3, 6f, 0f, id);
+                if (small == ForestTree.PineYoungA || small == ForestTree.PineYoungB) young++;
+                // What a birch brush painted stays a light tree wherever it stands.
+                Assert.That(ForestRules.Tree(Planting.PineLooks, 18f, 0f, id), Is.EqualTo(ForestTree.Birch).Or.EqualTo(ForestTree.Larch));
+            }
+            Assert.That(light, Is.InRange(1000, 1800));
+            Assert.Greater(young, 2700);
+            Assert.That(lost, Is.InRange(60, 200), "a broken or fallen one here and there");
+        }
+
+        [Test]
+        public void TheWayLeadsFromTheStartToTheCabinAndOnToTheLake()
+        {
+            ForestPath path = ForestPath.Of(Mapped());
+            Assert.Greater(path.Pieces, 30);
+            path.Piece(0, out float x, out float z);
+            Assert.AreEqual(90f, x, 1e-3f);
+            Assert.AreEqual(20f, z, 1e-3f);
+            Assert.AreEqual(0f, path.Distance(0f, 0f), 1e-3f, "it passes the cabin");
+            // The shore of the lake, on the side of the cabin.
+            float far = (float)Math.Sqrt(80 * 80 + 40 * 40), to = (far - 27f) / far;
+            Assert.AreEqual(0f, path.Distance(-80f * to, -40f * to), 1e-2f);
+            Assert.AreEqual(float.MaxValue, path.Distance(60f, -120f));
+            // It sways, but never wanders off, and has no sharp corner.
+            for (int i = 0; i + 1 < path.Pieces; i++)
+            {
+                path.Piece(i, out float ax, out float az);
+                path.Piece(i + 1, out float bx, out float bz);
+                Assert.Less(Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az)), 9.0);
+            }
+        }
+
+        [Test]
+        public void NothingGrowsOnTheWayOrAtTheCabinAndAllOfItInTheWild()
+        {
+            WorldData world = Mapped();
+            ForestPath path = ForestPath.Of(world);
+            Assert.AreEqual(0f, ForestRules.Open(world, path, 1f, 1f));
+            Assert.AreEqual(1f, ForestRules.Open(world, path, 20f, -120f));
+            path.Piece(8, out float x, out float z);
+            Assert.AreEqual(0f, ForestRules.Open(world, path, x, z), 1e-4f);
+            // Beside the way it thickens step by step, with no hard edge.
+            float last = 0f;
+            for (float d = 0f; d < 7f; d += .25f)
+            {
+                float keep = ForestRules.Open(world, null, 60f, 60f) * ForestRules.Open(world, path, x, z + d);
+                Assert.That(keep, Is.InRange(0f, 1f));
+                Assert.Less(Math.Abs(keep - last), .35f);
+                last = keep;
+            }
+            // In the lake's own circle the reeds and the shore grass stay.
+            Assert.AreEqual(1f, ForestRules.Open(world, null, -80f, -40f));
+        }
+
+        [Test]
+        public void CopiesGrowInOverTheLastPartOfTheirReach()
+        {
+            Assert.AreEqual(1f, ForestRules.Shown(10f, ForestRules.FloorFar, ForestRules.FloorFade));
+            Assert.AreEqual(0f, ForestRules.Shown(ForestRules.FloorFar, ForestRules.FloorFar, ForestRules.FloorFade));
+            float last = 1f;
+            for (float d = 0f; d <= ForestRules.TreeFar; d += 2f)
+            {
+                float shown = ForestRules.Shown(d, ForestRules.TreeFar, ForestRules.TreeFade);
+                Assert.LessOrEqual(shown, last);
+                Assert.Less(last - shown, .1f, "nothing pops");
+                last = shown;
+            }
+            // Trees stand in full to 350 m at least.
+            Assert.AreEqual(1f, ForestRules.Shown(350f, ForestRules.TreeFar, ForestRules.TreeFade));
+        }
+
+        [Test]
+        public void ASpotIsWhereItIsForEver()
+        {
+            for (int g = -30; g < 30; g++)
+            {
+                long id = ForestRules.SpotId(41, g, 3 * g);
+                ForestRules.SpotAt(77, id, g, 3 * g, 2.4f, out float x, out float z);
+                ForestRules.SpotAt(77, id, g, 3 * g, 2.4f, out float again, out float _);
+                Assert.AreEqual(x, again);
+                Assert.That(x, Is.InRange(g * 2.4f, (g + 1) * 2.4f));
+                Assert.That(z, Is.InRange(3 * g * 2.4f, (3 * g + 1) * 2.4f));
+            }
+            Assert.AreEqual("GrassShort", ForestRules.Grass(.9f, .8f, 12));
+            StringAssert.StartsWith("GrassTall", ForestRules.Grass(.9f, 0f, 12));
+        }
+    }
+}
