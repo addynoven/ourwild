@@ -22,8 +22,8 @@ def spot(kind, x, y, z, yaw=0):
 def chapel_walls():
     """x -4..4, z -6..6. The tall window stands at -z, the door at +z."""
     back = Wall((-4.3, -6.0), (4.3, -6.0), 0.65,
-                [(0, 4.2), (0.9, 6.4), (2.2, 7.4), (4.3, 10.4), (5.4, 9.2), (6.0, 7.2), (6.6, 7.7), (7.7, 4.6), (8.6, 3.6)],
-                [(4.3, 1.25, 1.5, 5.6, 8.2)])
+                [(0, 4.2), (0.9, 6.4), (2.2, 8.0), (4.3, 11.2), (5.4, 10.0), (6.0, 7.9), (6.6, 8.3), (7.7, 4.6), (8.6, 3.6)],
+                [(4.3, 1.45, 1.4, 6.0, 8.8)])
     front = Wall((-4.3, 6.0), (4.3, 6.0), 0.6,
                  [(0, 4.6), (1.4, 5.2), (2.6, 4.2), (4.3, 4.6), (5.6, 3.9), (6.2, 2.2), (8.6, 1.1)],
                  [(4.3, 0.95, 0.0, 2.3, 3.5)])
@@ -59,15 +59,15 @@ def build_chapel(lod):
                     pts = [w.at(a, lo), w.at(b, lo), w.at(b, max(lo, tb)), w.at(a, max(lo, ta))]
                     for side in (1, -1):
                         m.face(pts, STONE, inside=add(w.at(mid, 3, 0), (-w.n[0] * side, 0, -w.n[1] * side)))
-        tree(m, (1.5, 0, -1.6), 12.0, 3, crown=1.15)
+        tree(m, (-1.9, 0, -0.9), 10.5, 3, lean=(-1.0, 0.4), crown=0.95)
         return m
     for w in walls:
-        w.build(m, lod)
+        w.build(m, lod, 0.2)
         for h in w.holes:
             w.arch_ring(m, h, lod)
     # window tracery: one mullion that still holds, with its two little arches
     if lod < 2:
-        for a, b in (((0, 1.5), (0, 5.4)), ((0, 5.4), (-0.72, 6.5)), ((0, 5.4), (0.72, 6.5)), ((-0.72, 6.5), (0, 7.6)), ((0.72, 6.5), (0.45, 6.95))):
+        for a, b in (((0, 1.4), (0, 5.8)), ((0, 5.8), (-0.83, 7.0)), ((0, 5.8), (0.83, 7.0)), ((-0.83, 7.0), (0, 8.2)), ((0.83, 7.0), (0.52, 7.5))):
             m.beam((a[0], a[1], -6.0), (b[0], b[1], -6.0), 0.17, 0.2, shade(STONE_W))
     # stepped buttresses
     for x, z, dx, dz in ((-4.3, -6, -1, 0), (4.3, -6, 1, 0), (-4, -2.2, -1, 0), (-4, 2.2, -1, 0), (-4.3, 6, -1, 0), (-2.3, -6.2, 0, -1), (2.3, -6.2, 0, -1)):
@@ -84,7 +84,7 @@ def build_chapel(lod):
         while z < 5.4:
             x = -3.6
             while x < 3.4:
-                if rng.random() < 0.55 and not (0.4 < x + step / 2 < 2.6 and -2.7 < z + step / 2 < -0.5):
+                if rng.random() < 0.55 and not (-2.9 < x + step / 2 < -0.9 and -1.9 < z + step / 2 < 0.1):
                     m.box(x + 0.05, x + step * ru(0.75, 0.97), -0.05, ru(0.03, 0.07), z + 0.05, z + step * ru(0.75, 0.97), shade(STONE_D, 0.25), 0.07, skip=((1, 0),))
                 x += step
             z += step
@@ -96,14 +96,14 @@ def build_chapel(lod):
         m.box(x - 0.08, x + 0.08, 0, 0.36, 0.65, 0.95, shade(TIMBER))
     m.beam((0.7, 0.2, 2.6), (3.3, 0.45, 2.0), 0.14, 0.4, shade(GREY_WOOD))
     m.beam((3.6, 2.3, 0.4), (0.6, 0.15, 3.9), 0.24, 0.24, shade(TIMBER))
-    for c, s, n in (((3.6, 0, -0.5), 1.0, 18), ((4.9, 0, 0.5), 0.9, 14), ((2.8, 0, 6.6), 0.8, 10), ((-3.2, 0, -5.0), 0.6, 8)):
+    for c, s, n in (((3.6, 0, -0.5), 1.0, 14), ((4.9, 0, 0.5), 0.9, 11), ((2.8, 0, 6.6), 0.8, 8), ((-3.2, 0, -5.0), 0.6, 6)):
         rubble(m, c, s, n, lod, 0.3)
-    tree(m, (1.5, 0, -1.6), 12.0, lod, crown=1.15)
+    tree(m, (-1.9, 0, -0.9), 10.5, lod, lean=(-1.0, 0.4), crown=0.95)
     for wall, u, h, side in ((back, 1.3, 6.8, 1), (back, 2.6, 4.0, -1), (back, 7.4, 4.4, 1), (back, 6.4, 6.5, -1), (left, 4.4, 4.0, -1),
                              (left, 9.8, 4.2, -1), (left, 8.4, 2.6, 1), (front, 1.4, 4.6, 1), (front, 6.8, 2.0, -1), (right, 1.0, 3.4, 1)):
         wall.ivy(m, u, h, side, lod, 0.7)
     overgrow(m, [(-3.3, 0, -5.3, 0.9), (3.2, 0, -5.2, 0.8), (-3.4, 0, 5.3, 0.7), (-3.4, 0, -1.0, 0.6), (3.3, 0, 4.9, 0.9), (-4.8, 0, 3.0, 0.8),
-                 (4.8, 0, -4.0, 0.9), (2.3, 0, -1.2, 0.7), (-2.0, 0, 6.8, 0.7)], lod)
+                 (4.8, 0, -4.0, 0.9), (-1.2, 0, -1.5, 0.7), (-2.0, 0, 6.8, 0.7)], lod)
     return m
 
 
@@ -112,7 +112,7 @@ def plan_chapel():
     boxes = [b for w, n in zip(walls, ("back", "front", "left", "right")) for b in w.boxes(n)]
     return {"floors": [fl("flags", -3.7, 3.7, -5.7, 5.7, 0.05)],
             "walls": boxes,
-            "furniture": [bx("altar", -1.2, 1.2, 0, 1.18, -5.5, -4.4), bx("pew", -2.9, -1.0, 0, 0.46, 0.6, 1.0), bx("tree", 1.2, 1.9, 0, 4.0, -1.95, -1.3)],
+            "furniture": [bx("altar", -1.2, 1.2, 0, 1.18, -5.5, -4.4), bx("pew", -2.9, -1.0, 0, 0.46, 0.6, 1.0), bx("tree", -2.35, -1.5, 0, 4.0, -1.3, -0.5)],
             "lamps": [], "sit": [{"name": "pew", "x": -1.95, "y": 0.46, "z": 0.8, "yaw": 180}],
             "spots": [spot("sit", -1.95, 0.05, 1.45, 180), spot("find", 0.0, 0.05, -4.0, 180), spot("find", 2.4, 0.05, -4.6, 135), spot("light", -1.9, 0.05, -5.0, 180)]}
 
@@ -184,7 +184,9 @@ def build_house(lod):
     # the door, hanging by one hinge
     for i in range(4):
         x = -0.45 + i * 0.22
-        m.beam((x + 0.1, 0.05, 3.0 + i * 0.05), (x + 0.38, 1.85 - i * 0.04, 2.9), 0.21, 0.05, shade(GREY_WOOD, 0.25))
+        m.beam((x + 0.1, 0.05, 3.0 + i * 0.05), (x + 0.38, 1.85 - i * 0.04, 2.9), 0.05, 0.23, shade(GREY_WOOD, 0.25))
+    for y in (0.45, 1.4):
+        m.beam((-0.42, y, 3.07), (0.62, y + 0.18, 3.02), 0.05, 0.14, shade(TIMBER))
     # floor boards round the stair hole, and the cellar below
     planks(m, -3.25, 3.25, 0.05, -1.1, 2.38, "x", lod=min(lod, 1))
     planks(m, -3.25, -0.4, 0.05, -2.38, -1.1, "x", lod=min(lod, 1))
@@ -195,6 +197,8 @@ def build_house(lod):
             x1 = 1.85 - i * 0.25
             y1 = -(i + 1) * rise
             m.box(x1 - 0.27, x1, y1 - rise - 0.02, y1, -2.35, -1.12, stone_col(), 0.012)
+        m.box(1.85, 1.95, -0.32, -0.01, -2.35, -1.08, EARTH)
+        m.box(-0.25, 1.95, -0.22, -0.12, -1.0, 0.5, EARTH)
         for w in (Wall((-3.3, -2.5), (2.0, -2.5), 0.3, -0.02, y0=CELLAR_Y), Wall((-3.3, 0.45), (-0.3, 0.45), 0.3, -0.06, y0=CELLAR_Y),
                   Wall((-3.45, -2.4), (-3.45, 0.35), 0.3, -0.02, y0=CELLAR_Y), Wall((-0.25, -1.0), (-0.25, 0.4), 0.2, -0.06, y0=CELLAR_Y),
                   Wall((-0.3, -1.0), (1.9, -1.0), 0.16, -0.06, y0=CELLAR_Y)):
@@ -414,6 +418,9 @@ def build_tower(lod):
         for i in range(8):
             for side in (-1, 1):
                 m.face([(x - 0.06, TOP + 4.1, z), rim[i], rim[(i + 1) % 8]], shade(CANVAS), inside=(x + side, TOP + 4.1, z))
+    for x, z in ((2.85, 2.85), (-2.85, 2.85)):
+        m.beam((x, TOP + 2.4, z), (x, TOP + 2.05, z), 0.03, 0.03, IRON)
+        m.box(x - 0.16, x + 0.16, TOP + 1.65, TOP + 2.05, z - 0.16, z + 0.16, GLOW, 0.03, mat="Glow")
     # inside: desk, radio, chair, hanging lamp
     if lod < 2:
         m.box(-2.4, -1.65, TOP + 0.72, TOP + 0.8, -1.4, 0.4, shade(WOOD), 0.01)
@@ -733,7 +740,7 @@ def build_well(lod):
                     continue
                 x = -1.3 + (i + 0.5) * 2.6 / cols
                 t0, t1 = r / rows, (r + 1.15) / rows
-                a = (x, 2.98 - 0.8 * t0 + 0.02 - x * 0.033, side * 1.05 * t0)
+                a = (x + ru(-.05, .05), 2.98 - 0.8 * t0 + 0.02 - x * 0.033 + ru(-.03, .04), side * 1.05 * t0)
                 b = (x + ru(-.03, .03), 2.98 - 0.8 * t1 + 0.07 - x * 0.033 + ru(-.03, .03), side * 1.05 * t1)
                 m.beam(a, b, 2.6 / cols - 0.015, 0.045, shade((0.085, 0.040, 0.030), 0.35))
     for i in range(30 if lod == 0 else 8 if lod == 1 else 0):
@@ -868,7 +875,7 @@ def plan_bridge():
 
 def build_circle(lod):
     m = Model()
-    heights = [3.4, 2.5, 2.9, 2.1, 3.1, 2.3, 2.7]
+    heights = [4.3, 3.0, 3.6, 2.5, 3.9, 2.8, 3.3]
     for i, h in enumerate(heights):
         a = i * 6.283 / 7 + 0.25 + ru(-.08, .08)
         r = 4.4 + ru(-.25, .25)
@@ -876,7 +883,7 @@ def build_circle(lod):
         t = (-math.sin(a), 0, math.cos(a))
         out = (math.cos(a), 0, math.sin(a))
         lean_o, lean_t = ru(-.28, .22), ru(-.22, .22)
-        w, d = ru(0.5, 0.72), ru(0.24, 0.36)
+        w, d = ru(0.68, 0.95), ru(0.3, 0.45)
         levels = [(0.0, 1.0, 1.0), (0.3, 1.12, 1.05), (0.62, 0.86, 0.95), (0.86, 0.92, 0.8), (1.0, 0.42, 0.5)]
         if lod == 2:
             levels = levels[::2]

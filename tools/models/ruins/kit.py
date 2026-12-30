@@ -93,7 +93,7 @@ class Wall:
         m.hexa(c, col, skip=skip)
 
     def build(self, m, lod=0, moss=0.55):
-        ch, cl = ((0.34, 0.66), (0.66, 1.35), (1.15, 2.7))[lod]
+        ch, cl = ((0.34, 0.66), (0.66, 1.35), (0.85, 1.75))[lod]
         y = self.y0
         highest = max(h for _, h in self.profile)
         while y < highest - 0.08:
@@ -116,7 +116,9 @@ class Wall:
                     top = self.top(u + w / 2)
                     if mid < top:
                         rough = ru(-0.05, 0.1) if y + h >= top else 0.0
-                        self.stone(m, u - 0.008, e + 0.008, y - 0.008, y + h + rough, stone_col(), jit=0.028 + lod * 0.02)
+                        over = any(y > hole[2] and u < hole[0] + hole[1] + 0.3 and e > hole[0] - hole[1] - 0.3 for hole in self.holes)
+                        self.stone(m, u - 0.008, e + 0.008, y - 0.008, y + h + rough, stone_col(), jit=0.028 + lod * 0.02,
+                                   skip=() if over else ((1, 0),))
                         if lod == 0 and moss and y + h * 1.4 >= top and rng.random() < moss:
                             self.moss(m, u, e, y + h + rough)
                     u = e
@@ -138,12 +140,12 @@ class Wall:
 
     def arch_ring(self, m, hole, lod=0, depth=None):
         """The dressed stones round an opening: jambs, a pointed ring and a sill."""
-        if lod > 1:
+        if lod > 1 and hole[1] < 0.8:
             return
         uc, hw, sill, spring, apex = hole
         depth = depth or self.t / 2 + 0.08
         outline = [(-hw, sill), (-hw, sill + (spring - sill) * 0.5), (-hw, spring)]
-        steps = 5 if lod == 0 else 3
+        steps = (5, 3, 2)[lod]
         for i in range(1, steps):
             y = spring + (apex - spring) * i / steps
             outline.append((-self.half(hole, y), y))
@@ -155,7 +157,7 @@ class Wall:
             if ln < 0.02:
                 continue
             ox, oy = -dy / ln * 0.24, dx / ln * 0.24
-            if max(y0, y1) > self.top(uc + (x0 + x1) / 2) + 0.35:
+            if max(y0, y1) > self.top(uc + (x0 + x1) / 2) + 0.35 or (lod > 1 and max(y0, y1) <= spring):
                 continue
             col = shade(STONE_W, 0.2)
             c = {}
@@ -285,7 +287,7 @@ def tree(m, base, height, lod=0, lean=(0.5, 0.3), crown=1.0):
         if lod < 2:
             m.limb([a, elbow, tip], [rad[frm] * 0.6, rad[frm] * 0.4, 0.02], shade(BARK), 4)
         tips += [tip, lerp(elbow, tip, 0.45)]
-    count, size = ((26, 0.105), (9, 0.17), (3, 0.27), (1, 0.34))[lod]
+    count, size = ((18, 0.125), (8, 0.18), (3, 0.27), (1, 0.34))[lod]
     for t in tips:
         r = height * 0.11 * crown
         for _ in range(count if lod < 3 else 1):

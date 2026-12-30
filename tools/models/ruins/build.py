@@ -156,7 +156,7 @@ def export(name):
     size = os.path.getsize(path) / 1024
     pts = [back[0].matrix_world @ v.co for v in back[0].data.vertices]
     dim = [round(max(p[i] for p in pts) - min(p[i] for p in pts), 1) for i in range(3)]
-    print("MODEL %-12s tris %s  %4.0f kB  wind %.2f  size x/z/y %s%s" % (name, tris, size, wind, dim, "  TOO BIG" if size > 500 else ""))
+    print("MODEL %-12s tris %s  %4.0f kB  wind %.2f  size x/z/y %s%s" % (name, tris, size, wind, dim, "  TOO BIG" if os.path.getsize(path) >= 500000 else ""))
 
 
 # ---------------------------------------------------------------- previews
@@ -300,6 +300,7 @@ def scene(name, lod, yaw, dist, dusk=True):
         sun((math.sin(yaw + 0.9), -0.75, math.cos(yaw + 0.9)), 1.4, (0.35, 0.52, 1.0))
     else:
         sky((0.45, 0.55, 0.70), (0.70, 0.74, 0.80))
+        poly([(-90, -0.01, -90), (90, -0.01, -90), (90, -0.01, 90), (-90, -0.01, 90)], flat("pale", (0.45, 0.50, 0.60)))
         blk, bleaf = flat("black", (0.004, 0.006, 0.012)), black_leaf()
         for i, m in enumerate(ob.data.materials):
             if m.name == "Leaf":
@@ -320,11 +321,11 @@ def sheets(names, tag):
         cells = [shot(view(yaw, el, dist, look), look, 40, tmp)]
         scene(name, 0, yaw, dist * 0.6)
         if name == "RuinHouse":
-            eye, at = (2.9, 4.6, 2.6), (-1.0, -1.2, -1.2)
+            eye, at = (2.7, 3.4, -0.3), (-0.2, -0.9, -1.9)
         elif name == "RadioTower":
             eye, at = (5.5, 34.5, 6.5), (-0.6, 32.0, -0.4)
         elif name == "RuinChapel":
-            eye, at = (1.2, 1.65, 7.5), (0.0, 3.6, -4.0)
+            eye, at = (0.6, 1.7, 4.6), (-0.3, 3.8, -6.0)
         else:
             eye, at = view(yaw + 2.3, max(el, 0.25), dist * 0.72, look), look
         cells.append(shot(eye, at, 28, tmp))
@@ -343,11 +344,14 @@ def sheets(names, tag):
     bpy.data.images.remove(img)
 
 
+PREVIEW = list(BUILD)  # cut this down for a quick round
+
+
 def setup():
     sc = bpy.context.scene
     engines = [e.identifier for e in type(sc.render).bl_rna.properties["engine"].enum_items]
     sc.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
-    sc.eevee.taa_render_samples = 16
+    sc.eevee.taa_render_samples = 8
     sc.render.resolution_x, sc.render.resolution_y = W, H
     sc.render.image_settings.file_format = "PNG"
     sc.view_settings.view_transform = "Standard"
@@ -359,6 +363,6 @@ assert not lost, lost
 for name in BUILD:
     export(name)
 setup()
-names = list(BUILD)
+names = PREVIEW
 for i in range(0, len(names), 3):
     sheets(names[i:i + 3], "sheet%d" % (i // 3 + 1))
