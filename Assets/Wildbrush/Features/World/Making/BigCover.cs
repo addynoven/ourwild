@@ -1,0 +1,322 @@
+using System;
+using System.Collections.Generic;
+using static Wildbrush.World.Field;
+
+namespace Wildbrush.World
+{
+    public static partial class BigMaker
+    {
+        /// <summary>Tall dark trees close together, ferns under them, hardly any grass.</summary>
+        public static readonly BrushRecipe OldWood = new BrushRecipe
+        {
+            Id = "old-wood", Name = "Old wood", Maker = "Wildbrush", Icon = "tree", Ground = GroundLook.Woods,
+            Voice = NoteVoice.Chime, Step = 9, Volume = .17f, Woods = true,
+            Attracts = Draws.Squirrel | Draws.Owl | Draws.Firefly,
+            Grows = new[]
+            {
+                new Growth(GrowKind.Pine, .98f) { SizeMin = 15f, SizeMax = 24f }, new Growth(GrowKind.Bush, .06f),
+                new Growth(GrowKind.Fern, .5f), new Growth(GrowKind.Grass, -.5f)
+            }
+        };
+
+        /// <summary>Light birches as they stand near water, with grass and a few flowers between them.</summary>
+        public static readonly BrushRecipe BirchWood = new BrushRecipe
+        {
+            Id = "birch-wood", Name = "Birch wood", Maker = "Wildbrush", Icon = "tree", Ground = GroundLook.Meadow, Cover = .45f,
+            Voice = NoteVoice.Chime, Step = 13, Volume = .15f, Woods = true,
+            Attracts = Draws.Deer | Draws.Songbird | Draws.Squirrel,
+            Grows = new[]
+            {
+                new Growth(GrowKind.Pine, .72f)
+                {
+                    Looks = new[] { Planting.PineLooks, Planting.PineLooks + 1 }, SizeMin = 8f, SizeMax = 15f
+                },
+                new Growth(GrowKind.Bush, .1f) { Gold = .3f }, new Growth(GrowKind.Fern, .16f),
+                new Growth(GrowKind.Flower, .05f) { Clump = .3f }
+            }
+        };
+
+        private sealed partial class Plan
+        {
+            /// <summary>Strengths of the brushes, 0 to 255, and of bare rock, 0 to 63.</summary>
+            private readonly int[] woods = new int[Cells], old = new int[Cells], birch = new int[Cells], flowers = new int[Cells],
+                stones = new int[Cells], rock = new int[Cells];
+
+            /// <summary>How much a spot wants to be wood: in wide shapes, and ever more towards the mountains.</summary>
+            private int Woodiness(int x, int z) =>
+                (Drift(x, z, 150, salt + 102) * 5 + Drift(x, z, 52, salt + 106)) / 6 + (Smooth(330, 560, Far(x, z, Mid, Mid)) * 800 >> 10);
+
+            public IEnumerable<int> Cover()
+            {
+                Ways();
+                for (int z = 1, i; z < C - 1; z++)
+                {
+                    for (int x = 1; x < C - 1; x++)
+                    {
+                        i = z * C + x;
+                        Grow(i, Middle(x), Middle(z));
+                    }
+                    if (z % 4 == 3) yield return z;
+                }
+                foreach (MapPlace p in spots) Around(p);
+                yield return 0;
+                View();
+            }
+
+            private void Grow(int i, int x, int z)
+            {
+                int dry = shore[i];
+                if (dry < 20) return;
+                int slope = Slope(i), high = h[i], far = Far(x, z, Mid, Mid);
+                int patch = Drift(x, z, 38, salt + 108);
+
+                int bare = Math.Max(Smooth(165, 250, slope), Smooth(64 * M, 84 * M, high + (patch - 2048) * M / 160));
+                rock[i] = patch > 1100 ? 58 * bare >> 10 : 26 * bare >> 10;
+                int scatter = Smooth(3050, 3400, Fractal(x, z, 46, salt + 101)) * 170 >> 10;
+                stones[i] = Math.Max(scatter * Smooth(20, 60, dry) >> 10, Smooth(120, 200, slope) * 190 >> 10);
+
+                // Meadows lie along the lakes, clearings anywhere in the woods.
+                int meadow = Smooth(440, 240, lake[i] + (Drift(x, z, 60, salt + 109) - 2048) / 12) * Smooth(1900, 2350, Drift(x, z, 118, salt + 104)) >> 10;
+                int glade = Smooth(860, 640, (Drift(x, z, 92, salt + 103) * 5 + Drift(x, z, 30, salt + 107)) / 6);
+                int bloom = Math.Max(meadow, glade * 7 / 10) * Smooth(110, 60, slope) >> 10;
+                flowers[i] = bloom * 205 >> 10;
+
+                int tree = Smooth(1180, 1700, Woodiness(x, z));
+                tree = tree * (1024 - Math.Max(meadow, glade)) >> 10;
+                tree = tree * Smooth(35, 90, dry) >> 10;
+                tree = tree * Smooth(235, 150, slope) >> 10;
+                tree = tree * Smooth(72 * M, 48 * M, high + (patch - 2048) * M / 160) >> 10;
+                if (tree < 40) return;
+                int light = Smooth(760, 260, dry + (Drift(x, z, 70, salt + 110) - 2048) / 5);
+                int aged = Smooth(300, 480, far + (Drift(x, z, 140, salt + 111) - 2048) / 14);
+                int birches = tree * light >> 10, dark = (tree - birches) * aged >> 10;
+                birch[i] = birches * 235 >> 10;
+                old[i] = dark * 250 >> 10;
+                woods[i] = (tree - birches - dark) * 225 >> 10;
+            }
+
+            /// <summary>What a place needs round it: open ground, or the very thing it is named for.</summary>
+            private void Around(MapPlace p)
+            {
+                if (p.Type == PlaceType.Lake) return;
+                int px = (int)p.X + Mid, pz = (int)p.Z + Mid, r = (int)p.Radius, reach = r + 26;
+                bool berries = p.Type == PlaceType.BerryPatch, mushrooms = p.Type == PlaceType.MushroomWood;
+                for (int z = Clamp((pz - reach) / Side); z <= Clamp((pz + reach) / Side); z++)
+                for (int x = Clamp((px - reach) / Side); x <= Clamp((px + reach) / Side); x++)
+                {
+                    int i = z * C + x, mx = Middle(x), mz = Middle(z);
+                    // Ragged, so that no clearing is a circle.
+                    int d = Far(mx, mz, px, pz) - (Noise(mx, mz, 13, salt + 112) >> 9);
+                    if (mushrooms)
+                    {
+                        int full = Smooth(r + 10, r, d);
+                        if (shore[i] < 60) continue;
+                        int dark = 215 * full >> 10;
+                        if (old[i] + woods[i] + birch[i] < dark) old[i] = dark - woods[i] - birch[i];
+                        flowers[i] = Mix(flowers[i], 0, full);
+                        continue;
+                    }
+                    int keep = Smooth(r + 1, r + 9, d);
+                    if (berries) keep = 300 + keep * 724 / 1024;
+                    woods[i] = woods[i] * keep >> 10;
+                    old[i] = old[i] * keep >> 10;
+                    birch[i] = birch[i] * keep >> 10;
+                    if (p.Type == PlaceType.Quarry && p.Look == 1)
+                    {
+                        int broken = Smooth(r + 9, r - 2, d);
+                        rock[i] = Math.Max(rock[i], broken * 50 >> 10);
+                        stones[i] = Math.Max(stones[i], Smooth(r + 14, r, d) * 200 >> 10);
+                    }
+                    else if (p.Type != PlaceType.Cave && p.Type != PlaceType.BearDen) stones[i] = stones[i] * keep >> 10;
+                    else stones[i] = Math.Max(stones[i], (Smooth(r + 16, r + 4, d) * Smooth(r - 3, r + 3, d) >> 10) * 150 >> 10);
+                    if (p.Type == PlaceType.Clearing || berries) flowers[i] = Math.Max(flowers[i], Smooth(r + 5, r - 5, d) * (berries ? 90 : 190) >> 10);
+                    else if (p.Type == PlaceType.Cabin) flowers[i] = Mix(flowers[i], 0, Smooth(17, 10, d));
+                }
+            }
+
+            /// <summary>No tree stands between the start and the cabin.</summary>
+            private void View()
+            {
+                int dx = homeX - startX, dz = homeZ - startZ, whole = Math.Max(1, dx * dx + dz * dz);
+                for (int z = Clamp((Math.Min(startZ, homeZ) - 30) / Side); z <= Clamp((Math.Max(startZ, homeZ) + 30) / Side); z++)
+                for (int x = Clamp((Math.Min(startX, homeX) - 30) / Side); x <= Clamp((Math.Max(startX, homeX) + 30) / Side); x++)
+                {
+                    int px = Middle(x) - startX, pz = Middle(z) - startZ;
+                    int t = Math.Max(0, Math.Min(1024, (int)((long)(px * dx + pz * dz) * 1024 / whole)));
+                    int keep = Smooth(9, 17, Far(px, pz, dx * t / 1024, dz * t / 1024)), i = z * C + x;
+                    woods[i] = woods[i] * keep >> 10;
+                    old[i] = old[i] * keep >> 10;
+                    birch[i] = birch[i] * keep >> 10;
+                }
+            }
+
+            /// <summary>Lays the plan out a metre at a time, smooth in every direction, and hands over the places.</summary>
+            public IEnumerable<int> Lay(WorldData world)
+            {
+                int size = world.Size;
+                byte[] wet = world.Maps[(int)Layer.Water], ground = world.Maps[(int)Layer.Ground];
+                PaintLayer Brush(BrushRecipe recipe)
+                {
+                    PaintLayer layer = world.Find(recipe.Id);
+                    if (layer == null) world.Painted.Add(layer = new PaintLayer(recipe, size));
+                    return layer;
+                }
+                PaintLayer[] brushes = { Brush(BrushRecipe.Forest), Brush(OldWood), Brush(BirchWood), Brush(BrushRecipe.Meadow), Brush(BrushRecipe.Rocks) };
+                int[][] plans = { h, lake, rock, woods, old, birch, flowers, stones };
+                var row = new int[plans.Length][];
+                for (int f = 0; f < plans.Length; f++) row[f] = new int[C];
+                // Far from any lake its distance is of no use, and small numbers stay exact.
+                for (int i = 0; i < Cells; i++) lake[i] = Math.Min(lake[i], 4000);
+                yield return 0;
+
+                var weights = new int[8, 4];
+                for (int a = 1; a < 8; a += 2)
+                {
+                    weights[a, 0] = (8 - a) * (8 - a) * (8 - a);
+                    weights[a, 1] = 3 * a * a * a - 48 * a * a + 2048;
+                    weights[a, 2] = -3 * a * a * a + 24 * a * a + 192 * a + 512;
+                    weights[a, 3] = a * a * a;
+                }
+                const int whole = 3072, fine = 8;
+                var land = new int[size];
+                for (int z = 0; z < size; z++)
+                {
+                    int k = 2 * z - 3 + 8, i0 = k / 8 - 1, a = k % 8;
+                    int z0 = Clamp(i0 - 1) * C, z1 = Clamp(i0) * C, z2 = Clamp(i0 + 1) * C, z3 = Clamp(i0 + 2) * C;
+                    int w0 = weights[a, 0], w1 = weights[a, 1], w2 = weights[a, 2], w3 = weights[a, 3];
+                    for (int f = 0; f < plans.Length; f++)
+                    {
+                        int[] from = plans[f], to = row[f];
+                        for (int x = 0; x < C; x++)
+                            to[x] = (from[z0 + x] * w0 + from[z1 + x] * w1 + from[z2 + x] * w2 + from[z3 + x] * w3) / (whole / fine);
+                    }
+                    for (int x = 0; x < size; x++)
+                    {
+                        k = 2 * x - 3 + 8;
+                        i0 = k / 8 - 1;
+                        a = k % 8;
+                        int x0 = Clamp(i0 - 1), x1 = Clamp(i0), x2 = Clamp(i0 + 1), x3 = Clamp(i0 + 2);
+                        w0 = weights[a, 0];
+                        w1 = weights[a, 1];
+                        w2 = weights[a, 2];
+                        w3 = weights[a, 3];
+                        int Value(int f)
+                        {
+                            int[] r = row[f];
+                            return (r[x0] * w0 + r[x1] * w1 + r[x2] * w2 + r[x3] * w3) / (whole * fine);
+                        }
+                        int c = z * size + x;
+                        land[x] = Value(0);
+                        int e = Value(1);
+                        if (e < 25) wet[c] = (byte)Math.Min(255, (25 - e) * 255 / 35);
+                        int bare = Value(2);
+                        if (bare >= 14) ground[c] = GroundPaint.Pack(GroundKind.Rock, bare);
+                        if (e < 15) continue;
+                        for (int f = 0; f < brushes.Length; f++)
+                        {
+                            int strength = Value(f + 3);
+                            // A trace grows nothing and only swells the file.
+                            if (strength >= 10) brushes[f].Set(x, z, (byte)Math.Min(255, strength));
+                        }
+                    }
+                    Level(world, z, land);
+                    for (int x = 0; x < size; x++) world.Land[z * size + x] = (short)Shaping.Mark(land[x] + 8 >> 4);
+                    if (z % 5 == 4) yield return z;
+                }
+
+                foreach ((List<(int x, int z)> path, bool spring) in streams)
+                {
+                    for (int s = 0; s < path.Count; s++)
+                    {
+                        // A spring is a trickle first.
+                        int wide = 21 + Noise(s, 7, 40, salt + 55) * 12 / 4096;
+                        Wet(wet, size, path[s].x, path[s].z, spring ? wide * (300 + Smooth(0, 90, s) * 724 / 1024) / 1024 : wide);
+                        if (s % 200 == 199) yield return s;
+                    }
+                }
+                foreach (List<(int x, int z)> path in trails)
+                {
+                    for (int s = 1; s < path.Count; s++)
+                    {
+                        Tread(world, brushes, path[s - 1], path[s]);
+                        if (s % 60 == 59) yield return s;
+                    }
+                }
+                Clay(world);
+                world.Spots.AddRange(spots);
+                world.Coast.Dirty();
+                world.CliffChanged();
+            }
+
+            /// <summary>Makes the land of one row level where places stand.</summary>
+            private void Level(WorldData world, int z, int[] land)
+            {
+                foreach (Pad pad in pads)
+                {
+                    if (Math.Abs(z - pad.Z) > pad.Soft) continue;
+                    for (int x = Math.Max(0, pad.X - pad.Soft); x <= Math.Min(land.Length - 1, pad.X + pad.Soft); x++)
+                    {
+                        // From the middle of the cell, in tenths of a metre.
+                        int share = Smooth(pad.Soft * 10, pad.Flat * 10, Far(x * 10 + 5, z * 10 + 5, pad.X * 10, pad.Z * 10));
+                        if (share == 0) continue;
+                        int meadow = (int)Math.Round(world.Base(x + .5f - world.Half, z + .5f - world.Half) * M);
+                        land[x] = Mix(land[x], pad.Level - meadow, share);
+                    }
+                }
+            }
+
+            private static void Wet(byte[] wet, int size, int px, int pz, int wide)
+            {
+                const int reach = 6;
+                for (int z = Math.Max(1, pz / 10 - reach); z <= Math.Min(size - 2, pz / 10 + reach); z++)
+                for (int x = Math.Max(1, px / 10 - reach); x <= Math.Min(size - 2, px / 10 + reach); x++)
+                {
+                    int value = (wide + 15 - Far(px, pz, x * 10 + 5, z * 10 + 5)) * 255 / 25, c = z * size + x;
+                    if (value > wet[c]) wet[c] = (byte)Math.Min(255, value);
+                }
+            }
+
+            /// <summary>One step of a footpath: worn ground, and no tree in the way.</summary>
+            private void Tread(WorldData world, PaintLayer[] brushes, (int x, int z) from, (int x, int z) to)
+            {
+                const int reach = 5;
+                byte[] wet = world.Maps[(int)Layer.Water], ground = world.Maps[(int)Layer.Ground];
+                long dx = to.x - from.x, dz = to.z - from.z, whole = Math.Max(1, dx * dx + dz * dz);
+                for (int z = Math.Max(0, Math.Min(from.z, to.z) / 10 - reach); z <= Math.Min(world.Size - 1, Math.Max(from.z, to.z) / 10 + reach); z++)
+                for (int x = Math.Max(0, Math.Min(from.x, to.x) / 10 - reach); x <= Math.Min(world.Size - 1, Math.Max(from.x, to.x) / 10 + reach); x++)
+                {
+                    int px = x * 10 + 5, pz = z * 10 + 5, c = z * world.Size + x;
+                    long t = Math.Max(0, Math.Min(1024, ((px - from.x) * dx + (pz - from.z) * dz) * 1024 / whole));
+                    int d = Far(px, pz, from.x + (int)(dx * t >> 10), from.z + (int)(dz * t >> 10));
+                    if (wet[c] > 0 || Far(x, z, homeX, homeZ) < 8) continue;
+                    int keep = Smooth(18, 36, d);
+                    if (keep < 1024)
+                        for (int f = 0; f < 3; f++)
+                        {
+                            byte was = brushes[f].At(x, z);
+                            if (was > 0) brushes[f].Set(x, z, (byte)Math.Min((int)was, 255 * keep >> 10));
+                        }
+                    // Here and there the grass has closed over it again.
+                    int worn = Smooth(12, 3, d) * (Smooth(900, 1700, Noise(x, z, 19, salt + 113)) * 40 >> 10) >> 10;
+                    if (worn >= 12 && ground[c] == 0) ground[c] = GroundPaint.Pack(GroundKind.Sand, worn);
+                }
+            }
+
+            /// <summary>The clay pit's floor is bare.</summary>
+            private void Clay(WorldData world)
+            {
+                foreach (MapPlace p in spots)
+                {
+                    if (p.Type != PlaceType.Quarry || p.Look != 0) continue;
+                    int px = (int)p.X + Mid, pz = (int)p.Z + Mid, r = (int)p.Radius;
+                    for (int z = pz - r - 3; z <= pz + r + 3; z++)
+                    for (int x = px - r - 3; x <= px + r + 3; x++)
+                    {
+                        int d = Far(x, z, px, pz) + (Noise(x, z, 6, salt + 114) - 2048) / 700, share = Smooth(r, r - 5, d) * 46 >> 10;
+                        if (share >= 12) world.Maps[(int)Layer.Ground][world.Cell(x, z)] = GroundPaint.Pack(GroundKind.Sand, share);
+                    }
+                }
+            }
+        }
+    }
+}
