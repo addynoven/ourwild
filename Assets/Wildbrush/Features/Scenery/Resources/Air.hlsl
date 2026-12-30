@@ -104,7 +104,7 @@ float3 RoomLight(float4 room, float3 n)
 {
     float3 day = _RoomDay.rgb * (1. - .85 * _Night);
     float3 warm = _RoomWarm.rgb * (room.y * (.6 + .4 * _Night));
-    return (day * (1. - .5 * room.y) + warm) * room.z * (.88 + .12 * n.y);
+    return (day * (1. - .7 * room.y) + warm) * room.z * (.88 + .12 * n.y);
 }
 
 // Integer hash: float hashes left one-pixel spikes. Same numbers as Core/Noise.cs.
@@ -326,8 +326,14 @@ float3 Firelight(float3 c, float3 w, float3 n)
 {
     float3 glow = SpotGlow(w, n);
     float3 keep = lerp(float3(1, 1, 1), 1. / max(_LandTint.rgb, .2), saturate(_LookFire.x));
-    // In a room the hour's light is not laid over it afterwards: nothing to make up for.
-    if (_RoomCount > .5) keep = lerp(keep, float3(1, 1, 1), RoomAt(w).x);
+    if (_RoomCount > .5)
+    {
+        // In a room the hour's light is not laid over it afterwards: nothing to make up for. And several
+        // lamps close together add up softly there, on top of the room's fill, so that no wall burns out.
+        float room = RoomAt(w).x;
+        keep = lerp(keep, float3(1, 1, 1), room);
+        glow = lerp(glow, glow / (1. + .5 * glow), room);
+    }
     return (c + .03 * saturate(_LookFire.x)) * glow * keep;
 }
 

@@ -445,7 +445,8 @@ namespace Wildbrush.App
 
         private void LateUpdate()
         {
-            float flicker = 1f + Mathf.Sin(Time.time * 11f) * .08f + Mathf.Sin(Time.time * 23f) * .05f;
+            // A fire flickers softly: slow, and never by much.
+            float flicker = 1f + Mathf.Sin(Time.time * 6.1f) * .045f + Mathf.Sin(Time.time * 13.7f) * .025f;
             Light(hour, flicker);
             view.transform.SetPositionAndRotation(eyeAt ?? walker.Eye, lookAt ?? Quaternion.Euler(walker.Pitch, walker.Yaw, 0));
             if (stage == null) body.Follow(walker, view.transform, Time.deltaTime);
