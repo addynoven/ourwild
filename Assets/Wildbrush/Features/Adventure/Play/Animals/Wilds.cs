@@ -219,13 +219,38 @@ namespace Wildbrush.Adventure.Play.Wild
                     if (band.Out || band.RestTill > 0f || Without.Contains(band.Species) || band.Count > Room - 3) continue;
                     float far = (band.Home - me).magnitude;
                     if (far >= nearest || !Unseen(band.Home.x, band.Home.y)) continue;
-                    if (Same(band.Species) >= (band.Species == Species.Deer ? 5 : 4)) continue;
+                    if (Taken(band, far)) continue;
                     nearest = far;
                     next = band;
                 }
                 if (next == null) return;
                 Wake(next);
             }
+        }
+
+        /// <summary>
+        /// Is there one of these near already: one herd of deer, two families of the others? A herd far off that
+        /// nobody sees makes way for a much nearer one.
+        /// </summary>
+        private bool Taken(Band wanted, float far)
+        {
+            int others = 0;
+            Band old = null;
+            foreach (Band band in Bands)
+            {
+                if (!band.Out || band.Species != wanted.Species) continue;
+                others++;
+                old = band;
+            }
+            if (others < (wanted.Species == Species.Deer ? 1 : 2)) return false;
+            if (wanted.Species != Species.Deer) return true;
+            foreach (Beast b in Beasts)
+                if (b.Band == old && (b.Far < far + 40f || !Unseen(b.At.x, b.At.z)))
+                    return true;
+            for (int i = Beasts.Count - 1; i >= 0; i--)
+                if (Beasts[i].Band == old)
+                    Drop(Beasts[i]);
+            return true; // it comes at the next look
         }
 
         private int Same(Species species)

@@ -36,6 +36,13 @@ namespace Wildbrush.Adventure.Play.Wild
         private readonly Queue<(string words, float seconds)> words = new Queue<(string, float)>();
         private float wordsIn;
         private string feed, feedWords;
+        private readonly Action leave, stroke;
+
+        private AnimalsPart()
+        {
+            leave = Leave;
+            stroke = Stroke;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Join() => Parts.Add("animals", 40, () => new AnimalsPart());
@@ -344,8 +351,10 @@ namespace Wildbrush.Adventure.Play.Wild
             return at;
         }
 
-        private void Leave(string item)
+        private void Leave()
         {
+            string item = feed;
+            if (item == null) return;
             Vector3 at = Before();
             void Put()
             {
@@ -371,13 +380,12 @@ namespace Wildbrush.Adventure.Play.Wild
             if (wilds.Touchable)
             {
                 Vector3 back = wilds.Fox.At + Vector3.up * .32f;
-                offer = new Offer { At = back, Words = "stroke the fox", Far = Play.Aim(back), Do = Stroke };
+                offer = new Offer { At = back, Words = "stroke the fox", Far = Play.Aim(back), Do = stroke };
                 if (offer.Far < float.PositiveInfinity) return true;
             }
             if (feed == null) return false;
-            string item = feed;
             // Behind everything else there is to do here.
-            offer = new Offer { At = Before(), Words = feedWords, Far = 40f, Do = () => Leave(item) };
+            offer = new Offer { At = Before(), Words = feedWords, Far = 40f, Do = leave };
             return true;
         }
 
