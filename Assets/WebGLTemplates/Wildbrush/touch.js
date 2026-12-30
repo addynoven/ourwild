@@ -73,7 +73,13 @@
     return { x: dx * k / reach, y: -dy * k / reach, run: far > .95 ? 1 : 0, knobX: dx * k, knobY: dy * k };
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { painter: painter, stick: stick };
+  // A short touch that stays put (Coach.IsTap in the game says the same).
+  function isTap(ms, far) { return ms < 300 && far < 10; }
+
+  // The left lower part of the screen, where a thumb becomes the stick.
+  function forStick(x, y, wide, high) { return x < wide * .45 && y > high * .35; }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { painter: painter, stick: stick, isTap: isTap, forStick: forStick };
   if (!root.document) return;
 
   // ---- the page ----
@@ -159,13 +165,20 @@
       if (word === 'pinch') say('pinch ' + (n[0] / r.width) + ' ' + (n[1] / r.height) + ' ' + n[2] + ' ' + n[3]);
       else say(word + ' ' + ((n[0] - r.left) / r.width) + ' ' + ((n[1] - r.top) / r.height));
     });
-    var looking = null, pointing = null;
+    var looking = null, pointing = null, taps = new Map();
     pad.addEventListener('pointerdown', function (e) {
       pad.setPointerCapture(e.pointerId);
+      var open = !menu.hidden;
       closeSheets();
+      if (open) show();
       if (state.mode === 'paint') brush.down(e.pointerId, e.clientX, e.clientY, e.timeStamp);
-      else if (state.mode === 'walk' && looking === null) looking = { id: e.pointerId, x: e.clientX, y: e.clientY };
-      else if (state.mode === 'page' && pointing === null) {
+      else if (state.mode === 'walk') {
+        if (open) return;
+        taps.set(e.pointerId, { x: e.clientX, y: e.clientY, at: e.timeStamp });
+        var r = pad.getBoundingClientRect();
+        if (thumb === null && forStick(e.clientX - r.left, e.clientY - r.top, r.width, r.height)) land_(e);
+        else if (looking === null) looking = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      } else if (state.mode === 'page' && pointing === null) {
         pointing = e.pointerId;
         say('down ' + share(e).join(' '));
       }
@@ -175,11 +188,17 @@
         say('look ' + (e.clientX - looking.x) + ' ' + (e.clientY - looking.y));
         looking.x = e.clientX;
         looking.y = e.clientY;
-      } else if (e.pointerId === pointing) say('drag ' + share(e).join(' '));
+      } else if (e.pointerId === thumb) push(e);
+      else if (e.pointerId === pointing) say('drag ' + share(e).join(' '));
       else brush.move(e.pointerId, e.clientX, e.clientY, e.timeStamp);
     });
     var lifted = function (e) {
       if (looking && e.pointerId === looking.id) looking = null;
+      if (e.pointerId === thumb) rest();
+      var from = taps.get(e.pointerId);
+      taps.delete(e.pointerId);
+      if (from && e.type !== 'pointercancel' && isTap(e.timeStamp - from.at, Math.hypot(e.clientX - from.x, e.clientY - from.y)))
+        say('tap ' + share(e).join(' '));
       if (e.pointerId === pointing) {
         pointing = null;
         say('up ' + share(e).join(' '));
@@ -204,6 +223,16 @@
     var base = make('div', 'stick'), knob = make('i');
     base.appendChild(knob);
     var thumb = null;
+    // The stick lies where the thumb came down, and is gone when it lifts.
+    function land_(e) {
+      thumb = e.pointerId;
+      var r = safe.getBoundingClientRect();
+      base.style.left = (e.clientX - r.left - 64) + 'px';
+      base.style.top = (e.clientY - r.top - 64) + 'px';
+      base.style.bottom = 'auto';
+      base.classList.add('held');
+      push(e);
+    }
     function push(e) {
       var r = base.getBoundingClientRect();
       var s = stick(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2, r.width / 2);
@@ -214,24 +243,16 @@
     function rest() {
       thumb = null;
       knob.style.transform = '';
-      base.classList.remove('running');
+      base.style.left = base.style.top = base.style.bottom = '';
+      base.classList.remove('running', 'held');
       say('move 0 0 0');
     }
-    base.addEventListener('pointerdown', function (e) {
-      if (thumb !== null) return;
-      thumb = e.pointerId;
-      base.setPointerCapture(e.pointerId);
-      push(e);
-    });
-    base.addEventListener('pointermove', function (e) { if (e.pointerId === thumb) push(e); });
-    base.addEventListener('pointerup', function (e) { if (e.pointerId === thumb) rest(); });
-    base.addEventListener('pointercancel', function (e) { if (e.pointerId === thumb) rest(); });
-
     var jump = button('round jump', 'up', null, function () { say('jump 1'); }, function () { say('jump 0'); }, 'jump');
     var sink = button('round sink', 'down', null, function () { say('sink 1'); }, function () { say('sink 0'); }, 'fly down');
     var land = tap('pill land', null, 'Land', function () { say('land'); });
     var use = tap('round use', null, '', function () { say('use'); }, 'use');
-    var walking = group('walking', [base, use, jump, sink, land]);
+    var moveWord = make('p', 'word move', 'Move'), lookWord = make('p', 'word look', 'Drag to look'), jumpWord = make('p', 'word jumping', 'Jump');
+    var walking = group('walking', [base, use, jump, sink, land, moveWord, lookWord, jumpWord]);
 
     // Painting.
     var undo = tap('round small undo', 'undo', null, function () { say('undo'); }, 'undo');
@@ -332,6 +353,7 @@
       entry(state.stopped ? 'Time: let it run' : 'Time: stop it', function () { say('stop'); });
       entry(state.muted ? 'Sound on' : 'Sound off', function () { say('sound'); });
       entry('Photo', function () { act.photo(); });
+      entry('Always show controls', function () { say('always'); }).classList.toggle('on', !!state.always);
       if (!state.visiting) entry('Share', function () { act.share(); });
       else entry('Make it mine', function () { act.mine(); });
       if (state.mode === 'walk' && !state.visiting) entry('Back to painting', function () { say('paint'); });
@@ -387,6 +409,15 @@
       use.lastChild.textContent = state.use || '';
       sink.hidden = !state.fly;
       land.hidden = !state.fly;
+      // Walking, the picture is left clear: unseen, the menu and the map let the finger through; jump still jumps.
+      var seen = mode !== 'walk' || !!state.shown || !menu.hidden;
+      [menuButton, mapButton, land].forEach(function (b) { b.classList.toggle('unseen', !seen); });
+      [jump, sink].forEach(function (b) { b.classList.toggle('faded', !seen); });
+      base.classList.toggle('teach', !!state.moveHint);
+      base.classList.toggle('always', !!state.always);
+      moveWord.classList.toggle('unseen', !state.moveHint);
+      lookWord.classList.toggle('unseen', !state.lookHint);
+      jumpWord.classList.toggle('unseen', !state.jumpHint);
       note.textContent = state.say || '';
       note.hidden = !state.say;
       fillRow();

@@ -13,7 +13,7 @@ using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 namespace Wildbrush.Studio
 {
     /// <summary>Reads the fingers, tells the studio what they mean, and draws what may be pressed.</summary>
-    public sealed class TouchOverlay : MonoBehaviour
+    public sealed partial class TouchOverlay : MonoBehaviour
     {
         /// <summary>A thing to press or hold, in points, y from the top of the screen.</summary>
         private sealed class Key
@@ -21,6 +21,9 @@ namespace Wildbrush.Studio
             public Rect At;
             public string Words = "", Icon;
             public bool Round, Gold;
+            /// <summary>Not to be seen or not yet: <see cref="Alpha"/> fades it; a Shut key lets the finger through.</summary>
+            public bool Shut;
+            public float Alpha = 1f;
             /// <summary>Held: down and up are told. Otherwise pressed when the finger lifts on it.</summary>
             public Action Down, Up, Tap;
         }
@@ -93,6 +96,7 @@ namespace Wildbrush.Studio
                 mode = state.mode;
             }
             if (typing != null) Typing();
+            FadeWalk();
             Lay();
             Fingers();
             brush.Tick(Time.unscaledTime);
@@ -117,7 +121,6 @@ namespace Wildbrush.Studio
             studio.Touch("move 0 0 0");
         }
 
-        private Rect Stick => new Rect(safe.x + 30f, safe.yMax - 154f, 128f, 128f);
         private Rect SizeSlider => new Rect(safe.x + 14f, safe.y + 84f, 48f, safe.height - 182f);
 
         private void Fingers()
@@ -142,7 +145,7 @@ namespace Wildbrush.Studio
             if (sharing.Open) return; // its own boxes take the taps
             // The last drawn lies on top.
             for (int i = keys.Count - 1; i >= 0; i--)
-                if (keys[i].At.Contains(at))
+                if (!keys[i].Shut && keys[i].At.Contains(at))
                 {
                     held[id] = keys[i];
                     keys[i].Down?.Invoke();
@@ -155,9 +158,11 @@ namespace Wildbrush.Studio
             }
             if (state.mode == "walk")
             {
-                if (thumb < 0 && Stick.Contains(at))
+                Touched(id, at, pixel);
+                if (thumb < 0 && ForStick(at))
                 {
                     thumb = id;
+                    stickAt = at;
                     Push(at);
                 }
                 else looks[id] = at;
@@ -201,6 +206,7 @@ namespace Wildbrush.Studio
                 if (!cancelled && key.At.Contains(at)) key.Tap?.Invoke();
                 return;
             }
+            if (!cancelled) Tapping(id, at, pixel);
             if (id == thumb) Rest();
             else if (id == sizing) sizing = -1;
             else if (id == pointing)
@@ -243,15 +249,19 @@ namespace Wildbrush.Studio
             if (state.mode == "walk")
             {
                 Key jump = Add(new Rect(right - 108f, bottom - 108f, 82f, 82f), "", null, "up", true);
+                jump.Alpha = seen;
                 jump.Down = () => studio.Touch("jump 1");
                 jump.Up = () => studio.Touch("jump 0");
                 if (state.use.Length > 0) Add(new Rect(right - 200f, bottom - 128f, 76f, 76f), state.use, () => studio.Touch("use"), null, true, true);
                 if (state.fly)
                 {
                     Key sink = Add(new Rect(right - 98f, bottom - 190f, 68f, 68f), "", null, "down", true);
+                    sink.Alpha = seen;
                     sink.Down = () => studio.Touch("sink 1");
                     sink.Up = () => studio.Touch("sink 0");
-                    Add(new Rect(right - 210f, bottom - 192f, 98f, 48f), "Land", () => studio.Touch("land"));
+                    Key land = Add(new Rect(right - 210f, bottom - 192f, 98f, 48f), "Land", () => studio.Touch("land"));
+                    land.Alpha = seen;
+                    land.Shut = !state.shown && !menu;
                 }
             }
             else if (state.mode == "paint")
@@ -275,8 +285,14 @@ namespace Wildbrush.Studio
             }
             if (state.mode == "walk" || state.mode == "paint")
             {
-                Add(new Rect(left + 14f, top + 10f, 56f, 56f), "", () => { menu = !menu; more = false; }, "menu", true);
-                Add(new Rect(right - 70f, top + 10f, 56f, 56f), "", () => studio.Touch("map"), "map", true);
+                Key list = Add(new Rect(left + 14f, top + 10f, 56f, 56f), "", () => { menu = !menu; more = false; }, "menu", true);
+                Key map = Add(new Rect(right - 70f, top + 10f, 56f, 56f), "", () => studio.Touch("map"), "map", true);
+                if (state.mode == "walk")
+                {
+                    // Unseen, they do not open: the first tap only shows them.
+                    list.Alpha = map.Alpha = seen;
+                    list.Shut = map.Shut = !state.shown && !menu;
+                }
             }
             if (state.mode == "page")
             {
@@ -316,6 +332,7 @@ namespace Wildbrush.Studio
                 if (state.mode == "walk") Entry("Back to painting", () => studio.Touch("paint"));
                 else Entry("Brush maker", () => studio.Touch("brushes"));
             }
+            list.Add(("Always show controls", () => { menu = false; studio.Touch("always"); }, state.always));
             Grid(list, 2, 150f, false);
         }
 
@@ -362,13 +379,8 @@ namespace Wildbrush.Studio
 
         private void DrawKeys()
         {
-            if (state.mode == "walk")
-            {
-                Fill(Stick, disc, new Color(Night.r, Night.g, Night.b, .35f));
-                Fill(Stick, ring, new Color(Ink.r, Ink.g, Ink.b, .45f));
-                Vector2 c = Stick.center + knob;
-                Fill(new Rect(c.x - 28f, c.y - 28f, 56f, 56f), disc, new Color(Ink.r, Ink.g, Ink.b, .85f));
-            }
+            fade = 1f;
+            if (state.mode == "walk") DrawStick();
             if (state.mode == "paint")
             {
                 Rect s = SizeSlider;
@@ -377,6 +389,8 @@ namespace Wildbrush.Studio
             }
             if (asking || menu || more) Behind();
             foreach (Key key in keys) Draw(key);
+            fade = 1f;
+            if (state.mode == "walk" && !menu && !asking) DrawHints();
             if (asking) Line(new Rect(safe.center.x - 160f, safe.center.y - 60f, 320f, 40f), "Leave Wildbrush?", 22, Ink);
             if (state.say.Length > 0 && !menu && !more) Line(new Rect(safe.x + 150f, safe.y + 70f, safe.width - 300f, 30f), state.say, 16, Ink);
         }
@@ -397,8 +411,15 @@ namespace Wildbrush.Studio
             else if (asking) Fill(new Rect(safe.center.x - 170f, safe.center.y - 72f, 340f, 140f), Texture2D.whiteTexture, Panel);
         }
 
+        /// <summary>How clearly what is being drawn shows.</summary>
+        private float fade = 1f;
+
+        private Color Faded(Color colour) => new Color(colour.r, colour.g, colour.b, colour.a * fade);
+
         private void Draw(Key key)
         {
+            if (key.Alpha <= 0f) return;
+            fade = key.Alpha;
             bool down = held.ContainsValue(key);
             if (key.Icon != null)
             {
@@ -416,7 +437,7 @@ namespace Wildbrush.Studio
             else
             {
                 GUI.color = Color.white;
-                GUI.DrawTexture(key.At, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, key.Gold ? GoldColor : Night, 0f, 14f);
+                GUI.DrawTexture(key.At, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, Faded(key.Gold ? GoldColor : Night), 0f, 14f);
             }
             Line(new Rect(key.At.x + 4f, key.At.y, key.At.width - 8f, key.At.height), key.Words, 14, key.Gold ? Brown : Ink);
         }
@@ -425,13 +446,13 @@ namespace Wildbrush.Studio
         {
             words.fontSize = size;
             GUI.color = Color.white;
-            words.normal.textColor = colour;
+            words.normal.textColor = Faded(colour);
             GUI.Label(at, what, words);
         }
 
-        private static void Fill(Rect at, Texture2D picture, Color colour)
+        private void Fill(Rect at, Texture2D picture, Color colour)
         {
-            GUI.color = colour;
+            GUI.color = Faded(colour);
             GUI.DrawTexture(at, picture);
         }
 

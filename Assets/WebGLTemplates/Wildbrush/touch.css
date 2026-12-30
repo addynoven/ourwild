@@ -9,7 +9,7 @@
 .touch .safe { position: absolute; pointer-events: none;
   top: env(safe-area-inset-top, 0px); right: env(safe-area-inset-right, 0px);
   bottom: env(safe-area-inset-bottom, 0px); left: env(safe-area-inset-left, 0px) }
-.touch button, .touch .stick, .touch .size, .touch .sheet { pointer-events: auto; touch-action: none }
+.touch button, .touch .size, .touch .sheet { pointer-events: auto; touch-action: none }
 .touch button { font: 500 14px/1.15 system-ui, sans-serif; color: #f6ecd6; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 3px; min-width: 48px; min-height: 48px; padding: 0 }
 .touch button.held { filter: brightness(1.4) }
@@ -27,6 +27,18 @@
 .touch .stick { position: absolute; left: 30px; bottom: 26px; width: 128px; height: 128px; border-radius: 50%; background: rgba(15, 24, 48, .35); border: 2px solid rgba(246, 236, 214, .4) }
 .touch .stick i { position: absolute; left: 34px; top: 34px; width: 56px; height: 56px; border-radius: 50%; background: rgba(246, 236, 214, .85) }
 .touch .stick.running { border-color: #f3cd83 }
+/* Walking: clear picture. The stick shows under the thumb, faintly; words and buttons come and go softly. */
+.touch .stick { opacity: 0; transition: opacity .5s }
+.touch .stick.always { opacity: .4 }
+.touch .stick.teach { opacity: .8 }
+.touch .stick.held { opacity: .5; transition: none }
+.touch .walking button, .touch .menu, .touch .map { transition: opacity .5s }
+.touch .unseen { opacity: 0 !important; pointer-events: none !important }
+.touch .faded { opacity: 0 }
+.touch .word { position: absolute; margin: 0; font: 500 17px system-ui, sans-serif; text-shadow: 0 1px 6px #000; transition: opacity .5s; pointer-events: none; white-space: nowrap }
+.touch .word.move { left: 70px; bottom: 164px }
+.touch .word.look { left: 55%; top: 46% }
+.touch .word.jumping { right: 46px; bottom: 116px }
 .touch .size { position: absolute; left: 14px; top: 84px; bottom: 98px; width: 48px }
 .touch .size::before { content: ""; position: absolute; left: 21px; top: 0; bottom: 0; width: 6px; border-radius: 3px; background: rgba(246, 236, 214, .5) }
 .touch .size i { position: absolute; left: 6px; width: 36px; height: 36px; margin-bottom: -18px; border-radius: 50%; background: #f6ecd6 }

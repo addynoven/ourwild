@@ -221,6 +221,21 @@ namespace Wildbrush.Explore
             return best;
         }
 
+        /// <summary>Where the thing E would use is, for the dot on it. In a boat or a seat: just ahead.</summary>
+        public Vector3 Offered()
+        {
+            Spot? looked = Looking(out Cabin cabin);
+            if (looked.HasValue)
+            {
+                var at = CabinPlan.ToWorld(cabin, looked.Value.X, looked.Value.Z);
+                return new Vector3(at.x, CabinPlan.Base(world, cabin) + looked.Value.Y, at.z);
+            }
+            if (BuildingOffer(out Vector3 offered)) return offered;
+            int boat = BoatNear();
+            if (boat > 0) return new Vector3(world.Things[boat - 1].X, WorldData.WaterLevel + .5f, world.Things[boat - 1].Z);
+            return Eye + Quaternion.Euler(Pitch + 12f, Yaw, 0) * Vector3.forward * 1.5f;
+        }
+
         /// <summary>E. True when one wants to sleep.</summary>
         public bool Act()
         {

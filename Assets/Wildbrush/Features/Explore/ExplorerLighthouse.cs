@@ -121,6 +121,7 @@ namespace Wildbrush.Explore
                 best = spot;
             }
             if (!best.HasValue) return false;
+            Offer = Point(best.Value.X, best.Value.Y, best.Value.Z);
             switch (best.Value.Deed)
             {
                 case Wildbrush.World.Deed.Door:

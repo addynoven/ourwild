@@ -23,6 +23,8 @@ namespace Wildbrush.Explore
         public virtual float CeilingAt(Vector3 feet) => float.PositiveInfinity;
         /// <summary>On the ground it takes up: no one is put down there from above.</summary>
         public virtual bool Covers(Vector3 at) => Indoors(at);
+        /// <summary>Where the thing last offered by <see cref="Deed"/> is.</summary>
+        public Vector3 Offer { get; protected set; }
         /// <summary>
         /// What E would do for a walker here, facing <paramref name="ahead"/>: the line to show and what to
         /// run. To sit or lie, call <see cref="Explorer.SitAt"/>.
@@ -74,6 +76,20 @@ namespace Wildbrush.Explore
             foreach (Building b in Buildings)
                 if (b.Deed(this, ahead, out hint, out press))
                     return true;
+            return false;
+        }
+
+        private bool BuildingOffer(out Vector3 at)
+        {
+            at = default;
+            if (Seated || Flying || Rowing > 0) return false;
+            Vector3 ahead = Quaternion.Euler(0, Yaw, 0) * Vector3.forward;
+            foreach (Building b in Buildings)
+                if (b.Deed(this, ahead, out _, out _))
+                {
+                    at = b.Offer;
+                    return true;
+                }
             return false;
         }
 

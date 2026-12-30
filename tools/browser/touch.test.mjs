@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
-const { painter, stick } = createRequire(import.meta.url)('../../Assets/WebGLTemplates/Wildbrush/touch.js');
+const { painter, stick, isTap, forStick } = createRequire(import.meta.url)('../../Assets/WebGLTemplates/Wildbrush/touch.js');
 
 function hand() {
   const said = [];
@@ -60,4 +60,16 @@ test('the stick rests in the middle, walks, and runs far out', () => {
   assert.deepEqual([walk.x, walk.y, walk.run], [0, 0.5, 0]);
   const run = stick(0, -200, 64);
   assert.deepEqual([run.y, run.run, run.knobY], [1, 1, -64]);
+});
+
+test('a short touch that stays put is a tap, a drag or a rest is not', () => {
+  assert.ok(isTap(120, 3));
+  assert.ok(!isTap(120, 30));
+  assert.ok(!isTap(800, 0));
+});
+
+test('the stick comes under a thumb in the left lower part only', () => {
+  assert.ok(forStick(100, 300, 870, 400));
+  assert.ok(!forStick(600, 300, 870, 400));
+  assert.ok(!forStick(100, 60, 870, 400));
 });

@@ -25,7 +25,8 @@ namespace Wildbrush.Studio
         public Herd Herd { get; private set; }
         public WorldView View { get; private set; }
         public OrbitCamera Orbit { get; private set; }
-        public bool HelpShown => help;
+        /// <summary>The line of keys: on by default over the painting, only when asked for while walking.</summary>
+        public bool HelpShown => Walker != null ? Coach.Always : help;
         public Explorer Walker { get; private set; }
         public Tool Tool { get; private set; } = Tool.Forest;
         public float Radius { get; private set; } = 10f;
@@ -73,6 +74,8 @@ namespace Wildbrush.Studio
             var studio = new GameObject("Studio").AddComponent<StudioScreen>();
             studio.visit = visiting;
             studio.Visiting = visiting != null;
+            // A test run that leaves the volume alone leaves what was learned alone too.
+            studio.keepCoach = rememberVolume;
             studio.Begin(kit, camera, savePath);
             studio.sounds = new StudioSounds(studio.World, rememberVolume);
             studio.Herd.Flushed += studio.Flew;
@@ -255,7 +258,15 @@ namespace Wildbrush.Studio
             WebPage.Walking(Walker != null && !climbing && !PageOpen);
             if (!paged)
             {
-                if (keys != null && keys.hKey.wasPressedThisFrame) help = !help;
+                if (keys != null && keys.hKey.wasPressedThisFrame)
+                {
+                    if (Walker == null) help = !help;
+                    else
+                    {
+                        Coach.Always = !Coach.Always;
+                        KeepCoach();
+                    }
+                }
                 if (keys != null && keys.oKey.wasPressedThisFrame) NextSeason();
                 if (Visiting && keys != null && keys.kKey.wasPressedThisFrame) WebPage.Keep();
                 Time_(keys);
@@ -579,7 +590,11 @@ namespace Wildbrush.Studio
             if (travel < 1f) return;
             travel = -1f;
             if (climbing) Walker = null;
-            else View.Light(Walker.Position);
+            else
+            {
+                View.Light(Walker.Position);
+                Arrived();
+            }
         }
 
         private void Walk(Keyboard keys, Mouse mouse)
@@ -608,6 +623,7 @@ namespace Wildbrush.Studio
                 World.Left = Walker.Leaving;
                 saveAt = Time.unscaledTime;
             }
+            Watch(keys);
         }
 
         /// <summary>E: in and out of a boat, else what the cabin offers.</summary>
@@ -658,8 +674,12 @@ namespace Wildbrush.Studio
                     boat = true;
                 }
             }
-            use = spot.HasValue || abed || boat || deed != null ? hint : null;
-            hintShown = Mathf.MoveTowards(hintShown, spot.HasValue || abed || boat || deed != null ? 1f : 0f, delta * 3f);
+            bool there = spot.HasValue || abed || boat || deed != null;
+            // Named the first times, then only dotted.
+            worded = Coach.Near(there ? Coach.Kind(hint) : null);
+            offer = there ? Walker.Offered() : (Vector3?)null;
+            use = there && worded ? hint : null;
+            hintShown = Mathf.MoveTowards(hintShown, use != null ? 1f : 0f, delta * 3f);
         }
 
         private void OnGUI()
@@ -678,7 +698,9 @@ namespace Wildbrush.Studio
                 GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
                 GUI.color = Color.white;
             }
+            DrawDot();
             if (Touching) return;
+            DrawLessons();
             if (!Quiet && Time.unscaledTime < sayUntil)
             {
                 if (small == null) small = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
@@ -695,7 +717,7 @@ namespace Wildbrush.Studio
                 style.normal.textColor = new Color(1f, .93f, .82f, .9f * hintShown);
                 GUI.Label(where, hint, style);
             }
-            if (!help || Quiet) return;
+            if (!HelpShown || Quiet) return;
             int size = Mathf.Max(11, Screen.height / 76);
             if (text == null || text.fontSize != size)
                 text = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = size };

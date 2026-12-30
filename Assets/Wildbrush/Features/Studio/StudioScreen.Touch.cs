@@ -47,6 +47,8 @@ namespace Wildbrush.Studio
         {
             public string mode, use, say, page, field, value, season;
             public bool fly, visiting, muted, stopped;
+            /// <summary>Walking: which words are still to be seen, whether menu, map and jump are, and the switch.</summary>
+            public bool moveHint, lookHint, jumpHint, shown, always;
             public int tool;
             public float size;
             public TouchTool[] tools;
@@ -134,6 +136,11 @@ namespace Wildbrush.Studio
                     Orbit.Turn(new Vector2(n[3] / .25f, 0f));
                     break;
                 case "use": if (!busy) PressE(); break;
+                case "tap": Tapped(n[0], n[1]); break;
+                case "always":
+                    Coach.Always = !Coach.Always;
+                    KeepCoach();
+                    break;
                 case "tool":
                     int i2 = (int)n[0];
                     if (i2 >= 0 && i2 < Shelf().Count) Take(Shelf()[i2].tool);
@@ -232,6 +239,11 @@ namespace Wildbrush.Studio
                 value = typing?.Field != null ? typing.FieldValue : "",
                 season = World.Season.ToString(),
                 fly = Walker != null && Walker.Flying,
+                moveHint = Walker != null && Coach.Hint(Lesson.Move),
+                lookHint = Walker != null && Coach.Hint(Lesson.Look),
+                jumpHint = Walker != null && Coach.Hint(Lesson.Jump),
+                shown = Walker != null && Coach.Buttons,
+                always = Coach.Always,
                 visiting = Visiting,
                 muted = sounds != null && sounds.Muted,
                 stopped = World.Stopped,
