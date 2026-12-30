@@ -79,6 +79,8 @@ namespace Wildbrush.Adventure.Play
             Shader.PropertyToID("_SkyLo0"), Shader.PropertyToID("_SkyLo1"), Shader.PropertyToID("_SkyMi0"), Shader.PropertyToID("_SkyMi1"),
             Shader.PropertyToID("_SkyHi0"), Shader.PropertyToID("_SkyHi1"), Shader.PropertyToID("_Mist0"), Shader.PropertyToID("_Mist1"),
             Shader.PropertyToID("_Halo"), Shader.PropertyToID("_SunGlow"), Shader.PropertyToID("_LandLift"),
+            // The mood of the hour on foot: its coloured air, mist in layers, stars, and the rims of sun and moon.
+            Shader.PropertyToID("_LookAir"), Shader.PropertyToID("_LookAirWay"), Shader.PropertyToID("_LookRim"), Shader.PropertyToID("_LookMoon"),
         };
         private static readonly int SunDisc = Shader.PropertyToID("_SunDisc"), MoonDisc = Shader.PropertyToID("_MoonDisc"),
             LandTint = Shader.PropertyToID("_LandTint"), Haze = Shader.PropertyToID("_Haze"), FogStart = Shader.PropertyToID("_FogStart"),
