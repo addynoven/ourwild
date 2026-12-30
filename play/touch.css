@@ -1,0 +1,107 @@
+/* Playing with fingers. Sizes are pixels of the page: nothing to press is under 44. */
+#stage, #stage * { -webkit-tap-highlight-color: transparent }
+#stage { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none }
+#stage .box, #stage .box * { touch-action: pan-y }
+#stage input { user-select: text; -webkit-user-select: text }
+.touching #corner, .touching #resume { display: none }
+.touch, .touch .pad { position: absolute; inset: 0 }
+.touch[hidden], .touch [hidden] { display: none !important }
+.touch .safe { position: absolute; pointer-events: none;
+  top: env(safe-area-inset-top, 0px); right: env(safe-area-inset-right, 0px);
+  bottom: env(safe-area-inset-bottom, 0px); left: env(safe-area-inset-left, 0px) }
+.touch button, .touch .size, .touch .sheet { pointer-events: auto; touch-action: none }
+.touch button { font: 500 14px/1.15 system-ui, sans-serif; color: #f6ecd6; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 3px; min-width: 48px; min-height: 48px; padding: 0 }
+.touch button.held { filter: brightness(1.4) }
+.touch svg { width: 46%; height: 46%; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round }
+.touch .round { position: absolute; border-radius: 50%; background: rgba(15, 24, 48, .65); border: 2px solid rgba(246, 236, 214, .4) }
+.touch .small { width: 56px; height: 56px; font-size: 14px; opacity: 1 }
+.touch .menu { left: 14px; top: 10px }
+.touch .map, .touch .close { right: 14px; top: 10px }
+.touch .undo { left: 80px; top: 10px }
+.touch .sky { left: 146px; top: 10px }
+.touch .sky.walk { left: 80px }
+.touch .jump { right: 26px; bottom: 26px; width: 82px; height: 82px }
+.touch .use { right: 124px; bottom: 52px; width: 76px; height: 76px; background: #f3cd83; color: #33281a; border-color: #f3cd83; padding: 4px; text-align: center }
+.touch .sink { right: 30px; bottom: 122px; width: 68px; height: 68px }
+.touch .pill { position: absolute; width: auto; min-height: 48px; padding: 0 22px; border-radius: 24px; background: rgba(15, 24, 48, .65); border: 2px solid rgba(246, 236, 214, .4) }
+.touch .land { right: 112px; bottom: 144px }
+.touch .stick { position: absolute; left: 30px; bottom: 26px; width: 128px; height: 128px; border-radius: 50%; background: rgba(15, 24, 48, .35); border: 2px solid rgba(246, 236, 214, .4) }
+.touch .stick i { position: absolute; left: 34px; top: 34px; width: 56px; height: 56px; border-radius: 50%; background: rgba(246, 236, 214, .85) }
+.touch .stick.running { border-color: #f3cd83 }
+/* Walking: clear picture. The stick shows under the thumb, faintly; words and buttons come and go softly. */
+.touch .stick { opacity: 0; transition: opacity .5s }
+.touch .stick.always { opacity: .4 }
+.touch .stick.teach { opacity: .8 }
+.touch .stick.held { opacity: .5; transition: none }
+.touch .walking button, .touch .menu, .touch .map, .touch .sky { transition: opacity .5s }
+.touch .unseen { opacity: 0 !important; pointer-events: none !important }
+.touch .faded { opacity: 0 }
+.touch .word { position: absolute; margin: 0; font: 500 17px system-ui, sans-serif; text-shadow: 0 1px 6px #000; transition: opacity .5s; pointer-events: none; white-space: nowrap }
+.touch .word.move { left: 70px; bottom: 164px }
+.touch .word.look { left: 55%; top: 46% }
+.touch .word.jumping { right: 46px; bottom: 116px }
+.touch .size { position: absolute; left: 14px; top: 84px; bottom: 98px; width: 48px }
+.touch .size::before { content: ""; position: absolute; left: 21px; top: 0; bottom: 0; width: 6px; border-radius: 3px; background: rgba(246, 236, 214, .5) }
+.touch .size i { position: absolute; left: 6px; width: 36px; height: 36px; margin-bottom: -18px; border-radius: 50%; background: #f6ecd6 }
+.touch .row { position: absolute; left: 10px; right: 138px; bottom: 8px; display: flex; justify-content: center; gap: 4px }
+.touch .tool { flex: 0 1 60px; min-width: 44px; height: 68px; background: none; border: 0; text-shadow: 0 1px 5px #000; font-size: 12px }
+.touch .tool svg { width: 48px; height: 48px; flex: none; padding: 11px; box-sizing: border-box; border-radius: 50%; background: rgba(15, 24, 48, .65); border: 2px solid rgba(246, 236, 214, .4) }
+.touch .tool.on svg { background: #f3cd83; color: #33281a; border-color: #f3cd83 }
+.touch .explore { border-radius: 14px; right: 14px; bottom: 16px; min-height: 56px; background: #f3cd83; color: #33281a; border-color: #f3cd83; font: 500 20px Fraunces, Georgia, serif }
+.touch .sheet { position: absolute; display: grid; gap: 6px; padding: 10px; border-radius: 16px; background: rgba(43, 26, 38, .94); border: 1px solid rgba(246, 236, 214, .25); overflow: auto; touch-action: pan-y }
+.touch .sheet button { touch-action: pan-y }
+.touch .list { left: 14px; top: 74px; max-height: calc(100% - 84px); grid-template-columns: repeat(2, minmax(150px, 1fr)) }
+.touch .more { right: 14px; bottom: 84px; max-height: calc(100% - 96px); grid-template-columns: repeat(5, minmax(92px, 1fr)) }
+.touch .item { border-radius: 10px; background: #4a3044; border: 0; padding: 0 10px }
+.touch .item.on { background: #f3cd83; color: #33281a }
+.touch .note { position: absolute; left: 0; right: 0; top: 16px; margin: 0 auto; max-width: 60%; text-align: center; text-shadow: 0 1px 6px #000; font-size: 16px; pointer-events: none }
+.touch .write { left: 50%; transform: translateX(-50%); top: 10px; max-width: 60%; white-space: nowrap; overflow: hidden }
+.touch .writing { position: absolute; left: 0; right: 0; top: 0; display: flex; gap: 8px; padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left)); background: #2b1a26 }
+.touch .writing input { flex: 1; min-width: 0; font: 18px system-ui, sans-serif; color: #f6ecd6; background: #4a3044; border: 0; border-radius: 10px; padding: 10px 12px }
+.touch .writing .pill { position: static }
+/* The start on a phone */
+#turn { z-index: 5 }
+#step { z-index: 4; cursor: pointer; background: rgba(43, 26, 38, .55); text-shadow: 0 1px 6px #000; font-size: 28px }
+@media (pointer: coarse) and (max-height: 500px) {
+  .cover { gap: 12px; padding: 12px 20px }
+  .box { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px) }
+}
+
+/* The menu look (tools/ui): thin icons straight on the world, names in Fraunces, small words in spaced
+   capitals, gold only for what is chosen. */
+.touch button, .touch .word, .touch .note, .touch .writing input { font-family: Figtree, system-ui, sans-serif; color: #fff6e4 }
+.touch svg { stroke-width: 1.4; filter: drop-shadow(0 1px 3px #0b1029) }
+.touch .round, .touch .pill { background: none; border: 0 }
+.touch .round::before { content: ""; position: absolute; inset: -12px; border-radius: 50%; z-index: -1;
+  background: radial-gradient(closest-side, rgba(11, 16, 41, .55), rgba(11, 16, 41, 0)) }
+.touch .pill, .touch .use, .touch .item { font: 300 21px/1.2 Fraunces, Georgia, serif; text-shadow: 0 1px 6px #0b1029 }
+.touch .use { right: 112px; bottom: 56px; width: auto; min-width: 76px; height: 60px; border-radius: 0 }
+.touch .use, .touch .pill.explore, .touch .item.on { color: #0b1029; text-shadow: none; border: 0;
+  background: url(stroke0.svg) center / 100% 100% no-repeat }
+.touch .use, .touch .pill.explore { filter: none }
+.touch .pill.explore { right: 6px; bottom: 10px; min-height: 60px; padding: 0 30px; font-size: 22px }
+/* The stroke is white on nothing: gold shows through it as a mask would. */
+.touch .use, .touch .pill.explore, .touch .item.on { background: none; isolation: isolate; position: absolute }
+.touch .item.on { position: relative }
+.touch .use::before, .touch .pill.explore::before, .touch .item.on::before { content: ""; position: absolute; inset: 0; z-index: -1;
+  background: #f7cf8b; -webkit-mask: url(stroke0.svg) center / 100% 100% no-repeat; mask: url(stroke0.svg) center / 100% 100% no-repeat }
+.touch .stick { background: rgba(11, 16, 41, .25); border: 1.500px solid #fff6e4 }
+.touch .stick i { background: #fff6e4 }
+.touch .stick.running { border-color: #f7cf8b }
+.touch .word { font: 300 19px Fraunces, Georgia, serif; text-shadow: 0 1px 8px #0b1029 }
+.touch .size::before { left: 23.500px; width: 1px; background: rgba(255, 246, 228, .75) }
+.touch .size i { left: 15px; width: 18px; height: 18px; margin-bottom: -9px; background: #f7cf8b }
+.touch::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 130px; pointer-events: none;
+  background: linear-gradient(0deg, rgba(11, 16, 41, .8), rgba(11, 16, 41, 0)); opacity: 0 }
+.touch.painting::before, .touch:has(.painting:not([hidden]))::before { opacity: 1 }
+.touch .tool { font: 500 11px Figtree, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase }
+.touch .tool svg, .touch .tool.on svg { width: 48px; height: 48px; padding: 10px; background: none; border: 0; border-radius: 0; color: inherit }
+.touch .tool.on { color: #f7cf8b }
+.touch .tool.on svg { background: url(ring.svg) center / 100% 100% no-repeat;
+  filter: brightness(0) saturate(100%) invert(85%) sepia(30%) saturate(700%) hue-rotate(340deg) }
+.touch .sheet { border: 0; border-radius: 0; background: rgba(11, 16, 41, .94) }
+.touch .item { background: none; border: 0; border-radius: 0 }
+.touch .writing { background: #0b1029 }
+.touch .writing input { font: 300 20px Fraunces, Georgia, serif; background: none; border-radius: 0; border-bottom: 1px solid #fff6e4 }
+#step { background: rgba(11, 16, 41, .55); font-family: Fraunces, Georgia, serif; font-weight: 300 }
