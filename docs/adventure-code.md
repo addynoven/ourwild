@@ -52,7 +52,9 @@ What is `internal` in Studio, Land, Scenery, Explore, Wildlife, Sound and World 
 | `tool` | tool id now in the hand | Hands |
 | `noise` | `chop`, `mine`; amount = how loud 0 to 1 | Hands |
 | `opened` | page | host |
-| `goal` | goal id now done | Story |
+| `goal` | goal id now done | host |
+| `lit` | `campfire`, `stove` | Craft, Cabin |
+| `make` `eat` | recipe id, meal id: please do it | Screens (Craft answers) |
 
 **Pages.** `Pages.Add("bag", Key.I, (play, about) => new BagPage(play))`, an `IStudioPage` drawn with `Ui`. `about` of `craft` is a `Station`. Taken on foot: W A S D, arrows, Space, Shift, C, Ctrl, F, E, H, J, K, M, O, P, Q, R, Esc. Digits 1 to 5 are the tools in the hand (Hands).
 
@@ -68,6 +70,13 @@ What is `internal` in Studio, Land, Scenery, Explore, Wildlife, Sound and World 
 ## 3. State and rules
 - `State` is what is saved: `Day`, `Played`, `Players`, `Store` (at the cabin), `Built` (cards), `Known` (blueprints, learned things), `Found` (sketchbook), `Numbers` (anything small: `State.Numbers["fox"]`).
 - Pay with `State.Pay(Me, needs, shared: true)`; costs are already shared out for 1 to 4 players. A card is built with `State.Build(Me, card)`, then `Tell("built", card.Id)`.
+- **Taken from the land or the water:** `Play.Gather(item, count, at)`: better tools, basket and bait bring more by themselves. Everything else (made, bought, found once): `Play.Gain`.
+- **Making:** list `Book.Recipes` with `State.CanMake(Me, recipe, station)`, pay with `State.Pay(Me, recipe.Needs, false)`, when done `Play.Gain(recipe.Gives, recipe.Count)` (`Gives` may be null: it only teaches) and always `State.Made(recipe)`.
+- **Meals:** `State.Eat(Me, meal, Play.Hour)` gives a `Kindness` with the words to say. Ask with `Play.Kind("walk"|"eyes"|"bite"|"hands"|"strong"|"night"|"quiet")`: 0, or a share like .1.
+- **Plans:** who finds one at a place takes `Blueprints.Next(State, place.Type)`, adds its `Id` to `State.Known` and opens page `letter` with that id. Null when all are known.
+- **Goals:** the host hears and tells `goal`. `Goals.Now(State)` is the quiet line of now, `Goals.Open(State)` all that could be done.
+- **Radio tower:** `State.MendTower(Me)` takes 3 `radio_part`, then `Known` has "tower".
+- What a card opens, in words: `Book.Opened(id)`. Ids that a part has to bring to life: `rested`, `sleep_any` (Cabin), `grow_warm` (Craft), `map_wide` (Journal), `radio` (Sounds), `telescope` (Cabin), `bait_minnow`, `bait_feather`, `bait_glow` (Fishing).
 - Unknown ids never throw: `Items.Of(id)`.
 - No hunger, no dying, no timer that punishes. A bear sends you home to bed, nothing is lost.
 - A day is 40 minutes: 28 light, 12 dark (6 to 20 o'clock).

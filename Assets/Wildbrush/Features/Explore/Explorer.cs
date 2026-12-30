@@ -40,6 +40,8 @@ namespace Wildbrush.Explore
         public float Stride => stride;
         public float Ducking => dip / .35f;
 
+        /// <summary>How fast on foot: 1 as always, 1.1 a tenth faster.</summary>
+        public float Haste = 1f;
         /// <summary>No flying and no high jump (the adventure).</summary>
         public bool Earthbound;
         /// <summary>Stands still, looks about (a hand is busy, a line is out).</summary>
@@ -224,7 +226,7 @@ namespace Wildbrush.Explore
                     pilot.Jumped = true;
                 }
                 else speedY = Motion.Vertical(speedY, grounded, dt);
-                float pace = (shift ? Motion.RunSpeed : Motion.WalkSpeed) * (grounded ? Mathf.Lerp(1f, .5f, deep) : 1f);
+                float pace = (shift ? Motion.RunSpeed : Motion.WalkSpeed) * Haste * (grounded ? Mathf.Lerp(1f, .5f, deep) : 1f);
                 Vector3 along = Motion.Limit(move * pace, feet, Vector3.zero, world.WalkRadius, -100f, 1000f);
                 velocity = new Vector3(along.x, speedY, along.z);
             }

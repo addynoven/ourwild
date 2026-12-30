@@ -13,8 +13,11 @@ namespace Wildbrush.Adventure
         public string Name;
         public Station At;
         public Need[] Needs = Array.Empty<Need>();
+        /// <summary>The item, or null when this only teaches something (<see cref="Learns"/>).</summary>
         public string Gives;
         public int Count = 1;
+        /// <summary>Learned for good when it is made the first time, or null. Say <see cref="AdventureState.Made"/> when it is done.</summary>
+        public string Learns;
         /// <summary>Seconds of real time while one waits or does something else; 0 is at once.</summary>
         public float Seconds;
         /// <summary>Known from the start when null; else learned with this id (a blueprint, a card, a find).</summary>
@@ -59,6 +62,10 @@ namespace Wildbrush.Adventure
         public static IReadOnlyList<UpgradeCard> Cards => cards;
         public static Recipe Recipe(string id) => recipes.Find(r => r.Id == id);
         public static UpgradeCard Card(string id) => cards.Find(c => c.Id == id);
+
+        /// <summary>What an id in a card's Opens means, in words for the player.</summary>
+        public static string Opened(string id) =>
+            Perks.Words.TryGetValue(id, out string words) ? words : Recipe(id)?.Name ?? Items.Of(id).Name;
 
         static partial void FillRecipes();
         static partial void FillCards();
