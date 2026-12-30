@@ -101,13 +101,13 @@ Shader "Wildbrush/Model"
                     clip(leaf - .5);
                     c *= tint;
                 }
-                if (_Floor > .5)
+                if (_Floor > .5 && _Floor < 1.5)
                 {
                     // The ground's own colour at the foot; only the upper half is lighter, warm on the sun's side. Lit as the ground is.
                     float3 g = GroundColor(i.w.xz);
                     float sunny = (.5 + .5 * dot(normalize(i.n), _LightDir.xyz)) * (1. - .8 * _Night);
-                    float3 top = _Floor > 1.5 ? c * (.8 + .3 * sunny) : g * (1.1 + .8 * dot(c, float3(.3, .5, .2))) + float3(.14, .09, .02) * sunny * smoothstep(.5, 1., i.color.a);
-                    return float4(Fogged(Foreground(lerp(g, top, smoothstep(_Floor > 1.5 ? 0. : .35, _Floor > 1.5 ? .45 : .95, i.color.a)), i.w), i.w), 1);
+                    float3 top = g * (1.1 + .8 * dot(c, float3(.3, .5, .2))) + float3(.14, .09, .02) * sunny * smoothstep(.5, 1., i.color.a);
+                    return float4(Fogged(Foreground(lerp(g, top, smoothstep(.35, .95, i.color.a)), i.w), i.w), 1);
                 }
                 if (_Unlit > .5) return float4(Fogged(Foreground(c, i.w), i.w), 1);
                 if (_Kind > 1.5 && _Kind < 2.5) return float4(Hazed(c * 1.35, i.w), 1);
@@ -135,6 +135,8 @@ Shader "Wildbrush/Model"
                 if (_Hand < .5) done = Fronted(done, i.w) + Firelight(c, i.w, n) * (1. - room.x) + c * (rim * 2. * _LookRim.rgb + (rim * 2. + saturate(n.y) * .6) * _LookMoon.rgb) * (1. - room.x);
                 else done = done * lerp(float3(.72, .80, .95), float3(1, 1, 1), room.x) + c * SoftLight(lamps) * (1. - room.x);
                 done = _Hand < .5 ? Fogged(done, i.w) : lerp(Lit(done), done, room.x);
+                // Ferns and flowers of the floor rise out of the ground's own colour and keep theirs above the foot.
+                if (_Floor > 1.5) done = lerp(Fogged(Foreground(GroundColor(i.w.xz), i.w), i.w), done, smoothstep(0., .45, i.color.a));
                 if (_Kind > 2.5)
                 {
                     // Glass: from outside in the evening and at night the lamps of the room glow through it.
