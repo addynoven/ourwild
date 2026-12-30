@@ -13,6 +13,8 @@ namespace Wildbrush.App
     {
         /// <summary>The clock stands at this hour (-time).</summary>
         public static float? Hour;
+        /// <summary>How long the map took to make; 0 when it was loaded.</summary>
+        private static float mapSeconds;
 
         /// <param name="mode">"auto", "look" or "walk" for a run by itself into the folder <paramref name="run"/>, else null.</param>
         public static void Begin(StudioScreen studio, Kit kit, string folder, string seed, string players, string without, string resume,
@@ -30,7 +32,7 @@ namespace Wildbrush.App
             run = Path.GetFullPath(run);
             string path = Path.Combine(run, "adventure.wild");
             AutoRun.Prepare(mode, run, from, path);
-            float began = Time.realtimeSinceStartup;
+            mapSeconds = 0f;
             try
             {
                 // Such a run writes over its file: it goes on in a copy, never in the one given.
@@ -42,7 +44,7 @@ namespace Wildbrush.App
                 AutoRun.Abort(e);
                 return;
             }
-            AutoRun.Go(studio, Time.realtimeSinceStartup - began);
+            AutoRun.Go(studio, mapSeconds);
         }
 
         private static void Start(StudioScreen studio, Kit kit, string folder, int from, string players, string resume)
@@ -60,7 +62,8 @@ namespace Wildbrush.App
                 world.Hour = Hour.Value;
                 world.Stopped = true;
             }
-            Debug.Log($"adventure {from}: made in {Time.realtimeSinceStartup - began:F1} s, {world.Spots.Count} places");
+            mapSeconds = Time.realtimeSinceStartup - began;
+            Debug.Log($"adventure {from}: made in {mapSeconds:F1} s, {world.Spots.Count} places");
             AdventurePlay.New(studio, kit, world, from.ToString(), many, Path.Combine(folder, "adventure.wild"));
         }
     }

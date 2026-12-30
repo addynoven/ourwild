@@ -35,6 +35,7 @@ namespace Wildbrush.Adventure.Play
         public static void Go(StudioScreen studio, float mapSeconds)
         {
             Report.MapSeconds = mapSeconds;
+            if (Parts.Without.Count > 0) Report.Note("left out on request: " + string.Join(", ", Parts.Without));
             studio.gameObject.AddComponent<AutoPlayer>().Begin(studio);
         }
 
