@@ -60,7 +60,8 @@ Shader "Wildbrush/Ground"
                     c = lerp(c, face, steep);
                 }
                 // Winter: snow on the land and on the ledges of the rock.
-                c = SeasonSnowGround(c, i.w, n, smooth.y, ShadeAt(i.w.xz).r, _HasSea > .5 ? -Shore(i.w.xz) : 40.);
+                // The smooth normal: snow shows every facet of the near ground as a hard edge.
+                c = SeasonSnowGround(c, i.w, smooth, smooth.y, ShadeAt(i.w.xz).r, _HasSea > .5 ? -Shore(i.w.xz) : 40.);
                 if (_HasSea > .5)
                 {
                     float shore = Shore(i.w.xz);

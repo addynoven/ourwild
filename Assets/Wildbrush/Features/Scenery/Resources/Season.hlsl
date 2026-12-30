@@ -271,9 +271,8 @@ float4 SeasonPlant(float3 c, float a, float2 uv, float kind, float own, float3 w
         float3 cold = float3(.55, .41, .30) * (.20 + light * 1.2);
         if (kind < .5)
         {
-            // Only a few thin straw tips stand out of the snow (Plant.shader sinks the tuft), pale at the foot.
-            cold = lerp(SeasonSnowColour(w, float3(0., 1., 0.)), float3(.54, .49, .44), smoothstep(.15, .85, uv.y));
-            a *= 1. - s.y * max(step(.008, own), step(ns(float2(uv.x * 26., own * 977.)), .58));
+            // Grass is under the snow: what stuck out showed as white squares and stray lines.
+            a *= 1. - s.y;
         }
         else
         {

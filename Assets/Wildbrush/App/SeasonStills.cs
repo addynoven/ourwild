@@ -71,10 +71,10 @@ namespace Wildbrush.App
                 {
                     at = from + way * (i * .35f);
                     at.y = studio.World.Height(at.x, at.z);
-                    studio.Walker.Put(at, yaw, -12f, false);
+                    studio.Walker.Put(at, yaw, 12f, false);
                     yield return Seconds(.06f);
                 }
-                studio.Walker.Put(at, yaw + 180f, -24f, false);
+                studio.Walker.Put(at, yaw + 180f, 22f, false);
                 yield return Seconds(1f);
                 yield return Picture("winter-tracks");
                 studio.Walker.Put(from, yaw, -3f, false);
@@ -86,6 +86,16 @@ namespace Wildbrush.App
                 yield return Seconds(10f);
                 yield return Picture("autumn-dawn");
             }
+
+            WorldData snowed = Bay.Make();
+            snowed.Season = Season.Winter;
+            yield return Show(snowed, 15f);
+            yield return Seconds(8f);
+            Cabin cabin = studio.World.Cabins[0];
+            studio.Orbit.Place(35f, 35f, 26f, new Vector3(cabin.X, studio.World.Height(cabin.X, cabin.Z), cabin.Z));
+            studio.ShowWorld();
+            yield return Seconds(3f);
+            yield return Picture("winter-cabin-above");
 
             // The bay's high ground with a lake, a wood and a cabin drawn on it, seen from the lake's shore.
             yield return Show(Bay.Make(), 15f);

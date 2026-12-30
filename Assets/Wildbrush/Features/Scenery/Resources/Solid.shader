@@ -82,7 +82,14 @@ Shader "Wildbrush/Solid"
                 // Snow on roofs, decks, rails and boulders; a cabin's floors and porch stay swept.
                 float3 done = c * L;
                 // Over the light: snow has its own.
-                if (_Door < .5 && (_House < .5 || i.p.y > 2.45)) done = SeasonSnow(done, i.w, n, n.y);
+                if (_Door < .5 && (_House < .5 || i.p.y > 2.45))
+                {
+                    // Seen from the ground a cabin's roof is all edge: the snow lying on it shows along both
+                    // gable ends, above the line of the roof (CabinModel's, from the eaves to the ridge).
+                    float lip = _House > .5 && abs(i.p.z) > 2.9 && abs(i.p.z) < 3.25 && abs(i.p.x) < 4.
+                        && i.p.y > 5.79 - abs(i.p.x) * .813 + (ns(i.p.xz * 7.) - .5) * .09 ? 1. : 0.;
+                    done = SeasonSnow(done, i.w, n, max(n.y, lip));
+                }
                 if (_Near > .5) done = Foreground(done, i.w);
                 return float4(Hazed(Lit(done) + c * lamp * (1. + .5 * _Lamplight), i.w), 1);
             }
