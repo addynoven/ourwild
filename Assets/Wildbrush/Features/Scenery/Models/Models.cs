@@ -205,7 +205,7 @@ namespace Wildbrush.Scenery
                     var renderer = go.GetComponent<MeshRenderer>();
                     var own = (Material[])part.Materials.Clone();
                     if (near)
-                        for (int i = 0; i < own.Length; i++) own[i] = Material("Solid", null, true);
+                        for (int i = 0; i < own.Length; i++) own[i] = Material(own[i].GetFloat("_Kind") > 1.5f ? "Glow" : "Solid", null, true);
                     renderer.sharedMaterials = own;
                 }
             }

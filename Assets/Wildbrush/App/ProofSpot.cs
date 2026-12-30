@@ -42,6 +42,9 @@ namespace Wildbrush.App
         private Mesh mist, glows;
         private MeshRenderer mistShown, glowShown;
         private static readonly Vector3 CabinAt = new Vector3(SpotPlan.Cabin.x, SpotPlan.Height(SpotPlan.Cabin.x, SpotPlan.Cabin.y) - .05f, SpotPlan.Cabin.y);
+        // The plan's z looks to the lake, which here is south: the cabin is turned half round.
+        private static readonly Quaternion CabinTurn = Quaternion.Euler(0, 180f, 0);
+        private static Vector3 OfCabin(float x, float y, float z) => CabinAt + CabinTurn * new Vector3(x, y, z);
 
         public static void Open(Kit kit, Camera camera, string folder, bool standIns, string hour, string planFile)
         {
@@ -166,16 +169,36 @@ namespace Wildbrush.App
                 if (models.Count > 0) plants.Add(models[thing.Look % models.Count], thing.At, thing.Yaw, thing.Scale, Reach(thing.Kind));
             }
 
-            var cabins = names.FindAll(n => n.StartsWith("Cabin", StringComparison.Ordinal) || n.StartsWith("Deck", StringComparison.Ordinal));
-            var shown = new List<Model>();
-            foreach (string name in cabins)
-                if (Models.Get(name) is Model model) shown.Add(model);
-            if (shown.Count == 0)
+            Cabin(names);
+        }
+
+        /// <summary>Shell, deck and room share the origin; door, beds and stools stand where the plan says.</summary>
+        private void Cabin(List<string> names)
+        {
+            bool Show(string name, float x, float y, float z, float yaw)
+            {
+                Model model = names.Contains(name) ? Models.Get(name) : null;
+                if (model == null) return false;
+                GameObject shown = Models.Spawn(model, transform);
+                shown.transform.SetPositionAndRotation(OfCabin(x, y, z), Quaternion.Euler(0, 180f + yaw, 0) * shown.transform.rotation);
+                return true;
+            }
+            bool shell = false;
+            foreach (string name in new[] { "CabinShell", "CabinDeck", "CabinRoom", "Cabin" })
+                if (Show(name, 0f, 0f, 0f, 0f)) shell = true;
+                else if (name != "Cabin") Debug.LogWarning($"model missing: {name} (left out)");
+            if (!shell)
             {
                 Debug.LogWarning($"model missing: cabin ({(standIns ? "stand-in shown" : "left out")})");
-                if (standIns) shown.Add(StandIns.Cabin(shape));
+                if (standIns) Models.Spawn(StandIns.Cabin(shape), transform).transform.SetPositionAndRotation(CabinAt, CabinTurn);
+                return;
             }
-            foreach (Model model in shown) Models.Spawn(model, transform).transform.position = CabinAt;
+            // The door stands open.
+            Show("CabinDoor", shape.door.x, shape.door.y, shape.door.z, shape.door.openYawDegrees);
+            string[] beds = { "CabinBed", "CabinNookReading", "CabinNookPlants", "CabinNookStore" };
+            for (int i = 0; i < shape.places.Length && i < beds.Length; i++)
+                Show(beds[i], shape.places[i].x, shape.places[i].y, shape.places[i].z, shape.places[i].yaw);
+            foreach (PlanSpot stool in shape.stools) Show("CabinStool", stool.x, stool.y, stool.z, stool.yaw);
         }
 
         private void Deer()
@@ -272,8 +295,7 @@ namespace Wildbrush.App
             Vector3 fire = Ground(SpotPlan.Fire);
             Glow(fire + Vector3.up * .5f, 1.6f, .55f);
             Glow(fire + Vector3.up * .25f, 4.5f, .2f);
-            for (int side = -1; side <= 1; side += 2)
-                Glow(CabinAt + new Vector3(side * (shape.halfWidth + .1f), shape.floor + 1.5f, .3f), 2.2f, .3f);
+            foreach (PlanSpot lamp in shape.lamps) Glow(OfCabin(lamp.x, lamp.y, lamp.z), 1.1f, .35f);
             glows = Meshes.Wisps(lights);
             glowShown = Kit.Show(transform, "Glow", glows, kit.Glow).GetComponent<MeshRenderer>();
         }
@@ -339,10 +361,9 @@ namespace Wildbrush.App
             }
             var warm = new Color(1f, .52f, .2f);
             Lamp(Ground(SpotPlan.Fire) + Vector3.up * .7f, 9f, warm, 1.7f * dark * flicker);
-            for (int side = -1; side <= 1; side += 2)
-                Lamp(CabinAt + new Vector3(side * (shape.halfWidth + .5f), shape.floor + 1.5f, .3f), 6f, warm, 1.1f * dark);
-            Lamp(CabinAt + new Vector3(0, shape.floor + 2f, .2f), 5f, new Color(1f, .68f, .4f), 1.1f * dark);
-            Lamp(CabinAt + new Vector3(1f, shape.floor + 1.6f, -shape.halfDepth - .6f), 5f, warm, .7f * dark);
+            // Six of the cabin's lamps; the last place is the lantern's.
+            for (int i = 0; i < shape.lamps.Length && i < 6; i++)
+                Lamp(OfCabin(shape.lamps[i].x, shape.lamps[i].y, shape.lamps[i].z), 4.5f, warm, .8f * dark);
             if (body != null && body.Held == 2 && walker != null)
                 Lamp(walker.Eye + Quaternion.Euler(0, walker.Yaw, 0) * new Vector3(.25f, -.35f, .55f), 7f, warm, 1.3f * dark);
             Shader.SetGlobalVectorArray("_SpotLights", spots);
@@ -400,9 +421,8 @@ namespace Wildbrush.App
 
         private IEnumerable<View> Views()
         {
-            float inside = CabinAt.y + shape.floor;
-            var door = new Vector2(CabinAt.x + shape.doorX, CabinAt.z - shape.halfDepth + .5f);
-            var sofa = new Vector3(CabinAt.x + 1f, inside + 1.1f, CabinAt.z + shape.halfDepth - .8f);
+            float inside = CabinAt.y + .6f;
+            Vector3 door = OfCabin(3.3f, .6f, 1.95f), sofa = OfCabin(-1.2f, 1.75f, .05f);
             float Toward(Vector2 from, Vector2 to) => Mathf.Atan2(to.x - from.x, to.y - from.y) * Mathf.Rad2Deg;
             var lake = new Vector2(-3f, -19f);
             yield return new View { Name = "01-lake-to-cabin", Hour = 18f, Feet = lake, Height = SpotPlan.Water, Yaw = Toward(lake, SpotPlan.Cabin), Pitch = -1f };
@@ -413,8 +433,8 @@ namespace Wildbrush.App
             yield return new View { Name = "04-campfire-night", Hour = 23f, Feet = camp, Yaw = Toward(camp, SpotPlan.Fire), Pitch = 12f };
             yield return new View { Name = "05-body", Hour = 18f, Feet = new Vector2(-3f, 6f), Yaw = 200f, Pitch = 68f };
             yield return new View { Name = "06-rod", Hour = 18f, Feet = new Vector2(-4f, -6.5f), Yaw = 185f, Pitch = 2f, Held = 1 };
-            yield return new View { Name = "07-cabin-door", Hour = 19f, Feet = door, Height = inside, Yaw = 18f, Pitch = 8f };
-            yield return new View { Name = "08-sofa-window", Hour = 18.5f, Feet = new Vector2(sofa.x, sofa.z - .5f), Height = inside, Eye = sofa, Yaw = 182f, Pitch = 5f, Held = 4 };
+            yield return new View { Name = "07-cabin-door", Hour = 19f, Feet = new Vector2(door.x, door.z), Height = inside, Yaw = 72f, Pitch = 10f };
+            yield return new View { Name = "08-sofa-window", Hour = 18.5f, Feet = new Vector2(sofa.x, sofa.z), Height = inside, Eye = sofa, Yaw = 180f, Pitch = 3f, Held = 4 };
             yield return new View { Name = "09-near-grass", Hour = 18f, Feet = new Vector2(14f, 9f), Yaw = 30f, Pitch = 26f };
             var morning = new Vector2(-18f, -15f);
             yield return new View { Name = "10-morning-fog", Hour = 6.6f, Feet = morning, Height = SpotPlan.Water, Yaw = 45f, Pitch = -2f };
@@ -481,29 +501,56 @@ namespace Wildbrush.App
             }
 
             public override float Yaw => 0f;
-            public override bool Indoors(Vector3 feet) => shape.Indoors(feet.x - at.x, feet.z - at.z) && feet.y < at.y + shape.floor + shape.height;
+            /// <summary>The plan's own place of a world point: the half turn undone.</summary>
+            private Vector3 Local(Vector3 world) => new Vector3(at.x - world.x, world.y - at.y, at.z - world.z);
+
+            public override bool Indoors(Vector3 feet)
+            {
+                Vector3 p = Local(feet);
+                return shape.Indoors(p.x, p.z) && p.y < 5f;
+            }
 
             public override float Support(float x, float z, float height)
             {
-                float floor = at.y + shape.Support(x - at.x, z - at.z);
-                return height > floor - .6f ? floor : float.NegativeInfinity;
+                Vector3 p = Local(new Vector3(x, height, z));
+                return at.y + shape.Support(p.x, p.z, p.y);
             }
 
-            public override bool Blocked(Vector3 feet, float girth, bool leaving) =>
-                feet.y < at.y + shape.floor + shape.height && shape.Blocked(feet.x - at.x, feet.z - at.z, girth);
+            public override bool Blocked(Vector3 feet, float girth, bool leaving)
+            {
+                Vector3 p = Local(feet);
+                return shape.Blocked(p.x, p.z, p.y, girth);
+            }
 
-            public override float CeilingAt(Vector3 feet) => Indoors(feet) ? at.y + shape.floor + shape.height : float.PositiveInfinity;
+            public override float CeilingAt(Vector3 feet)
+            {
+                Vector3 p = Local(feet);
+                return at.y + shape.Ceiling(p.x, p.z, p.y);
+            }
+
+            public override bool Covers(Vector3 world)
+            {
+                Vector3 p = Local(world);
+                return shape.Indoors(p.x, p.z);
+            }
 
             public override bool Deed(Explorer walker, Vector3 ahead, out string hint, out Action press)
             {
                 hint = null;
                 press = null;
-                Vector3 seat = at + new Vector3(1.2f, shape.floor + 1.1f, shape.halfDepth - .75f);
-                if (!Indoors(walker.Position) || new Vector2(seat.x - walker.Position.x, seat.z - walker.Position.z).magnitude > 1.6f) return false;
-                Offer = seat;
-                hint = "E sit";
-                press = () => walker.SitAt(seat, 180f, 5f, false);
-                return true;
+                foreach (PlanSpot s in shape.sit)
+                {
+                    Vector3 p = Local(walker.Position);
+                    if (Mathf.Abs(s.y - .45f - p.y) > .4f || new Vector2(s.x - p.x, s.z - p.z).magnitude > 1.1f) continue;
+                    // The plan gives the seat; the eye is that far again above it.
+                    Vector3 eye = OfCabin(s.x, s.y + .7f, s.z);
+                    Offer = OfCabin(s.x, s.y, s.z);
+                    hint = "E sit";
+                    float yaw = s.yaw + 180f;
+                    press = () => walker.SitAt(eye, yaw, 5f, false);
+                    return true;
+                }
+                return false;
             }
         }
     }

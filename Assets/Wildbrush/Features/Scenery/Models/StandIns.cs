@@ -184,45 +184,25 @@ namespace Wildbrush.Scenery
             return s.Done("StandIn_" + kind);
         }
 
-        /// <summary>The cabin after its shape: deck, walls with the door open, windows, roof, a sofa.</summary>
+        /// <summary>The cabin after its plan: its floors, walls and furniture as boxes, and a roof.</summary>
         public static Model Cabin(CabinShape c)
         {
             var s = new Shape();
-            float f = c.floor, hw = c.halfWidth, hd = c.halfDepth, top = f + c.height, t = c.wall;
-            s.Box(new Vector3(0, f - .15f, 0), new Vector3(hw * 2, .3f, hd * 2), Plank);
-            for (float x = -c.deckHalfWidth + .2f; x < c.deckHalfWidth; x += .42f)
-                s.Box(new Vector3(x, f - .08f, -hd - c.deck / 2), new Vector3(.38f, .1f, c.deck), Plank * .85f);
-            for (int i = -1; i <= 1; i += 2)
-                for (float z = -hd - c.deck + .2f; z < -hd; z += 1.3f)
-                    s.Box(new Vector3(i * (c.deckHalfWidth - .1f), f - .7f, z), new Vector3(.18f, 1.3f, .18f), Bark);
-            void Wall(float x0, float x1, float z, float y0, float y1) =>
-                s.Box(new Vector3((x0 + x1) / 2, (y0 + y1) / 2, z), new Vector3(x1 - x0, y1 - y0, t), Plank * .8f);
-            Wall(-hw, hw, hd - t / 2, f, top);
-            for (int i = -1; i <= 1; i += 2) s.Box(new Vector3(i * (hw - t / 2), f + c.height / 2, 0), new Vector3(t, c.height, hd * 2), Plank * .72f);
-            float front = -hd + t / 2, left = c.doorX - c.doorWidth / 2, right = c.doorX + c.doorWidth / 2;
-            Wall(-hw, left, front, f, top);
-            Wall(left, right, front, f + 2.1f, top);
-            // The big window to the lake, beside the door.
-            Wall(right, hw, front, f, f + .8f);
-            Wall(right, hw, front, f + 2.1f, top);
-            Wall(hw - .35f, hw, front, f + .8f, f + 2.1f);
-            for (float x = right + .05f; x < hw - .4f; x += .75f) Wall(x, x + .07f, front, f + .8f, f + 2.1f);
-            for (int i = -1; i <= 1; i += 2) s.Box(new Vector3(i * (hw - t - .01f), f + 1.5f, .3f), new Vector3(.02f, .8f, 1f), Lit, 0f, true);
-            // Roof: two slopes and the gables.
-            var ridge = new Vector3(0, top + 1.5f, 0);
-            float ex = hw + .5f, ez = hd + .45f;
+            void Box(PlanBox b, Color colour, float low) =>
+                s.Box(new Vector3((b.x0 + b.x1) / 2, (low + b.y1) / 2, (b.z0 + b.z1) / 2), new Vector3(b.x1 - b.x0, b.y1 - low, b.z1 - b.z0), colour);
+            foreach (PlanBox f in c.floors) s.Box(new Vector3((f.x0 + f.x1) / 2, f.y - .06f, (f.z0 + f.z1) / 2), new Vector3(f.x1 - f.x0, .12f, f.z1 - f.z0), Plank);
+            foreach (PlanBox w in c.walls) Box(w, Plank * .75f, w.y0);
+            foreach (PlanBox f in c.furniture) Box(f, Cloth, f.y0);
+            for (float x = -4f; x <= 5.2f; x += 1.5f) s.Box(new Vector3(x, -.1f, 6.5f), new Vector3(.18f, 1.3f, .18f), Bark);
+            var ridge = new Vector3(0, 4.9f, 0);
             for (int i = -1; i <= 1; i += 2)
             {
-                Vector3 a = new Vector3(i * ex, top - .1f, -ez), b = new Vector3(i * ex, top - .1f, ez);
-                s.Triangle(a, b, ridge + Vector3.forward * ez, Bark);
-                s.Triangle(a, ridge + Vector3.forward * ez, ridge - Vector3.forward * ez, Bark);
-                s.Triangle(new Vector3(-hw, top, i * (hd - .02f)), new Vector3(hw, top, i * (hd - .02f)), ridge + Vector3.forward * (i * hd), Plank * .7f);
+                Vector3 a = new Vector3(i * 4.5f, 3.1f, -3.5f), b = new Vector3(i * 4.5f, 3.1f, 3.5f);
+                s.Triangle(a, b, ridge + Vector3.forward * 3.5f, Bark);
+                s.Triangle(a, ridge + Vector3.forward * 3.5f, ridge - Vector3.forward * 3.5f, Bark);
+                s.Triangle(new Vector3(-4f, 3.2f, i * 2.99f), new Vector3(4f, 3.2f, i * 2.99f), ridge + Vector3.forward * (i * 3f), Plank * .7f);
             }
-            s.Box(new Vector3(hw - 1f, top + 1.3f, .6f), new Vector3(.45f, 1.2f, .45f), Stone);
-            // Sofa at the back, looking out of the window; a table before it.
-            s.Box(new Vector3(1.2f, f + .25f, hd - .75f), new Vector3(1.8f, .4f, .8f), Cloth);
-            s.Box(new Vector3(1.2f, f + .65f, hd - .4f), new Vector3(1.8f, .7f, .2f), Cloth * .85f);
-            s.Box(new Vector3(1.2f, f + .35f, -.1f), new Vector3(.9f, .08f, .5f), Plank);
+            foreach (PlanSpot l in c.lamps) s.Box(new Vector3(l.x, l.y, l.z), Vector3.one * .18f, Lit, 0f, true);
             return s.Done("StandIn_cabin");
         }
     }

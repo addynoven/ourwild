@@ -59,14 +59,23 @@ namespace Wildbrush.Tests
         [Test]
         public void TheCabinIsEnteredByItsDoorAndNotThroughItsWalls()
         {
-            var cabin = new CabinShape();
-            const float girth = .23f;
-            for (float z = -cabin.halfDepth - 1f; z <= 0f; z += .05f)
-                Assert.IsFalse(cabin.Blocked(cabin.doorX, z, girth), $"the doorway at z {z}");
-            Assert.IsTrue(cabin.Blocked(cabin.halfWidth - cabin.wall / 2f, 0f, girth));
-            Assert.IsTrue(cabin.Blocked(cabin.doorX + cabin.doorWidth, -cabin.halfDepth, girth));
-            Assert.AreEqual(cabin.floor, cabin.Support(0f, -cabin.halfDepth - 1f));
-            Assert.AreEqual(5f, CabinShape.Read("{\"halfWidth\": 5}").halfWidth);
+            CabinShape cabin = CabinShape.Read(null);
+            const float girth = .3f;
+            // In at the door in the side wall, from the walk on the deck.
+            for (float x = 4.7f; x >= 3f; x -= .05f)
+                Assert.IsFalse(cabin.Blocked(x, 1.97f, .58f, girth), $"the doorway at x {x}");
+            Assert.IsTrue(cabin.Blocked(3.9f, 0f, .6f, girth), "the wall");
+            Assert.AreEqual(.6f, cabin.Support(0f, 0f, .2f), 1e-4f);
+            Assert.AreEqual(.56f, cabin.Support(0f, 5f, .5f), 1e-4f);
+            Assert.IsTrue(float.IsNegativeInfinity(cabin.Support(20f, 0f, 0f)));
+        }
+
+        [Test]
+        public void TheCabinPlanIsRead()
+        {
+            CabinShape read = CabinShape.Read("{\"floors\":[{\"x0\":0,\"x1\":1,\"z0\":0,\"z1\":1,\"y\":2}]}");
+            Assert.AreEqual(2f, read.Support(.5f, .5f, 1.8f), 1e-4f);
+            Assert.AreEqual(0, read.walls.Length);
         }
 
         [Test]

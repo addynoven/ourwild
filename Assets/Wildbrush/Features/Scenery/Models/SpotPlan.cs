@@ -22,14 +22,14 @@ namespace Wildbrush.Scenery
     public sealed class SpotPlan
     {
         public const float Half = 50f, Water = WorldData.WaterLevel;
-        public static readonly Vector2 Cabin = new Vector2(4f, -3.5f), Fire = new Vector2(-8f, -2f),
+        public static readonly Vector2 Cabin = new Vector2(4f, -4f), Fire = new Vector2(-8f, -2f),
             Tent = new Vector2(-12f, 2f), Clearing = new Vector2(16f, 14f);
         public const float ClearingRadius = 11f;
 
         public readonly List<SpotThing> Things = new List<SpotThing>();
 
         /// <summary>Where the lake begins: water is south of this.</summary>
-        public static float Shore(float x) => -9f + (Noise.Value(x * .11f, 3.7f) - .5f) * 4f * Mathf.Clamp01((Mathf.Abs(x - Cabin.x) - 5f) / 8f);
+        public static float Shore(float x) => -9f + (Noise.Value(x * .11f, 3.7f) - .5f) * 4f * Mathf.Clamp01((Mathf.Abs(x - Cabin.x) - 7f) / 8f);
 
         /// <summary>The land, the lake's bed included.</summary>
         public static float Height(float x, float z)
@@ -43,10 +43,10 @@ namespace Wildbrush.Scenery
             return bank - .05f + ((Noise.Value(x * .07f + 11f, z * .07f) - .35f) * .9f * calm + far * 3.2f) * Mathf.Clamp01(inland / 6f);
         }
 
-        /// <summary>Room kept free round the built things.</summary>
+        /// <summary>Room kept free round the built things; the cabin looks south, its deck over the water.</summary>
         private static bool Taken(float x, float z, float margin)
         {
-            if (Mathf.Abs(x - Cabin.x) < 4f + margin && z > Cabin.y - 7f - margin && z < Cabin.y + 3f + margin) return true;
+            if (Mathf.Abs(x - Cabin.x) < 6f + margin && z > Cabin.y - 7f - margin && z < Cabin.y + 3f + margin) return true;
             var p = new Vector2(x, z);
             return Vector2.Distance(p, Fire) < 2.5f + margin || Vector2.Distance(p, Tent) < 2.5f + margin;
         }
@@ -98,7 +98,7 @@ namespace Wildbrush.Scenery
             for (int i = 0; i < 130; i++)
             {
                 float x = Next(-35f, 35f), off = Next(-1.2f, .9f), z = Shore(x) + off, scale = Next(.3f, 1.3f);
-                if (Mathf.Abs(x - Cabin.x) < 4.5f) continue;
+                if (Mathf.Abs(x - Cabin.x) < 6f) continue;
                 Put(SpotKind.Rock, x, z, Next(0f, 360f), scale, .15f * scale);
             }
             return plan;
@@ -132,7 +132,7 @@ namespace Wildbrush.Scenery
                 else if (t.Kind == SpotKind.Bush || t.Kind == SpotKind.Log || t.Kind == SpotKind.Rock) Blob(at, 1.3f * t.Scale, .6f);
                 else if (t.Kind == SpotKind.Tent) Blob(at, 2.2f, .8f);
             }
-            for (float x = -3f; x <= 3f; x += 1f) Blob(Cabin + new Vector2(x, 0), 3.6f, .7f);
+            for (float x = -3.5f; x <= 3.5f; x += 1f) Blob(Cabin + new Vector2(x, 0), 4.2f, .7f);
             for (int z = 0; z < size; z++)
             for (int x = 0; x < size; x++)
             {
@@ -167,47 +167,117 @@ namespace Wildbrush.Scenery
         }
     }
 
+    /// <summary>A box of the cabin's plan, in its own metres.</summary>
+    [System.Serializable]
+    public struct PlanBox
+    {
+        public string name;
+        public float x0, x1, y0, y1, z0, z1, y; // a floor has only its height y
+
+        public PlanBox(float x0, float x1, float z0, float z1, float y0, float y1) : this()
+        {
+            this.x0 = x0; this.x1 = x1; this.z0 = z0; this.z1 = z1; this.y0 = y0; this.y1 = y1; y = y1;
+        }
+
+        public bool Over(float x, float z) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
+    }
+
+    [System.Serializable]
+    public struct PlanSpot
+    {
+        public string name;
+        public float x, y, z, yaw, openYawDegrees;
+    }
+
     /// <summary>
-    /// The cabin as the walker needs it, in metres round its origin, front (deck and door) towards -z. The
-    /// cabin part's plan.json gives the numbers; these are used without one.
+    /// The cabin as the walker needs it, read from the cabin part's plan.json: metres round its origin on the
+    /// ground, z towards the lake. The walking rule is the plan's: a floor or box more than a step above the
+    /// feet and lower than the eye blocks. Without a plan a plain room with the same walls is used.
     /// </summary>
     [System.Serializable]
     public sealed class CabinShape
     {
-        public float floor = .45f, halfWidth = 3f, halfDepth = 2.2f, wall = .2f, height = 2.6f;
-        public float doorX = -1f, doorWidth = 1.1f, deck = 3f, deckHalfWidth = 3.2f;
+        public const float MaxStep = .42f, Eye = 1.65f;
+        public PlanBox[] floors, walls, furniture;
+        public PlanSpot[] sit, lamps, places, stools;
+        public PlanSpot door;
 
         public static CabinShape Read(string json)
         {
-            var shape = new CabinShape();
             if (!string.IsNullOrEmpty(json))
             {
-                try { JsonUtility.FromJsonOverwrite(json, shape); }
-                catch (System.Exception e)
+                try
                 {
-                    Debug.LogWarning("cabin plan not read: " + e.Message);
-                    return new CabinShape();
+                    CabinShape read = JsonUtility.FromJson<CabinShape>(json);
+                    if (read?.floors != null && read.floors.Length > 0) return read.Whole();
+                    Debug.LogWarning("cabin plan has no floors: left out");
                 }
+                catch (System.ArgumentException e) { Debug.LogWarning("cabin plan not read: " + e.Message); }
             }
-            return shape;
+            return Plain();
         }
 
-        public bool Indoors(float x, float z) => Mathf.Abs(x) < halfWidth && Mathf.Abs(z) < halfDepth;
-
-        /// <summary>The floor inside and the deck outside; below any land elsewhere.</summary>
-        public float Support(float x, float z)
+        private CabinShape Whole()
         {
-            if (Indoors(x, z)) return floor;
-            return Mathf.Abs(x) < deckHalfWidth && z <= -halfDepth && z > -halfDepth - deck ? floor : float.NegativeInfinity;
+            walls ??= new PlanBox[0];
+            furniture ??= new PlanBox[0];
+            sit ??= new PlanSpot[0];
+            lamps ??= new PlanSpot[0];
+            places ??= new PlanSpot[0];
+            stools ??= new PlanSpot[0];
+            return this;
         }
 
-        public bool Blocked(float x, float z, float girth)
+        private static CabinShape Plain() => new CabinShape
         {
-            float ax = Mathf.Abs(x), az = Mathf.Abs(z);
-            if (ax > halfWidth + girth || az > halfDepth + girth) return false;
-            if (ax < halfWidth - wall - girth && az < halfDepth - wall - girth) return false;
-            // The doorway, in the front wall.
-            return !(z < 0f && ax < halfWidth - wall - girth && Mathf.Abs(x - doorX) < doorWidth / 2f - girth * .5f);
+            floors = new[] { new PlanBox(-3.8f, 3.8f, -2.8f, 2.8f, .5f, .6f), new PlanBox(3.6f, 4.1f, 1.5f, 2.45f, .5f, .6f),
+                new PlanBox(-4.2f, 5.4f, 3.03f, 6.8f, .46f, .56f), new PlanBox(4.03f, 5.4f, 0f, 3.03f, .46f, .56f) },
+            walls = new[] { new PlanBox(-4.03f, 4.03f, 2.8f, 3.03f, 0f, 3.2f), new PlanBox(-4f, 4f, -3.03f, -2.8f, 0f, 3.2f),
+                new PlanBox(-4.03f, -3.8f, -3f, 3f, 0f, 3.2f), new PlanBox(3.8f, 4.03f, -3f, 1.5f, 0f, 3.2f),
+                new PlanBox(3.8f, 4.03f, 2.45f, 3f, 0f, 3.2f) },
+            furniture = new[] { new PlanBox(-2f, .12f, -.48f, .48f, .6f, 1.5f) },
+            sit = new[] { new PlanSpot { name = "sofa", x = -1f, y = 1.05f, z = .1f } },
+            lamps = new[] { new PlanSpot { name = "kitchen", x = 2.2f, y = 2.27f, z = -1.95f }, new PlanSpot { name = "door", x = 4.2f, y = 2.47f, z = 1.28f } },
+            places = new PlanSpot[0], stools = new PlanSpot[0],
+            door = new PlanSpot { x = 4f, y = .6f, z = 2.435f, openYawDegrees = -100f }
+        };
+
+        public bool Indoors(float x, float z) => Mathf.Abs(x) < 3.8f && Mathf.Abs(z) < 2.8f;
+
+        /// <summary>The highest floor here that feet at this height can stand on; below any land where none.</summary>
+        public float Support(float x, float z, float feet)
+        {
+            float best = float.NegativeInfinity;
+            foreach (PlanBox f in floors)
+                if (f.y <= feet + MaxStep + 1e-4f && f.y > best && f.Over(x, z)) best = f.y;
+            return best;
+        }
+
+        /// <summary>The lowest floor overhead, or infinity.</summary>
+        public float Ceiling(float x, float z, float feet)
+        {
+            float best = float.PositiveInfinity;
+            foreach (PlanBox f in floors)
+                if (f.y > feet + MaxStep && f.y < best && f.Over(x, z)) best = f.y;
+            return best;
+        }
+
+        public bool Blocked(float x, float z, float feet, float girth)
+        {
+            foreach (PlanBox f in floors)
+                if (f.y > feet + MaxStep && f.y < feet + Eye && f.Over(x, z)) return true;
+            return Hits(walls, x, z, feet, girth) || Hits(furniture, x, z, feet, girth);
+        }
+
+        private static bool Hits(PlanBox[] boxes, float x, float z, float feet, float girth)
+        {
+            foreach (PlanBox b in boxes)
+            {
+                if (b.y1 <= feet + MaxStep || b.y0 >= feet + Eye) continue;
+                float dx = x - Mathf.Clamp(x, b.x0, b.x1), dz = z - Mathf.Clamp(z, b.z0, b.z1);
+                if (dx * dx + dz * dz < girth * girth) return true;
+            }
+            return false;
         }
     }
 }
