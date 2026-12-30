@@ -13,7 +13,7 @@ from mathutils.bvhtree import BVHTree
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from room import build_room, plan as make_plan, PLACES, STOOLS, F
-from shell import build_shell, build_deck, build_door, DOOR_HINGE
+from shell import build_shell, build_deck, build_door, build_plug, PLUG_NAMES, DOOR_HINGE
 from places import build_place, build_stool, PLACES as PLACE_MODELS
 from walk import walk, missed
 
@@ -110,6 +110,7 @@ def clear():
 
 
 BUILDERS = {"CabinShell": build_shell, "CabinDeck": build_deck, "CabinDoor": build_door, "CabinRoom": build_room, "CabinStool": build_stool}
+BUILDERS.update({n: (lambda lod, room=room: build_plug(room, lod)) for room, n in PLUG_NAMES.items()})
 BUILDERS.update({n: (lambda lod, n=n: build_place(n, lod)) for n in PLACE_MODELS})
 
 
@@ -154,6 +155,7 @@ def compose(models):
     """The whole cabin; `models` names what stands in each of the four places."""
     clear()
     obs = [place(build_shell, "shell"), place(build_deck, "deck"), place(build_room, "room"), place(build_door, "door", DOOR_HINGE)]
+    obs += [place(BUILDERS[n], n) for n in PLUG_NAMES.values()]
     for (spot, y, x, z, yaw), model in zip(PLACES, models):
         obs.append(place(BUILDERS[model], spot, (x, y, z), yaw))
     for i, (x, z) in enumerate(STOOLS):
@@ -306,6 +308,9 @@ def evening(plan):
 
 
 def shot(name, eye, look, lens):
+    wanted = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shots.txt")
+    if os.path.exists(wanted) and name not in open(wanted).read().split():
+        return
     cam = bpy.data.cameras.new(name)
     cam.lens = lens
     cam.clip_start = 0.05

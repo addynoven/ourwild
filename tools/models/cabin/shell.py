@@ -18,6 +18,10 @@ F = 0.60            # floor
 LOFT = F + 2.30     # top of the loft floor
 DECK_Y = 0.56
 EAVE = F + 3.15
+# where rooms join (docs/adventure-parts.md): name, wall, u0, u1, v0, v1; u is x on the back wall, z on the left
+OPENINGS = [("kitchen", "back", -1.95, -1.00, F, 2.70), ("reading", "left", -0.55, 0.40, F, 2.70),
+            ("bedroom", "back", -0.45, 0.45, F + 2.30, 4.75)]
+PLUG_NAMES = {"kitchen": "CabinPlugBack", "reading": "CabinPlugLeft", "bedroom": "CabinPlugLoft"}
 DOOR = {"z0": 1.50, "z1": 2.45, "h": 2.10}
 RIGHT_WIN = (-2.10, -0.90, F + 1.15, F + 2.00)
 LEFT_WIN = (1.95, 2.60, F + 0.90, F + 2.25)
@@ -92,6 +96,91 @@ def lining(m, P, a, b, top, openings, col, row, bevel, kinks=()):
         v = vb
 
 
+def strip(m, P, along, a, b, lo, hi, w_back, w_face, col, d, ends=None):
+    """A board with its long edges bevelled on the seen face and both ends square, so that a board cut in two
+    shows no joint. along="v": upright, from height a to b, lo..hi across; along="u": level, from u=a to b,
+    lo..hi in height, `ends` giving the top at each end."""
+    s = 1 if w_face > w_back else -1
+    d = min(d, (hi - lo) * 0.3)
+    rings = []
+    for i, t in enumerate((a, b)):
+        top = ends[i] if ends else hi
+        sec = [(lo, w_back), (lo, w_face - s * d), (lo + d, w_face), (max(lo + d, top - d), w_face), (max(lo + d, top), w_face - s * d), (max(lo + d, top), w_back)]
+        rings.append([P(c, t, w) if along == "v" else P(t, c, w) for c, w in sec])
+    mid = tuple(sum(p[k] for r in rings for p in r) / 12 for k in range(3))
+    for k in range(5):  # the hidden back is left out
+        m.face([rings[0][k], rings[0][k + 1], rings[1][k + 1], rings[1][k]], col, "Solid", mid)
+    for r in rings:
+        m.face(r, col, "Solid", mid)
+
+
+def steady(col, key, spread):
+    """A shade that depends only on `key`, so a plug gets the same as the wall around it."""
+    k = 1.0 + ((int(round(key * 100)) * 37) % 5 - 2) / 2 * spread
+    return (col[0] * k, col[1] * k, col[2] * k)
+
+
+ROW = 0.22
+
+
+def jointless_wall(m, P, a, b, top, holes, fine, only=None):
+    """The back and left walls. `holes` are left open; with `only` (one hole) just that part is built: a plug."""
+    edges = [e for o in holes for e in o[:2]] + [0.0]
+    for n, (u0, u1) in enumerate(zip(*[iter_ for iter_ in (cuts(a, b, edges, 0.21 if fine else 0.95)[:-1], cuts(a, b, edges, 0.21 if fine else 0.95)[1:])])):
+        if only and not (only[0] - 1e-3 <= u0 and u1 <= only[1] + 1e-3):
+            continue
+        spans = [(F - 0.18, None)]
+        for o0, o1, v0, v1 in holes:
+            if o0 - 1e-3 <= u0 and u1 <= o1 + 1e-3:
+                spans = [s for va, vb in spans for s in ((va, v0), (v1, vb)) if s[1] is None or s[1] - s[0] > 0.02]
+        if only:
+            spans = [(only[2], only[3])]
+        face = (-0.03, -0.004, -0.017)[n % 3] if fine else 0.0
+        col = steady(TIMBER, u0, 0.3 if fine else 0.0)
+        for va, vb in spans:
+            vt = min(top(u0), top(u1)) if vb is None else vb
+            if vt - va > 0.02:
+                strip(m, P, "v", va, vt, u0, u1, 0.10, face, col, 0.012 if fine else 0.0)
+    row = ROW
+    v = F
+    peak = max(top(a), top(b), top(min(max(0.0, a), b)))
+    while v < peak - 0.02:
+        vb = v + row
+        extra = [e for o in holes for e in o[:2]] + [0.0]
+        extra += [s * (F + 4.35 - level) / 0.30 for level in (v, vb) for s in (-1, 1)]
+        pts = sorted({round(a, 4), round(b, 4), *[round(e, 4) for e in extra if a < e < b]})
+        col = steady(LIGHT, v, 0.13)
+        for u0, u1 in zip(pts, pts[1:]):
+            if only and not (only[0] - 1e-3 <= u0 and u1 <= only[1] + 1e-3):
+                continue
+            spans = [(v, vb)]
+            for o0, o1, v0, v1 in holes:
+                if o0 - 1e-3 <= u0 and u1 <= o1 + 1e-3:
+                    spans = [s for s0, s1 in spans for s in ((s0, min(s1, v0)), (max(s0, v1), s1)) if s[1] - s[0] > 0.005]
+            if only:
+                spans = [(max(v, only[2]), min(vb, only[3]))]
+            for s0, s1 in spans:
+                ta, tb = min(s1, top(u0)), min(s1, top(u1))
+                if s1 - s0 > 0.005 and max(ta, tb) > s0 + 0.005:
+                    strip(m, P, "u", u0, u1, s0, s1, 0.10, 0.20, col, 0.012 if fine else 0.0, (ta, tb))
+        v = vb
+
+
+def holes_of(wall):
+    own = {"back": [BACK_WIN], "left": [LEFT_WIN]}[wall]
+    return own + [tuple(o[2:]) for o in OPENINGS if o[1] == wall]
+
+
+def build_plug(room, lod=0):
+    m = Model(PLUG_NAMES[room])
+    _, wall, *o = next(o for o in OPENINGS if o[0] == room)
+    if wall == "back":
+        jointless_wall(m, back, -3.8, 3.8, ceil_y, holes_of("back"), lod == 0, tuple(o))
+    else:
+        jointless_wall(m, left, -3.0, 2.8, lambda u: EAVE, holes_of("left"), lod == 0, tuple(o))
+    return m
+
+
 def frame(m, P, o, col, t=0.07, depth=(-0.05, 0.23), sill=True, bars=()):
     """A window or door frame around the opening o = (u0,u1,v0,v1)."""
     u0, u1, v0, v1 = o
@@ -126,17 +215,16 @@ def build_shell(lod=0):
     side_top = lambda u: EAVE
 
     # walls
-    vertical_boards(m, back, -3.8, 3.8, ceil_y, [BACK_WIN], TIMBER, step, bev, fine)
     vertical_boards(m, right, -3.0, 2.8, side_top, [RIGHT_WIN, door], TIMBER, step, bev, fine)
-    vertical_boards(m, left, -3.0, 2.8, side_top, [LEFT_WIN], TIMBER, step, bev, fine)
-    kinks = (lambda level: [(F + 4.35 - level) / 0.30]) if fine else None
-    if fine:
-        lining(m, back, -3.8, 3.8, ceil_y, [BACK_WIN], LIGHT, row, bev, kinks)
-    else:
-        for a, b in ((-3.8, 0.0), (0.0, 3.8)):
-            slab(m, back, a, b, F, ceil_y(a), ceil_y(b), 0.10, 0.20, LIGHT, 0)
     lining(m, right, -2.8, 2.8, side_top, [RIGHT_WIN, door], LIGHT, row, bev)
-    lining(m, left, -2.8, 2.8, side_top, [LEFT_WIN], LIGHT, row, bev)
+    jointless_wall(m, back, -3.8, 3.8, ceil_y, holes_of("back"), fine)
+    jointless_wall(m, left, -3.0, 2.8, side_top, holes_of("left"), fine)
+    for name, wall, u0, u1, v0, v1 in OPENINGS:  # door frames, a little inside the wall so a plug hides them
+        P = back if wall == "back" else left
+        for a, b in ((u0, u0 + 0.05), (u1 - 0.05, u1)):
+            slab(m, P, a, b, v0, v1, v1, 0.012, 0.188, BEAM, bev * 0.5)
+        slab(m, P, u0 + 0.05, u1 - 0.05, v1 - 0.06, v1, v1, 0.012, 0.188, BEAM, bev * 0.5)
+        slab(m, P, u0 + 0.05, u1 - 0.05, v0 - 0.06, v0 - 0.002, v0 - 0.002, 0.012, 0.198, FLOOR, 0)
 
     # windows in the closed walls
     for P, o in ((back, BACK_WIN), (right, RIGHT_WIN), (left, LEFT_WIN)):
@@ -180,7 +268,7 @@ def build_shell(lod=0):
     for z in (-2.79, -1.45):
         if fine or z < -2:
             m.box(-3.8, 3.8, LOFT - 0.20, LOFT - 0.06, z, z + 0.12, BEAM, bev)
-    for x in (-3.72, 0.36):
+    for x in (0.36,):
         m.box(x - 0.07, x + 0.07, F, LOFT - 0.24, -0.16, -0.02, BEAM, bev)
 
     # roof: two shallow slopes, wide overhang, most of it towards the lake
@@ -218,7 +306,7 @@ def build_shell(lod=0):
             x = s * gx + s * dx
             m.box(x - w / 2, x + w / 2, gy + dy - h / 2, gy + dy + h / 2, Z0, Z1, METAL, 0.004 if fine else 0)
         if fine:
-            zp = -2.95
+            zp = -2.95 if s > 0 else 2.97
             m.tube([(s * gx, gy - 0.02, zp), (s * 4.09, gy - 0.38, zp), (s * 4.09, 0.18, zp), (s * 4.25, 0.05, zp)], 0.035, METAL)
     m.box(-0.11, 0.11, ceil_y(0) - 0.19, ceil_y(0) - 0.01, -2.8, 2.8, BEAM, bev)  # ridge beam
     m.box(-0.16, 0.16, ceil_y(0) + 0.20, ceil_y(0) + 0.29, Z0 - 0.04, Z1 + 0.04, METAL, bev * 2)
