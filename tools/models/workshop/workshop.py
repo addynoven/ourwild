@@ -373,6 +373,7 @@ def build_step(step, lod=0):
         put("lumber", lumber_boards_only, fine)
         put("crate", crate_only, fine)
         put("chopping_block", chopping_block, 4.20, -4.55, fine)
+        put("sawhorse", sawhorse, fine)
         put("toolbox", toolbox, 1.95, -3.48, fine)
         hang(m, 3.0, -5.9, F + 1.80, fine, False)
         lamp(1, "bare_bulb", (3.0, F + 1.75, -5.9), (1.12, F + 1.3, -4.35))
@@ -397,9 +398,20 @@ def build_step(step, lod=0):
 
 
 def lumber_boards_only(m, fine):
-    for i in range(5):
-        x = 1.18 + i * 0.13
-        m.beam((x + rng.uniform(-0.02, 0.05), F, -6.45 - i * 0.02), (x, F + 1.55 + rng.uniform(-0.3, 0.2), -6.74), 0.10, 0.028, shade(RAW, 0.3), 0.008)
+    for i in range(4):
+        x = 1.22 + i * 0.19
+        m.beam((x + rng.uniform(-0.02, 0.05), F, -6.45 - i * 0.02), (x, F + 1.55 + rng.uniform(-0.35, 0.2), -6.74), 0.17, 0.04, shade((0.24, 0.14, 0.07), 0.35), 0.01)
+
+
+def sawhorse(m, fine):
+    """A plank waiting on a trestle, and a dented bucket beside it."""
+    bev = 0.012 if fine else 0.0
+    m.box(2.30, 3.20, F + 0.50, F + 0.58, -4.62, -4.50, BEAM, bev)
+    for x in (2.42, 3.08):
+        for z in (-4.78, -4.34):
+            m.beam((x, F, z), (x, F + 0.52, -4.56), 0.06, 0.06, BEAM, bev)
+    m.obox((2.80, F + 0.605, -4.55), (1.25, 0.045, 0.19), (0.45, 0.28, 0.12), 0.09, bev)
+    m.lathe((3.45, F, -4.40), [(0.12, 0.0), (0.16, 0.26), (0.17, 0.28)], STEEL, 9 if fine else 6, cap_top=(0.03, 0.03, 0.035), wob=0.04)
 
 
 def crate_only(m, fine):
@@ -433,7 +445,7 @@ def plan():
     return {
         "space": "Unity axes, metres, the cabin's origin",
         "walker": {"eye": 1.65, "radius": 0.3, "maxStep": 0.42},
-        "floors": [{"name": "workshop", "x0": X0, "x1": IN_X, "z0": IN_Z0, "z1": Z1, "y": F}],
+        "floors": [{"name": "workshop", "x0": 0.85, "x1": IN_X, "z0": IN_Z0, "z1": Z1, "y": F}],
         "walls": [box("workshop_back", X0, X1, 0.0, TOP, Z0, IN_Z0), box("workshop_right", IN_X, X1, 0.0, TOP, Z0, Z1),
                   box("workshop_front", 4.03, X1, 0.0, TOP, IN_Z1, Z1)],
         "furniture": list(blocks), "lamps": list(lamps),
