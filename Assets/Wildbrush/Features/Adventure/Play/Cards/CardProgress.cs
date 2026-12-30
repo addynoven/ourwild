@@ -15,6 +15,7 @@ namespace Wildbrush.Adventure.Play
         private readonly Dictionary<(int card, string item), int> given = new Dictionary<(int, string), int>();
         private readonly Dictionary<int, int> taken = new Dictionary<int, int>();
 
+        public bool Any => built.Count + given.Count + taken.Count > 0;
         /// <summary>How many steps of this card stand.</summary>
         public int Built(MakerCard card) => Math.Min(built.TryGetValue(card.Id, out int n) ? n : 0, card.Steps.Count);
         public bool Done(MakerCard card) => Built(card) >= card.Steps.Count;

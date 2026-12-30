@@ -9,6 +9,10 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Saved: never change one.</summary>
         public string Key, Words, Model;
         public float Scale = 1f;
+        /// <summary>Some models are drawn away from their origin: bring them back by this, up and ahead.</summary>
+        public float ShiftY, ShiftZ;
+        /// <summary>Stays on top of water.</summary>
+        public bool Floats;
         /// <summary>Half the sides of the ground it takes, so that one walks round it. 0: walk through.</summary>
         public float Across, Along;
         /// <summary>One walks over it: a deck of this half width and length, this high.</summary>
@@ -27,8 +31,8 @@ namespace Wildbrush.Adventure.Play
             new CardThing { Key = "tent", Words = "Tent", Model = "Tent", Across = .9f, Along = 1.1f },
             new CardThing { Key = "hut", Words = "Hut", Model = "CabinShell", Scale = .5f, Across = 2f, Along = 1.5f },
             new CardThing { Key = "bridge", Words = "Bridge", Model = "BridgeSmall", DeckAcross = .8f, DeckAlong = 2.9f, DeckHigh = .42f },
-            new CardThing { Key = "boat", Words = "Boat", Model = "Rowboat", Across = .7f, Along = 1.6f },
-            new CardThing { Key = "pier", Words = "Pier step", Model = "Pier1", DeckAcross = 1.2f, DeckAlong = 3.6f, DeckHigh = .4f },
+            new CardThing { Key = "boat", Words = "Boat", Model = "Rowboat", Floats = true, Across = .7f, Along = 1.6f },
+            new CardThing { Key = "pier", Words = "Pier step", Model = "Pier1", ShiftY = -.16f, ShiftZ = -10.4f, DeckAcross = 1f, DeckAlong = 3.6f, DeckHigh = .4f },
             new CardThing { Key = "arch", Words = "Ruin arch", Model = "RuinArch" },
             new CardThing { Key = "lamp", Words = "Lamp", Model = "Lantern", Scale = 2.5f, Across = .25f, Along = .25f, Shine = 14f, ShineAt = .8f },
             new CardThing { Key = "crate", Words = "Crate", Model = "Crate", Across = .4f, Along = .4f },

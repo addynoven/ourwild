@@ -29,6 +29,8 @@ namespace Wildbrush.Studio
         public static Func<IStudioPage> BrushMaker;
         /// <summary>Key J, painting only: go on with an adventure or begin a new one.</summary>
         public static Func<IStudioPage> Adventure;
+        /// <summary>Key G, painting only: the maker's cards. (N is the mute key.)</summary>
+        public static Func<IStudioPage> Cards;
     }
 
     /// <summary>A page that can ask for a new world: the phone's menu opens it straight on that.</summary>

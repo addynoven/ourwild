@@ -14,10 +14,12 @@ namespace Wildbrush.Adventure.Play
     {
         private const float Near = 90f, RiseTime = 1.8f, DustTime = 2.2f, ShrinkTime = .35f, ReadAt = 14f;
         private const int Puffs = 14;
+        private static readonly Color Warm = new Color(1f, .68f, .36f);
 
         private sealed class Built
         {
             public CardStep Step;
+            public CardThing Thing;
             public GameObject Seen;
             public PlanBuilding Solid;
             public Vector3 At;
@@ -28,6 +30,7 @@ namespace Wildbrush.Adventure.Play
         {
             public MakerCard Card;
             public GameObject Root, Ghost;
+            public CardStep GhostOf;
             public readonly List<Built> Standing = new List<Built>();
             public Vector3 At;
             /// <summary>The words over the post, made when something changes.</summary>
@@ -59,15 +62,22 @@ namespace Wildbrush.Adventure.Play
         private Transform root;
         private float look;
 
+        public override void End() => CardsPage.Trying = false;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Join() => Parts.Add("cards", 85, () => new CardsPart());
 
         public override void Write(BinaryWriter to)
         {
-            if (posts.Count + lying.Count > 0) progress.Write(to);
+            if (progress.Any) progress.Write(to);
         }
 
-        public override void Read(BinaryReader from) => progress.Read(from);
+        public override void Read(BinaryReader from)
+        {
+            // A broken block starts the cards over; it never takes the cards away.
+            try { progress.Read(from); }
+            catch (System.Exception e) when (e is IOException || e is InvalidDataException) { Debug.LogWarning("card progress not read: " + e.Message); }
+        }
 
         public override void Begin()
         {
@@ -81,8 +91,8 @@ namespace Wildbrush.Adventure.Play
                 post.Root = new GameObject("post");
                 post.Root.transform.SetParent(root, false);
                 post.Root.transform.position = post.At;
-                Model sign = Models.Get("Signpost") ?? Models.Get("Crate");
-                if (sign != null) Models.Spawn(sign, post.Root.transform).transform.localScale = Vector3.one * .6f;
+                GameObject sign = CardLooks.Held(Models.Get("Signpost") ?? Models.Get("Crate"), post.Root.transform);
+                if (sign != null) sign.transform.localScale = Vector3.one * .6f;
                 posts.Add(post);
                 // What stood already stands at once, without dust.
                 foreach (CardStep step in progress.Standing(card)) post.Standing.Add(Raise(step, RiseTime));
@@ -102,7 +112,7 @@ namespace Wildbrush.Adventure.Play
                 Model model = Models.Get(Items.Of(find.Item).Model);
                 for (int i = 0; model != null && i < Mathf.Min(3, find.Count); i++)
                 {
-                    Transform copy = Models.Spawn(model, one.Root.transform).transform;
+                    Transform copy = CardLooks.Held(model, one.Root.transform).transform;
                     copy.localPosition = new Vector3(i == 1 ? .22f : i == 2 ? -.12f : 0f, .02f, i == 2 ? .2f : 0f);
                     copy.localRotation = Quaternion.Euler(0f, find.Id * 67 + i * 120, 0f);
                 }
@@ -115,7 +125,7 @@ namespace Wildbrush.Adventure.Play
         private Built Raise(CardStep step, float age)
         {
             CardThing thing = CardThings.Of(step.Thing);
-            var built = new Built { Step = step, At = CardLooks.Stand(Play.World, thing, step.X, step.Z, step.Yaw), Age = age, Scale = thing?.Scale ?? 1f };
+            var built = new Built { Step = step, Thing = thing, At = CardLooks.Stand(Play.World, thing, step.X, step.Z, step.Yaw), Age = age, Scale = thing?.Scale ?? 1f };
             built.Seen = CardLooks.Thing(thing, root);
             if (built.Seen != null) built.Seen.transform.SetPositionAndRotation(built.At, Quaternion.Euler(0f, step.Yaw, 0f));
             built.Solid = CardLooks.Solid(thing, built.At, step.Yaw);
@@ -126,10 +136,12 @@ namespace Wildbrush.Adventure.Play
         /// <summary>The words over the post and the faint shape, after something changed.</summary>
         private void Refresh(Post post)
         {
-            if (post.Ghost != null) Object.Destroy(post.Ghost);
-            post.Ghost = null;
             post.Asks.Clear();
             CardStep step = progress.Next(post.Card);
+            // The faint shape stays as it is while its step is the one wanted: nothing blinks when one gives.
+            bool fresh = step != post.GhostOf;
+            if (fresh && post.Ghost != null) Object.Destroy(post.Ghost);
+            post.GhostOf = step;
             if (step == null)
             {
                 post.Count = "done";
@@ -137,8 +149,8 @@ namespace Wildbrush.Adventure.Play
                 return;
             }
             CardThing thing = CardThings.Of(step.Thing);
-            post.Ghost = CardLooks.Ghost(thing, root);
-            if (post.Ghost != null)
+            if (fresh) post.Ghost = CardLooks.Ghost(thing, root);
+            if (fresh && post.Ghost != null)
                 post.Ghost.transform.SetPositionAndRotation(CardLooks.Stand(Play.World, thing, step.X, step.Z, step.Yaw), Quaternion.Euler(0f, step.Yaw, 0f));
             foreach (Need need in step.Needs)
                 if (Items.Known(need.Item))
@@ -238,7 +250,7 @@ namespace Wildbrush.Adventure.Play
             post.Standing.Add(made);
             Cloud(made.At);
             Play.Say(progress.Done(post.Card) ? post.Card.Name + " is finished" : "There it stands");
-            Play.Tell("noise", "chop", .3f, made.At);
+            Play.Tell("built", "maker_" + post.Card.Id, 1f, made.At);
             return true;
         }
 
@@ -261,10 +273,15 @@ namespace Wildbrush.Adventure.Play
 
         public override void Tick(float step)
         {
+            // A walk begun on the maker's page: Tab leads back, as on any walk of the painter's.
+            if (CardsPage.Trying && Play.Keys != null && Play.Keys.tabKey.wasPressedThisFrame) Play.Studio.Show(() => new CardsBackPage());
             if (root == null) return;
             foreach (Post post in posts)
                 foreach (Built built in post.Standing)
                 {
+                    CardThing thing = built.Thing;
+                    if (thing != null && thing.Shine > 0f && built.Seen != null && built.Seen.activeSelf)
+                        Play.Lamps.Shine(built.At + Vector3.up * thing.ShineAt, Warm, thing.Shine, Mathf.Clamp01(built.Age / RiseTime), thing.Flame);
                     if (built.Age >= RiseTime || built.Seen == null) continue;
                     built.Age = Mathf.Min(RiseTime, built.Age + step);
                     float t = Mathf.SmoothStep(0f, 1f, built.Age / RiseTime);
@@ -309,8 +326,9 @@ namespace Wildbrush.Adventure.Play
 
         public override void Draw()
         {
-            if (posts.Count == 0 || Play.Studio.PageOpen) return;
+            if (Play.Studio.PageOpen) return;
             float size = Mathf.Max(13f, Screen.height / 55f);
+            if (CardsPage.Trying) Ui.Label(new Rect(size * 1.5f, size, size * 20f, size * 1.5f), "Tab  back to painting", size * .9f, Ui.Cream, TextAnchor.MiddleLeft);
             foreach (Post post in posts)
             {
                 Vector3 over = post.At + Vector3.up * 1.9f;
