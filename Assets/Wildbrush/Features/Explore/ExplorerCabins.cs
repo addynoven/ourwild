@@ -59,7 +59,7 @@ namespace Wildbrush.Explore
         /// <summary>The land, a pier's deck or the rocks under a lighthouse.</summary>
         private float Support(float x, float z, float height)
         {
-            float best = world.Height(x, z);
+            float best = LandHeight(x, z);
             foreach (Thing t in world.Things)
             {
                 if (t.Kind == ThingKind.Pier)

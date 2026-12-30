@@ -1,7 +1,7 @@
 {
     "name": "Wildbrush.Editor",
     "rootNamespace": "Wildbrush.Editor",
-    "references": [],
+    "references": ["Wildbrush.Scenery"],
     "includePlatforms": ["Editor"],
     "autoReferenced": true
 }

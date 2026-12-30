@@ -1,0 +1,142 @@
+// The adventure's models (docs/adventure-models.md): vertex colour (linear, the alpha says how far the wind
+// moves a point), Solid, Leaf (cut out by its picture), Glow and Glass, in the haze of Air.hlsl.
+Shader "Wildbrush/Model"
+{
+    Properties
+    {
+        _Picture ("Leaves", 2D) = "white" {}
+        _Kind ("0 solid, 1 leaf, 2 glow, 3 glass", Float) = 0
+        _Hand ("The player's own: over every wall", Float) = 0
+        _Unlit ("Its light is painted in (far pictures)", Float) = 0
+        _Src ("Source blend", Float) = 1
+        _Dst ("Target blend", Float) = 0
+        _Write ("Writes depth", Float) = 1
+    }
+    SubShader
+    {
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" }
+        HLSLINCLUDE
+        #include "Air.hlsl"
+
+        TEXTURE2D(_Picture);
+        SAMPLER(sampler_Picture);
+        float4 _Picture_TexelSize;
+        float _Kind, _Hand, _Unlit;
+
+        struct A
+        {
+            float4 p : POSITION; float3 n : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0;
+            UNITY_VERTEX_INPUT_INSTANCE_ID
+        };
+        struct V { float4 cs : SV_POSITION; float3 w : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float4 color : COLOR; };
+
+        V Vert(A a)
+        {
+            UNITY_SETUP_INSTANCE_ID(a);
+            V o;
+            o.w = TransformObjectToWorld(a.p.xyz);
+            o.n = TransformObjectToWorldNormal(a.n);
+            if (_Hand < .5)
+            {
+                // A slow gust over the land and a quick shiver, each plant in its own time.
+                float3 foot = TransformObjectToWorld(float3(0, 0, 0));
+                float gust = sin(_Now * .9 + foot.x * .21 + foot.z * .17);
+                float shiver = sin(_Now * 2.7 + foot.x * 1.3 + o.w.y * 2. + o.w.z);
+                o.w.xz += float2(.8, .6) * ((gust * .09 + shiver * .03) * a.color.a);
+            }
+            o.cs = TransformWorldToHClip(o.w);
+            if (_Hand > .5)
+            {
+                // Drawn into the nearest hundredth of the depth: in order among themselves, in front of every wall.
+                #if UNITY_REVERSED_Z
+                o.cs.z = o.cs.w - (o.cs.w - o.cs.z) * .01;
+                #else
+                o.cs.z = -o.cs.w + (o.cs.z + o.cs.w) * .01;
+                #endif
+            }
+            o.uv = a.uv;
+            // The project draws in gamma space; the file's colours are linear.
+            o.color = float4(pow(max(a.color.rgb, 0.), 1. / 2.2), a.color.a);
+            return o;
+        }
+
+        // Alpha of the leaf picture, held up in the small mips so that a far crown stays as dense as a near one.
+        float LeafAlpha(float2 uv, out float3 tint)
+        {
+            float4 t = SAMPLE_TEXTURE2D(_Picture, sampler_Picture, uv);
+            tint = t.rgb;
+            float2 px = uv * _Picture_TexelSize.zw;
+            float mip = max(0., .5 * log2(max(max(dot(ddx(px), ddx(px)), dot(ddy(px), ddy(px))), 1e-8)));
+            // The import keeps the coverage in the mips; this makes up for what filtering still takes.
+            return t.a * (1. + mip * .1);
+        }
+        ENDHLSL
+
+        Pass
+        {
+            Tags { "LightMode" = "UniversalForward" }
+            Cull Off
+            Blend [_Src] [_Dst]
+            ZWrite [_Write]
+            AlphaToMask Off
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma multi_compile_instancing
+
+            float4 Frag(V i) : SV_Target
+            {
+                float3 c = i.color.rgb;
+                float3 tint;
+                float leaf = LeafAlpha(i.uv, tint);
+                if (_Kind > .5 && _Kind < 1.5)
+                {
+                    clip(leaf - .5);
+                    c *= tint;
+                }
+                if (_Unlit > .5) return float4(Fogged(Foreground(c, i.w), i.w), 1);
+                if (_Kind > 1.5 && _Kind < 2.5) return float4(Hazed(c * 1.35, i.w), 1);
+                float3 n = normalize(i.n), view = normalize(_WorldSpaceCameraPos - i.w);
+                if (dot(n, view) < 0) n = -n;
+                float3 sun = _LightDir.xyz;
+                float3 L = lerp(float3(.17, .21, .40), float3(.50, .60, .80), n.y * .5 + .5)
+                           + float3(1., .62, .38) * smoothstep(-.05, .6, dot(n, sun)) * .9 * (1. - .8 * _Night);
+                // The warm edge of the low sun, which draws every outline.
+                float rim = pow(1. - saturate(dot(n, view)), 3.) * saturate(n.y * .5 + .6);
+                L += float3(1., .60, .36) * rim * .55 * (1. - .7 * _Night) * (_Kind > .5 && _Kind < 1.5 ? .4 : 1.);
+                // Soft shade where crowns and roofs are overhead.
+                L *= 1. - .35 * ShadeAt(i.w.xz).r * smoothstep(2.5, 0., i.w.y);
+                float3 done = c * L;
+                if (_Hand < .5) done = Foreground(done, i.w);
+                else done = done * float3(.72, .80, .95) + c * SpotGlow(i.w, n);
+                done = _Hand < .5 ? Fogged(done, i.w) : Lit(done);
+                if (_Kind > 2.5) return float4(lerp(done, Air(reflect(-view, n)), .5), .22 + .5 * rim);
+                return float4(done, 1);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Tags { "LightMode" = "DepthOnly" }
+            Cull Off
+            ZWrite [_Write]
+            ColorMask R
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment Depth
+            #pragma multi_compile_instancing
+
+            float4 Depth(V i) : SV_Target
+            {
+                float3 tint;
+                if (_Kind > .5 && _Kind < 1.5) clip(LeafAlpha(i.uv, tint) - .5);
+                clip(2.5 - _Kind);
+                return 0;
+            }
+            ENDHLSL
+        }
+    }
+}

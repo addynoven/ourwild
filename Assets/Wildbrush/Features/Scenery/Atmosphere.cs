@@ -34,6 +34,9 @@ namespace Wildbrush.Scenery
         private static readonly string[] Colours =
             { "_SkyLo0", "_SkyLo1", "_SkyMi0", "_SkyMi1", "_SkyHi0", "_SkyHi1", "_Mist0", "_Mist1", "_Halo" };
 
+        /// <summary>How much stronger than the palette the colours are: 0 as ever, more in the adventure spot.</summary>
+        public static float Richness;
+
         /// <summary>Light everything for this hour: sky, fog, land, sun and moon, together.</summary>
         public static void Day(float hour)
         {
@@ -69,7 +72,11 @@ namespace Wildbrush.Scenery
         /// <summary>0 by day to 1 in the night, at the last hour set.</summary>
         public static float Night => look[DayPalette.Night];
 
-        private static Vector4 Three(int at, float w) => new Vector4(look[at], look[at + 1], look[at + 2], w);
+        private static Vector4 Three(int at, float w)
+        {
+            float grey = look[at] * .3f + look[at + 1] * .55f + look[at + 2] * .15f, k = 1f + Richness;
+            return new Vector4(grey + (look[at] - grey) * k, grey + (look[at + 1] - grey) * k, grey + (look[at + 2] - grey) * k, w);
+        }
 
         /// <summary>Seen from above, the fog starts further off and lies thinner.</summary>
         public static void Fog(float above, float distance = 0f)
