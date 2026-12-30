@@ -43,12 +43,6 @@ namespace Wildbrush.World
                        + (Noise(x, z, 27, salt + 42) - 2048) * 40 / 2048;
             }
 
-            private Water NewWater(int x, int z, int radius, int stretch, int wayX, int wayZ) => new Water
-            {
-                X = x, Z = z, Radius = radius, Stretch = stretch, WayX = wayX, WayZ = wayZ,
-                Across = radius * 100 / Root(stretch * 1000) * 10 / 10 * 1
-            };
-
             public IEnumerable<int> Lakes()
             {
                 int size = dice.Between(105, 140), off = dice.Between(20, 110), stretch = dice.Between(12, 20);
@@ -144,10 +138,9 @@ namespace Wildbrush.World
                 }
                 int shoreX = Middle(homeAt % C), shoreZ = Middle(homeAt / C);
                 Front(shoreX, shoreZ, out frontX, out frontZ);
-                // Back from the shore as the straight water line will lie, a little off the square's middle.
-                int slip = lake[homeAt] + ToShore;
-                homeX = shoreX - frontX * ToShore / 10240 + frontX * (slip - ToShore) / 10240;
-                homeZ = shoreZ - frontZ * ToShore / 10240 + frontZ * (slip - ToShore) / 10240;
+                // The square lies a little inland; the house stands back from the water line itself.
+                homeX = shoreX + frontX * (lake[homeAt] - ToShore) / 10240;
+                homeZ = shoreZ + frontZ * (lake[homeAt] - ToShore) / 10240;
                 Front(Middle(startAt % C), Middle(startAt / C), out int bx, out int bz);
                 startX = Middle(startAt % C) - bx * 4 / 1024;
                 startZ = Middle(startAt / C) - bz * 4 / 1024;
