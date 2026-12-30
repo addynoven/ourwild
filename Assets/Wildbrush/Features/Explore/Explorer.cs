@@ -296,6 +296,8 @@ namespace Wildbrush.Explore
         private Vector3 Trunks(Vector3 p)
         {
             if (Solids != null) return Solids(p);
+            // In a cave no tree of the hill above is in the way.
+            if (Hollowed(p.x, p.z)) return p;
             var cell = new Vector2Int(Mathf.FloorToInt(p.x / 8f), Mathf.FloorToInt(p.z / 8f));
             if (cell != trunkCell)
             {
