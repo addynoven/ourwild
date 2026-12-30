@@ -1,0 +1,101 @@
+using NUnit.Framework;
+using Wildbrush.Adventure;
+using Wildbrush.Adventure.Play;
+using Wildbrush.World;
+
+namespace Wildbrush.Tests
+{
+    public sealed class JournalTests
+    {
+        private static WorldData Land()
+        {
+            var world = new WorldData(5);
+            world.Spots.Add(new MapPlace { Type = PlaceType.Cabin, Radius = 10f });
+            world.Spots.Add(new MapPlace { Type = PlaceType.Ruin, X = 60f, Radius = 8f });
+            world.Spots.Add(new MapPlace { Type = PlaceType.Cave, Z = 80f, Radius = 8f });
+            return world;
+        }
+
+        [Test]
+        public void WhatIsToldIsDrawnOnce()
+        {
+            var state = AdventureState.Begin("77");
+            WorldData world = Land();
+            state.Note("fish_trout");
+            JournalRules.Heard(state, world, "gained", "fish_trout", 1f, 0f, 0f);
+            JournalRules.Heard(state, world, "caught", "fish_trout", 2.4f, 0f, 0f);
+            JournalRules.Heard(state, world, "caught", "fish_trout", 1f, 0f, 0f);
+            JournalRules.Heard(state, world, "met", "Fox", 1f, 0f, 0f);
+            JournalRules.Heard(state, world, "met", "Fox", 1f, 0f, 0f);
+            Assert.AreEqual(1, state.Find("fish_trout").Count);
+            Assert.AreEqual(2.4, JournalRules.Pages(state).Find(s => s.Id == "fish_trout").Best, 1e-6);
+            Sketch fox = JournalRules.Pages(state).Find(s => s.Id == "fox");
+            Assert.IsTrue(fox.Found);
+            Assert.AreEqual(2, fox.Count);
+        }
+
+        [Test]
+        public void TheBookHasEveryThingAndTwentyFourFinds()
+        {
+            var state = AdventureState.Begin("77");
+            var empty = JournalRules.Pages(state);
+            foreach (ItemInfo item in Items.All)
+                if (item.Kind == ItemKind.Fish || item.Kind == ItemKind.Mushroom || item.Kind == ItemKind.Plant)
+                    Assert.IsTrue(empty.Exists(s => s.Id == item.Id && !s.Found), item.Id);
+            int blank = empty.FindAll(s => s.Chapter == Chapter.Finds && s.Id == "").Count;
+            Assert.AreEqual(Goals.AllFinds, blank);
+            Goals.Heard(state, Land(), "found", "tin_whistle", 0f, 0f);
+            var later = JournalRules.Pages(state);
+            Assert.AreEqual("Tin whistle", later.Find(s => s.Id == "tin_whistle").Name);
+            Assert.AreEqual(blank - 1, later.FindAll(s => s.Chapter == Chapter.Finds && s.Id == "").Count);
+            Assert.AreEqual(empty.Count, later.Count);
+        }
+
+        [Test]
+        public void TheMapShowsOnlyWhereOneHasBeen()
+        {
+            var state = AdventureState.Begin("77");
+            WorldData world = Land();
+            Assert.AreEqual(1, JournalRules.Marks(state, world).Count);
+            Goals.Heard(state, world, "found", "Ruin", 58f, 2f);
+            JournalRules.Heard(state, world, "found", "Ruin", 1f, 58f, 2f);
+            Assert.AreEqual(2, JournalRules.Marks(state, world).Count);
+            Assert.AreEqual(2, state.Number(JournalRules.LastPlace));
+            Assert.IsTrue(JournalRules.Pages(state).Find(s => s.Id == "Ruin").Found);
+            state.Known.Add("map_wide");
+            var wide = JournalRules.Marks(state, world);
+            Assert.AreEqual(3, wide.Count);
+            Assert.IsTrue(wide[2].faint);
+        }
+
+        [Test]
+        public void TheCompassKnowsItsWay()
+        {
+            Assert.AreEqual(0f, JournalRules.Bearing(0f, 0f, 0f, 10f), 1e-4);
+            Assert.AreEqual(90f, JournalRules.Bearing(0f, 0f, 10f, 0f), 1e-4);
+            Assert.IsTrue(JournalRules.OnStrip(0f, 350f, out float at));
+            Assert.AreEqual(10f / 90f, at, 1e-4);
+            Assert.IsFalse(JournalRules.OnStrip(180f, 10f, out at));
+            Assert.AreEqual(1f, System.Math.Abs(at));
+        }
+
+        [Test]
+        public void ACodeIsReadOrRefused()
+        {
+            Assert.IsTrue(StartRules.Read("", 4321, out int number, out string code));
+            Assert.AreEqual(4321, number);
+            Assert.IsTrue(StartRules.Read(" " + code + " ", 9, out int again, out _));
+            Assert.AreEqual(number, again);
+            Assert.IsFalse(StartRules.Read("no such map", 9, out _, out _));
+            Assert.AreEqual("raising the hills", StartRules.Making(0f));
+            Assert.AreEqual("lighting a window", StartRules.Making(1f));
+        }
+
+        [Test]
+        public void ALetterAlwaysHasWords()
+        {
+            Assert.AreEqual("Plan of a kitchen", Letter.Of("plan_kitchen").title);
+            Assert.IsNotEmpty(Letter.Of("nothing_known").words);
+        }
+    }
+}
