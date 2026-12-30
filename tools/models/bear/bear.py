@@ -22,7 +22,7 @@ BEAR = {
         "neck": [(0.46, 0.95), (0.58, 0.94), (0.69, 0.925), (0.80, 0.90)],
         "nose": (1.12, 0.775),
         "jaw": [(0.86, 0.785), (1.09, 0.737)],
-        "tail": [(-0.94, 0.90), (-1.0, 0.85), (-1.04, 0.78)],
+        "tail": [(-0.96, 0.86), (-1.02, 0.80), (-1.05, 0.74)],
         "ear": [(0.80, 1.00, 0.125), (0.787, 1.12, 0.165)],
         # shoulder blade top, shoulder, elbow, wrist, heel of the palm, mid paw, toes
         "front": [(0.30, 1.08), (0.46, 0.80), (0.28, 0.57), (0.34, 0.17), (0.34, 0.06), (0.43, 0.04), (0.52, 0.02)],
@@ -37,35 +37,35 @@ def jaw_line(f):
     return z0 + (z1 - z0) * (f - f0) / (f1 - f0)
 
 
-def tuft(base, tip, width=0.055, thick=0.03):
+def tuft(base, tip, width=0.055, thick=0.036):
     """A flat pointed lock of fur from base (inside the body) to tip; points are (f, z, x)."""
     rows = [tuple(b + (e - b) * t for b, e in zip(base, tip)) + (width * k, thick * k)
-            for t, k in ((0, 1.0), (0.45, 0.82), (0.8, 0.45), (1, 0.12))]
+            for t, k in ((0, 1.0), (0.45, 0.82), (0.8, 0.5), (1, 0.2))]
     return loft(rows, 8, steps=2)
 
 
 # (owner tube, base, tip, width): chest, belly, elbows, thighs, throat, cheeks, hump
 TUFTS = [
-    ("torso", (0.50, 0.58, 0.0), (0.46, 0.41, 0.0), 0.07),
-    ("torso", (0.57, 0.67, 0.08), (0.56, 0.51, 0.09), 0.06),
-    ("torso", (0.40, 0.54, 0.10), (0.34, 0.40, 0.11), 0.06),
-    ("torso", (0.24, 0.50, 0.0), (0.15, 0.36, 0.0), 0.07),
-    ("torso", (0.10, 0.51, 0.13), (0.00, 0.39, 0.14), 0.06),
-    ("torso", (-0.08, 0.50, 0.0), (-0.19, 0.37, 0.0), 0.07),
-    ("torso", (-0.26, 0.51, 0.13), (-0.36, 0.40, 0.14), 0.06),
-    ("torso", (-0.44, 0.50, 0.0), (-0.55, 0.38, 0.0), 0.07),
-    ("torso", (-0.58, 0.52, 0.12), (-0.67, 0.42, 0.13), 0.055),
-    ("torso", (-0.90, 0.63, 0.12), (-1.00, 0.50, 0.13), 0.06),
-    ("torso", (0.30, 1.12, 0.0), (0.16, 1.185, 0.0), 0.075),
-    ("torso", (0.04, 1.03, 0.0), (-0.08, 1.075, 0.0), 0.07),
-    ("neck", (0.70, 0.73, 0.08), (0.67, 0.60, 0.09), 0.06),
-    ("neck", (0.62, 0.70, 0.0), (0.60, 0.56, 0.0), 0.06),
-    ("head", (0.84, 0.83, 0.15), (0.79, 0.73, 0.195), 0.05),
-    ("front", (0.22, 0.63, 0.22), (0.09, 0.53, 0.23), 0.06),
-    ("front", (0.22, 0.50, 0.215), (0.12, 0.39, 0.22), 0.055),
-    ("front", (0.26, 0.34, 0.21), (0.20, 0.24, 0.215), 0.045),
-    ("hind", (-0.72, 0.57, 0.20), (-0.86, 0.46, 0.21), 0.06),
-    ("hind", (-0.73, 0.42, 0.205), (-0.86, 0.32, 0.21), 0.055),
+    ("torso", (0.50, 0.58, 0.0), (0.44, 0.45, 0.0), 0.09),
+    ("torso", (0.57, 0.67, 0.08), (0.54, 0.55, 0.09), 0.075),
+    ("torso", (0.40, 0.54, 0.10), (0.31, 0.44, 0.11), 0.075),
+    ("torso", (0.24, 0.50, 0.0), (0.11, 0.40, 0.0), 0.09),
+    ("torso", (0.10, 0.51, 0.13), (-0.03, 0.42, 0.14), 0.08),
+    ("torso", (-0.08, 0.50, 0.0), (-0.22, 0.40, 0.0), 0.09),
+    ("torso", (-0.26, 0.50, 0.13), (-0.40, 0.41, 0.14), 0.08),
+    ("torso", (-0.44, 0.47, 0.0), (-0.58, 0.37, 0.0), 0.09),
+    ("torso", (-0.58, 0.49, 0.12), (-0.70, 0.40, 0.13), 0.075),
+    ("torso", (-0.90, 0.60, 0.12), (-1.00, 0.50, 0.13), 0.07),
+    ("torso", (0.30, 1.12, 0.0), (0.14, 1.165, 0.0), 0.10),
+    ("torso", (0.04, 1.02, 0.0), (-0.10, 1.045, 0.0), 0.09),
+    ("neck", (0.70, 0.73, 0.08), (0.65, 0.63, 0.09), 0.075),
+    ("neck", (0.62, 0.70, 0.0), (0.57, 0.59, 0.0), 0.08),
+    ("head", (0.84, 0.83, 0.15), (0.78, 0.75, 0.19), 0.06),
+    ("front", (0.22, 0.63, 0.22), (0.10, 0.55, 0.23), 0.075),
+    ("front", (0.22, 0.50, 0.215), (0.13, 0.41, 0.22), 0.07),
+    ("front", (0.26, 0.34, 0.21), (0.20, 0.26, 0.215), 0.055),
+    ("hind", (-0.72, 0.57, 0.20), (-0.86, 0.48, 0.21), 0.075),
+    ("hind", (-0.73, 0.42, 0.205), (-0.85, 0.34, 0.21), 0.065),
 ]
 
 
@@ -77,12 +77,12 @@ def tubes(spec):
         out[name] = loft(rows, sides, across=across)
 
     add("torso", [
-        (-0.98, 0.80, 0, 0.10, 0.12),
-        (-0.90, 0.76, 0, 0.24, 0.27),
-        (-0.72, 0.74, 0, 0.31, 0.31),
-        (-0.45, 0.74, 0, 0.32, 0.30),
-        (-0.15, 0.74, 0, 0.31, 0.29),
-        (0.10, 0.77, 0, 0.30, 0.33),
+        (-1.00, 0.74, 0, 0.09, 0.10),
+        (-0.93, 0.72, 0, 0.22, 0.24),
+        (-0.76, 0.72, 0, 0.31, 0.32),
+        (-0.50, 0.73, 0, 0.33, 0.31),
+        (-0.18, 0.72, 0, 0.32, 0.27),
+        (0.10, 0.76, 0, 0.30, 0.31),
         (0.30, 0.81, 0, 0.28, 0.36),
         (0.46, 0.82, 0, 0.23, 0.31),
         (0.58, 0.82, 0, 0.14, 0.20)])
@@ -106,14 +106,14 @@ def tubes(spec):
         (1.10, 0.805, 0, 0.068, 0.054),
         (1.128, 0.798, 0, 0.052, 0.044)])
     add("head.jaw", [
-        (0.84, 0.780, 0, 0.115, 0.050),
-        (0.95, 0.735, 0, 0.078, 0.032),
-        (1.04, 0.706, 0, 0.058, 0.026),
-        (1.088, 0.702, 0, 0.044, 0.021)])
+        (0.84, 0.785, 0, 0.115, 0.050),
+        (0.95, 0.742, 0, 0.080, 0.034),
+        (1.03, 0.720, 0, 0.058, 0.026),
+        (1.07, 0.714, 0, 0.042, 0.020)])
     add("tail", [
-        (-0.93, 0.92, 0, 0.060, 0.050),
-        (-1.00, 0.86, 0, 0.055, 0.045),
-        (-1.04, 0.79, 0, 0.030, 0.025)], 16)
+        (-0.95, 0.86, 0, 0.050, 0.040),
+        (-1.02, 0.80, 0, 0.045, 0.035),
+        (-1.05, 0.74, 0, 0.022, 0.018)], 16)
     counts = {}
     for side, s in (("L", 1), ("R", -1)):
         flip = (lambda r: r) if s > 0 else mirrored
@@ -125,11 +125,11 @@ def tubes(spec):
         add("front." + side, flip([
             (0.30, 1.02, 0.16, 0.090, 0.160),
             (0.40, 0.82, 0.20, 0.120, 0.180),
-            (0.33, 0.62, 0.22, 0.105, 0.150),
-            (0.31, 0.45, 0.215, 0.090, 0.115),
-            (0.33, 0.28, 0.21, 0.080, 0.095),
-            (0.34, 0.16, 0.21, 0.078, 0.088),
-            (0.36, 0.075, 0.21, 0.085, 0.100)]))
+            (0.33, 0.62, 0.22, 0.110, 0.160),
+            (0.31, 0.45, 0.215, 0.100, 0.130),
+            (0.33, 0.28, 0.21, 0.090, 0.110),
+            (0.34, 0.16, 0.21, 0.085, 0.100),
+            (0.36, 0.075, 0.21, 0.088, 0.105)]))
         add(f"front.{side}.paw", flip([
             (0.29, 0.062, 0.21, 0.080, 0.056),
             (0.40, 0.056, 0.212, 0.097, 0.052),
@@ -137,11 +137,11 @@ def tubes(spec):
             (0.53, 0.040, 0.215, 0.072, 0.031)]))
         add("hind." + side, flip([
             (-0.72, 0.95, 0.15, 0.100, 0.200),
-            (-0.62, 0.76, 0.20, 0.135, 0.250),
-            (-0.56, 0.58, 0.215, 0.120, 0.190),
-            (-0.63, 0.42, 0.21, 0.095, 0.130),
-            (-0.72, 0.27, 0.205, 0.080, 0.100),
-            (-0.75, 0.16, 0.205, 0.075, 0.090),
+            (-0.62, 0.76, 0.20, 0.140, 0.260),
+            (-0.55, 0.58, 0.22, 0.130, 0.210),
+            (-0.62, 0.42, 0.215, 0.105, 0.150),
+            (-0.72, 0.27, 0.21, 0.088, 0.115),
+            (-0.75, 0.16, 0.205, 0.080, 0.100),
             (-0.73, 0.075, 0.205, 0.080, 0.100)]))
         add(f"hind.{side}.paw", flip([
             (-0.81, 0.062, 0.205, 0.068, 0.052),
@@ -188,9 +188,9 @@ def additions(spec, ob, detail):
     hit, normal = side_hit(ob, 0.945, 0.905)
     eyes = []
     for s in (1, -1):
-        centre = Vector((hit.x * s, hit.y, hit.z)) - Vector((normal.x * s, normal.y, normal.z)) * 0.006
-        glint = centre + Vector((s * 0.0105, -0.007, 0.007))
-        union(ob, ball("eye", centre, 0.0165, (0.8, 1.1, 0.95), 2 if detail else 1))
+        centre = Vector((hit.x * s, hit.y, hit.z)) - Vector((normal.x * s, normal.y, normal.z)) * 0.009
+        glint = centre + Vector((s * 0.0096, -0.0062, 0.0062))
+        union(ob, ball("eye", centre, 0.0148, (0.8, 1.1, 0.95), 2 if detail else 1))
         if detail > 1:
             union(ob, ball("glint", glint, 0.0034, detail=1))
         eyes.append((centre, glint))
@@ -215,9 +215,9 @@ def mix(a, b, t):
 
 def painter(spec, labels, eyes):
     """One colour for each plane (taken at its centre): clean steps, no blotches along edges."""
-    coat, top, light = srgb("6a4329"), srgb("86603c"), srgb("a98557")
+    coat, top, light = srgb("634029"), srgb("7e5c3b"), srgb("a48356")
     dark, under = srgb("2c1b11"), srgb("46291a")
-    pale, horn = srgb("c4a377"), srgb("d6cab2")
+    pale, horn = srgb("c4a377"), srgb("b8ac96")
 
     def colour(co, centre, vi):
         f, z, x = -centre.y, centre.z, abs(centre.x)
@@ -225,7 +225,7 @@ def painter(spec, labels, eyes):
             if (centre - glint).length < 0.0044:
                 return srgb("f4f6ff")
             d = centre - eye
-            if Vector((d.x / 0.8, d.y / 1.1, d.z / 0.95)).length < 0.0175:
+            if Vector((d.x / 0.8, d.y / 1.1, d.z / 0.95)).length < 0.0158:
                 return srgb("0b0706")
         part, t = labels.at(centre)
         kind = part.split(".")[0]
@@ -235,15 +235,15 @@ def painter(spec, labels, eyes):
         c = mix(c, top, (z - 0.90) / 0.20)
         hump = 1.15 - math.hypot((f - 0.25) / 0.36, (z - 1.16) / 0.22)
         c = mix(c, light, hump / 0.7)
-        if kind in ("front", "hind"):
-            c = mix(c, dark, (0.78 - z) / 0.42)
+        if kind not in ("head", "ear"):
+            c = mix(c, dark, (0.66 - z) / 0.36)
         if kind == "head":
             c = mix(c, top, (f - 0.80) / 0.12)
             c = mix(c, pale, (f - 0.945) / 0.07)
             line = jaw_line(f)
             if 0.985 < f < 1.105 and abs(z - line - 0.004) < 0.015:
                 return srgb("1d0e0c")
-            if f > 1.096 and z > line + 0.02:
+            if f > 1.108 and z > line + 0.026:
                 return srgb("0f0b0a")
         if kind == "ear":
             c = mix(coat, dark, 0.35)
@@ -312,7 +312,7 @@ def unroll(pose):
     return pose
 
 
-def idle(bones, n=120):
+def idle(bones, n=100):
     out = []
     for i in range(n + 1):
         t = i / n
@@ -329,7 +329,7 @@ def idle(bones, n=120):
     return out
 
 
-def look(bones, n=120):
+def look(bones, n=100):
     out = []
     for i in range(n + 1):
         t = i / n
@@ -345,7 +345,7 @@ def look(bones, n=120):
     return out
 
 
-def growl(bones, n=75):
+def growl(bones, n=76):
     out = []
     for i in range(n + 1):
         t = i / n
@@ -363,7 +363,7 @@ def growl(bones, n=75):
     return out
 
 
-def eat(bones, n=150):
+def eat(bones, n=120):
     """Picks berries off a bush in front of it at nose height: three pulls, chewing between."""
     out = []
     for i in range(n + 1):
@@ -385,7 +385,7 @@ def eat(bones, n=150):
 ARMS = (("UpperArm", -8), ("Forearm", -48), ("FrontCannon", -22), ("FrontPastern", -45))
 
 
-def stand_up(bones, n=180):
+def stand_up(bones, n=160):
     """Rears up on the hind legs, looks left and right, comes down on the front paws."""
     out = []
     for i in range(n + 1):
@@ -434,13 +434,13 @@ def sleep(bones, n=120):
         b = 0.5 - 0.5 * math.cos(2 * math.pi * t)
         p = Pose()
         p.shift = Vector((0, 0, -0.42 + 0.014 * b))
-        for bone, a in (("Spine1", 12), ("Spine2", 14), ("Chest", 14)):
+        for bone, a in (("Spine1", 15), ("Spine2", 17), ("Chest", 17)):
             yaw(p, bone, a)
-        for bone, a, down in (("Neck1", 18, -14), ("Neck2", 18, -12), ("Neck3", 16, -8)):
+        for bone, a, down in (("Neck1", 22, -14), ("Neck2", 22, -12), ("Neck3", 20, -8)):
             p.turn(bone, down + 0.5 * b)
             yaw(p, bone, a)
         p.turn("Head", 12)
-        yaw(p, "Head", 14)
+        yaw(p, "Head", 16)
         ears(p, -10, 10)
         p.turn("Tail1", -10)
         for which, side in LEGS:
@@ -484,8 +484,8 @@ def walk_body(p, t):
 
 def run_body(p, t):
     # hinds push at 0..0.3, the bear is in the air, fores land at 0.5; the back folds and stretches
-    p.shift = Vector((0, 0, -0.09 + 0.07 * wave(t, 2, -0.3) * (1.0 if 0.2 < t < 0.55 else 0.6)))
-    p.turn("Hips", 8 * wave(t, 1, 0.12))
+    p.shift = Vector((0, 0, -0.06 + 0.07 * wave(t, 2, -0.3) * (1.0 if 0.2 < t < 0.55 else 0.6)))
+    p.turn("Hips", 6.5 * wave(t, 1, 0.12))
     p.turn("Spine1", -4 * wave(t, 1, -0.1))
     p.turn("Spine2", -6 * wave(t, 1, -0.1))
     p.turn("Chest", -3 * wave(t, 1, 0.1))
@@ -498,7 +498,7 @@ GAITS = {
     "Walk": {"frames": 36, "speed": 0.9, "duty": 0.64, "lift": 0.09, "fold": 0.5, "body": walk_body,
              "centre": {"Front": 0.0, "Hind": 0.02},
              "offset": {("Hind", "L"): 0.0, ("Front", "L"): 0.25, ("Hind", "R"): 0.5, ("Front", "R"): 0.75}},
-    "Run": {"frames": 15, "speed": 7.0, "duty": 0.18, "lift": 0.20, "fold": 0.9, "body": run_body,
+    "Run": {"frames": 16, "speed": 7.0, "duty": 0.17, "lift": 0.20, "fold": 0.9, "body": run_body,
             "centre": {"Front": 0.05, "Hind": 0.08},
             "offset": {("Hind", "L"): 0.0, ("Hind", "R"): 0.10, ("Front", "L"): 0.46, ("Front", "R"): 0.58}},
 }

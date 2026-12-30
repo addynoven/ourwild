@@ -13,7 +13,7 @@ import animal_view as view
 import bear
 
 OUT = sys.argv[sys.argv.index("--") + 1]
-LODS = (8000, 2200, 550)
+LODS = (7700, 2150, 550)
 SPARE = (560, 300, 30)
 
 
@@ -70,7 +70,7 @@ def export(name, rig, meshes, made):
         apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS", axis_forward="-Z", axis_up="Y",
         use_space_transform=True, bake_space_transform=False, mesh_smooth_type="EDGE", colors_type="LINEAR",
         add_leaf_bones=False, use_armature_deform_only=False, bake_anim=True, bake_anim_use_all_actions=True,
-        bake_anim_use_nla_strips=False, bake_anim_force_startend_keying=True, bake_anim_simplify_factor=0.6)
+        bake_anim_use_nla_strips=False, bake_anim_force_startend_keying=True, bake_anim_simplify_factor=1.0, bake_anim_step=2)
     print(f"SIZE {name}.fbx {os.path.getsize(f'{OUT}/{name}.fbx')} bytes, bones={len(rig.data.bones)}")
 
 
@@ -83,19 +83,18 @@ def previews(name, rig, meshes, made):
     bpy.context.scene.frame_set(0)
     mid = P(0.05, 0.62)
     studio.shot(f"{OUT}/preview-{low}-side.png", [lod0], P(0.05, 0.9, 8.6), mid, lens=85)
-    studio.shot(f"{OUT}/preview-{low}-front.png", [lod0], P(8.6, 0.9, 0), P(0, 0.62), lens=85)
     studio.shot(f"{OUT}/preview-{low}-quarter.png", [lod0], P(6.6, 1.7, 5.6), mid, lens=85)
     studio.shot(f"{OUT}/preview-{low}-15m.png", [lod0], P(8.0, 1.7, 13.0), mid, lens=55)
     studio.shot(f"{OUT}/preview-{low}-silhouette.png", [lod0], P(0.05, 0.9, 8.6), mid, lens=85, silhouette=True)
     studio.shot(f"{OUT}/preview-{low}-head.png", [lod0], P(2.9, 1.15, 1.5), P(0.95, 0.88), lens=110)
     for level, ob in ((1, lod1), (2, lod2)):
         studio.shot(f"{OUT}/preview-{low}-lod{level}.png", [ob], P(6.6, 1.7, 5.6), mid, lens=85, size=(640, 360))
-    for act, frame, eye, to in (("StandUp", 90, P(7.0, 1.6, 5.5), P(-0.4, 1.2)), ("Sleep", 0, P(4.5, 3.2, 5.0), P(0.0, 0.3)),
-                                ("Growl", 30, P(6.0, 1.1, 4.2), P(0.3, 0.7)), ("Walk", 9, P(6.6, 1.7, 5.6), mid)):
+    for act, frame, eye, to in (("StandUp", 80, P(7.0, 1.6, 5.5), P(-0.4, 1.2)), ("Sleep", 0, P(4.5, 3.2, 5.0), P(0.0, 0.3)),
+                                ("Growl", 30, P(6.0, 1.1, 4.2), P(0.3, 0.7))):
         motion.use(rig, made[act])
         bpy.context.scene.frame_set(frame)
         studio.shot(f"{OUT}/preview-{low}-pose-{act.lower()}.png", [lod0], eye, to, lens=85, size=(960, 540))
-    for act, frames in (("Walk", 36), ("Run", 15), ("StandUp", 180), ("Sleep", 120), ("Eat", 150), ("Growl", 75), ("Swim", 40), ("Look", 120)):
+    for act, frames in (("Walk", 36), ("Run", 16), ("StandUp", 160), ("Eat", 120), ("Swim", 40)):
         view.sheet(f"{OUT}/preview-{low}-sheet-{act.lower()}.png", studio, lod0, rig, made[act], frames, OUT, motion.use,
                    ortho=3.7, centre=(0.0, 1.1))
 
