@@ -150,11 +150,13 @@ namespace Wildbrush.Adventure.Play
         {
             if (part.Off) return;
             try { act(); }
-            catch (Exception e)
-            {
-                part.Off = true;
-                Debug.LogError($"adventure part {part.Name} left out: it failed in {when}: {e}");
-            }
+            catch (Exception e) { Failed(part, when, e); }
+        }
+
+        private static void Failed(Part part, string when, Exception e)
+        {
+            part.Off = true;
+            Debug.LogError($"adventure part {part.Name} left out: it failed in {when}: {e}");
         }
 
         void IAdventure.Begin(StudioScreen studio)
@@ -197,13 +199,19 @@ namespace Wildbrush.Adventure.Play
                         return;
                     }
             if (Get<IHands>()?.Busy ?? false) return;
-            foreach (Part part in parts)
-                Safe(part, () =>
+            // Written out, not through Safe: a closure for every part in every frame is garbage.
+            for (int i = 0; i < parts.Count; i++)
+            {
+                Part part = parts[i];
+                if (part.Off) continue;
+                try
                 {
-                    if (!part.Offers(out Offer one) || !(one.Far < offer.Far)) return;
+                    if (!part.Offers(out Offer one) || !(one.Far < offer.Far)) continue;
                     offer = one;
                     offered = true;
-                }, "Offers");
+                }
+                catch (Exception e) { Failed(part, "Offers", e); }
+            }
         }
 
         /// <summary>Under a page and in bed life goes on as always, only nobody acts: no keys, no offers.</summary>
@@ -218,7 +226,13 @@ namespace Wildbrush.Adventure.Play
         /// <summary>One frame of all parts, their things drawn, and what was told passed on.</summary>
         private void Live(float step)
         {
-            foreach (Part part in parts) Safe(part, () => part.Tick(step), "Tick");
+            for (int i = 0; i < parts.Count; i++)
+            {
+                Part part = parts[i];
+                if (part.Off) continue;
+                try { part.Tick(step); }
+                catch (Exception e) { Failed(part, "Tick", e); }
+            }
             Props.Draw(Camera);
             Lamps.Tick(Camera.transform.position);
             // What happens while telling is heard in the next frame.
@@ -229,14 +243,27 @@ namespace Wildbrush.Adventure.Play
             {
                 if (one.What == "lit") State.Numbers["fire"] = 1;
                 Goals.Heard(State, World, one.What, one.Which, one.At.x, one.At.z);
-                foreach (Part part in parts) Safe(part, () => part.Heard(one), "Heard");
+                for (int i = 0; i < parts.Count; i++)
+                {
+                    Part part = parts[i];
+                    if (part.Off) continue;
+                    try { part.Heard(one); }
+                    catch (Exception e) { Failed(part, "Heard", e); }
+                }
             }
             foreach (Goal goal in Goals.Reach(State)) Tell("goal", goal.Id);
         }
 
         void IAdventure.Draw()
         {
-            foreach (Part part in parts) Safe(part, part.Draw, "Draw");
+            // OnGUI comes several times a frame: no delegate for each part each time.
+            for (int i = 0; i < parts.Count; i++)
+            {
+                Part part = parts[i];
+                if (part.Off) continue;
+                try { part.Draw(); }
+                catch (Exception e) { Failed(part, "Draw", e); }
+            }
         }
 
         bool IAdventure.Press()
@@ -284,11 +311,21 @@ namespace Wildbrush.Adventure.Play
 
         void IAdventure.End()
         {
-            foreach (Part part in parts) Safe(part, part.End, "End");
+            // A part that failed and was left out ends too: what it hung on the engine (a call before every
+            // picture, a hole in the ground, a sound) would else stay for the next world.
+            foreach (Part part in parts)
+            {
+                try { part.End(); }
+                catch (Exception e)
+                {
+                    if (!part.Off) Failed(part, "End", e);
+                }
+            }
             if (Root != null) UnityEngine.Object.Destroy(Root.gameObject);
-            // Else the last lamps and warm rooms stay lit in the next world.
+            // Else the last lamps and warm rooms stay lit in the next world, and the holes of its caves stay open.
             Shader.SetGlobalFloat("_SpotCount", 0f);
             Shader.SetGlobalFloat("_RoomCount", 0f);
+            Shader.SetGlobalFloat("_HoleCount", 0f);
             Current = null;
         }
     }
