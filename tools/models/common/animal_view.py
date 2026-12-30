@@ -93,14 +93,14 @@ class Studio:
         bpy.ops.render.render(write_still=True)
 
 
-def sheet(path, studio, mesh, rig, action, frames, out_dir, use):
+def sheet(path, studio, mesh, rig, action, frames, out_dir, use, s=1.0):
     """Eight frames from the side in a 4 x 2 grid."""
     use(rig, action)
     cells = []
     for k in range(8):
         bpy.context.scene.frame_set(round(k * frames / 8))
         cell = f"{out_dir}/cell.png"
-        studio.shot(cell, [mesh], P(0.1, 0.7, 9), P(0.1, 0.7), size=(480, 360), ortho=2.3,
+        studio.shot(cell, [mesh], P(0.1 * s, 0.7 * s, 9), P(0.1 * s, 0.7 * s), size=(480, 360), ortho=2.3 * s,
                     background=(0.45, 0.52, 0.66))
         img = bpy.data.images.load(cell)
         a = np.empty(480 * 360 * 4, dtype=np.float32)

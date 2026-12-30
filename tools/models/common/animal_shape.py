@@ -116,7 +116,7 @@ class Labels:
         return self.items[i][1], self.items[i][2]
 
 
-def surface(name, parts):
+def surface(name, parts, voxel=VOXEL):
     """Union of all tubes as one closed, evenly meshed, lightly smoothed surface."""
     verts, faces = [], []
     for v, f, _ in parts.values():
@@ -124,7 +124,7 @@ def surface(name, parts):
         verts += v
         faces += [tuple(i + base for i in face) for face in f]
     ob = new_object(name, verts, faces)
-    apply_modifier(ob, "REMESH", mode="VOXEL", voxel_size=VOXEL, adaptivity=0.0)
+    apply_modifier(ob, "REMESH", mode="VOXEL", voxel_size=voxel, adaptivity=0.0)
     apply_modifier(ob, "SMOOTH", factor=0.6, iterations=8)
     return ob
 
@@ -203,18 +203,63 @@ def ball(name, centre, radius, squash=(1, 1, 1), detail=2):
     return ob
 
 
-def paint(ob, corner_colour):
-    """corner_colour(vertex_co, face_centre, vertex_index) -> (r, g, b) linear. Alpha = wind = 0."""
+def paint(ob, colour, blend=3):
+    """colour(vertex_co, normal, vertex_index) -> ((r, g, b) linear, sharp). Soft colours are blended
+    over `blend` rings of neighbours so borders do not follow the triangles; sharp ones (eyes, nose) stay.
+    Alpha = wind = 0."""
     me = ob.data
     for a in list(me.color_attributes):
         me.color_attributes.remove(a)
+    got = [colour(v.co, v.normal, v.index) for v in me.vertices]
+    values = [Vector(c) for c, _ in got]
+    near = [[] for _ in me.vertices]
+    for e in me.edges:
+        a, b = e.vertices
+        near[a].append(b)
+        near[b].append(a)
+    for _ in range(blend):
+        new = list(values)
+        for i, (_, sharp) in enumerate(got):
+            soft = [values[o] for o in near[i] if not got[o][1]]
+            if not sharp and soft:
+                new[i] = values[i] * 0.5 + sum(soft, Vector((0, 0, 0))) * (0.5 / len(soft))
+        values = new
     col = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+    over = getattr(colour, "over", None)  # small soft marks, laid on after blending
+    if over:
+        values = [c if got[i][1] else Vector(over(me.vertices[i].co, tuple(c))) for i, c in enumerate(values)]
     for poly in me.polygons:
         for li in poly.loop_indices:
-            vi = me.loops[li].vertex_index
-            r, g, b = corner_colour(me.vertices[vi].co, poly.center, vi)
-            col.data[li].color = (r, g, b, 0.0)
+            c = values[me.loops[li].vertex_index]
+            col.data[li].color = (c[0], c[1], c[2], 0.0)
     me.color_attributes.active_color = col
+
+
+def carve(ob, cutter):
+    """Cuts a hollow or groove: nostrils, a mouth line."""
+    apply_modifier(ob, "BOOLEAN", operation="DIFFERENCE", solver="EXACT", object=cutter)
+    bpy.data.objects.remove(cutter)
+
+
+def hollow(ob, labels, rows_by_part, front_by_part, depth):
+    """Presses the front of each ear in, most along its middle."""
+    for v in ob.data.vertices:
+        part, t = labels.at(v.co)
+        if part not in rows_by_part or not 0.08 < t < 0.9:
+            continue
+        rows = rows_by_part[part]
+        k = min(int(t * (len(rows) - 1)), len(rows) - 2)
+        u = t * (len(rows) - 1) - k
+        a, b = rows[k], rows[k + 1]
+        centre = P(*(a[i] + (b[i] - a[i]) * u for i in range(3)))
+        width = a[3] + (b[3] - a[3]) * u
+        front = front_by_part[part]
+        offset = v.co - centre
+        across = offset - front * offset.dot(front)
+        across -= (P(*b[:3]) - P(*a[:3])).normalized() * across.dot((P(*b[:3]) - P(*a[:3])).normalized())
+        r = across.length / (width * 0.82)
+        if offset.dot(front) > 0.001 and r < 1:
+            v.co -= front * depth * (1 - r * r) * math.sin(math.pi * (t - 0.08) / 0.82) ** 0.5
 
 
 def finish(ob, angle=34.0):
