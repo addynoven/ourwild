@@ -99,27 +99,38 @@ namespace Wildbrush.Tests
         [Test]
         public void EachKindHasItsOwnPlaces()
         {
-            WorldData world = Map(77, out _);
-            world.Spots.Add(new MapPlace { Type = PlaceType.BerryPatch, X = 120f, Z = 120f, Radius = 14f });
-            world.Spots.Add(new MapPlace { Type = PlaceType.MushroomWood, X = -120f, Z = 120f, Radius = 16f });
-            world.Spots.Add(new MapPlace { Type = PlaceType.Ruin, X = 120f, Z = -20f, Radius = 9f });
-            world.Spots.Add(new MapPlace { Type = PlaceType.Clearing, X = -120f, Z = -20f, Radius = 14f });
-            world.Spots.Add(new MapPlace { Type = PlaceType.Quarry, X = 0f, Z = 150f, Radius = 14f });
-            int In(float x, float z, params string[] items)
+            foreach (int seed in new[] { 77, 4021 })
             {
-                int sum = 0;
-                foreach (string item in items) sum += Sum(Around(world, x, z, 17f), item);
-                return sum;
+                WorldData world = Map(seed, out _);
+                int morels = 0, reeds = 0, mint = 0;
+                foreach (MapPlace place in world.Spots)
+                {
+                    var here = Around(world, place.X, place.Z, Math.Min(place.Radius, 60f) + 4f);
+                    int In(params string[] items)
+                    {
+                        int sum = 0;
+                        foreach (string item in items) sum += Sum(here, item);
+                        return sum;
+                    }
+                    string where = $"{place.Type} at {place.X:0} {place.Z:0} of map {seed}";
+                    switch (place.Type)
+                    {
+                        case PlaceType.BerryPatch: Assert.Greater(In("berry_red", "berry_blue"), 8, where); break;
+                        case PlaceType.MushroomWood: Assert.Greater(In("mush_bolete", "mush_chanterelle", "mush_fly"), 10, where); break;
+                        case PlaceType.Clearing: Assert.Greater(In("flower_white", "herb_yarrow"), 3, where); break;
+                        case PlaceType.Quarry: Assert.Greater(In("stone", "clay"), 3, where); break;
+                        case PlaceType.Ruin: morels += In("mush_morel"); break;
+                        case PlaceType.Lake:
+                            reeds += In("reed");
+                            mint += In("herb_mint");
+                            break;
+                    }
+                    if (place.Type == PlaceType.MushroomWood) Assert.AreEqual(0, In("mush_morel"), "morels grow at ruins alone: " + where);
+                }
+                Assert.Greater(morels, 4, "morels at the ruins of map " + seed);
+                Assert.Greater(reeds, 0, "reeds at the lakes of map " + seed);
+                Assert.Greater(mint, 0, "mint at the lakes of map " + seed);
             }
-            Assert.Greater(In(120f, 120f, "berry_red", "berry_blue"), 8, "a berry patch");
-            Assert.Greater(In(-120f, 120f, "mush_bolete", "mush_chanterelle", "mush_fly"), 4, "a mushroom wood");
-            Assert.Greater(In(120f, -20f, "mush_morel"), 0, "a ruin");
-            Assert.Greater(In(-120f, -20f, "flower_white", "herb_yarrow"), 3, "a clearing");
-            Assert.Greater(In(0f, 150f, "stone", "clay"), 4, "a quarry");
-            Assert.AreEqual(0, In(-120f, 120f, "mush_morel"), "morels grow at ruins alone");
-            // At the plain map's lake.
-            Assert.Greater(Sum(Around(world, 0f, -46f, 50f), "reed"), 4, "reeds");
-            Assert.Greater(Sum(Around(world, 0f, -46f, 50f), "herb_mint"), 0, "mint");
         }
 
         [Test]

@@ -31,7 +31,7 @@ namespace Wildbrush.Adventure.Play
             new Wild { Slot = Slot.Yarrow, Tries = 2 },
             new Wild { Slot = Slot.BlueFlower, Tries = 2 },
             new Wild { Slot = Slot.WhiteFlower, Tries = 3 },
-            new Wild { Slot = Slot.Stone, Tries = 3, Above = .02f, Small = 1.2f, Large = 1.8f }
+            new Wild { Slot = Slot.Stone, Tries = 6, Above = .02f, Small = 1.2f, Large = 1.8f }
         };
 
         private static readonly Wild[] AfterRain =
@@ -146,7 +146,8 @@ namespace Wildbrush.Adventure.Play
                 case Slot.WhiteFlower:
                     return Math.Max(In(PlaceType.Clearing, x, z, 5f) * .5f, Open(x, z) * .06f);
                 case Slot.Stone:
-                    return .5f;
+                    // A quarry is worth the walk.
+                    return Math.Max(.25f, In(PlaceType.Quarry, x, z, 4f) * .9f);
                 case Slot.Morel:
                     return In(PlaceType.Ruin, x, z, 7f) * .4f;
                 case Slot.Ink:

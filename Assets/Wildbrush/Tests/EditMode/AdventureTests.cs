@@ -57,6 +57,42 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void ASmallWorldKeepsItsBlocksAndAPlainOneStaysAsOld()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "wb-small-" + System.Guid.NewGuid() + ".wild");
+            try
+            {
+                var world = new WorldData(5);
+                world.Cabins.Add(new Cabin { X = 12f, Z = -7f, Yaw = 30f });
+                WorldStore.Save(world, path);
+                Assert.AreEqual(7, Version(path), "nothing new in it: older games open it");
+                world.Blocks["cards"] = new byte[] { 4, 2 };
+                WorldStore.Save(world, path);
+                Assert.AreEqual(9, Version(path));
+                WorldData back = WorldStore.Load(path);
+                Assert.IsFalse(back.Big);
+                CollectionAssert.AreEqual(new byte[] { 4, 2 }, back.Blocks["cards"]);
+                CollectionAssert.AreEqual(world.Land, back.Land);
+                for (int i = 0; i < world.Maps.Length; i++) CollectionAssert.AreEqual(world.Maps[i], back.Maps[i]);
+                Assert.AreEqual(12f, back.Cabins[0].X);
+            }
+            finally
+            {
+                File.Delete(path);
+                File.Delete(path + ".old");
+            }
+        }
+
+        private static int Version(string path)
+        {
+            using (var from = new BinaryReader(new System.IO.Compression.GZipStream(File.OpenRead(path), System.IO.Compression.CompressionMode.Decompress)))
+            {
+                from.ReadInt32();
+                return from.ReadInt32();
+            }
+        }
+
+        [Test]
         public void ABigWorldKeepsItsPlacesAndBlocks()
         {
             string path = Path.Combine(Path.GetTempPath(), "adventure-" + System.Guid.NewGuid() + ".wild");

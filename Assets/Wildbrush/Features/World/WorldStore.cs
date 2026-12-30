@@ -14,7 +14,8 @@ namespace Wildbrush.World
         // 5 the sea, cliffs and placed things, 6 land in sixteenths up and down, painted ground, more
         // kinds of things, each with a size and a seed, 7 the season, names, the generator's code, where one has been
         // Version 9 keeps big worlds, maps tile by tile. 8 belongs to another line of the game and is
-        // refused as a newer one. A world that needs nothing new is still written as 7, for older games.
+        // refused as a newer one. It is also for small worlds with places or blocks (a maker's cards). A world that
+        // needs nothing new is still written as 7, for older games.
         private const int Version = 7, BigVersion = 9;
         private const int MostThings = Things.Most;
         private const int LongestRecipe = BrushFile.LongestText * 4; // bytes
@@ -28,7 +29,7 @@ namespace Wildbrush.World
             using (var to = new BinaryWriter(zip))
             {
                 to.Write(Magic);
-                int version = world.Big ? BigVersion : Version;
+                int version = world.Big || world.Blocks.Count > 0 || world.Spots.Count > 0 ? BigVersion : Version;
                 to.Write(version);
                 to.Write(world.Size);
                 to.Write(world.Seed);
