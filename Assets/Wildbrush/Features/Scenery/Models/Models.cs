@@ -175,6 +175,13 @@ namespace Wildbrush.Scenery
         /// </summary>
         public static GameObject Spawn(Model model, Transform parent, bool near = false, int lod = 0)
         {
+            if (model == null)
+            {
+                // The file is missing (Get said so in the log): an empty thing, so that whoever asked goes on.
+                var none = new GameObject("missing model");
+                none.transform.SetParent(parent, false);
+                return none;
+            }
             GameObject root;
             if (model.Source != null)
             {

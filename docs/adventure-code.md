@@ -32,6 +32,8 @@ What is `internal` in Studio, Land, Scenery, Explore, Wildlife, Sound and World 
 
 `Play` (AdventurePlay) gives: `State`, `Me` (the player: `Bag`, `Held`), `World`, `Land` (WorldView), `Walker` (Explorer: `Position`, `Eye`, `Yaw`, `Add(Building)`, `Rooted` = stands still, `SitAt`), `Camera`, `Kit`, `Root`, `Props` (still models drawn in one go: `Play.Props.Add(Models.Get("Crate"), at, yaw, scale, reach)`; to take single ones away use an `Instances` of your own), `Hour`, `Night`, `Random`, `Keys`, `Mouse`, `Aim(at, within)`, `Say(words)`, `Gain(item, count, at)`, `Open(page, about)`, `Tell(...)`, `Get<T>()`.
 
+`IHands.Do(deed, at, touch, done)`: `touch` runs at every stroke, so three times for `chop` and `mine`; `done` runs once in every case, also when it was broken off.
+
 **What a part must ask others for** is in `Between.cs`: `IHands` (10, Hands), `ICabin` (20, Cabin), `ICaves` (25, Caves), `IPlants` (30, Gathering), `IAnimals` (40, Animals).
 
 **Words of `Tell(what, which, amount, at)`.** Only these; whoever does it tells it, once:
@@ -85,7 +87,7 @@ What is `internal` in Studio, Land, Scenery, Explore, Wildlife, Sound and World 
 `World.Spots` lists its places (`MapPlace`: `Type`, `X`, `Z`, `Yaw`, `Radius`, `Look`); y is `World.Height(x, z)`. Always one `Cabin` and one `Start`. `Look`: for `Cave` 0 small, 1 water, 2 deep; for `Ruin` 0 chapel, 1 house, 2 wall, 3 arch, 4 stone circle, 5 well. Yaw: the way the front looks, 0 is +z. The world is 1536 m wide, the middle is 0, 0. `Spots.First/Nearest/Free/Of` help. The same code gives the same map for ever: random numbers of the map come from the seed, never from `UnityEngine.Random`.
 
 ## 5. Models, plans, buildings
-- `Models.Get("Fox")` never throws: a stand-in comes while a file is missing. So write against the names of `adventure-parts.md` now. `Models.Spawn(model, parent)` for things that move; actions are in `model.Actions`, driven by an `Animation` or `PlayableGraph` as `App/ProofSpot.cs` does it.
+- `Models.Get("Fox")` never throws, but it is **null while the file is missing** (one line in the log): check for it and leave that thing out. `Models.Spawn(null, parent)` gives an empty object. So write against the names of `adventure-parts.md` now. `Models.Spawn(model, parent)` for things that move; actions are in `model.Actions`, driven by an `Animation` or `PlayableGraph` as `App/ProofSpot.cs` does it.
 - `Plan.Load("PlanKitchen")` reads a plan; `PlanBuilding` makes one or more plans walkable at any place and turn: `Set(room, plan, step)`, `Gone.Add("plug or door")`, `Each(p => p.Stations)`. Add it with `Play.Walker.Add(building)`.
 - Materials, light and fog come from the shaders by themselves. Real lights are few: at most 4 near the walker, for all parts together; say each frame `Play.Lamps.Shine(at, colour, reach, strength, fire)`, the nearest four are lit.
 
