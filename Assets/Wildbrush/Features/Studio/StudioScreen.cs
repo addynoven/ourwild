@@ -86,9 +86,9 @@ namespace Wildbrush.Studio
         {
             view = camera;
             view.nearClipPlane = .1f;
-            view.farClipPlane = World.Big ? 4000f : 1500f;
             savePath = path;
             World = visit ?? LoadOrNew();
+            view.farClipPlane = World.Big ? 4000f : 1500f;
             brush = new Painting(World);
             View = new WorldView(kit, World);
             Orbit = new OrbitCamera(camera, World);

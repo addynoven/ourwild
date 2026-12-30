@@ -108,10 +108,17 @@ Shader "Wildbrush/Model"
                 // Soft shade where crowns and roofs are overhead.
                 L *= 1. - .35 * ShadeAt(i.w.xz).r * smoothstep(2.5, 0., i.w.y);
                 float3 done = c * L;
-                if (_Hand < .5) done = Foreground(done, i.w);
+                // In the dark front an edge keeps its light, so shapes stay readable: warm from the low sun,
+                // pale from the moon, which also lies on what looks up at it.
+                if (_Hand < .5) done = Foreground(done, i.w) + c * (rim * 2. * _LookRim.rgb + (rim * 2. + saturate(n.y) * .6) * _LookMoon.rgb);
                 else done = done * float3(.72, .80, .95) + c * SpotGlow(i.w, n);
                 done = _Hand < .5 ? Fogged(done, i.w) : Lit(done);
-                if (_Kind > 2.5) return float4(lerp(done, Air(reflect(-view, n)), .5), .22 + .5 * rim);
+                if (_Kind > 2.5)
+                {
+                    // Glass: from outside in the evening and at night the lamps of the room glow through it.
+                    float warm = saturate(_WindowWarm * exp(-distance(_WorldSpaceCameraPos, i.w) * .012));
+                    return float4(lerp(lerp(done, Air(reflect(-view, n)), .5), float3(1., .70, .36), warm), saturate(.22 + .5 * rim + .3 * warm));
+                }
                 return float4(done, 1);
             }
             ENDHLSL
