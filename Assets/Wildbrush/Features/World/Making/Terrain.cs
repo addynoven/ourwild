@@ -76,7 +76,8 @@ namespace Wildbrush.World
             {
                 this.code = code;
                 dice = new Dice((ulong)code.Seed * 8 + (ulong)code.Kind + 1);
-                kind = code.Kind == WorldKind.Surprise ? (WorldKind)dice.Below((int)WorldKind.Surprise) : code.Kind;
+                kind = code.Kind != WorldKind.Surprise ? code.Kind
+                    : code.NoSea ? inland[dice.Below(inland.Length)] : (WorldKind)dice.Below((int)WorldKind.Surprise);
                 salt = (uint)dice.Raw();
                 axis = dice.Below(16);
                 shape = code.Shape != IslandShape.Auto ? code.Shape : (IslandShape)(1 + dice.Below((int)IslandShape.Skerries));
@@ -101,6 +102,9 @@ namespace Wildbrush.World
                     default: return (Mid, Mid);
                 }
             }
+
+            /// <summary>What a surprise may be where no sea is wanted.</summary>
+            private static readonly WorldKind[] inland = { WorldKind.Valley, WorldKind.Lakes, WorldKind.Mountains, WorldKind.DeepWoods };
 
             private bool HasSea => kind == WorldKind.Island || kind == WorldKind.Coast || code.Sea != Side.Auto;
 

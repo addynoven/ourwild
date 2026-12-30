@@ -27,6 +27,12 @@ namespace Wildbrush.MapTool
                 Mock(args[1], args.Length > 3 ? int.Parse(args[2]) : 1280, args.Length > 3 ? int.Parse(args[3]) : 720);
                 return 0;
             }
+            // lakes OUTDIR: a lake drawn on ground at 3, 8 and 20 m, its map and its side view.
+            if (args.Length == 2 && args[0] == "lakes")
+            {
+                Lakes(args[1]);
+                return 0;
+            }
             if (args.Length < 2)
             {
                 Console.Error.WriteLine("usage: map bay|valley|woods|FILE.wild OUT.png [--size N] [--half M] [--centre X Z] [--all] [--seen R] [--bare] [--time]");
@@ -38,7 +44,7 @@ namespace Wildbrush.MapTool
                 "bay" => Bay.Make(),
                 "valley" => TestWorlds.Valley(),
                 "woods" => TestWorlds.Woods(),
-                _ => WorldStore.Load(args[0])
+                _ => WorldCode.TryParse(args[0], out WorldCode code) ? WorldMaker.Make(code) : WorldStore.Load(args[0])
             };
             if (world == null)
             {
@@ -86,6 +92,68 @@ namespace Wildbrush.MapTool
             using (FileStream file = File.Create(args[1])) data.SaveTo(file);
             foreach (PlaceName n in painter.Names) Console.WriteLine($"  {n.Kind,-8} {n.X,6:0} {n.Z,6:0}  {n.Text}");
             return 0;
+        }
+
+        private static void Save(SKBitmap bitmap, string path)
+        {
+            using var image = SKImage.FromBitmap(bitmap);
+            using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+            using FileStream file = File.Create(path);
+            data.SaveTo(file);
+        }
+
+        private static void Lakes(string folder)
+        {
+            const int wide = 1200, tall = 260;
+            using var sides = new SKBitmap(wide, tall * 3);
+            using var on = new SKCanvas(sides);
+            on.Clear(new SKColor(241, 231, 209));
+            using var ink = new SKPaint { Color = new SKColor(59, 51, 44), IsAntialias = true };
+            using var font = new SKFont { Size = 18 };
+            int row = 0;
+            foreach (float high in new[] { 3f, 8f, 20f })
+            {
+                var world = new WorldData(5);
+                for (int z = 0; z < WorldData.Size; z++)
+                for (int x = 0; x < WorldData.Size; x++)
+                    world.Land[WorldData.Cell(x, z)] = (short)((int)Math.Round((high - world.Base(x + .5f - WorldData.Half, z + .5f - WorldData.Half)) * 4f) * 4);
+                var before = new float[401];
+                for (int i = 0; i <= 400; i++) before[i] = world.Height(i * .5f - 100f, 0f);
+                var stroke = new MapStroke(new Painting(world));
+                stroke.Begin(World.MapTool.Lake, -14f, 0f);
+                stroke.Extend(14f, 0f);
+                stroke.End();
+
+                // Side view through the middle, heights drawn three times as tall as lengths.
+                float ground = row * tall + 215f;
+                float X(float m) => wide * .5f + m * 5.5f;
+                float Y(float h) => ground - (h - WorldData.Bed) * 8f;
+                using var water = new SKPaint { Color = new SKColor(150, 188, 190) };
+                for (int i = 0; i <= 400; i++)
+                {
+                    float m = i * .5f - 100f, h = world.Height(m, 0f);
+                    if (h < WorldData.WaterLevel) on.DrawRect(X(m), Y(WorldData.WaterLevel), 3f, Y(h) - Y(WorldData.WaterLevel), water);
+                }
+                using var was = new SKPaint { Color = new SKColor(168, 67, 47), IsAntialias = true, StrokeWidth = 1.5f };
+                using var now = new SKPaint { Color = new SKColor(74, 90, 40), IsAntialias = true, StrokeWidth = 3f };
+                for (int i = 1; i <= 400; i++)
+                {
+                    float a = (i - 1) * .5f - 100f, b = i * .5f - 100f;
+                    if (i % 6 < 3) on.DrawLine(X(a), Y(before[i - 1]), X(b), Y(before[i]), was);
+                    on.DrawLine(X(a), Y(world.Height(a, 0f)), X(b), Y(world.Height(b, 0f)), now);
+                }
+                on.DrawText($"ground at {high:0} m: before (dashed) and after. 200 m across, heights drawn 1.45 times as tall", 16f, row * tall + 24f, SKTextAlign.Left, font, ink);
+                row++;
+
+                var painter = new MapPainter(world, new MapOptions { Width = 640, Half = 112f });
+                painter.Paint();
+                using var sheet = new SKBitmap(new SKImageInfo(painter.Width, painter.Height, SKColorType.Rgba8888, SKAlphaType.Opaque));
+                Marshal.Copy(painter.Pixels, 0, sheet.GetPixels(), painter.Pixels.Length);
+                using (var canvas = new SKCanvas(sheet)) Letter(canvas, painter.Labels);
+                Save(sheet, Path.Combine(folder, $"lake-{high:0}m-map.png"));
+            }
+            on.Flush();
+            Save(sides, Path.Combine(folder, "lake-side-views.png"));
         }
 
         private static string Data(byte[] rgba, int width, int height)

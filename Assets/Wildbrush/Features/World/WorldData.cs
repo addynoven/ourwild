@@ -132,6 +132,12 @@ namespace Wildbrush.World
         public readonly List<PlaceName> Names = new List<PlaceName>();
         /// <summary>The generator's code this world was made from; empty when it was not.</summary>
         public string MadeFrom = "";
+        /// <summary>Ends <see cref="MadeFrom"/> once somebody has drawn in a made world; it needs no room of its own in the file.</summary>
+        public const char DrawnMark = '*';
+        /// <summary>The generator's code alone.</summary>
+        public string Code => MadeFrom.TrimEnd(DrawnMark);
+        /// <summary>Made by the generator and not drawn in since.</summary>
+        public bool Untouched => MadeFrom.Length > 0 && MadeFrom[MadeFrom.Length - 1] != DrawnMark;
         /// <summary>
         /// Where the walker has been, one bit a square, row by row from -Half (bit i: byte i / 8, bit i % 8).
         /// Like <see cref="Left"/> it is not part of the painting.

@@ -107,7 +107,7 @@ namespace Wildbrush.World
             foreach (PlaceName n in Names)
                 if (n.Kind == PlaceKind.Land)
                     Labels.Add(new MapLabel { Name = Names.IndexOf(n), Text = n.Text, X = MapX + MapSide * .5f, Y = 37f * u, Size = 46f * u * Options.Lettering, Tracking = .04f, Kind = LabelKind.Title });
-            Labels.Add(new MapLabel { Text = "painted by hand, walked on foot", X = MapX + MapSide * .5f, Y = 76f * u, Size = 13f * u * Options.Lettering, Tracking = .22f, Kind = LabelKind.Subtitle, Caps = true });
+            Labels.Add(new MapLabel { Text = World.Untouched ? "found by chance, walked on foot" : "painted by hand, walked on foot", X = MapX + MapSide * .5f, Y = 76f * u, Size = 13f * u * Options.Lettering, Tracking = .22f, Kind = LabelKind.Subtitle, Caps = true });
         }
 
         /// <summary>The compass letters, the legend's words and the scale's: they follow every change of the drawing.</summary>
@@ -153,33 +153,131 @@ namespace Wildbrush.World
                 default: label.Size = 12f * u; break;
             }
 
-            if (name.Kind != PlaceKind.Lake && name.Kind != PlaceKind.River) return OnOneGround(label, name, place, x, z, taken);
+            if (name.Kind == PlaceKind.Sea || name.Kind == PlaceKind.Bay) return OnOpenWater(label, name, place, x, z, taken);
+            if (name.Kind == PlaceKind.Lake || name.Kind == PlaceKind.Pond) return InOrBeside(label, name, place, x, z, taken);
+            if (name.Kind != PlaceKind.River) return OnOneGround(label, name, place, x, z, taken);
 
-            ToPixel(x, z, out float px, out float py);
-            if (label.Kind == LabelKind.River && place?.Spine != null) return Along(label, place, taken);
-            if (label.Kind == LabelKind.River) label.Kind = LabelKind.Water;
+            if (place?.Spine != null) return Along(label, place, taken);
+            label.Kind = LabelKind.Water;
+            return InOrBeside(label, name, place, x, z, taken);
+        }
 
-            if (label.Kind == LabelKind.Water && place != null)
+        /// <summary>How much of the box round the words is water, 0 to 1.</summary>
+        private float WaterUnder(MapLabel label)
+        {
+            double turn = label.Angle * Math.PI / 180;
+            float cos = (float)Math.Cos(turn), sin = (float)Math.Sin(turn), width = label.Width;
+            int columns = Math.Max(3, (int)Math.Ceiling(width / (label.Size * .5f)) + 1), wet = 0;
+            for (int i = 0; i < columns; i++)
+            for (int row = -1; row <= 1; row++)
             {
+                float a = (i / (float)(columns - 1) - .5f) * width, b = row * label.Size * .5f;
+                ToWorld(label.X + cos * a - sin * b, label.Y + sin * a + cos * b, out float x, out float z);
+                if (MapField.At(Field.Wet, x, z) > 0f) wet++;
+            }
+            return wet / (columns * 3f);
+        }
+
+        /// <summary>
+        /// The sea's and a bay's names lie wholly on water: as near the place as there is room, smaller or
+        /// upright if it must be.
+        /// </summary>
+        private bool OnOpenWater(MapLabel label, in PlaceName name, Feature place, float x, float z, List<Round> taken)
+        {
+            ToPixel(x, z, out float px, out float py);
+            float size = label.Size, tracking = label.Tracking;
+            bool sea = name.Kind == PlaceKind.Sea;
+            // The sea may be named anywhere on it; a bay only close by.
+            float farthest = sea ? MapSide * 2f : 130f * Math.Max(.7f, Unit);
+            float grid = 14f * Math.Max(.5f, Unit);
+            foreach ((float scale, float spread, float turn) in new[]
+            {
+                (1f, 1f, 0f), (.82f, .6f, 0f), (1f, 1f, -90f), (.82f, .6f, 90f), (.66f, .25f, 0f), (.66f, .25f, -90f)
+            })
+            {
+                label.Size = size * scale;
+                label.Tracking = tracking * spread;
+                label.Angle = turn;
+                var tries = new List<(float far, float x, float y)>();
+                for (float sy = MapY + grid; sy < MapY + MapSide; sy += grid)
+                for (float sx = MapX + grid; sx < MapX + MapSide; sx += grid)
+                {
+                    float far = (float)Math.Sqrt((sx - px) * (sx - px) + (sy - py) * (sy - py));
+                    if (far > farthest) continue;
+                    // The sea's name reads best along the foot or the head of the sheet.
+                    if (sea) far = -Math.Abs(sy - (MapY + MapSide * .5f)) + Math.Abs(sx - (MapX + MapSide * .5f)) * .5f;
+                    tries.Add((far, sx, sy));
+                }
+                tries.Sort((a, b) => a.far != b.far ? a.far.CompareTo(b.far) : a.y != b.y ? a.y.CompareTo(b.y) : a.x.CompareTo(b.x));
+                foreach ((float _, float sx, float sy) in tries)
+                {
+                    label.X = sx;
+                    label.Y = sy;
+                    if (WaterUnder(label) >= 1f && Take(label, taken)) return true;
+                }
+            }
+            if (!name.Own) return false;
+            // A typed name is never left out.
+            label.Size = size;
+            label.Tracking = tracking;
+            label.Angle = 0f;
+            return OnOneGround(label, name, place, x, z, taken);
+        }
+
+        /// <summary>A lake's or pond's name: on its water if it fits there, else on the land close beside it.</summary>
+        private bool InOrBeside(MapLabel label, in PlaceName name, Feature place, float x, float z, List<Round> taken)
+        {
+            ToPixel(x, z, out float px, out float py);
+            float left = px, right = px, top = py, foot = py;
+            if (place != null)
+            {
+                foreach (int c in place.Cells)
+                {
+                    PlaceNames.Middle(c, out float wx, out float wz);
+                    ToPixel(wx, wz, out float sx, out float sy);
+                    left = Math.Min(left, sx);
+                    right = Math.Max(right, sx);
+                    top = Math.Min(top, sy);
+                    foot = Math.Max(foot, sy);
+                }
                 float turn = -place.Angle * 180f / (float)Math.PI;
                 label.Angle = Math.Abs(turn) <= 35f ? turn : 0f;
             }
-            float line = label.Size * 1.25f;
-            foreach ((float dx, float dy) in new[]
+            float size = label.Size, line = size * 1.25f;
+            foreach (float scale in new[] { 1f, .85f })
             {
-                (0f, 0f), (0f, -line), (0f, line), (0f, -line * 2f), (label.Width * .45f, 0f), (-label.Width * .45f, 0f),
-                (0f, -line * 3f), (0f, line * 3f)
-            })
-            {
-                label.X = px + dx;
-                label.Y = py + dy;
-                // A name at the edge of the sheet moves in, if its place is in sight.
-                float half = label.Width * .5f + 6f;
-                if (px >= MapX && px <= MapX + MapSide)
-                    label.X = Math.Max(MapX + half, Math.Min(MapX + MapSide - half, label.X));
-                if (Take(label, taken)) return true;
+                label.Size = size * scale;
+                foreach (float dy in new[] { 0f, -.8f, .8f, -1.6f, 1.6f })
+                foreach (float dx in new[] { 0f, -.15f, .15f, -.3f, .3f })
+                {
+                    label.X = px + dx * label.Width;
+                    label.Y = py + dy * line;
+                    if (WaterUnder(label) >= 1f && Take(label, taken)) return true;
+                }
             }
-            return false;
+            label.Size = size;
+            label.Angle = 0f;
+            float half = label.Width * .5f, cx = (left + right) * .5f, cy = (top + foot) * .5f;
+            foreach (float gap in new[] { .15f, .6f, 1.2f, 2f })
+            {
+                float g = gap * line;
+                foreach ((float sx, float sy) in new[]
+                {
+                    (cx, foot + g + line * .5f), (cx, top - g - line * .5f), (right + g + half, cy), (left - g - half, cy),
+                    (right + g + half * .5f, foot + g), (left - g - half * .5f, foot + g),
+                    (right + g + half * .5f, top - g), (left - g - half * .5f, top - g)
+                })
+                {
+                    // Near the sheet's edge the words slide along to stay on it.
+                    label.X = Math.Max(MapX + half + 6f, Math.Min(MapX + MapSide - half - 6f, sx));
+                    label.Y = sy;
+                    if (WaterUnder(label) <= 0f && Take(label, taken)) return true;
+                }
+            }
+            if (!name.Own) return false;
+            label.X = Math.Max(MapX + half + 6f, Math.Min(MapX + MapSide - half - 6f, px));
+            label.Y = py;
+            return Take(label, taken);
         }
 
         private const int OpenGround = 0, WoodGround = 1, WaterGround = 2;
