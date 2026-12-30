@@ -34,7 +34,10 @@ namespace Wildbrush.Adventure.Play
                 case "pick": return (Carry.Haft, new[] { "Mine", "Chop" }, 0f);
                 case Deed.Can: return (Carry.Upright, new[] { "Water", "HoldMug" }, 0f);
                 case Rod: return (Carry.Rod, new[] { "HoldRod" }, -1f);
-                case Lantern: return (Carry.Hang, new[] { "HoldLantern" }, -1f);
+                case Lantern:
+                case "basket":
+                case "bucket": return (Carry.Hang, new[] { "HoldLantern" }, -1f);
+                case "compass": return (Carry.Dial, new[] { "HoldMug" }, 2f);
                 case "map": return (Carry.Sheet, new[] { "HoldMap", "ReadMap" }, -1f);
                 default:
                     // A meal lies on the hand as it does before one eats it; tea has a handle.

@@ -99,6 +99,22 @@ float4 RoomAt(float3 w)
     return best;
 }
 
+// 1 in the open, 0 on the ground under a room's floor: no lamp shines through the boards.
+float UnderFloor(float3 w)
+{
+    float lit = 1.;
+    for (int r = 0; r < (int)_RoomCount; r++)
+    {
+        float3 p = w - _Rooms[r].xyz;
+        float s, c;
+        sincos(_RoomSizes[r].w, s, c);
+        p.xz = float2(p.x * c - p.z * s, p.x * s + p.z * c);
+        float2 in2 = _RoomSizes[r].xz - abs(p.xz);
+        lit *= 1. - smoothstep(-.45, .05, min(in2.x, in2.y)) * smoothstep(-.02, -.14, p.y + _RoomSizes[r].y);
+    }
+    return lit;
+}
+
 // The light in a room on a face that looks along n: windows by day, lamps when they are on.
 float3 RoomLight(float4 room, float3 n)
 {
@@ -314,25 +330,27 @@ float4 HazeOver(float3 w)
 float3 Fogged(float3 c, float3 w)
 {
     if (_RoomCount < .5) return Hazed(Lit(c), w);
-    float room = RoomAt(w).x;
-    float3 own = lerp(Lit(c), c, room);
-    return lerp(Hazed(own, w), own, room * smoothstep(16., 9., distance(w, _WorldSpaceCameraPos)));
+    float4 room = RoomAt(w);
+    float3 own = lerp(Lit(c), c, room.x);
+    float d = distance(w, _WorldSpaceCameraPos);
+    // A lit room shines through the mist of the evening; a dark one sinks into it like the trees round it.
+    float clear = lerp(smoothstep(16., 9., d), .35 + .65 * smoothstep(90., 24., d), room.y);
+    return lerp(Hazed(own, w), own, room.x * clear);
 }
+
 
 // What fires and lamps add to a thing of colour c: warm whatever the hour's own light is, so a night fire
 // is orange on the ground and the trunks, not blue.
 // n = 0 for something lit from every side.
 float3 Firelight(float3 c, float3 w, float3 n)
 {
-    float3 glow = SpotGlow(w, n);
+    float3 glow = SoftLight(SpotGlow(w, n));
     float3 keep = lerp(float3(1, 1, 1), 1. / max(_LandTint.rgb, .2), saturate(_LookFire.x));
     if (_RoomCount > .5)
     {
-        // In a room the hour's light is not laid over it afterwards: nothing to make up for. And several
-        // lamps close together add up softly there, on top of the room's fill, so that no wall burns out.
-        float room = RoomAt(w).x;
-        keep = lerp(keep, float3(1, 1, 1), room);
-        glow = lerp(glow, glow / (1. + .5 * glow), room);
+        // In a room the hour's light is not laid over it afterwards: nothing to make up for.
+        keep = lerp(keep, float3(1, 1, 1), RoomAt(w).x);
+        glow *= UnderFloor(w);
     }
     return (c + .03 * saturate(_LookFire.x)) * glow * keep;
 }

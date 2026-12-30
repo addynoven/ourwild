@@ -92,22 +92,51 @@ namespace Wildbrush.Adventure.Play
                     most = thick;
                     best = new Vector2(x, z);
                 }
+            // The walker knows the trunks round it from the next frame on.
+            Walker.Put(Ground(best.x, best.y), 0f, 0f, false);
+            yield return Wait(.3f);
             Hour(16f);
-            yield return Shot("forest-deep", Ground(best.x, best.y), 30f, 0f, 2f);
+            yield return Shot("forest-deep", Clear(Ground(best.x, best.y), out float yaw), yaw, 0f, 2f);
+            Hour(7f);
+            yield return Shot("forest-morning", Clear(Ground(best.x + 14f, best.y + 9f), out yaw), yaw, 0f, 1f);
+        }
+
+        /// <summary>Near a spot, where one stands free and looks furthest: not at a trunk before the nose.</summary>
+        private Vector3 Clear(Vector3 near, out float yaw)
+        {
+            Vector3 at = near;
+            float most = -1f;
+            yaw = 30f;
+            for (int i = 0; i < 9; i++)
+            {
+                float a = i * 2.4f, far = i * .55f;
+                Vector3 feet = Ground(near.x + Mathf.Sin(a) * far, near.z + Mathf.Cos(a) * far);
+                for (int k = 0; k < 12; k++)
+                {
+                    Walker.Put(feet, k * 30f, 0f, false);
+                    float free = Walker.Ahead(14f);
+                    if (free <= most) continue;
+                    most = free;
+                    at = feet;
+                    yaw = k * 30f;
+                }
+            }
+            return at;
         }
 
         private IEnumerator LakeHours()
         {
             if (!Spots.First(World, PlaceType.Lake, out MapPlace lake)) yield return new Trial.Failed("no lake");
             MapPlace home = CabinPlace;
-            var towards = new Vector2(home.X - lake.X, home.Z - lake.Z).normalized;
+            // From the shore a quarter round the lake: over the water, the cabin to one side, not from under its deck.
+            var towards = (Vector2)(Quaternion.Euler(0f, 0f, 62f) * new Vector2(home.X - lake.X, home.Z - lake.Z).normalized);
             float r = 0f;
             while (r < lake.Radius * 2f && World.Height(lake.X + towards.x * r, lake.Z + towards.y * r) < Water + .1f) r += .5f;
-            float x = lake.X + towards.x * (r + 1.5f), z = lake.Z + towards.y * (r + 1.5f);
+            float x = lake.X + towards.x * (r + 3f), z = lake.Z + towards.y * (r + 3f);
             foreach (float hour in new[] { 6.4f, 12f, 18.6f, 23.5f })
             {
                 Hour(hour);
-                yield return Shot($"lake-{(int)hour:00}h", Ground(x, z), Mathf.Atan2(-towards.x, -towards.y) * Mathf.Rad2Deg, 3f);
+                yield return Shot($"lake-{(int)hour:00}h", Ground(x, z), Mathf.Atan2(-towards.x, -towards.y) * Mathf.Rad2Deg - 18f, 1f);
             }
         }
 

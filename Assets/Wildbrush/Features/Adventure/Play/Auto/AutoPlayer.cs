@@ -33,12 +33,20 @@ namespace Wildbrush.Adventure.Play
         private static Explorer Walker => Play.Walker;
         private static WorldData World => Play.World;
         private static string Hint => ((IAdventure)Play).Hint;
-        private static float Now => Time.realtimeSinceStartup;
+        /// <summary>Longer than this and the whole game stood still: on a hot PC a guard stops it for seconds.</summary>
+        private const float Still = .5f;
+        private static float lived, frameAt;
+        private int stops;
+        private float stopped;
+        /// <summary>Seconds of this run without such stops, so that no step fails by them.</summary>
+        private static float Now => lived + Mathf.Min(Time.realtimeSinceStartup - frameAt, Still);
 
         public void Begin(StudioScreen screen)
         {
             studio = screen;
             Current = this;
+            lived = 0f;
+            frameAt = Time.realtimeSinceStartup;
             end = Now + Longest;
             Application.runInBackground = true;
             QualitySettings.vSyncCount = 0;
@@ -75,7 +83,15 @@ namespace Wildbrush.Adventure.Play
 
         private void Update()
         {
-            if (sampling && !searching && skip == 0 && Play != null && Walker != null) Report.Frame(Place(Walker.Position), Time.unscaledDeltaTime * 1000f);
+            float real = Time.realtimeSinceStartup, since = real - frameAt;
+            frameAt = real;
+            lived += Mathf.Min(since, Still);
+            if (since > Still)
+            {
+                stops++;
+                stopped += since;
+            }
+            else if (sampling && !searching && skip == 0 && Play != null && Walker != null) Report.Frame(Place(Walker.Position), Time.unscaledDeltaTime * 1000f);
             if (skip > 0) skip--;
             if (Now >= memoryAt)
             {
@@ -102,6 +118,7 @@ namespace Wildbrush.Adventure.Play
         {
             if (finished) return;
             finished = true;
+            if (stops > 0) Report.Note($"stood still {stops} times for {stopped:F0} s in all (the heat guard, or loading); not counted in the times");
             StopAllCoroutines();
             AutoRun.Save(true);
             foreach (string line in Report.Text(true).Split('\n'))
