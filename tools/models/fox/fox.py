@@ -259,25 +259,79 @@ def lie_pose(bones, w, t=0.0):
     return p
 
 
+CURL_FRONT = (-66, -166, -8, -4, -3, -3)
+CURL_HIND = (4, -166, -5, -3, -3)
+
+
+def tail_points(p, bones):
+    solved = p.solve(bones)
+    out = [solved[f"Tail{i + 1}"][0] for i in range(4)]
+    head, turn = solved["Tail4"]
+    return out + [head + turn @ (bones["Tail4"][2] - bones["Tail4"][1])]
+
+
+def lay_tail(p, bones):
+    """Finds the turns that carry the brush round the body and over the nose."""
+    head, turn = p.solve(bones)["Head"]
+    nose = head + turn @ (bones["Head"][2] - bones["Head"][1])
+    over = nose + Vector((0, 0, 0.045))
+    base = p.solve(bones)["Tail1"][0]
+
+    def cost(a):
+        motion.tail(p, bones, a[:4], a[4:])
+        pts = tail_points(p, bones)
+        last = (pts[3] + pts[4]) / 2
+        miss = (last - over).length_squared * 6 + (pts[4] - over).length_squared
+        bends = sum((a[5 + i] - a[4 + i] - 45) ** 2 for i in range(3)) + (a[4] - 60) ** 2
+        heights = sum(max(0.0, 0.05 - q.z) ** 2 + max(0.0, q.z - (base.z + 0.07)) ** 2 for q in pts[1:])
+        return miss + bends * 2e-6 + heights * 8
+
+    a = [0.0, 2.0, 2.0, 0.0, 60.0, 105.0, 150.0, 195.0]
+    best, step = cost(a), 24.0
+    while step > 0.5:
+        better = False
+        for i in range(8):
+            for d in (step, -step):
+                trial = list(a)
+                trial[i] += d
+                c = cost(trial)
+                if c < best:
+                    best, a, better = c, trial, True
+        if not better:
+            step /= 2
+    motion.tail(p, bones, a[:4], a[4:])
+    print(f"CURL tail ends {((tail_points(p, bones)[4] - nose).length) * 100:.1f} cm from the nose")
+    return a
+
+
+CURL_TAIL = []
+
+
 def curl_pose(bones, t):
+    """Asleep on its belly: back arched and bent round, legs folded under, nose tucked, brush over it."""
     p = Pose()
-    p.shift = Vector((0, 0, -0.232 + 0.004 * wave(t)))
-    for name, a in (("Spine1", 12), ("Spine2", 18), ("Chest", 20)):
+    p.shift = Vector((0, 0, -0.232))
+    for name, a in (("Spine1", 22), ("Spine2", 28), ("Chest", 30)):
         motion.yaw(p, name, a)
-    p.turn("Spine2", 3 * wave(t))
-    p.turn("Chest", -2 * wave(t))
-    neck(p, -52, -12, turn=125, shares=(0.55, 0.3, 0.15))
-    ears(p, -35, 18)
+    p.turn("Hips", 9)
+    p.turn("Spine1", 1)
+    p.turn("Spine2", -2 + 2.0 * wave(t))
+    p.turn("Chest", -2 - 1.4 * wave(t))
+    neck(p, -38, -16, turn=112, shares=(0.55, 0.3, 0.15))
+    ears(p, -72, 30)
     full = Pose()
     full.shift = Vector(p.shift)
-    blend_legs(bones, p, full, "Front", LIE_FRONT, 1)
-    blend_legs(bones, p, full, "Hind", LIE_HIND, 1)
-    motion.tail(p, bones, (-7, 0, 2, 4), (50, 100, 145, 185))
+    blend_legs(bones, p, full, "Front", CURL_FRONT, 1)
+    blend_legs(bones, p, full, "Hind", CURL_HIND, 1)
+    if not CURL_TAIL:
+        CURL_TAIL.extend(lay_tail(p, bones))
+    motion.tail(p, bones, CURL_TAIL[:4], CURL_TAIL[4:])
     return p
 
 
 def actions(rig, bones):
     GAIT_BONES.clear()
+    CURL_TAIL.clear()
     GAIT_BONES.update(bones)
 
     def idle(t):
@@ -351,4 +405,5 @@ def actions(rig, bones):
     return made, slide
 
 
-SHEETS = {"Fox": ["Walk", "Run", "Sit", "Beg", "Curl", "Play"]}
+SHEETS = {"Fox": ["Walk", "Run", "Sit", "Beg", "LieDown", "Play"]}
+GROUNDED = ["Curl"]
