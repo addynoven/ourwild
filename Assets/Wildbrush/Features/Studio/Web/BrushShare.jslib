@@ -123,6 +123,7 @@ mergeInto(LibraryManager.library, {
   WildBrushLink__deps: ['$WildBrush'],
   WildBrushLink: function (receiver) {
     WildBrush.game = UTF8ToString(receiver);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') WildBrush.close(); });
     var id = new URLSearchParams(location.search).get('b');
     if (id === null) return;
     if (!/^[0-9A-Za-z]{10}$/.test(id)) {

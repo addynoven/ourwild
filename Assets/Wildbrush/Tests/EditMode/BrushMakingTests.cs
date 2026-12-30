@@ -156,6 +156,17 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void APaintedWorldHasTheBrushsColour()
+        {
+            if (!BrushColors.ScatterPaints) Assert.Ignore("Scatter does not lay the tints yet: docs/requests/brush-scatter.patch");
+            var draft = new BrushDraft();
+            draft.Picks.Add(new Pick(Subject.Flowers, 2, BrushTint.Lavender));
+            var plants = new List<Plant>();
+            Scatter.Plants(Painted(draft.Recipe("my-a")), -10, -10, 20, plants);
+            Assert.That(plants.FindAll(p => p.Kind == PlantKind.Flower), Is.Not.Empty.And.All.Matches<Plant>(p => p.B > p.R));
+        }
+
+        [Test]
         public void AColourTurnsTheCardAndLeavesGrass()
         {
             var flower = Plant.At(PlantKind.Flower, 0, 0, 0, 0, 1, 1);

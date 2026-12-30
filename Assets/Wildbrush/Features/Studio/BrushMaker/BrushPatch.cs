@@ -116,10 +116,12 @@ namespace Wildbrush.Studio
             Shader.SetGlobalFloat("_HasCliff", keptCliff);
         }
 
-        /// <summary>Grow this brush here. What was already shown does not grow in again.</summary>
+        /// <summary>Grow this brush here, unless it is what stands here already.</summary>
         public void Grow(BrushRecipe recipe)
         {
-            string text = BrushFile.Write(recipe);
+            // Only what changes the picture: a new name or note must not make it all grow again.
+            string text = BrushFile.Write(new BrushRecipe
+                { Id = "k", Name = "k", Icon = "tree", Ground = recipe.Ground, Cover = recipe.Cover, Grows = recipe.Grows });
             if (text == shown) return;
             shown = text;
             var world = new WorldData(4127);

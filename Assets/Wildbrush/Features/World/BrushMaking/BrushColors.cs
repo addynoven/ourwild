@@ -11,13 +11,13 @@ namespace Wildbrush.World
         private static readonly float[][] Times =
         {
             new[] { 1f, 1f, 1f },       // as painted
-            new[] { 1.55f, 1.6f, 1.75f }, // snow
+            new[] { 3.3f, 2.25f, 1.9f }, // snow
             new[] { 1.75f, 1.3f, .55f },  // gold
             new[] { 1.55f, .82f, .55f },  // rust
             new[] { 1.45f, .82f, 1.02f }, // rose
             new[] { .98f, .76f, 1.55f },  // lavender
             new[] { .72f, 1.02f, 1.45f }, // sky
-            new[] { .82f, 1.18f, .72f },  // moss
+            new[] { .82f, 1.05f, .7f },  // moss
             new[] { .42f, .34f, .36f }    // char
         };
 

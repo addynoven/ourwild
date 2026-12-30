@@ -1,0 +1,78 @@
+diff --git a/Assets/Wildbrush/Features/World/BrushMaking/BrushColors.cs b/Assets/Wildbrush/Features/World/BrushMaking/BrushColors.cs
+index 62748c6..1703632 100644
+--- a/Assets/Wildbrush/Features/World/BrushMaking/BrushColors.cs
++++ b/Assets/Wildbrush/Features/World/BrushMaking/BrushColors.cs
+@@ -25,7 +25,7 @@ namespace Wildbrush.World
+         /// True once <see cref="Scatter"/> lays the tints (and the birches' width) on what grows itself. The
+         /// brush maker's preview does it until then.
+         /// </summary>
+-        public static readonly bool ScatterPaints = false;
++        public static readonly bool ScatterPaints = true;
+         /// <summary>A birch card is wider for its height than a pine's.</summary>
+         public const float BirchWider = .62f / .417f;
+ 
+diff --git a/Assets/Wildbrush/Features/World/Scatter.cs b/Assets/Wildbrush/Features/World/Scatter.cs
+index 691fac4..6b28ba9 100644
+--- a/Assets/Wildbrush/Features/World/Scatter.cs
++++ b/Assets/Wildbrush/Features/World/Scatter.cs
+@@ -231,7 +231,9 @@ namespace Wildbrush.World
+                     Growth g = mix.Lead;
+                     if (g == null || s.Next() > mix.Chance) continue;
+                     if (!Dry(world, s.X, s.Z, g.HeightMin, out float y) || !Clear(world, s.X, s.Z, g.CabinMin)) continue;
+-                    into.Add(Pine(ref s, y, g));
++                    Plant tree = Pine(ref s, y, g);
++                    BrushColors.Paint(ref tree, g.Tint);
++                    into.Add(tree);
+                 }
+             }
+             Planting.Stand(world, true, x0, z0, size, into);
+@@ -257,7 +259,7 @@ namespace Wildbrush.World
+         {
+             float h = s.Range(g.SizeMin, g.SizeMax) * (s.Next() < .18f ? .55f : 1f);
+             int look = Pick(g.Looks, s.Next());
+-            Plant p = Make(PlantKind.Pine, look, s, ground - .3f, h * .417f * s.Range(.9f, 1.15f), h);
++            Plant p = Make(PlantKind.Pine, look, s, ground - .3f, h * .417f * (look >= Planting.PineLooks ? BrushColors.BirchWider : 1f) * s.Range(.9f, 1.15f), h);
+             p.R = s.Range(.85f, 1.1f);
+             p.G = s.Range(.9f, 1.12f);
+             p.B = s.Range(.9f, 1.08f);
+@@ -298,7 +300,9 @@ namespace Wildbrush.World
+                 int look = kind < .16f ? RedBush : kind < .2f + mix.Gold ? GoldBush : GreenBush;
+                 if (Array.IndexOf(g.Looks, look) < 0) look = Pick(g.Looks, kind);
+                 float w = s.Range(g.SizeMin, g.SizeMax);
+-                into.Add(Make(PlantKind.Bush, look, s, y - .08f, w, w * .68f));
++                Plant p = Make(PlantKind.Bush, look, s, y - .08f, w, w * .68f);
++                BrushColors.Paint(ref p, g.Tint);
++                into.Add(p);
+             }
+         }
+ 
+@@ -319,6 +323,7 @@ namespace Wildbrush.World
+                 p.R = s.Range(.75f, 1.1f);
+                 p.G = s.Range(.8f, 1.1f);
+                 p.B = s.Range(.85f, 1.1f);
++                BrushColors.Paint(ref p, g.Tint);
+                 into.Add(p);
+             }
+         }
+@@ -336,7 +341,9 @@ namespace Wildbrush.World
+                     if (g == null || s.Next() > mix.Chance) continue;
+                     if (!Dry(world, s.X, s.Z, g.HeightMin, out float y) || !Clear(world, s.X, s.Z, g.CabinMin)) continue;
+                     float h = s.Range(g.SizeMin, g.SizeMax);
+-                    into.Add(Make(PlantKind.Flower, g.Looks[0], s, y - .06f, h * 1.15f, h));
++                    Plant p = Make(PlantKind.Flower, g.Looks[0], s, y - .06f, h * 1.15f, h);
++                    BrushColors.Paint(ref p, g.Tint);
++                    into.Add(p);
+                 }
+             }
+         }
+@@ -399,7 +406,9 @@ namespace Wildbrush.World
+                 float ground = world.Height(s.X, s.Z);
+                 if (g.HeightMin > usual.HeightMin && ground <= WorldData.WaterLevel + g.HeightMin) continue;
+                 float y = Math.Max(ground, WorldData.WaterLevel);
+-                into.Add(new Rock { X = s.X, Y = y + tall * .12f, Z = s.Z, Sx = big, Sy = tall, Sz = big * .8f, R = .44f, G = .40f, B = .50f, Turn = s.Range(0, 6.28f) });
++                var rock = new Rock { X = s.X, Y = y + tall * .12f, Z = s.Z, Sx = big, Sy = tall, Sz = big * .8f, R = .44f, G = .40f, B = .50f, Turn = s.Range(0, 6.28f) };
++                BrushColors.Paint(ref rock, g.Tint);
++                into.Add(rock);
+             }
+         }
+     }
