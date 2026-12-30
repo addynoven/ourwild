@@ -168,7 +168,7 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>The studio's painted kit: its land view holds it. Painting a second one takes a while.</summary>
-        private static Kit KitOf(StudioScreen studio) =>
+        internal static Kit KitOf(StudioScreen studio) =>
             typeof(WorldView).GetField("kit", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(studio.View) as Kit ?? Kit.Make();
 
         public void Draw()
