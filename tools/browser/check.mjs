@@ -1,5 +1,7 @@
 // The browser checks of a Web build, in a private, muted Chrome, against a sharing server on this computer.
-//   node tools/browser/check.mjs Builds/web-next Shots/web [sea]
+//   node tools/browser/check.mjs Builds/web-next Shots/web [sea | tools | page]
+// "tools" (every brush and thing) and "page" (speed, sharing, older worlds, the bay) are the two halves of the whole
+// check and may run at the same time, each with its own picture folder.
 // With "sea": only the sea brush, what stands in or beside the sea, and the sliders panel.
 // Every brush and thing is checked by saving the world as a file and comparing it with the one before.
 // Not checked here: climbing the lighthouse (the page cannot say where the walker is), sound, a real mouse.
@@ -18,7 +20,7 @@ if (!build || !out) { console.error('usage: check.mjs <web build> <picture folde
 mkdirSync(out, { recursive: true });
 mkdirSync('/storage/tmp-wildbrush', { recursive: true });
 const work = mkdtempSync('/storage/tmp-wildbrush/web-'); // not /tmp: that is memory on this PC
-const GAME = 'http://127.0.0.1:8791/', SERVER = 'http://127.0.0.1:8787';
+const PORT = part === 'tools' ? 8792 : 8791, GAME = `http://127.0.0.1:${PORT}/`, SERVER = 'http://127.0.0.1:8787';
 const W = 1600, H = 900;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -49,12 +51,12 @@ async function reach(url) {
 
 const size = Math.max(30, H / 24);
 const bar = (i) => {
-  const gap = size * .25, width = 10 * size + 9 * gap;
-  return { x: (W - width) / 2 + i * (size + gap), y: H - size * 2.1, s: size };
+  const gap = size * .8, width = 10 * size + 9 * gap;
+  return { x: (W - width) / 2 + i * (size + gap), y: H - size * 1.9, s: size };
 };
 const group = (g) => {
   const s = size * .8, first = bar(0);
-  return { x: first.x - (3 - g) * s * 1.25 - size * .5, y: first.y + (size - s) / 2, s };
+  return { x: first.x - (3 - g) * s * 1.9 - size * .5, y: first.y + (size - s) / 2, s };
 };
 const member = (g, i, n) => {
   const under = group(g), s = under.s, gap = s * .22, width = n * (s + gap) - gap;
@@ -143,7 +145,7 @@ async function sliders(page, w, h) {
   await page.locator('#game').focus();
   await key(page, '1');
   const small = Math.max(11, Math.floor(h / 80)), pad = small * .6, left = w - small * 19 - pad;
-  const icon = Math.max(30, h / 24), last = (w - (10 * icon + 9 * icon * .25)) / 2 + 9 * icon * 1.25 + icon / 2;
+  const icon = Math.max(30, h / 24), last = (w - (10 * icon + 9 * icon * .8)) / 2 + 9 * icon * 1.8 + icon / 2;
   const bottom = Math.min(last + icon > left ? h - icon * 3.8 : h - pad, h - 64);
   const y = bottom - pad - small, ends = [left + small * 5.2 + 2, left + small * 13.2 - 2];
   const clip = { x: left, y: bottom - pad - small * 2, width: small * 19, height: small * 2 };
@@ -180,13 +182,15 @@ async function seaOnly(page) {
 }
 
 async function main() {
-  start('python3', ['-I', '-m', 'http.server', '8791', '--bind', '127.0.0.1', '--directory', path.resolve(build)], work);
+  start('python3', ['-I', '-m', 'http.server', String(PORT), '--bind', '127.0.0.1', '--directory', path.resolve(build)], work);
   const server = path.join(root, 'server'), state = path.join(work, 'server');
+  if (part !== 'tools') {
   execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', state, '--file', 'schema.sql'],
     { cwd: server, stdio: 'ignore' });
   start('npx', ['wrangler', 'dev', '--local', '--port', '8787', '--persist-to', state, '--var', 'HASH_SECRET:local'], server);
+  }
   await reach(GAME);
-  await reach(SERVER);
+  if (part !== 'tools') await reach(SERVER);
 
   const chrome = await chromium.launchPersistentContext(path.join(work, 'profile'), {
     executablePath: '/opt/google/chrome/chrome', headless: true, viewport: { width: W, height: H }, acceptDownloads: true,
@@ -223,6 +227,7 @@ async function main() {
 
     if (part === 'sea') { await seaOnly(page); return; }
 
+    if (part !== 'page') {
     const names = ['hills', 'water', 'forest', 'meadow', 'rocks', 'cabin'];
     for (let i = 0; i < names.length; i++) {
       await key(page, String(i + 1));
@@ -274,6 +279,9 @@ async function main() {
     const again = await save(page);
     result(again.length === last.length, 'reload keeps the world (' + again.length + ' bytes, before ' + last.length + ')');
     await picture(page, '04-reloaded');
+
+    }
+    if (part === 'tools') return;
 
     const speed = () => page.evaluate(() => new Promise((done) => {
       let frames = 0;
