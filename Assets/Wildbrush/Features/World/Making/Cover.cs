@@ -130,7 +130,7 @@ namespace Wildbrush.World
             }
 
             /// <summary>The level of <see cref="Woodiness"/> that leaves a fair share of the land wooded.</summary>
-            private int Enough(int treeLine)
+            private int Enough(int treeLine, int percent)
             {
                 var wants = new List<int>();
                 for (int z = 2; z < Field.N - 2; z += 3)
@@ -143,8 +143,8 @@ namespace Wildbrush.World
                 }
                 if (wants.Count == 0) return 4096;
                 wants.Sort();
-                // The highest sixth are trees.
-                return wants[wants.Count * 5 / 6] - 100;
+                // The highest so many in a hundred are trees.
+                return wants[wants.Count * (100 - percent) / 100] - 100;
             }
 
             /// <summary>The cabins with open ground round them: all but the hermit's.</summary>
@@ -167,7 +167,7 @@ namespace Wildbrush.World
                 int treeLine = kind == WorldKind.Mountains ? 17 * Metre : 24 * Metre;
                 int stony = code.Rocks == Amount.Many ? 2500 : 3250;
 
-                if (code.Trees == Amount.Auto) from = Math.Min(from, Enough(treeLine));
+                if (code.Trees == Amount.Auto) from = Math.Min(from, Enough(treeLine, kind == WorldKind.DeepWoods ? 68 : 17));
                 Meadows(treeLine);
 
                 for (int z = 2; z < Field.N - 2; z++)
