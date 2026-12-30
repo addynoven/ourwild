@@ -210,20 +210,26 @@ namespace Wildbrush.Scenery
             for (int p = 0; p < parts.Count; p++)
             {
                 ModelPart part = parts[p];
-                for (int sub = 0; sub < part.Mesh.subMeshCount; sub++)
+                int subs = part.Mesh.subMeshCount;
+                bool plain = part.Local.isIdentity;
+                // The places of a batch are worked out once for all its sub-meshes (trunk and leaves), and
+                // not at all for a part that sits where its model does: thousands of trees every frame.
+                for (int from = 0; from < places.Count; from += Batch)
                 {
-                    var how = new RenderParams(part.Materials[Mathf.Min(sub, part.Materials.Length - 1)])
-                    {
-                        camera = camera,
-                        worldBounds = bounds,
-                        shadowCastingMode = ShadowCastingMode.Off,
-                        receiveShadows = false,
-                        lightProbeUsage = LightProbeUsage.Off
-                    };
-                    for (int from = 0; from < places.Count; from += Batch)
-                    {
-                        int n = Mathf.Min(Batch, places.Count - from);
+                    int n = Mathf.Min(Batch, places.Count - from);
+                    if (plain) places.CopyTo(from, batch, 0, n);
+                    else
                         for (int i = 0; i < n; i++) batch[i] = places[from + i] * part.Local;
+                    for (int sub = 0; sub < subs; sub++)
+                    {
+                        var how = new RenderParams(part.Materials[Mathf.Min(sub, part.Materials.Length - 1)])
+                        {
+                            camera = camera,
+                            worldBounds = bounds,
+                            shadowCastingMode = ShadowCastingMode.Off,
+                            receiveShadows = false,
+                            lightProbeUsage = LightProbeUsage.Off
+                        };
                         Graphics.RenderMeshInstanced(how, part.Mesh, sub, batch, n);
                         Calls++;
                     }

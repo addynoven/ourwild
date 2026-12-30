@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Reflection;
 using Wildbrush.World;
 
 namespace Wildbrush.Adventure.Play
@@ -107,9 +106,8 @@ namespace Wildbrush.Adventure.Play
         /// </summary>
         public static string SpotName(WorldData world, int index)
         {
-            MethodInfo name = typeof(JournalRules).Assembly.GetType("Wildbrush.Adventure.Play.PlaceTitles")?.GetMethod("Name",
-                new[] { typeof(int), typeof(IReadOnlyList<MapPlace>), typeof(int) });
-            var own = name?.Invoke(null, new object[] { world.Seed, world.Spots, index }) as string;
+            // Not looked up by name: the build for the browser strips what is only reached that way.
+            string own = PlaceTitles.Name(world.Seed, world.Spots, index);
             return string.IsNullOrEmpty(own) ? PlaceName(world.Spots[index].Type) : own;
         }
 

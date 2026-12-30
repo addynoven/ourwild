@@ -137,11 +137,20 @@ namespace Wildbrush.Scenery
             if (material != "Leaf") return null;
             if (name != null && Resources.Load<Texture2D>(Folder + "/" + name) is Texture2D named) return named;
             string ending = lod >= 3 ? "Far" : "Leaves";
+            // Looked for once: this loads every picture of the folder, all icons too.
+            if (others.TryGetValue(ending, out Texture2D known) && known != null) return known;
             Texture2D[] all = Resources.LoadAll<Texture2D>(Folder);
+            Texture2D found = all.Length > 0 ? all[0] : null;
             foreach (Texture2D one in all)
-                if (one.name.EndsWith(ending, StringComparison.Ordinal)) return one;
-            return all.Length > 0 ? all[0] : null;
+                if (one.name.EndsWith(ending, StringComparison.Ordinal))
+                {
+                    found = one;
+                    break;
+                }
+            return others[ending] = found;
         }
+
+        private static readonly Dictionary<string, Texture2D> others = new Dictionary<string, Texture2D>();
 
         /// <summary>Material <c>Solid</c>, <c>Leaf</c>, <c>Glow</c> or <c>Glass</c>; <paramref name="near"/>: the player's own hands and body.</summary>
         public static Material Material(string name, Texture picture = null, bool near = false)

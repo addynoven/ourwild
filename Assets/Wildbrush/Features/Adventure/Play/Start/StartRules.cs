@@ -1,23 +1,15 @@
 using System;
 using System.Globalization;
-using System.Reflection;
 
 namespace Wildbrush.Adventure.Play
 {
     /// <summary>
     /// The map's code on the start page, and the words drawn while the land is made. The map part gives codes of
-    /// two words and a number (<c>AdventureMaker.Code</c> and <c>Seed</c>); it is looked up by name, and without
-    /// it a code is just a number.
+    /// two words and a number (<c>AdventureMaker.Code</c> and <c>Seed</c>).
     /// </summary>
     public static class StartRules
     {
         private const int Numbers = 10000000;
-
-        private static readonly MethodInfo code = Find("Code", typeof(int)),
-            seed = Find("Seed", typeof(string), typeof(int).MakeByRefType());
-
-        private static MethodInfo Find(string name, params Type[] takes) =>
-            typeof(AdventureMaker).GetMethod(name, BindingFlags.Public | BindingFlags.Static, null, takes, null);
 
         /// <summary>
         /// What was typed as a map's seed and code. Empty is a surprise (<paramref name="surprise"/>). False
@@ -30,11 +22,11 @@ namespace Wildbrush.Adventure.Play
             written = "";
             if (typed.Length > 0)
             {
-                object[] asked = { typed, 0 };
-                if (seed != null && (bool)seed.Invoke(null, asked)) number = (int)asked[1];
+                // Called by name before; the build for the browser strips what is only reached by name.
+                if (AdventureMaker.Seed(typed, out int seed)) number = seed;
                 else if (!int.TryParse(typed, NumberStyles.None, CultureInfo.InvariantCulture, out number)) return false;
             }
-            written = code != null ? (string)code.Invoke(null, new object[] { number }) : number.ToString(CultureInfo.InvariantCulture);
+            written = AdventureMaker.Code(number);
             return true;
         }
 
