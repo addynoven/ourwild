@@ -50,18 +50,20 @@ namespace Wildbrush.World
         public Place LakePlace, CabinPlace, LighthousePlace, HillPlace;
         public Side Sea;
         public IslandShape Shape;
+        /// <summary>A world of land only: no sea is painted. Lakes and rivers are not sea.</summary>
+        public bool NoSea;
 
         /// <summary>A code with the usual settings.</summary>
         public static WorldCode Of(WorldKind kind, int seed) =>
             new WorldCode { Kind = kind, Seed = (int)(((long)seed % Seeds + Seeds) % Seeds) };
 
         // The settings as one number, the most asked for first, so that codes stay short.
-        private static readonly int[] Sizes = { 4, 5, 7, 4, 4, 4, 3, 3, 10, 4, 10, 4, 4, 3, 10, 5, 10 };
+        private static readonly int[] Sizes = { 4, 5, 7, 4, 4, 4, 3, 3, 10, 4, 10, 4, 4, 3, 10, 5, 10, 2 };
 
         private int[] Settings() => new[]
         {
             (int)Season, (int)Time, (int)Shape, (int)Trees, (int)Lakes, (int)Hills, (int)LakeSize, (int)River, (int)LakePlace,
-            (int)Cabin, (int)CabinPlace, (int)Flowers, (int)Rocks, (int)Lighthouse, (int)LighthousePlace, (int)Sea, (int)HillPlace
+            (int)Cabin, (int)CabinPlace, (int)Flowers, (int)Rocks, (int)Lighthouse, (int)LighthousePlace, (int)Sea, (int)HillPlace, NoSea ? 1 : 0
         };
 
         private void Settings(int[] v)
@@ -71,7 +73,7 @@ namespace Wildbrush.World
             Lakes = (Amount)v[i++]; Hills = (Hills)v[i++]; LakeSize = (LakeSize)v[i++]; River = (Choice)v[i++];
             LakePlace = (Place)v[i++]; Cabin = (CabinCount)v[i++]; CabinPlace = (Place)v[i++]; Flowers = (Amount)v[i++];
             Rocks = (Amount)v[i++]; Lighthouse = (Choice)v[i++]; LighthousePlace = (Place)v[i++]; Sea = (Side)v[i++];
-            HillPlace = (Place)v[i++];
+            HillPlace = (Place)v[i++]; NoSea = v[i++] == 1;
         }
 
         public override string ToString()
@@ -93,7 +95,7 @@ namespace Wildbrush.World
             code = default;
             if (string.IsNullOrWhiteSpace(text)) return false;
             string[] parts = text.Trim().ToLowerInvariant().Split(new[] { '-', ' ', '_', '.' }, StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length < 3 || parts.Length > 8) return false;
+            if (parts.Length < 3 || parts.Length > 9) return false;
             int first = Index(parts[0]), second = Index(parts[1]);
             if (first < 0 || second < 0 || first % 8 > (int)WorldKind.Surprise) return false;
             if (parts[2].Length != 4) return false;

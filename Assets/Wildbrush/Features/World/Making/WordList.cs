@@ -69,6 +69,7 @@ thing cabin: cabin, hut, house, cottage, lodge, home
 things cabin: cabins, huts, houses, cottages, village
 thing lighthouse: lighthouse, light house, beacon
 thing sea: sea, ocean, water by the sea
+nosea: only land, just land, inland
 amount none: no, without, not any, zero, treeless
 amount few: few, a few, little, a little, sparse, couple, a couple
 amount many: many, lots, lots of, a lot of, plenty, plenty of, much, dense, thick, full of, covered in

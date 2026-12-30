@@ -40,10 +40,21 @@ namespace Wildbrush.World
 
             void Note(string text, string did) => read.Understood.Add(text + ": " + did);
 
+            // The words that asked for land only.
+            var noSea = new List<string>();
+            void Inland(string text)
+            {
+                noSea.Add(text);
+                Note(text, "no sea");
+            }
+
             foreach (Token t in tokens)
             {
                 switch (t.Type)
                 {
+                    case "nosea":
+                        Inland(t.Text);
+                        break;
                     case "amount":
                         if (amount != null) read.Unused.Add(amountText);
                         amount = t.Value;
@@ -86,6 +97,12 @@ namespace Wildbrush.World
                     case "thing":
                     case "things":
                         string what = t.Value;
+                        if (what == "sea" && amount == "none")
+                        {
+                            Inland(amountText + " " + t.Text);
+                            amount = null;
+                            break;
+                        }
                         named.Add(what);
                         last = what;
                         lastText = t.Text;
@@ -111,6 +128,24 @@ namespace Wildbrush.World
             if (amount != null) read.Unused.Add(amountText);
             if (place != null) read.Unused.Add(placeText);
 
+            if (noSea.Count > 0)
+            {
+                // An island cannot be without its sea: it stays, and those words do nothing.
+                if (kinds.Contains("Island") || kinds.Contains("Bay"))
+                    foreach (string text in noSea)
+                    {
+                        read.Understood.Remove(text + ": no sea");
+                        read.Unused.Add(text);
+                    }
+                else
+                {
+                    code.NoSea = true;
+                    code.Sea = Side.Auto;
+                    named.Remove("sea");
+                    kinds.RemoveAll(k => k == "Coast");
+                }
+            }
+
             // The kind that says most about the shape of the land wins; the others are settings.
             WorldKind kind = WorldKind.Surprise;
             foreach (string name in new[] { "Island", "Coast", "Mountains", "Valley", "Lakes", "DeepWoods" })
@@ -122,7 +157,7 @@ namespace Wildbrush.World
             if (kind == WorldKind.Surprise && kinds.Contains("Bay")) kind = WorldKind.Island;
             if (kind == WorldKind.Surprise)
             {
-                if (named.Contains("sea") || code.Lighthouse == Choice.Yes) kind = WorldKind.Coast;
+                if (!code.NoSea && (named.Contains("sea") || code.Lighthouse == Choice.Yes)) kind = WorldKind.Coast;
                 else if (code.Hills == Hills.High) kind = WorldKind.Mountains;
                 else if (code.Lakes == Amount.Many) kind = WorldKind.Lakes;
                 else if (code.Trees == Amount.Many) kind = WorldKind.DeepWoods;
@@ -199,6 +234,7 @@ namespace Wildbrush.World
                     code.Lighthouse = none ? Choice.No : Choice.Yes;
                     return none ? "no lighthouse" : "a lighthouse";
                 case "sea":
+                    // "No sea" never gets here.
                     return none ? null : "the sea";
                 default:
                     return null;
