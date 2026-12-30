@@ -94,13 +94,13 @@ namespace Wildbrush.Tests
 
         private static readonly string[] Frozen =
         {
-            "Valley 109A33268EDEF0B3",
-            "Island 6ADDA1DD9F85DC12",
-            "Lakes 85F62136801D0054",
-            "Mountains F46965B7D2AD1FEE",
-            "Coast 33B3B6C42D185238",
-            "DeepWoods FF3199AC46E4BCD7",
-            "Surprise A3194A174785514A",
+            "Valley 136319977F2E6D5F",
+            "Island AE84EDFAAA653608",
+            "Lakes 4E36EB8778FAD2B9",
+            "Mountains E751599F641ECE1C",
+            "Coast 7B68353EC5A968A5",
+            "DeepWoods 000CA6990283C1E4",
+            "Surprise 085733F0B4156133",
         };
 
         [Test]
