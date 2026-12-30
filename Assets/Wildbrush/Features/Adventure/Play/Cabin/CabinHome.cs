@@ -64,8 +64,11 @@ namespace Wildbrush.Adventure.Play
         private bool lay;
         private int fixedBeds = -1;
 
-        /// <summary>The hour one wakes after lying down now: 7, or 12 and 18 for a nap once "sleep_any" is known.</summary>
-        public float WakeHour => CabinBeds.Wake(Play.Hour, Play.State.Known.Contains("sleep_any"));
+        /// <summary>
+        /// The hour to wake at for the one who last lay down in a bed here: 7, or 12 and 18 for a nap once
+        /// "sleep_any" is known. The host sets the clock; this only says when.
+        /// </summary>
+        public float WakeHour { get; private set; } = 7f;
         private bool hasDoor, hasStove;
         private Mesh glowMesh, smokeMesh;
         private MeshFilter glowShown, smokeShown;
@@ -609,6 +612,7 @@ namespace Wildbrush.Adventure.Play
         {
             if (aimedBed == null) return;
             lay = true;
+            WakeHour = CabinBeds.Wake(Play.Hour, Play.State.Known.Contains("sleep_any"));
             Play.Walker.SitAt(aimedBed.Eye, aimedBed.Yaw, 12f, bed: true);
         }
 
