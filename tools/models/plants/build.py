@@ -16,6 +16,9 @@ import zlib
 import bpy
 from mathutils import Matrix, Vector
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rocks  # noqa: E402
+
 OUT = sys.argv[sys.argv.index("--") + 1]
 os.makedirs(OUT, exist_ok=True)
 TAU = math.tau
@@ -728,8 +731,7 @@ def clay_bank(m, lod):
     if lod == 0:
         for i in range(8):
             r = m.rng.uniform(0.09, 0.22)
-            block(m, 1, m.rng.uniform(-0.7, 0.7), m.rng.uniform(-0.55, -0.40), -0.02, r, r * 0.8, r * 0.55, m.rng.uniform(0, TAU), 900 + i,
-                  0.0, False, 0.01, 1.0, (red, ochre)[i % 2])
+            octa(m, (m.rng.uniform(-0.7, 0.7), m.rng.uniform(-0.55, -0.40), r * 0.2), r * 0.6, (red, ochre)[i % 2], 0.0, 0.7, 5)
         for i in range(16):
             b = rows[6 if i % 2 else 7][m.rng.randrange(1, nx)]
             a = m.rng.uniform(0, TAU)
@@ -914,220 +916,6 @@ def herb_crop(m, lod, stage):
                 stem(m, [tip, tip + UP * 0.12], [0.003, 0.002], 3, (0.12, 0.20, 0.05), (0.6, 0.8), tip=False)
 
 
-# ---------------------------------------------------------------- rocks
-FOOT, STONE, TOPS = (0.028, 0.038, 0.062), (0.165, 0.195, 0.255), (0.34, 0.355, 0.39)
-MOSS_D, MOSS_M, MOSS_L = (0.038, 0.080, 0.014), (0.090, 0.170, 0.022), (0.175, 0.260, 0.040)
-
-
-def block(m, lod, x, y, z, w, d, h, yaw, seed, moss=0.0, under=True, tall=1.0, tone=1.0, stone=None, jag=0.0, peak=1.0):
-    """One cracked, layered block with chipped edges. The same seed gives the same shape at every LOD.
-    `moss` is the share of the rim the moss covers; `tall` the height at which the stone is no longer dark."""
-    r = random.Random(seed)
-    N = 12
-    ang = [TAU * (i + r.uniform(-0.3, 0.3)) / N for i in range(N)]
-    rad = [r.uniform(0.86, 1.13) for _ in range(N)]
-    for i in r.sample(range(N), 3):
-        rad[i] *= r.uniform(0.74, 0.86)
-    chip = {i: r.uniform(0.62, 0.82) for i in r.sample(range(N), 3)}
-    crack = r.uniform(0.34, 0.56)
-    levels = [(0.0, 0.96), (crack - 0.07, 1.02), (crack, 0.985), (crack + 0.035, 1.0), (0.87, 1.01), (1.0, 0.90)]
-    first = r.randrange(N)
-    split = {(first + q) % N for q in range(5)}  # the side the crack runs along
-    jr = [[r.uniform(0.93, 1.07) for _ in range(N)] for _ in levels]
-    jz = [[r.uniform(-0.045, 0.045) for _ in range(N)] for _ in levels]
-    topz = [r.uniform(0.90 - jag, 1.08 + jag) for _ in range(N)]
-    slope = (r.uniform(-0.17, 0.17) * peak, r.uniform(-0.12, 0.12) * peak)
-    shrink = [r.uniform(0.66, 1.04) if peak > 0.5 else 1.0 for _ in range(N)]
-    lean = r.uniform(-0.09, 0.09) * peak
-    shades = [r.choice((0.82, 0.93, 1.0, 1.1)) for _ in range(N)]
-    idx = list(range(N)) if lod == 0 else [0, 2, 4, 6, 8, 10] if lod == 1 else [0, 3, 6, 9]
-    use = list(range(len(levels))) if lod == 0 else [0, 2, 4, 5] if lod == 1 else [0, 4, 5]
-    p = 3.0
-
-    def pt(li, i, grow=1.0):
-        frac, sc = levels[li]
-        a = ang[i]
-        c, s = math.cos(a), math.sin(a)
-        sup = (abs(c) ** p + abs(s) ** p) ** (-1 / p)
-        rr = sup * rad[i] * sc * jr[li][i] * grow * (0.84 if li == 2 and i in split else 1.0) * (shrink[i] if li == 5 else 1.0)
-        xx, yy = c * rr * w / 2, s * rr * d / 2
-        zz = h * frac
-        if li >= 4:
-            zz *= topz[i]
-            zz += (xx * slope[0] + yy * slope[1])
-            if li == 4:
-                zz = min(zz, h * frac * chip.get(i, 1.1))
-        elif li:
-            zz += h * jz[li][i]
-        return Vector((xx, yy, zz))
-
-    def col(q, base, f):
-        zw = sum((m.mat @ v).z for v in q) / len(q)
-        t = max(0.0, min(1.0, zw / tall))
-        bed = (1.0, 0.86, 1.08, 0.94)[int(max(0.0, zw) / max(0.07, tall * 0.17)) % 4]
-        return rgba(k(mix(FOOT, stone or base, 0.25 + 0.75 * t ** 0.6), f * tone * bed))
-
-    with m.at(x, y, z, yaw, 1.0, lean):
-        m.group()
-        n = len(idx)
-        for a in range(len(use) - 1):
-            l0, l1 = use[a], use[a + 1]
-            for s in range(n):
-                i, j = idx[s], idx[(s + 1) % n]
-                q = [pt(l0, i), pt(l0, j), pt(l1, j), pt(l1, i)]
-                c = sum(q, Vector()) / 4
-                out = Vector((c.x / (w * w), c.y / (d * d), 0))
-                crev = lod == 0 and 2 in (l0, l1) and i in split and j in split
-                base, f = (TOPS, 1.0) if l1 == 5 else (STONE, shades[i] * (0.45 if crev else 1.0))
-                if l1 == 5:
-                    out = out.normalized() + UP
-                for tri in ((q[0], q[1], q[2]), (q[0], q[2], q[3])):
-                    m.face(tri, col(tri, base, f), out)
-        last = use[-1]
-        ring = [pt(last, i) for i in idx]
-        mid = sum(ring, Vector()) / n
-        mid.z += h * r.uniform(-0.04, 0.05 + 0.17 * peak)
-        covered = set()
-        if moss > 0:
-            start = r.randrange(N)
-            covered = {(start + q) % N for q in range(int(N * moss * 0.72 + 0.5))}
-        for s in range(n):
-            tri = (ring[s], ring[(s + 1) % n], mid)
-            green = idx[s] in covered
-            m.face(tri, rgba(k(MOSS_M if s % 2 else MOSS_L, 1.0)) if green and moss > 0.6 else col(tri, TOPS, shades[idx[s]]), UP)
-        if under:
-            base_ring = [pt(0, i) for i in idx]
-            for s in range(1, n - 1):
-                tri = (base_ring[0], base_ring[s], base_ring[s + 1])
-                m.face(tri, col(tri, STONE, 0.5), -UP)
-        if not covered:
-            return
-        # moss: lies over the edge and hangs from it in narrow ragged strands
-        m.group()
-        below = use[-2]
-        reach = min(h, 1.0)
-        for s in range(n):
-            i, j = idx[s], idx[(s + 1) % n]
-            if i not in covered:
-                continue
-            thick = min(0.08, h * 0.09) + 0.014
-            e0, e1 = pt(last, i, 1.07) + UP * thick, pt(last, j, 1.07) + UP * thick
-            f0, f1 = pt(below, i, 1.08), pt(below, j, 1.08)
-            c0, c1 = pt(last, i).lerp(mid, 0.30) + UP * thick, pt(last, j).lerp(mid, 0.30) + UP * thick
-            out = (f0 + f1) / 2 - Vector((0, 0, (f0.z + f1.z) / 2))
-            for tri, col in (((c0, e0, e1), MOSS_M), ((c0, e1, c1), MOSS_L), ((c0, c1, mid + UP * thick), MOSS_L if s % 2 else MOSS_M)):
-                m.face(tri, rgba(col), UP)
-            m.face([e0, f0, f1], rgba(MOSS_M), out + UP * out.length)
-            m.face([e0, f1, e1], rgba(MOSS_L if s % 3 == 0 else MOSS_M), out + UP * out.length)
-            strands = 3 if lod == 0 else 1
-            for q in range(strands):
-                a0, a1 = f0.lerp(f1, q / strands), f0.lerp(f1, (q + 1) / strands)
-                drop = reach * r.choice((0.04, 0.09, 0.15, 0.24, 0.45))
-                tip = a0.lerp(a1, r.uniform(0.2, 0.8)) - UP * drop
-                tip.x *= 1.02
-                tip.y *= 1.02
-                m.face([a0, a1, tip], [rgba(MOSS_M), rgba(MOSS_M), rgba(MOSS_D)], out)
-
-
-def rock_flat(m, lod):
-    block(m, lod, 0.0, 0.0, -0.01, 0.64, 0.46, 0.17, 0.2, 11, 0.0, False, 0.20, peak=0.4)
-    block(m, lod, 0.30, -0.14, -0.01, 0.22, 0.18, 0.09, 1.1, 12, 0.0, False, 0.20, peak=0.4)
-
-
-def rock_mossy_a(m, lod):
-    block(m, lod, -0.02, 0.02, -0.02, 0.50, 0.46, 0.22, 0.1, 21, 0.0, False, 0.36)
-    block(m, lod, 0.01, 0.04, 0.19, 0.38, 0.36, 0.18, 0.6, 22, 0.6, True, 0.36)
-    block(m, lod, 0.27, -0.12, -0.02, 0.22, 0.2, 0.14, 2.0, 23, 0.0, False, 0.36)
-
-
-def rock_mossy_b(m, lod):
-    block(m, lod, 0.0, 0.0, -0.02, 0.36, 0.30, 0.34, 0.3, 31, 0.0, False, 0.5)
-    block(m, lod, -0.02, 0.02, 0.29, 0.30, 0.26, 0.24, -0.4, 32, 0.66, True, 0.5)
-    block(m, lod, 0.22, -0.08, -0.02, 0.20, 0.18, 0.20, 1.0, 33, 0.5, False, 0.5)
-
-
-def rock_mossy_c(m, lod):
-    block(m, lod, -0.17, 0.0, -0.02, 0.42, 0.33, 0.24, 0.05, 41, 0.66, False, 0.28)
-    block(m, lod, 0.21, 0.02, -0.02, 0.36, 0.30, 0.17, -0.25, 42, 0.45, False, 0.28)
-
-
-def rock_slab(m, lod):
-    block(m, lod, 0.0, 0.0, -0.02, 0.98, 0.68, 0.14, 0.0, 51, 0.0, False, 0.30, peak=0.4)
-    block(m, lod, -0.05, 0.03, 0.11, 0.84, 0.58, 0.11, 0.14, 52, 0.0, True, 0.30, peak=0.4)
-    block(m, lod, 0.06, 0.02, 0.21, 0.66, 0.50, 0.12, -0.08, 53, 0.55, True, 0.30, peak=0.4)
-
-
-def rock_pile(m, lod):
-    spots = [(-0.34, 0.05, -0.02, 0.62, 0.56, 0.40, 0.2), (0.30, 0.10, -0.02, 0.66, 0.54, 0.34, -0.5),
-             (0.02, -0.36, -0.02, 0.50, 0.42, 0.28, 0.9), (0.0, 0.44, -0.02, 0.44, 0.40, 0.26, 1.7),
-             (-0.06, 0.08, 0.30, 0.55, 0.46, 0.32, 0.6), (0.52, -0.24, -0.02, 0.28, 0.24, 0.18, 2.2),
-             (0.04, 0.04, 0.58, 0.32, 0.28, 0.24, -0.9), (-0.56, -0.30, -0.02, 0.24, 0.22, 0.16, 0.3)]
-    for i, (x, y, z, w, d, h, yaw) in enumerate(spots):
-        block(m, lod, x, y, z, w, d, h, yaw, 60 + i, 0.5 if i in (4, 1) else 0.0, z > 0, 0.6, 0.9 + 0.05 * (i % 3))
-
-
-def stack(m, lod, spots, seed, tall):
-    """spots: (x, y, z, w, d, h, yaw, moss)."""
-    for i, (x, y, z, w, d, h, yaw, moss) in enumerate(spots):
-        block(m, lod, x, y, z, w, d, h, yaw, seed + i, moss, z > 0.1, tall, 0.92 + 0.04 * ((i * 7) % 5))
-
-
-def boulder_a(m, lod):
-    stack(m, lod, [
-        (-0.35, 0.1, -0.3, 4.1, 3.6, 3.1, 0.2, 0.0), (1.55, -0.35, -0.3, 2.3, 2.7, 2.1, -0.35, 0.55),
-        (-0.8, 0.3, 2.2, 2.7, 2.5, 1.5, 0.6, 0.66), (-2.2, -0.7, -0.3, 1.5, 1.7, 1.6, 0.9, 0.4),
-        (1.5, -1.8, -0.2, 1.1, 0.9, 0.7, 0.3, 0.5)], 100, 2.4)
-
-
-def boulder_b(m, lod):
-    stack(m, lod, [
-        (0.0, 0.0, -0.3, 3.0, 2.8, 3.3, 0.3, 0.0), (0.2, 0.2, 2.5, 2.2, 2.1, 2.4, -0.45, 0.0),
-        (0.0, 0.25, 4.5, 1.4, 1.3, 1.1, 0.4, 0.75), (1.35, -0.45, -0.3, 1.6, 1.7, 2.6, -0.6, 0.6),
-        (-1.45, -0.65, -0.3, 1.3, 1.4, 1.4, 1.0, 0.5)], 200, 3.0)
-
-
-def boulder_c(m, lod):
-    stack(m, lod, [
-        (-1.3, 0.0, -0.3, 3.8, 2.9, 2.0, 0.25, 0.0), (1.3, 0.15, -0.3, 3.6, 3.4, 2.8, -0.2, 0.55),
-        (-1.7, 0.2, 1.35, 2.4, 2.2, 1.1, 0.55, 0.66), (3.15, -0.5, -0.3, 1.5, 1.7, 1.5, 0.7, 0.5),
-        (-0.1, -1.5, -0.2, 1.6, 1.1, 0.8, -0.4, 0.6)], 300, 2.2)
-
-
-def cliff(m, lod, width, courses, seed, tall):
-    """Courses of blocks, each set back from the one below, so ledges carry moss."""
-    r = random.Random(seed)
-    z = -0.25
-    n = 0
-    for ci, (h, depth, step, pieces) in enumerate(courses):
-        shares = [r.uniform(0.6, 1.5) for _ in range(pieces)]
-        inset = 0.0 if ci == 0 else r.uniform(0.1, 0.5) * ci
-        x = -width / 2 + inset
-        span = width - inset - (0.0 if ci == 0 else r.uniform(0.1, 0.5) * ci)
-        for pi in range(pieces):
-            w = span * shares[pi] / sum(shares)
-            top = ci == len(courses) - 1
-            hh = h * r.uniform(0.65, 1.35) if top else h * r.uniform(0.95, 1.45)
-            yy = step + r.uniform(-0.35, 0.35)
-            zz = z - (r.uniform(0.0, 0.5) if ci else 0.0)
-            block(m, lod, x + w / 2, yy, zz, w * 1.14, depth * r.uniform(0.85, 1.1), hh, r.uniform(-0.18, 0.18), seed * 10 + n,
-                  (0.6 if r.random() < 0.6 else 0.0) if ci else 0.0, ci > 0, tall, r.choice((0.86, 0.95, 1.0, 1.08)), None, 0.10 if top else 0.0)
-            x += w
-            n += 1
-        z += h * 0.92
-    for i, fx in enumerate((-0.34, 0.06, 0.37)):
-        hh = z * r.uniform(0.38, 0.68)
-        block(m, lod, fx * width + r.uniform(-0.4, 0.4), -1.35 + r.uniform(-0.2, 0.25), -0.3, r.uniform(1.3, 2.2), r.uniform(1.4, 1.9), hh,
-              r.uniform(-0.5, 0.5), seed * 10 + 80 + i, 0.55 if i != 1 else 0.0, False, tall, 1.04, None, 0.08)
-
-
-def cliff_a(m, lod):
-    cliff(m, lod, 9.6, [(2.3, 3.8, 0.0, 3), (1.3, 3.4, 0.45, 4), (2.1, 3.0, 0.75, 3), (1.4, 2.6, 1.15, 3)], 7, 5.5)
-
-
-def cliff_b(m, lod):
-    cliff(m, lod, 11.6, [(3.4, 3.6, 0.0, 5), (0.9, 3.9, 0.15, 3), (2.3, 2.9, 0.8, 4)], 9, 5.0)
-
-
 # ---------------------------------------------------------------- Blender side
 def crop(fn, stage):
     return lambda m, lod: fn(m, lod, stage)
@@ -1140,16 +928,31 @@ HERBS = [(herb_mint, "HerbMint"), (herb_yarrow, "HerbYarrow"), (flower_blue, "Fl
          (clay_bank, "ClayBank"), (feather_lying, "FeatherLying")]
 CROPS = [(crop(fn, s), "%s%d" % (nm, s + 1)) for fn, nm in
          ((carrot, "CropCarrot"), (potato, "CropPotato"), (tomato, "CropTomato"), (herb_crop, "CropHerb")) for s in range(3)]
-STONES = [(rock_flat, "RockFlat"), (rock_mossy_a, "RockMossyA"), (rock_mossy_b, "RockMossyB"), (rock_mossy_c, "RockMossyC"),
-          (rock_slab, "RockSlab"), (rock_pile, "RockPile")]
-BIG = [(boulder_a, "BoulderA"), (boulder_b, "BoulderB"), (boulder_c, "BoulderC"), (cliff_a, "CliffBlockA"), (cliff_b, "CliffBlockB")]
+STONES = [(rocks.rock_flat, "RockFlat"), (rocks.rock_mossy_a, "RockMossyA"), (rocks.rock_mossy_b, "RockMossyB"), (rocks.rock_mossy_c, "RockMossyC"),
+          (rocks.rock_slab, "RockSlab"), (rocks.rock_pile, "RockPile")]
+BIG = [(rocks.boulder_a, "BoulderA"), (rocks.boulder_b, "BoulderB"), (rocks.boulder_c, "BoulderC"), (rocks.cliff_a, "CliffBlockA"), (rocks.cliff_b, "CliffBlockB")]
 ALL = SMALL + HERBS + CROPS + STONES + BIG
 
 
 def build(fn, name, lod):
     m = M(zlib.crc32(name.encode()))
     fn(m, lod)
+    if name in rocks.SIZES:
+        first = m if lod == 0 else build(fn, name, 0)
+        w, d, top = rocks.SIZES[name]
+        if lod:
+            fx, fy, fz = build.fit[name]
+        else:
+            fx = w / (max(v.x for v in m.verts) - min(v.x for v in m.verts))
+            fy = d / (max(v.y for v in m.verts) - min(v.y for v in m.verts))
+            fz = top / max(v.z for v in first.verts)
+            build.fit[name] = (fx, fy, fz)
+        for v in m.verts:
+            v.x, v.y, v.z = v.x * fx, v.y * fy, v.z * fz
     return m
+
+
+build.fit = {}
 
 
 def to_object(m, name):
@@ -1315,10 +1118,30 @@ def sheet(co, bg, models, cols, dx, dy, name, dist, lens):
     return obs
 
 
+def rock_shots(co, bg):
+    """Each big rock from 2 m and from 10 m off its face, eye height."""
+    def far_edge(ob):
+        return -min(v.co.y for v in ob.data.vertices)
+
+    for fn, name in BIG:
+        ob = put(fn, name, 0, 0)
+        front = far_edge(ob)
+        top = max(v.co.z for v in ob.data.vertices)
+        short = name.replace("Block", "")
+        shot(co, bg, "preview-10m-%s.png" % short, (-3.0, -front - 9.5, 1.65), (0, 0, top * 0.42), 32, FOG, 1100, 700)
+        shot(co, bg, "preview-2m-%s.png" % short, (-1.2, -front - 1.9, 1.65), (0.2, 0, 1.6), 26, FOG, 1100, 700)
+        bpy.data.objects.remove(ob)
+    obs = [put(fn, name, (i % 3 - 1) * 1.6, (i // 3) * -1.5) for i, (fn, name) in enumerate(STONES)]
+    shot(co, bg, "preview-2m-small.png", (0, -4.6, 1.65), (0, -0.7, 0.05), 38)
+    for o in obs:
+        bpy.data.objects.remove(o)
+
+
 def previews():
     clear()
     bg, co = setup()
     ground_mesh(300)
+    rock_shots(co, bg)
 
     def drop(obs):
         for o in obs:
@@ -1335,11 +1158,11 @@ def previews():
         obs.append(put(fn, nm, x, (i // 7) * 0.95, i * 1.3))
     shot(co, bg, "preview-near.png", (0, -3.4, 1.65), (0, 0.9, 0.0), 38)
     drop(obs)
-    big = [put(boulder_a, "BoulderA", -10.5, 0, 0.2), put(boulder_b, "BoulderB", -4.5, -2.0, -0.3), put(boulder_c, "BoulderC", 1.5, -3.0, 0.1),
-           put(cliff_a, "CliffBlockA", -3.0, 7.0, 0.05), put(cliff_b, "CliffBlockB", 8.5, 6.0, -0.15)]
+    big = [put(rocks.boulder_a, "BoulderA", -10.5, 0, 0.2), put(rocks.boulder_b, "BoulderB", -4.5, -2.0, -0.3), put(rocks.boulder_c, "BoulderC", 1.5, -3.0, 0.1),
+           put(rocks.cliff_a, "CliffBlockA", -3.0, 7.0, 0.05), put(rocks.cliff_b, "CliffBlockB", 8.5, 6.0, -0.15)]
     shot(co, bg, "preview-rocks.png", (-1, -22, 5.0), (-1, 2, 2.2), 38)
     extra = [put(bush_blueberry, "BushBlueberry", 3.6, -8.0), put(flower_tall, "FlowerTall", 2.6, -8.5),
-             put(rock_pile, "RockPile", 5.2, -7.0), put(fly_agaric, "MushroomFly", 1.8, -9.0), put(boulder_a, "BoulderA", 7.5, -3.0, 2.0)]
+             put(rocks.rock_pile, "RockPile", 5.2, -7.0), put(fly_agaric, "MushroomFly", 1.8, -9.0), put(rocks.boulder_a, "BoulderA", 7.5, -3.0, 2.0)]
     shot(co, bg, "preview-15m.png", (0, -18, 1.65), (0, -2, 2.0), 30)
     black = bpy.data.materials.new("Sil")
     black.use_nodes = True
