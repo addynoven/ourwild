@@ -510,13 +510,13 @@ namespace Wildbrush.Adventure.Play
                 case Now.Drawing: offer.Words = "let go to cast"; return true;
                 case Now.Casting:
                 case Now.Flying: offer.Words = "cast"; return true;
-                // Quiet while one waits, unless E would then do something else near by.
-                case Now.Waiting: offer.Words = "draw the line in a little"; return crowded || since < 5f;
+                // Without words while one waits, but E stays the line's: else it also opens a door or picks near by.
+                case Now.Waiting: offer.Words = crowded || since < 5f ? "draw the line in a little" : null; return true;
                 case Now.Bite: offer.Words = "lift the rod"; return true;
                 case Now.Fighting: offer.Words = "hold to reel"; return true;
                 case Now.Caught: offer.Words = keepWords; return true;
-                case Now.Leaving: offer.Words = keepWords; return crowded;
-                default: offer.Words = "reel in"; return crowded;
+                case Now.Leaving: offer.Words = crowded ? keepWords : null; return true;
+                default: offer.Words = crowded ? "reel in" : null; return true;
             }
         }
 
