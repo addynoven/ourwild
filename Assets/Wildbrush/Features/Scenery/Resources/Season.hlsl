@@ -1,5 +1,8 @@
 #ifndef WILDBRUSH_SEASON
 #define WILDBRUSH_SEASON
+#ifndef WB_FWIDTH
+#define WB_FWIDTH(x) fwidth(x)
+#endif
 
 // The four seasons' colours. Summer is the look there always was: with no other season about, every function
 // here returns what it was given, to the last bit. Needs ns, fb, _Season, _SeasonBlend, _LightDir.
@@ -69,7 +72,7 @@ float4 SeasonLitter(float2 p, float size, float share, float3 a, float3 b, float
     float turn = own * 19.;
     float2 r = float2(at.x * cos(turn) - at.y * sin(turn), at.x * sin(turn) + at.y * cos(turn));
     float leaf = smoothstep(.46, .30, length(r * float2(1., 1.9)));
-    float there = leaf * step(pick, share) * saturate(1.6 - fwidth(p.x) / size * 2.2);
+    float there = leaf * step(pick, share) * saturate(1.6 - WB_FWIDTH(p.x) / size * 2.2);
     float3 c = own < .4 ? a : own < .7 ? b : d;
     return float4(c * (.82 + .36 * pick), there);
 }

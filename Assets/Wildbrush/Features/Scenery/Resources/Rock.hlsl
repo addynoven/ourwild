@@ -1,5 +1,8 @@
 #ifndef WILDBRUSH_ROCK
 #define WILDBRUSH_ROCK
+#ifndef WB_FWIDTH
+#define WB_FWIDTH(x) fwidth(x)
+#endif
 
 // after Shadeland (MIT), src/render/terrain.js, src/props/rocks.js, src/props/stone.js
 // The cliffs and rocks' file: rock in painted washes, warm where the sun is and blue-violet in shade.
@@ -238,7 +241,7 @@ float3 RockFront(float3 c, float far)
 float3 CragPaint(float3 w, float3 n, float3 f, float2 uv, float4 paint, float kind, float tone, float width)
 {
     float3 sun = _LightDir.xyz;
-    float px = length(fwidth(w)) * .7;
+    float px = length(WB_FWIDTH(w)) * .7;
     float2 dab = RockDabs(uv * 1.1 + tone * 7.);
     float face = paint.y;
     if (kind > 1.5 && kind < 2.5 && RockHeight(w.y) + (dab.x - .5) * .2 > .35)
@@ -345,7 +348,7 @@ float3 RockPush(float3 p, float3 n)
 float3 RockFace(float3 w, float3 n)
 {
     float3 sun = _LightDir.xyz;
-    float px = length(fwidth(w)) * .7;
+    float px = length(WB_FWIDTH(w)) * .7;
     float2 slope = -n.xz / max(n.y, .12);
     float bed;
     float4 b = RockBlock(w, slope, bed);

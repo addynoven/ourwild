@@ -12,7 +12,7 @@ project="$PWD/Builds/android"
 
 # SKIP_EXPORT=1 builds the project exported before (after a refusal for heat or memory).
 [ -n "${SKIP_EXPORT:-}" ] || flock /tmp/unity-one.lock "$unity/Unity" -batchmode -quit -job-worker-count 4 -projectPath . -buildTarget Android \
-  -executeMethod Wildbrush.Editor.BuildAndroid.Export -androidFolder "$project" -logFile Logs/android-export.log < /dev/null
+  -executeMethod Wildbrush.Editor.BuildAndroid.Export -androidFolder "$project" $([ "$what" = apk ] && echo -speedTest) -logFile Logs/android-export.log < /dev/null
 
 # The export has no wrapper; safe-gradle wants one. This one starts the Gradle that came with Unity.
 launcher=$(echo "$player"/Tools/gradle/lib/gradle-launcher-*.jar)

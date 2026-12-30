@@ -8,7 +8,7 @@ namespace Wildbrush.App
 {
     /// <summary>
     /// In the browser: at most 60 frames a second, and on a slow machine a coarser picture first, then
-    /// grass that stops sooner.
+    /// grass that stops sooner. On a phone: a steady 30, started coarse (Scenery/PhonePace.cs).
     /// </summary>
     internal sealed class Pace : MonoBehaviour
     {
@@ -23,20 +23,29 @@ namespace Wildbrush.App
         private int frames, step, good;
         private bool coarse;
         private int asked;
-        // A phone that cannot keep 60 even coarsely is held at a steady 30, and drawn finer again.
-        private int slowly;
-        private bool halved;
+        private readonly PhonePace phone = new PhonePace();
         private static bool Phone => Application.platform == RuntimePlatform.Android;
 
         private void Start()
         {
             studio = FindAnyObjectByType<StudioScreen>();
+            if (!Phone) return;
+            // A steady 30 is the aim: the phone stays cool and the rate does not swing.
+            Application.targetFrameRate = PhonePace.Target;
+            Apply();
+        }
+
+        /// <summary>Draw as this component last chose (after the speed test has had its turn).</summary>
+        public void Apply()
+        {
+            if (Phone) Draw(asked == 0 ? phone.Step : asked == 1 ? PhonePace.Steps.Length - 2 : 0);
+            else Set(step);
         }
 
         private void Update()
         {
-            // A phone begins coarser; a quick one is soon given the finer picture again.
-            if (!coarse && StudioScreen.OnPhone)
+            // A touch screen's browser begins coarser; a quick one is soon given the finer picture again.
+            if (!Phone && !coarse && StudioScreen.OnPhone)
             {
                 coarse = true;
                 Set(Mathf.Max(step, 2));
@@ -45,7 +54,8 @@ namespace Wildbrush.App
             if (Quality.Wanted != asked)
             {
                 asked = Quality.Wanted;
-                if (asked != 0) Set(asked == 1 ? 4 : 1);
+                if (Phone) Apply();
+                else if (asked != 0) Set(asked == 1 ? 4 : 1);
                 settle = 4f;
                 since = 0f;
                 frames = 0;
@@ -62,36 +72,40 @@ namespace Wildbrush.App
             frames++;
             if (since < Window) return;
             float rate = frames / since;
-            Debug.Log($"pace: {rate:F0} fps at step {step}");
+            Debug.Log($"pace: {rate:F0} fps at step {(Phone ? phone.Step : step)}");
             since = 0f;
             frames = 0;
-            good = rate > Quick ? good + 1 : 0;
             if (Phone)
             {
-                PaceThePhone(rate);
+                if (phone.Measured(rate))
+                {
+                    Apply();
+                    settle = 1f;
+                }
                 return;
             }
+            good = rate > Quick ? good + 1 : 0;
             if (rate < Slow && step < Steps.Length - 1) Set(step + 1);
             // Finer again only after a long quick stretch, so that it does not swing to and fro.
             else if (good >= 6 && step > 0) Set(step - 1);
         }
 
-        private void PaceThePhone(float rate)
+        private void Draw(int at)
         {
-            if (halved)
-            {
-                if (rate < 27f && step < Steps.Length - 1) Set(step + 1);
-                return;
-            }
-            slowly = rate < 52f ? slowly + 1 : 0;
-            if (slowly >= 2 && step >= 4)
-            {
-                halved = true;
-                Application.targetFrameRate = 30;
-                Set(2);
-            }
-            else if (rate < 52f && step < 4) Set(step + 1);
-            else if (good >= 6 && step > 0) Set(step - 1);
+            (int rows, float grass, int quality) = PhonePace.Steps[at];
+            float scale = Mathf.Min(1f, rows / (float)Mathf.Max(1, Mathf.Min(Screen.width, Screen.height)));
+            Show(scale, grass, quality);
+            Debug.Log($"pace: step {at}, render scale {scale:F2}, grass {grass}");
+        }
+
+        private void Show(float scale, float grass, int quality)
+        {
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
+                pipeline.renderScale = scale;
+            // A visited world opens late, after the page has fetched it.
+            if (studio == null) studio = FindAnyObjectByType<StudioScreen>();
+            if (studio != null) studio.View.GrassFar = grass;
+            Quality.Set(quality);
         }
 
         private void Set(int next)
@@ -99,12 +113,7 @@ namespace Wildbrush.App
             step = next;
             good = 0;
             settle = 1f;
-            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
-                pipeline.renderScale = Steps[step].scale;
-            // A visited world opens late, after the page has fetched it.
-            if (studio == null) studio = FindAnyObjectByType<StudioScreen>();
-            if (studio != null) studio.View.GrassFar = Steps[step].grass;
-            Quality.Set(Steps[step].quality);
+            Show(Steps[step].scale, Steps[step].grass, Steps[step].quality);
             Debug.Log($"pace: step {step}, render scale {Steps[step].scale}, grass {Steps[step].grass}");
         }
     }

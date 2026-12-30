@@ -14,6 +14,7 @@ Shader "Wildbrush/Plant"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile _ WILDBRUSH_PHONE
             #include "Card.hlsl"
 
             TEXTURE2D_ARRAY(_Pictures);
@@ -28,6 +29,10 @@ Shader "Wildbrush/Plant"
                     o.w.y = lerp(o.w.y, o.foot.y, SeasonAt(o.foot.xz).y * .6);
                     o.cs = TransformWorldToHClip(o.w);
                 }
+#ifdef WILDBRUSH_PHONE
+                if (v.data.w < .5)
+                    o.ground = float4(GroundColor(o.foot.xz), lerp(ShadeAt(o.foot.xz).g, smoothstep(8., -6., o.foot.x), _SunPatch));
+#endif
                 return o;
             }
 
@@ -41,9 +46,17 @@ Shader "Wildbrush/Plant"
                 if (i.data.w < .5)
                 {
                     float2 p = float2(i.w.x, -i.w.z);
+#ifdef WILDBRUSH_PHONE
+                    float3 g = i.ground.rgb * (.82 + .36 * ns(p * float2(2.2, 5.)));
+#else
                     float3 g = GroundColor(i.w.xz) * (.82 + .36 * fb(p * float2(2.2, 5.)));
+#endif
                     c = g * lerp(1., 1.75 * ink.r + .55, smoothstep(.05, .9, i.uv.y));
+#ifdef WILDBRUSH_PHONE
+                    float golden = i.ground.a;
+#else
                     float golden = lerp(ShadeAt(i.w.xz).g, smoothstep(8., -6., i.w.x), _SunPatch);
+#endif
                     c = lerp(c, c + float3(.20, .12, .03), smoothstep(.55, .95, ink.r) * smoothstep(.4, 1., i.uv.y) * golden);
                 }
                 else
@@ -66,7 +79,11 @@ Shader "Wildbrush/Plant"
                     }
                     clip(a - .02);
                 }
+#ifdef WILDBRUSH_PHONE
+                return float4(Lit(Foreground(c, i.w)) * i.fog.a + i.fog.rgb, a);
+#else
                 return float4(Fogged(Foreground(c, i.w), i.w), a);
+#endif
             }
             ENDHLSL
         }

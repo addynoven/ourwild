@@ -51,6 +51,30 @@ namespace Wildbrush.Scenery
             desc.filterMode = FilterMode.Bilinear;
             desc.wrapMode = TextureWrapMode.Clamp;
 
+            // A phone cannot afford the painting's many reads a pixel: one pass for its colours.
+            if (PhoneLook.On)
+            {
+                desc.name = "_PaintResult";
+                TextureHandle result = graph.CreateTexture(desc);
+                using (var builder = graph.AddUnsafePass<Data>("Painted filter", out Data data))
+                {
+                    data.Material = material;
+                    data.Source = source;
+                    data.Result = result;
+                    builder.UseTexture(source);
+                    builder.UseTexture(result, AccessFlags.Write);
+                    builder.AllowPassCulling(false);
+                    builder.SetRenderFunc((Data d, UnsafeGraphContext context) =>
+                    {
+                        CommandBuffer cmd = CommandBufferHelpers.GetNativeCommandBuffer(context.cmd);
+                        CoreUtils.SetRenderTarget(cmd, d.Result);
+                        Blitter.BlitTexture(cmd, d.Source, new Vector4(1, 1, 0, 0), d.Material, 5);
+                    });
+                    resources.cameraColor = result;
+                }
+                return;
+            }
+
             TextureHandle Texture(string name, int divide)
             {
                 TextureDesc d = desc;

@@ -22,6 +22,10 @@ struct CardOut
     float4 color : COLOR;
     nointerpolation float4 data : TEXCOORD2;
     nointerpolation float3 foot : TEXCOORD3; // where it stands: one season for the whole card
+#ifdef WILDBRUSH_PHONE
+    float4 fog : TEXCOORD4;                    // HazeOver
+    nointerpolation float4 ground : TEXCOORD5; // grass: the ground's colour under it, a = how golden
+#endif
 };
 
 float Grown(float birth)
@@ -52,13 +56,21 @@ CardOut Stand(CardIn v, float tilt, float lean, float swayBy, float swayRate)
     o.color = v.color;
     o.data = v.data;
     o.foot = foot;
+#ifdef WILDBRUSH_PHONE
+    o.fog = HazeOver(o.w);
+    o.ground = 0;
+#endif
     return o;
 }
 
 // Alpha to coverage: hard edged, but smoothed by the samples.
 float Coverage(float a, float cut)
 {
+#ifdef WILDBRUSH_PHONE
+    return step(cut, a); // there are no samples to smooth with
+#else
     return saturate((a - cut) / max(fwidth(a), 1e-4) + .5);
+#endif
 }
 
 #endif

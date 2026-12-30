@@ -27,12 +27,12 @@ float3 SandCover(float2 w)
     {
         float phase = dot(w, float2(.5, .87)) * 7. + fb(w * .45) * 9.;
         float wave = sin(phase);
-        float there = smoothstep(.25, .6, fb(w * .13 + 11.)) * saturate(1.6 - fwidth(phase));
+        float there = smoothstep(.25, .6, fb(w * .13 + 11.)) * saturate(1.6 - WB_FWIDTH(phase));
         // A lit crest, and the blue shade behind it.
         sand = lerp(sand, sand * 1.14 + .02, smoothstep(.35, 1., wave) * there);
         sand = lerp(sand, sand * float3(.80, .77, .88), smoothstep(-.2, -1., wave) * there);
     }
-    if (_Quality > 1.5) sand *= 1. + (ns(w * 9.) - .5) * .16 * saturate(1.4 - fwidth(w.x) * 6.);
+    if (_Quality > 1.5) sand *= 1. + (ns(w * 9.) - .5) * .16 * saturate(1.4 - WB_FWIDTH(w.x) * 6.);
     return sand;
 }
 
@@ -43,7 +43,7 @@ float3 MeadowCover(float2 w)
     c = lerp(c, float3(.38, .43, .22), smoothstep(.42, .72, fb(w * .6 + 4.)) * .7);
     if (_Quality > .5)
     {
-        float fine = saturate(1.4 - fwidth(w.x) * 4.);
+        float fine = saturate(1.4 - WB_FWIDTH(w.x) * 4.);
         float blades = ns(float2(w.x * 4.6 + ns(w * 1.9) * 1.1, w.y * 1.9));
         c *= 1. + (blades - .5) * .26 * fine + (ns(w * 1.4) - .5) * .18;
         c += smoothstep(.72, .94, blades) * fine * .7 * float3(.07, .09, .03);
@@ -60,7 +60,7 @@ float3 RockCover(float2 w)
     if (_Quality > .5)
     {
         float crack = abs(ns(w * .9 + ns(w * 2.1) * .8) - .5);
-        rock *= 1. - .2 * smoothstep(.05, .0, crack) * smoothstep(.45, .7, fb(w * 1.3 + 5.)) * saturate(1.5 - fwidth(w.x) * 3.);
+        rock *= 1. - .2 * smoothstep(.05, .0, crack) * smoothstep(.45, .7, fb(w * 1.3 + 5.)) * saturate(1.5 - WB_FWIDTH(w.x) * 3.);
         rock *= .88 + .24 * fb(w * 2.6);
     }
     return lerp(rock, float3(.20, .33, .28), smoothstep(.62, .82, fb(w * .5 + 31.)) * .6);

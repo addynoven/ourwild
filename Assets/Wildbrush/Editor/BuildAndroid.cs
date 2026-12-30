@@ -57,7 +57,9 @@ namespace Wildbrush.Editor
                 scenes = new[] { "Assets/Scenes/World.unity" },
                 locationPathName = folder,
                 target = BuildTarget.Android,
-                options = BuildOptions.None
+                options = BuildOptions.None,
+                // A test app has the speed test in its settings; the store's bundle never does.
+                extraScriptingDefines = System.Array.IndexOf(args, "-speedTest") >= 0 ? new[] { "WILDBRUSH_SPEEDTEST" } : null
             });
             Debug.Log($"Export {report.summary.result}: {report.summary.totalErrors} errors");
             if (report.summary.result != BuildResult.Succeeded) throw new System.Exception("Android export failed");

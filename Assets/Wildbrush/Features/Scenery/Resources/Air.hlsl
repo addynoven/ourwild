@@ -6,6 +6,16 @@
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
+// The phone path (keyword WILDBRUSH_PHONE, set by Scenery/PhoneLook.cs): noise is read from a baked picture,
+// and colour and fog are worked out at the corners, where there is no pixel width to ask for.
+#ifdef WILDBRUSH_PHONE
+#define WB_FWIDTH(x) ((x) * 0. + 2.)
+TEXTURE2D(_NoiseMap);
+#else
+#define WB_FWIDTH(x) fwidth(x)
+#endif
+
+
 float _Now, _FogStart, _FogDensity, _SunPatch, _NearShade;
 // How fine to draw, 0 (a slow machine) to 3 (all of it). Set by Scenery/Quality.cs.
 float _Quality;
@@ -51,13 +61,22 @@ float Hash21(int2 p)
 float ns(float2 p)
 {
     float2 cell = floor(p), f = p - cell;
-    int2 i = int2(cell);
     f = f * f * (3.0 - 2.0 * f);
+#ifdef WILDBRUSH_PHONE
+    // The same corners, baked: one read in the place of four hashes. It repeats every 256 cells.
+    return SAMPLE_TEXTURE2D_LOD(_NoiseMap, sampler_LinearRepeat, (cell + f + .5) / 256., 0).r;
+#else
+    int2 i = int2(cell);
     return lerp(lerp(Hash21(i), Hash21(i + int2(1, 0)), f.x),
                 lerp(Hash21(i + int2(0, 1)), Hash21(i + int2(1, 1)), f.x), f.y);
+#endif
 }
 
+#ifdef WILDBRUSH_PHONE
+float fb(float2 p) { return ns(p) * .65 + ns(p * 2.03 + 7.) * .35; }
+#else
 float fb(float2 p) { return ns(p) * .5 + ns(p * 2.03 + 7.) * .27 + ns(p * 4.1 + 3.) * .15 + ns(p * 8.3) * .08; }
+#endif
 
 #include "Season.hlsl"
 
@@ -159,12 +178,12 @@ float3 Lit(float3 c)
     return SeasonGrade(c * _LandTint.rgb + _LandLift.rgb);
 }
 
-float3 Hazed(float3 c, float3 w)
+void HazeParts(float3 w, out float3 k, out float f, out float3 mist, out float thick)
 {
     float3 v = w - _WorldSpaceCameraPos;
     float d = length(v);
     v /= max(d, 1e-4);
-    float f = 1. - exp(-pow(max(d - _FogStart, 0.) * _FogDensity, 1.15));
+    f = 1. - exp(-pow(max(d - _FogStart, 0.) * _FogDensity, 1.15));
     // The last of the land always dissolves, so the world never shows an edge.
     f = max(f, smoothstep(225., 318., length(w.xz)));
     float far = d - (_FogStart - 7.);
@@ -174,10 +193,27 @@ float3 Hazed(float3 c, float3 w)
     float3 a = AirAt(x, max(v.y, 0.) * .7 + .02);
     float3 deep = lerp(a * float3(.80, .66, .80), a * float3(.50, .76, .94), smoothstep(-.8, .7, x));
     deep = lerp(deep, a, Above() * .5);
-    float3 k = deep;
+    k = deep;
     if (f > .62) k = lerp(deep, SkyColor(v), smoothstep(.62, 1., f));
-    c = lerp(c, k, f);
-    return lerp(c, lerp(a, MistTint(x), .25), l * (1. - f * .4) * (1. - smoothstep(.75, 1., f)));
+    mist = lerp(a, MistTint(x), .25);
+    thick = l * (1. - f * .4) * (1. - smoothstep(.75, 1., f));
+}
+
+float3 Hazed(float3 c, float3 w)
+{
+    float3 k, mist;
+    float f, thick;
+    HazeParts(w, k, f, mist, thick);
+    return lerp(lerp(c, k, f), mist, thick);
+}
+
+// The same as two parts to apply later: colour * a + rgb.
+float4 HazeOver(float3 w)
+{
+    float3 k, mist;
+    float f, thick;
+    HazeParts(w, k, f, mist, thick);
+    return float4(lerp(k * f, mist, thick), (1. - f) * (1. - thick));
 }
 
 float3 Fogged(float3 c, float3 w) { return Hazed(Lit(c), w); }
@@ -226,7 +262,7 @@ float3 GroundColor(float2 world)
         // Sand along the sea, running out into the grass in a ragged edge.
         inland = -shore + 3. * (fb(p * .45) - .5) + 1.2 * (ns(p * 1.7) - .5);
         float3 sand = lerp(float3(.62, .48, .46), float3(.93, .73, .54), smoothstep(.25, .7, fb(p * float2(.35, .9) + 3.)));
-        sand *= 1. + (ns(float2(p.x * .7 + ns(p * .2) * 3., p.y * 3.)) - .5) * .16 + (ns(p * 9.) - .5) * .10 * saturate(1.4 - fwidth(p.x) * 6.);
+        sand *= 1. + (ns(float2(p.x * .7 + ns(p * .2) * 3., p.y * 3.)) - .5) * .16 + (ns(p * 9.) - .5) * .10 * saturate(1.4 - WB_FWIDTH(p.x) * 6.);
         c = lerp(sand, c, smoothstep(6.5, 10.5, inland));
         c = lerp(float3(.66, .52, .50), c, smoothstep(-.2, 2.2, inland));
         shade.r *= smoothstep(4., 8., inland);
@@ -261,12 +297,14 @@ float3 GroundPaint(float3 w)
     float river = 1. - smoothstep(-11., -7., Shore(w.xz)) * (1. - smoothstep(.04, .3, wet));
     c = lerp(c, bank, river * max(smoothstep(-.15, -.62, w.y), smoothstep(.04, .5, wet) * smoothstep(.55, -.1, w.y + .35 * fb(p * .9))));
     float above = Above();
+#ifndef WILDBRUSH_PHONE
     c *= lerp(.82 + .36 * fb(p * float2(2.2, 5.)), 1., above);
+#endif
     if (above > 0.)
     {
         // Brush marks and blades big enough to be seen from the air; the finest fade out before
         // they would shimmer.
-        float fine = saturate(1.4 - fwidth(p.x) * 4.);
+        float fine = saturate(1.4 - WB_FWIDTH(p.x) * 4.);
         float blades = ns(float2(p.x * 3.1 + ns(p * .8) * 2.5, p.y * .8));
         float brush = ns(float2(p.x * .9 + ns(p * .22) * 3. + 17., p.y * .3));
         c *= 1. + ((blades - .5) * .55 * fine + (brush - .5) * .32 - smoothstep(.62, .9, ns(p * .55)) * .18) * above;

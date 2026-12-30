@@ -11,12 +11,37 @@ Shader "Wildbrush/Ground"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile _ WILDBRUSH_PHONE
             #include "Air.hlsl"
             #include "Sea/Caustics.hlsl"
             #include "Sea/Swash.hlsl"
             #include "Rock.hlsl"
 
-            struct V { float4 cs : SV_POSITION; float3 w : TEXCOORD0; float3 n : TEXCOORD1; float crest : TEXCOORD2; };
+            struct V
+            {
+                float4 cs : SV_POSITION; float3 w : TEXCOORD0; float3 n : TEXCOORD1; float crest : TEXCOORD2;
+#ifdef WILDBRUSH_PHONE
+                float3 paint : TEXCOORD3;
+                float4 fog : TEXCOORD4;
+#endif
+            };
+
+            // The painted ground and, seen from above, the light on its hills.
+            float3 Land(float3 w, float3 normal, float crest)
+            {
+                float3 sun = _LightDir.xyz;
+                float3 c = GroundPaint(w);
+                if (Above() <= 0.) return c;
+                // Hills: warm on the sun's side, cool away from it, a light crest.
+                float lit = dot(normalize(normal), sun) - sun.y;
+                c = lerp(c, c * float3(1.9, 1.4, 1.) + float3(.09, .055, .015), saturate(lit * 2.6));
+                c = lerp(c, c * float3(.52, .58, .92), saturate(-lit * 2.4));
+                c = lerp(c, c * 1.2 + float3(.06, .07, .08), smoothstep(1.5, 10., w.y) * .6);
+                c += float3(.20, .14, .09) * saturate(crest * 1.6) * smoothstep(1., 3., w.y);
+                float3 v = normalize(w - _WorldSpaceCameraPos);
+                c *= lerp(float3(1, 1, 1), float3(1.45, 1.1, .88), smoothstep(.5, -.9, AirX(v)));
+                return RowMist(c, w, .6);
+            }
 
             V Vert(float4 p : POSITION, float3 n : NORMAL, float2 shape : TEXCOORD0)
             {
@@ -26,6 +51,10 @@ Shader "Wildbrush/Ground"
                 o.w = TransformObjectToWorld(p.xyz);
                 // Columns and blocks stand out of steep ground.
                 o.cs = TransformWorldToHClip(o.w + RockPush(o.w, n));
+#ifdef WILDBRUSH_PHONE
+                o.paint = Land(o.w, n, o.crest);
+                o.fog = HazeOver(o.w);
+#endif
                 return o;
             }
 
@@ -35,21 +64,17 @@ Shader "Wildbrush/Ground"
                 float3 n = normalize(cross(ddy(i.w), ddx(i.w)));
                 if (n.y < 0) n = -n;
                 float3 sun = _LightDir.xyz;
-                float3 c = GroundPaint(i.w) * clamp(1. + (dot(n, sun) - sun.y) * .7, .55, 1.4);
                 float above = Above();
-                if (above > 0.)
+#ifdef WILDBRUSH_PHONE
+                float3 c = i.paint;
+                if (above <= 0.)
                 {
-                    // Hills: warm on the sun's side, cool away from it, a light crest.
-                    float lit = dot(normalize(i.n), sun) - sun.y;
-                    c = GroundPaint(i.w);
-                    c = lerp(c, c * float3(1.9, 1.4, 1.) + float3(.09, .055, .015), saturate(lit * 2.6));
-                    c = lerp(c, c * float3(.52, .58, .92), saturate(-lit * 2.4));
-                    c = lerp(c, c * 1.2 + float3(.06, .07, .08), smoothstep(1.5, 10., i.w.y) * .6);
-                    c += float3(.20, .14, .09) * saturate(i.crest * 1.6) * smoothstep(1., 3., i.w.y);
-                    float3 v = normalize(i.w - _WorldSpaceCameraPos);
-                    c *= lerp(float3(1, 1, 1), float3(1.45, 1.1, .88), smoothstep(.5, -.9, AirX(v)));
-                    c = RowMist(c, i.w, .6);
+                    float2 p = float2(i.w.x, -i.w.z);
+                    c *= (.82 + .36 * fb(p * float2(2.2, 5.))) * clamp(1. + (dot(n, sun) - sun.y) * .7, .55, 1.4);
                 }
+#else
+                float3 c = above > 0. ? Land(i.w, i.n, i.crest) : Land(i.w, i.n, i.crest) * clamp(1. + (dot(n, sun) - sun.y) * .7, .55, 1.4);
+#endif
                 // Cliffs: wherever the ground is steep, whatever made it so. Moss and turf hang over the brow.
                 float3 smooth = normalize(i.n);
                 float steep = smoothstep(.74, .58, smooth.y + (ns(i.w.xz * 1.7) - .5) * .12) * smoothstep(-2.5, -1.2, i.w.y);
@@ -68,7 +93,11 @@ Shader "Wildbrush/Ground"
                     c = SwashOver(CausticsOver(c, i.w, shore), i.w, shore);
                 }
                 c = lerp(Foreground(c, i.w), RockFront(c, distance(_WorldSpaceCameraPos, i.w)), steep);
+#ifdef WILDBRUSH_PHONE
+                return float4(Lit(c) * i.fog.a + i.fog.rgb, 1);
+#else
                 return float4(Fogged(c, i.w), 1);
+#endif
             }
             ENDHLSL
         }

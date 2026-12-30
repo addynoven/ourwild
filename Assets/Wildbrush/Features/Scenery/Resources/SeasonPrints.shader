@@ -16,6 +16,7 @@ Shader "Wildbrush/SeasonPrints"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile _ WILDBRUSH_PHONE
             #include "Air.hlsl"
 
             struct V { float4 cs : SV_POSITION; float3 w : TEXCOORD0; float2 uv : TEXCOORD1; float3 age : TEXCOORD2; float2 sun : TEXCOORD3; };

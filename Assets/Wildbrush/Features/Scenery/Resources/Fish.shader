@@ -20,6 +20,7 @@ Shader "Wildbrush/Fish"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile _ WILDBRUSH_PHONE
             #include "Air.hlsl"
 
             float _Shadow;

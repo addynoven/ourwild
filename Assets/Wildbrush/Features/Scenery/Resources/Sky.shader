@@ -12,6 +12,7 @@ Shader "Wildbrush/Sky"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile _ WILDBRUSH_PHONE
             #include "Air.hlsl"
 
             struct V { float4 cs : SV_POSITION; float3 dir : TEXCOORD0; };

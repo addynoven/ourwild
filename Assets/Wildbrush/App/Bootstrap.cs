@@ -90,7 +90,10 @@ namespace Wildbrush.App
                 StudioScreen app = StudioScreen.Open(kit, camera, own);
                 AppSharing sharing = AppSharing.Make(app, camera);
                 TouchOverlay.Open(app, sharing);
-                gameObject.AddComponent<Pace>();
+                Pace pace = gameObject.AddComponent<Pace>();
+#if WILDBRUSH_SPEEDTEST
+                SpeedTest.Offer(gameObject, app, camera, pace);
+#endif
                 GetComponent<PhoneApp>().Ready(app);
                 yield break;
             }

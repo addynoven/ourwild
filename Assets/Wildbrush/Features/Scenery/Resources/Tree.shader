@@ -13,6 +13,7 @@ Shader "Wildbrush/Tree"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile _ WILDBRUSH_PHONE
             #include "Card.hlsl"
 
             TEXTURE2D_ARRAY(_Pictures);
@@ -47,6 +48,10 @@ Shader "Wildbrush/Tree"
                 o.color = v.color;
                 o.data = v.data;
                 o.foot = foot;
+#ifdef WILDBRUSH_PHONE
+                o.fog = HazeOver(o.w);
+                o.ground = 0;
+#endif
                 if (above < .02 || distance(foot, _WorldSpaceCameraPos) > 170.) o.cs = float4(0, 0, 0, 0);
                 return o;
             }
@@ -116,7 +121,11 @@ Shader "Wildbrush/Tree"
                 c = lerp(lerp(c, white * float3(1.05, 1.08, 1.13), .93), c, i.color.a);
                 clip(a - .02);
                 c = RowMist(c, i.w, _Top < .5 ? smoothstep(.6, .05, i.uv.y) : .25);
+#ifdef WILDBRUSH_PHONE
+                return float4(Lit(c) * i.fog.a + i.fog.rgb, a);
+#else
                 return float4(Fogged(c, i.w), a);
+#endif
             }
             ENDHLSL
         }

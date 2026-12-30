@@ -136,5 +136,30 @@ Shader "Hidden/Wildbrush/Painted"
             }
             ENDHLSL
         }
+
+        Pass // 5: the phone's whole filter in one read: the grade, vignette, foreground and grain of pass 4
+        {
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            float4 Frag(Varyings i) : SV_Target
+            {
+                float2 uv = i.texcoord;
+                float3 im = Tap(uv);
+                float l = dot(im, 1. / 3.);
+                im = saturate(l + (im - l) * 1.12);
+                im = im * im * (3 - 2 * im) * .35 + im * .65;
+                float x = uv.x, y = 1 - uv.y;
+                float d = length(float2(x - .5, (y - .42) * 1.05));
+                float g = saturate((d - .28) / .44);
+                g = g * g * (3 - 2 * g) * .62;
+                im = im * (1 - g) + im * float3(.20, .22, .46) * g + float3(.030, .022, .085) * g;
+                float f = saturate((y - .66) / .34);
+                f = f * sqrt(f) * .55;
+                im = im * (1 - f) + (im * float3(.36, .34, .55) + float3(.020, .012, .050)) * f;
+                return float4(im, 1);
+            }
+            ENDHLSL
+        }
     }
 }

@@ -23,6 +23,7 @@ namespace Wildbrush.Scenery
             UniversalAdditionalCameraData data = camera.GetUniversalAdditionalCameraData();
             data.renderPostProcessing = false;
             data.renderShadows = false;
+            PhoneLook.Start();
             PaintedFilter.Attach(camera);
             Quality.Set(Quality.Best);
             Fog(0f);

@@ -95,6 +95,8 @@ namespace Wildbrush.Land
             Shader.SetGlobalFloat("_HasLeafMap", 1f);
             Shader.SetGlobalVector("_ShadeRect", new Vector4(-WorldData.Half, -WorldData.Half, 1f / WorldData.Size, 0));
             Shader.SetGlobalFloat("_SunPatch", 0f);
+            // The sheet of water lies under all the land: drawn after the ground, a phone shades only what shows.
+            if (PhoneLook.On) kit.Water.renderQueue = 2100;
             things = new ThingsView(kit, root);
             finds = new BeachFindsView(kit, root);
             Kit.Show(root, "Water", CoastView.SeaMesh(WorldData.WaterLevel), kit.Water);
@@ -201,7 +203,7 @@ namespace Wildbrush.Land
             specks.transform.position = new Vector3(camera.transform.position.x, 0, camera.transform.position.z);
             rays.transform.position = specks.transform.position;
             specks.SetActive(onGround && !indoors);
-            rays.SetActive(onGround && !indoors);
+            rays.SetActive(onGround && !indoors && !PhoneLook.On);
         }
 
         private void Rocks(Vector3 focus, bool all, bool free)
@@ -331,6 +333,22 @@ namespace Wildbrush.Land
             SwapMesh(patch.Rocks, stones);
         }
 
+        private void Thin(float wider, float taller) => Thin(plants, wider, taller);
+
+        /// <summary>Every other one, and that one larger: as much green from fewer cards.</summary>
+        private static void Thin(List<Plant> all, float wider, float taller)
+        {
+            int kept = 0;
+            for (int i = 0; i < all.Count; i += 2)
+            {
+                Plant p = all[i];
+                p.Width *= wider;
+                p.Height *= taller;
+                all[kept++] = p;
+            }
+            all.RemoveRange(kept, all.Count - kept);
+        }
+
         private void Birches(int index)
         {
             if (!birches.TryGetValue(index, out List<Vector2> here)) birches[index] = here = new List<Vector2>();
@@ -412,6 +430,7 @@ namespace Wildbrush.Land
                 float x0 = i % GrassChunks * GrassChunk - WorldData.Half, z0 = i / GrassChunks * GrassChunk - WorldData.Half;
                 plants.Clear();
                 Scatter.Grass(world, x0, z0, GrassChunk, plants);
+                if (PhoneLook.On) Thin(1.5f, 1.1f);
                 var births = new Dictionary<long, float>(plants.Count);
                 cards.Clear();
                 foreach (Plant p in plants) cards.Plant(p, Birth(lawn.Births, births, p.Id, lawn.Built));
@@ -447,19 +466,28 @@ namespace Wildbrush.Land
             {
                 all.Clear();
                 Scatter.FarTrees(world, x, z, tile, all);
+                if (PhoneLook.On) Thin(all, 1.4f, 1.05f);
                 if (all.Count == 0) continue;
                 var trees = new Mesh();
                 var tops = new Mesh();
                 cards.Clear();
                 foreach (Plant p in all) cards.Tree(p, AlreadyThere);
                 cards.Apply(trees);
+                frame.Add(Kit.Show(root, "Woods", trees, kit.Tree));
+                // From above a phone does without the far woods' boughs.
+                if (PhoneLook.On)
+                {
+                    Object.Destroy(tops);
+                    continue;
+                }
                 cards.Clear();
                 foreach (Plant p in all) cards.TreeTop(p, AlreadyThere);
                 cards.Apply(tops);
-                frame.Add(Kit.Show(root, "Woods", trees, kit.Tree));
                 frame.Add(Kit.Show(root, "Wood tops", tops, kit.TreeTop));
             }
 
+            // The mist puffs are wide and see-through, one over another: too many pixels for a phone.
+            if (PhoneLook.On) return;
             var mist = new List<Wisp>();
             var r = new Lcg(world.Seed + 77);
             for (int i = 0; i < 260; i++)

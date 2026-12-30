@@ -46,6 +46,10 @@ namespace Wildbrush.Studio
         private PaintGesture brush;
         private int thumb = -1, sizing = -1, pointing = -1;
         private bool menu, more, asking, settings, about;
+        /// <summary>Set in a test build: the settings page then has "Speed test".</summary>
+        public static Action SpeedTest;
+        /// <summary>The speed test draws one stretch without the interface.</summary>
+        public static bool Hidden;
         private const string QualityKey = "quality";
         private static readonly string[] Qualities = { "Auto", "Light", "Fine" };
         /// <summary>The world behind a menu or a question, softened, and the picture of it beside the menu.</summary>
@@ -419,6 +423,7 @@ namespace Wildbrush.Studio
                     PlayerPrefs.Save();
                 }, null));
                 list.Add(("About and privacy", () => about = true, null));
+                if (SpeedTest != null) list.Add(("Speed test", () => { menu = settings = false; SpeedTest(); }, null));
                 list.Add(("Back", () => settings = false, null));
             }
             else
@@ -466,7 +471,7 @@ namespace Wildbrush.Studio
 
         private void OnGUI()
         {
-            if (state == null || studio.Shutter) return;
+            if (state == null || studio.Shutter || Hidden) return;
             GUI.depth = -10;
             GUI.matrix = Matrix4x4.Scale(new Vector3(point, point, 1f));
             if (Event.current.type == EventType.Repaint) DrawKeys();
