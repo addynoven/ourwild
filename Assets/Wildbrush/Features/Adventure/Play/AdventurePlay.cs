@@ -261,6 +261,8 @@ namespace Wildbrush.Adventure.Play
         {
             foreach (Part part in parts) Safe(part, part.End, "End");
             if (Root != null) UnityEngine.Object.Destroy(Root.gameObject);
+            // Else the last lamps stay lit in the next world.
+            Shader.SetGlobalFloat("_SpotCount", 0f);
             Current = null;
         }
     }

@@ -75,10 +75,15 @@ Shader "Wildbrush/Water"
                 float2 f1 = q - float2(0, _Now * .22), f2 = q - float2(0, _Now * .12);
                 float a = fb(f1 * float2(.35, 1.1) + fb(f2 * .5) * 1.6);
                 float x = AirX(v);
-                float3 c = lerp(float3(.05, .33, .48), AirAt(x, abs(v.y) + .05 + a * .18),
-                                .42 + .45 * pow(1. - abs(v.y), 3.));
+                // On foot a lake lies calmer (Look.cs): smaller, weaker pale patches, more of the sky and the far trees on it.
+                float calm = _LookWater.x * (_HasSea > .5 ? 1. - smoothstep(-3.5, -.8, Shore(i.w.xz)) : 1.);
+                float3 sky = AirAt(x, abs(v.y) + .05 + a * .18);
+                if (_LookWater.y > 0.)
+                    sky = lerp(sky, SkyColor(normalize(float3(v.x, abs(v.y) + .03 + a * .10, v.z))) * float3(.86, .90, .96), _LookWater.y);
+                float3 c = lerp(float3(.05, .33, .48), sky,
+                                saturate(.42 + .3 * _LookWater.y + .45 * pow(1. - abs(v.y), 3.)));
                 c = lerp(c, float3(.06, .26, .42), smoothstep(.45, .62, fb(float2(f2.x * .55, f2.y * .12) + 4.)) * .45);
-                float foam = smoothstep(.57, .63, a) * smoothstep(.75, .66, a);
+                float foam = smoothstep(.57 + .05 * calm, .63 + .04 * calm, a) * smoothstep(.75, .66 + .04 * calm, a) * (1. - .6 * calm);
                 float near = d - (_FogStart - 7.);
                 c = lerp(c, float3(.80, .97, .95), foam * .34 * smoothstep(60., 8., near));
                 c = lerp(c, float3(1., .86, .70), smoothstep(.6, .7, fb(f1 * float2(.7, 2.4) + 11.)) * .35 * smoothstep(.5, -.1, v.x));
@@ -103,8 +108,11 @@ Shader "Wildbrush/Water"
                 if (shallow > 0.)
                 {
                     float3 bed = lerp(float3(.38, .34, .38), float3(.58, .48, .44), fb(i.w.xz * 1.3));
-                    c = lerp(c, bed, shallow * .45) + CausticsAt(i.w.xz, .35, d) * shallow * .6;
+                    c = lerp(c, bed, shallow * .45 * (1. - .6 * calm)) + CausticsAt(i.w.xz, .35, d) * shallow * .6 * (1. - .6 * calm);
                 }
+                // The bank's own shadow on the water under it.
+                if (_LookWater.z > 0.)
+                    c = lerp(c, c * float3(.30, .36, .50), smoothstep(.34, .10, bank + (fb(q * .8) - .5) * .12) * _LookWater.z * (1. - above));
                 float sea = 0.;
                 if (_HasSea > .5)
                 {

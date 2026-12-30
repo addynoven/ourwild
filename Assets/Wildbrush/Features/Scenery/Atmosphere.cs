@@ -5,11 +5,21 @@ using Wildbrush.World;
 
 namespace Wildbrush.Scenery
 {
-    /// <summary>The sky, the fog and the painted filter. The colours of the hour come from one palette (World/Day.cs).</summary>
+    /// <summary>
+    /// The sky, the fog and the painted filter. The colours of the hour come from one palette (World/Day.cs);
+    /// on foot the look of the adventure (<see cref="Scenery.Look"/>) lies over it: fog in layers, the dark front,
+    /// the forest floor, night and fire, in four moods. Seen from above nothing of that shows.
+    /// </summary>
     public static class Atmosphere
     {
-        /// <summary>Fog begins this far off when standing on the ground.</summary>
+        /// <summary>Fog begins this far off when standing on the ground, in the look there was before.</summary>
         public const float FogStart = 7f, FogDensity = .0215f;
+
+        /// <summary>The look on foot. LookFile fills it from a look.json beside the game.</summary>
+        public static Look Look { get; private set; } = new Look();
+
+        /// <summary>Set, and the world on foot looks as it did before the adventure's look. Also <c>-plainlook</c>.</summary>
+        public static bool Plain;
 
         public static void Build(Camera camera)
         {
@@ -26,27 +36,48 @@ namespace Wildbrush.Scenery
             PhoneLook.Start();
             PaintedFilter.Attach(camera);
             Quality.Set(Quality.Best);
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-plainlook") >= 0) Plain = true;
+            LookFile.Load();
             Fog(0f);
             Day(DayClock.Start);
         }
 
         private static readonly float[] look = new float[DayPalette.Length];
+        private static readonly float[] moods = new float[Look.Moods.Length];
         private static readonly string[] Colours =
             { "_SkyLo0", "_SkyLo1", "_SkyMi0", "_SkyMi1", "_SkyHi0", "_SkyHi1", "_Mist0", "_Mist1", "_Halo" };
 
-        /// <summary>How much stronger than the palette the colours are: 0 as ever, more in the adventure spot.</summary>
+        /// <summary>How much stronger than the palette the colours are, over what the look of the hour asks for.</summary>
         public static float Richness;
+
+        private static float hourNow = DayClock.Start, aboveNow, farNow, rich;
+
+        /// <summary>How much of the look on foot shows: 1 on the ground, 0 from above.</summary>
+        private static float Ground => Plain ? 0f : 1f - aboveNow;
+
+        /// <summary>How warm windows glow from outside at this hour (Weather hands it to the shaders).</summary>
+        public static float WindowWarm { get; private set; }
+
+        /// <summary>A new look: take it and show it at once.</summary>
+        public static void Use(Look next)
+        {
+            Look = next ?? new Look();
+            Day(hourNow);
+        }
 
         /// <summary>Light everything for this hour: sky, fog, land, sun and moon, together.</summary>
         public static void Day(float hour)
         {
+            hourNow = hour;
+            Look.Weights(hour, moods);
+            rich = Richness + Look.Mood("richness", moods) * Ground;
             DayPalette.At(hour, look);
             for (int i = 0; i < Colours.Length; i++) Shader.SetGlobalVector(Colours[i], Three(i * 3, 1f));
             Shader.SetGlobalVector("_SunGlow", Three(DayPalette.Glow, look[DayPalette.GlowStrength]));
             Shader.SetGlobalVector("_LandTint", Three(DayPalette.LandTint, look[DayPalette.Faded]));
             Shader.SetGlobalVector("_LandLift", Three(DayPalette.LandLift, 0f));
             Shader.SetGlobalVector("_WindowLight", Three(DayPalette.Window, 1f));
-            Shader.SetGlobalFloat("_Haze", look[DayPalette.Haze]);
+            Shader.SetGlobalFloat("_Haze", look[DayPalette.Haze] * Mathf.Lerp(1f, Look.Mood("haze", moods), Ground));
             Shader.SetGlobalFloat("_Night", look[DayPalette.Night]);
             Shader.SetGlobalFloat("_Lamplight", look[DayPalette.Lamps]);
 
@@ -61,6 +92,7 @@ namespace Wildbrush.Scenery
             Shader.SetGlobalVector("_SunDisc", new Vector4(disc.x, disc.y, disc.z, look[DayPalette.Sun]));
             Vector3 moon = new Vector3(-sun.x, .28f + .25f * Mathf.Max(-height, 0f), -sun.z).normalized;
             Shader.SetGlobalVector("_MoonDisc", new Vector4(moon.x, moon.y, moon.z, look[DayPalette.Night]));
+            Show();
         }
 
         /// <summary>
@@ -74,16 +106,49 @@ namespace Wildbrush.Scenery
 
         private static Vector4 Three(int at, float w)
         {
-            float grey = look[at] * .3f + look[at + 1] * .55f + look[at + 2] * .15f, k = 1f + Richness;
+            float grey = look[at] * .3f + look[at + 1] * .55f + look[at + 2] * .15f, k = 1f + rich;
             return new Vector4(grey + (look[at] - grey) * k, grey + (look[at + 1] - grey) * k, grey + (look[at + 2] - grey) * k, w);
         }
 
         /// <summary>Seen from above, the fog starts further off and lies thinner.</summary>
         public static void Fog(float above, float distance = 0f)
         {
-            Shader.SetGlobalFloat("_FogStart", Mathf.Lerp(FogStart, distance * .75f, above));
-            Shader.SetGlobalFloat("_FogDensity", Mathf.Lerp(FogDensity, FogDensity * .27f, above));
-            Shader.SetGlobalFloat("_NearShade", 1f - above); // the dark foreground belongs to the ground
+            bool moved = Mathf.Abs(above - aboveNow) > .0005f;
+            aboveNow = Mathf.Clamp01(above);
+            farNow = distance;
+            // The colours of the hour are richer on foot: they follow the eye up and down.
+            if (moved) Day(hourNow);
+            else Show();
         }
+
+        /// <summary>Fog and the look of the hour, by how far above the ground the eye is.</summary>
+        private static void Show()
+        {
+            float ground = Ground, above = aboveNow;
+            float start = Plain ? FogStart : Look.Mood("fogStart", moods), density = Plain ? FogDensity : Look.Mood("fogDensity", moods);
+            Shader.SetGlobalFloat("_FogStart", Mathf.Lerp(start, farNow * .75f, above));
+            Shader.SetGlobalFloat("_FogDensity", Mathf.Lerp(density, FogDensity * .27f, above));
+            Shader.SetGlobalFloat("_NearShade", 1f - above); // the dark foreground belongs to the ground
+
+            Shader.SetGlobalFloat("_DeepNear", Look.Mood("front", moods) * ground);
+            Shader.SetGlobalVector("_LookNear", new Vector4(Look.Mood("frontColour", moods, 0), Look.Mood("frontColour", moods, 1),
+                Look.Mood("frontColour", moods, 2), Look.Get("front.down")) * ground);
+            Shader.SetGlobalVector("_LookAir", new Vector4(Look.Mood("air", moods, 0), Look.Mood("air", moods, 1), Look.Mood("air", moods, 2),
+                Look.Mood("air", moods, 3) * ground));
+            Shader.SetGlobalVector("_LookAirWay", new Vector4(Look.Mood("airSun", moods), Look.Mood("stars", moods) * ground, Look.Mood("mist", moods) * ground, 0f));
+            Shader.SetGlobalVector("_LookFloor", new Vector4(Look.Get("floor.strength") * ground, Look.Get("floor.moss"), Look.Get("floor.leaves"), Look.Get("floor.damp")));
+            Shader.SetGlobalVector("_LookRim", Mood3("rim") * ground);
+            Shader.SetGlobalVector("_LookMoon", Mood3("moon") * ground);
+            Shader.SetGlobalVector("_LookFire", new Vector4(Look.Get("fire.warm"), Look.Get("fire.fog"), 0f, 0f) * ground);
+            Shader.SetGlobalVector("_LookWater", new Vector4(Look.Get("water.calm"), Look.Get("water.mirror"), Look.Get("water.edge"), 0f) * ground);
+            WindowWarm = Look.Mood("window", moods) * ground;
+            // The painted filter: its own dark front lifts a little, and what is near the eye stays sharp.
+            PaintedFilter.NearClear = Look.Get("paint.near") * ground;
+            PaintedFilter.Open = (1f - Look.Mood("paintFront", moods)) * ground;
+            PaintedFilter.DownOpen = Look.Get("front.down") * ground;
+        }
+
+        private static Vector4 Mood3(string key) =>
+            new Vector4(Look.Mood(key, moods, 0), Look.Mood(key, moods, 1), Look.Mood(key, moods, 2), 0f);
     }
 }
