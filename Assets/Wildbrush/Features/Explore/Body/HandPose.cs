@@ -13,6 +13,8 @@ namespace Wildbrush.Explore
         Hang,
         /// <summary>A mug: upright, and tilts with the hand.</summary>
         Upright,
+        /// <summary>A compass: flat in the hand, tipped towards the eye.</summary>
+        Dial,
         /// <summary>A map: between both hands, facing the eye.</summary>
         Sheet
     }

@@ -33,7 +33,10 @@ namespace Wildbrush.Adventure.Play
                 case "axe":
                 case "pick": return (Carry.Haft, new[] { "HoldAxe", "Chop" }, 0f);
                 case Rod: return (Carry.Rod, new[] { "HoldRod" }, -1f);
-                case Lantern: return (Carry.Hang, new[] { "HoldLantern" }, -1f);
+                case Lantern:
+                case "basket":
+                case "bucket": return (Carry.Hang, new[] { "HoldLantern" }, -1f);
+                case "compass": return (Carry.Dial, new[] { "HoldMug" }, 2f);
                 case "map": return (Carry.Sheet, new[] { "HoldMap", "ReadMap" }, -1f);
                 // After two seconds that action takes a sip: that is "drink".
                 default: return (Carry.Upright, new[] { "HoldMug" }, 2f);
