@@ -11,7 +11,7 @@ namespace Wildbrush.Adventure.Play.Wild
     internal sealed class Friendship
     {
         public const string Key = "fox";
-        public const double Seen = .08, Follows = .5, Guest = .8, Friend = .995;
+        public const double Seen = .08, Follows = .5, Guest = .8, Friend = .999;
         private static readonly string[] gifts = { "feather", "berry_blue", "flower_blue", "mush_chanterelle", "resin", "crystal" };
 
         private readonly IDictionary<string, double> numbers;
