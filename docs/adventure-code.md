@@ -28,6 +28,8 @@ public sealed class Fishing : Part
 ```
 A part that throws is written to the log and left out; the others go on. So never hide an error, and test without the others: every `Play.Get<...>()` can be null.
 
+What is `internal` in Studio, Land, Scenery, Explore, Wildlife, Sound and World is open to parts (`OpenToParts.cs`), so `Ui`, `RippleField` and the like can be used as they are.
+
 `Play` (AdventurePlay) gives: `State`, `Me` (the player: `Bag`, `Held`), `World`, `Land` (WorldView), `Walker` (Explorer: `Position`, `Eye`, `Yaw`, `Add(Building)`, `Rooted` = stands still, `SitAt`), `Camera`, `Kit`, `Root`, `Props` (still models drawn in one go: `Play.Props.Add(Models.Get("Crate"), at, yaw, scale, reach)`; to take single ones away use an `Instances` of your own), `Hour`, `Night`, `Random`, `Keys`, `Mouse`, `Aim(at, within)`, `Say(words)`, `Gain(item, count, at)`, `Open(page, about)`, `Tell(...)`, `Get<T>()`.
 
 **What a part must ask others for** is in `Between.cs`: `IHands` (10, Hands), `ICabin` (20, Cabin), `ICaves` (25, Caves), `IPlants` (30, Gathering), `IAnimals` (40, Animals).
