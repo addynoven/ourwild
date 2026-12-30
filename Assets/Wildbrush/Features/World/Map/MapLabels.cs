@@ -106,8 +106,8 @@ namespace Wildbrush.World
             float w = Width, u = w / 1024f;
             foreach (PlaceName n in Names)
                 if (n.Kind == PlaceKind.Land)
-                    Labels.Add(new MapLabel { Name = Names.IndexOf(n), Text = n.Text, X = MapX + MapSide * .5f, Y = 40f * u, Size = 46f * u * Options.Lettering, Tracking = .04f, Kind = LabelKind.Title });
-            Labels.Add(new MapLabel { Text = "painted by hand, walked on foot", X = MapX + MapSide * .5f, Y = 73f * u, Size = 13f * u * Options.Lettering, Tracking = .22f, Kind = LabelKind.Subtitle, Caps = true });
+                    Labels.Add(new MapLabel { Name = Names.IndexOf(n), Text = n.Text, X = MapX + MapSide * .5f, Y = 37f * u, Size = 46f * u * Options.Lettering, Tracking = .04f, Kind = LabelKind.Title });
+            Labels.Add(new MapLabel { Text = "painted by hand, walked on foot", X = MapX + MapSide * .5f, Y = 76f * u, Size = 13f * u * Options.Lettering, Tracking = .22f, Kind = LabelKind.Subtitle, Caps = true });
         }
 
         /// <summary>The compass letters, the legend's words and the scale's: they follow every change of the drawing.</summary>

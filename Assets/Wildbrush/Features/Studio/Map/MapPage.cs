@@ -489,14 +489,32 @@ namespace Wildbrush.Studio
 
         private void Field(Rect at, string name, float size, int longest)
         {
-            if (field == null) field = new GUIStyle(GUI.skin.textField) { alignment = TextAnchor.MiddleCenter };
+            if (field == null) field = PaperField();
             field.font = serif != null ? serif : GUI.skin.font;
             field.fontSize = Mathf.RoundToInt(size);
             GUI.SetNextControlName(name);
+            Color caret = GUI.skin.settings.cursorColor;
+            GUI.skin.settings.cursorColor = InkColor;
             words = GUI.TextField(at, words, longest, field);
+            GUI.skin.settings.cursorColor = caret;
             if (!focus) return;
             GUI.FocusControl(name);
             focus = false;
+        }
+
+        /// <summary>A line to write on, a shade darker than the paper, in ink.</summary>
+        private GUIStyle PaperField()
+        {
+            var paper = Keep(new Texture2D(1, 1, TextureFormat.RGBA32, false));
+            paper.SetPixel(0, 0, new Color32(226, 209, 172, 255));
+            paper.Apply();
+            var style = new GUIStyle(GUI.skin.textField) { alignment = TextAnchor.MiddleCenter };
+            foreach (GUIStyleState state in new[] { style.normal, style.hover, style.focused, style.active, style.onNormal, style.onFocused })
+            {
+                state.background = paper;
+                state.textColor = InkColor;
+            }
+            return style;
         }
 
         private void Letter(MapLabel label)

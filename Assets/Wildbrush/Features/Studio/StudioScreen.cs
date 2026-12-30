@@ -688,7 +688,9 @@ namespace Wildbrush.Studio
                 ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  " + (Visiting ? VisitHelp : "Tab paints  ·  ") + "T time (hold stops)  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide"
                 : "drag paints  ·  [ ] size  ·  , . strength  ·  ; ' cliff height  ·  V kind  ·  right-drag turns  ·  wheel zooms  ·  Q turns a thing  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  "
                     + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide";
-            var at = new Rect(0, Walker != null ? Screen.height - size * 2.4f : size * .6f, Screen.width, size * 2f);
+            // A narrow window takes two lines.
+            float tall = text.CalcHeight(new GUIContent(line), Screen.width);
+            var at = new Rect(0, Walker != null ? Screen.height - tall - size * .4f : size * .5f, Screen.width, tall);
             text.normal.textColor = new Color(.08f, .05f, .12f, .55f);
             GUI.Label(new Rect(at.x + 1, at.y + 1, at.width, at.height), line, text);
             text.normal.textColor = new Color(1f, .94f, .86f, .8f);
