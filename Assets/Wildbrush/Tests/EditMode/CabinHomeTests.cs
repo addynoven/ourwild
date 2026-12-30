@@ -122,6 +122,7 @@ namespace Wildbrush.Tests
             var left = new Departure { X = stood.x, Y = stood.y, Z = stood.z, Yaw = 40f, Pitch = -5f };
             var walker = new Explorer(world, left);
             walker.Add(home);
+            Assert.AreEqual(stood.y, walker.Floor(stood.x, stood.z, stood.y + .02f), 1e-3f, "what is put down lies on the boards");
             walker.Back(left);
             Assert.AreEqual(stood.y, walker.Position.y, 1e-3f);
             Assert.AreEqual(stood.x, walker.Position.x, 1e-3f);

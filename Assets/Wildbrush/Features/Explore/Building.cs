@@ -114,6 +114,14 @@ namespace Wildbrush.Explore
             else feet = now;
         }
 
+        /// <summary>The floor or deck of a building under a point at this height; minus infinity where only the land is.</summary>
+        public float Floor(float x, float z, float height)
+        {
+            float best = float.NegativeInfinity;
+            foreach (Building b in Buildings) best = Mathf.Max(best, b.Support(x, z, height));
+            return best;
+        }
+
         /// <summary>Is the walker's ground here a cave's floor and not the land? (The sea's depth does not count there.)</summary>
         public bool Hollowed(float x, float z)
         {
