@@ -1,0 +1,102 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Wildbrush.Explore;
+using Wildbrush.Land;
+using Wildbrush.Wildlife;
+using Wildbrush.World;
+
+namespace Wildbrush.Studio
+{
+    /// <summary>
+    /// A game played on foot in a world of its own (Features/Adventure/Play). The screen does the walking,
+    /// boats, sleep, sound, weather, map and photos as always; this adds to it. Null in the other modes.
+    /// </summary>
+    public interface IAdventure
+    {
+        void Begin(StudioScreen studio);
+        /// <summary>Once a frame on foot, after the walker and the camera have moved; not under a page.</summary>
+        void Tick(Keyboard keys, Mouse mouse, float step);
+        /// <summary>From OnGUI, over the world and under pages.</summary>
+        void Draw();
+        /// <summary>E was pressed. True when it was used.</summary>
+        bool Press();
+        /// <summary>"E  pick berries", or null while there is nothing to do; and where that is.</summary>
+        string Hint { get; }
+        Vector3 HintAt { get; }
+        /// <summary>Real seconds one hour takes at this hour.</summary>
+        float Pace(float hour);
+        /// <summary>The bed: the night is over.</summary>
+        void Slept();
+        /// <summary>Before the world is saved: put what it knows into <see cref="WorldData.Blocks"/>.</summary>
+        void Keep();
+        void End();
+    }
+
+    public sealed partial class StudioScreen
+    {
+        private string ownPath;
+
+        public IAdventure Adventure { get; private set; }
+        public Camera View3 => view;
+        public DayClock Clock => clock;
+        public WildlifeView Creatures => creatures;
+
+        /// <summary>Leave the player's own world (it is saved) and set out in this one, kept in this file.</summary>
+        public void BeginAdventure(WorldData world, string path, IAdventure adventure)
+        {
+            if (Adventure != null) EndAdventure();
+            if (!Visiting) PageHidden();
+            ShutPage();
+            Visiting = false;
+            ownPath = savePath;
+            savePath = path;
+            Swap(world);
+            Adventure = adventure;
+            if (Spots.First(World, PlaceType.Start, out MapPlace start) && !World.Left.HasValue)
+                World.Left = new Departure { X = start.X, Y = World.Height(start.X, start.Z), Z = start.Z, Yaw = start.Yaw };
+            Walker = World.Left.HasValue ? new Explorer(World, World.Left.Value, life) : new Explorer(World, Vector3.zero, 0f, life);
+            Walker.Earthbound = true;
+            ring.Hide();
+            travel = -1f;
+            climbing = false;
+            Hold(true);
+            Arrived();
+            View.Finish(Walker.Position, view, true);
+            adventure.Begin(this);
+        }
+
+        /// <summary>Back to the player's own world, seen from above.</summary>
+        public void EndAdventure()
+        {
+            if (Adventure == null) return;
+            PageHidden();
+            ShutPage();
+            Adventure.End();
+            Adventure = null;
+            clock.Pace = DayClock.SecondsPerHour;
+            savePath = ownPath;
+            Swap(LoadOrNew());
+        }
+
+        /// <summary>A page of the adventure: the same key, Esc, or the page itself closes it.</summary>
+        public void Show(Func<IStudioPage> page, Key key = Key.None)
+        {
+            if (page == null || PageOpen || Moving || sleeping >= 0f) return;
+            OpenPage(page, key);
+        }
+
+        /// <summary>A line of words in the middle, for so long.</summary>
+        public void Tell(string words, float seconds = 2.5f) => Say(words, seconds);
+        public bool Asleep => sleeping >= 0f;
+        /// <summary>Save soon.</summary>
+        public void KeepSoon() => Edited();
+
+        private void AdventureTick(Keyboard keys, Mouse mouse)
+        {
+            if (Adventure == null || Walker == null || Moving) return;
+            clock.Pace = Mathf.Max(1f, Adventure.Pace(World.Hour));
+            if (!PageOpen && sleeping < 0f) Adventure.Tick(keys, mouse, Mathf.Min(Time.deltaTime, .05f));
+        }
+    }
+}

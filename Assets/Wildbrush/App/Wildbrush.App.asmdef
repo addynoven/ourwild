@@ -12,6 +12,8 @@
         "Unity.RenderPipelines.Core.Runtime",
         "Wildbrush.Wildlife",
         "Wildbrush.Explore",
+        "Wildbrush.Adventure",
+        "Wildbrush.Adventure.Play",
         "Unity.InputSystem"
     ],
     "autoReferenced": true

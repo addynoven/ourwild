@@ -152,6 +152,7 @@ namespace Wildbrush.Studio
             {
                 woken = true;
                 clock.Sleep(World);
+                Adventure?.Slept();
                 saveAt = Time.unscaledTime;
             }
             if (sleeping >= FallAsleep + Wake) sleeping = -1f;
@@ -223,6 +224,7 @@ namespace Wildbrush.Studio
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(savePath));
+                Adventure?.Keep();
                 WorldStore.Save(World, savePath);
                 WebPage.Flush();
             }
@@ -279,6 +281,7 @@ namespace Wildbrush.Studio
             else if (Walker != null) Walk(keys, mouse);
             else Paint(keys, mouse);
 
+            AdventureTick(keys, mouse);
             if (!changed.Empty && (!brush.Stroking || Time.time - lastRebuild >= RebuildEvery))
             {
                 View.Touch(changed);
@@ -601,7 +604,7 @@ namespace Wildbrush.Studio
 
         private void Walk(Keyboard keys, Mouse mouse)
         {
-            if (keys != null && keys.tabKey.wasPressedThisFrame && !Visiting)
+            if (keys != null && keys.tabKey.wasPressedThisFrame && !Visiting && Adventure == null)
             {
                 StepOut();
                 return;
@@ -632,6 +635,7 @@ namespace Wildbrush.Studio
         public void PressE()
         {
             if (Walker == null) return;
+            if (Adventure != null && Walker.Rowing == 0 && Adventure.Press()) return;
             if (Walker.Rowing > 0)
             {
                 if (!Walker.Disembark()) Say("row to the shore or the pier to get out", 2.5f);
@@ -677,9 +681,15 @@ namespace Wildbrush.Studio
                 }
             }
             bool there = spot.HasValue || abed || boat || deed != null;
+            string offered = Walker != null && !Moving && !abed && Walker.Rowing == 0 ? Adventure?.Hint : null;
+            if (offered != null)
+            {
+                hint = offered;
+                there = true;
+            }
             // Named the first times, then only dotted.
-            worded = Coach.Near(there ? Coach.Kind(hint) : null);
-            offer = there ? Walker.Offered() : (Vector3?)null;
+            worded = offered != null || Coach.Near(there ? Coach.Kind(hint) : null);
+            offer = offered != null ? Adventure.HintAt : there ? Walker.Offered() : (Vector3?)null;
             use = there && worded ? hint : null;
             hintShown = Mathf.MoveTowards(hintShown, use != null ? 1f : 0f, delta * 3f);
         }
@@ -702,6 +712,7 @@ namespace Wildbrush.Studio
             }
             DrawDot();
             DrawSky();
+            if (!Quiet && !Shutter && Walker != null) Adventure?.Draw();
             if (Touching) return;
             DrawLessons();
             float big = Mathf.Max(16, Screen.height / 40), little = Mathf.Max(11, Screen.height / 80);
@@ -720,7 +731,7 @@ namespace Wildbrush.Studio
             if (!HelpShown || Quiet) return;
             int size = Mathf.Max(11, Screen.height / 76);
             string line = Walker != null
-                ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  " + (Visiting ? VisitHelp : "Tab paints  ·  ") + "T time (hold stops)  ·  O season  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide"
+                ? (Adventure != null ? "WASD move, Shift run  ·  Space jump  ·  E uses  ·  " : "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  ") + (Adventure != null ? "" : Visiting ? VisitHelp : "Tab paints  ·  ") + "T time (hold stops)  ·  O season  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide"
                 : "drag paints  ·  [ ] size  ·  , . strength  ·  ; ' cliff height  ·  V kind  ·  right-drag turns  ·  wheel zooms  ·  Q turns a thing  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  "
                     + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  O season  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide";
             // A narrow window takes more lines: they grow away from the edge.

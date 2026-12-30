@@ -162,8 +162,8 @@ namespace Wildbrush.Studio
                 case "undo": if (!busy) Undo(); break;
                 case "explore": if (!busy && Walker == null) StepIn(); break;
                 case "paint": if (!busy && Walker != null && !Visiting) StepOut(); break;
-                case "map": if (!busy && StudioPages.Map != null) OpenPage(StudioPages.Map); break;
-                case "brushes": if (!busy && Walker == null && !Visiting && StudioPages.BrushMaker != null) OpenPage(StudioPages.BrushMaker); break;
+                case "map": if (!busy && StudioPages.Map != null) OpenPage(StudioPages.Map, Key.M); break;
+                case "brushes": if (!busy && Walker == null && !Visiting && StudioPages.BrushMaker != null) OpenPage(StudioPages.BrushMaker, Key.B); break;
                 case "close":
                     if (sky) sky = false;
                     else ShutPage();
@@ -171,7 +171,7 @@ namespace Wildbrush.Studio
                 case "sky": ToggleSky(); break;
                 case "newworld":
                     if (busy || Walker != null || Visiting || StudioPages.Map == null) break;
-                    OpenPage(StudioPages.Map);
+                    OpenPage(StudioPages.Map, Key.M);
                     (page as IWorldChooser)?.ChooseWorld();
                     break;
                 case "sound": sounds?.ToggleMute(); break;
@@ -248,7 +248,7 @@ namespace Wildbrush.Studio
                 mode = PageOpen ? "page" : Moving || sleeping >= 0f ? "wait" : sky ? "sky" : Walker != null ? "walk" : "paint",
                 use = Walker != null && use != null ? Deed() : "",
                 say = Time.unscaledTime < sayUntil ? said : "",
-                page = !PageOpen ? "" : pageFrom == StudioPages.Map ? "map" : "brush",
+                page = !PageOpen ? "" : pageKey == Key.M ? "map" : "brush",
                 field = typing?.Field ?? "",
                 value = typing?.Field != null ? typing.FieldValue : "",
                 line = typing?.Field != null ? typing.FieldLine : 0f,

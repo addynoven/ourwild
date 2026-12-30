@@ -4,6 +4,8 @@
     "references": [
         "Wildbrush.Core",
         "Wildbrush.World",
+        "Wildbrush.Adventure",
+        "Wildbrush.Adventure.Play",
         "Wildbrush.Explore",
         "Wildbrush.Wildlife",
         "Wildbrush.Sound",

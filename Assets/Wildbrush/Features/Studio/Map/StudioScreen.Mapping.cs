@@ -12,7 +12,7 @@ namespace Wildbrush.Studio
         public bool PictureMap()
         {
             ShutPage();
-            OpenPage(StudioPages.Map);
+            OpenPage(StudioPages.Map, UnityEngine.InputSystem.Key.M);
             return Map != null;
         }
 

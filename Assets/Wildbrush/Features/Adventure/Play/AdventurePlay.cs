@@ -1,0 +1,224 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Wildbrush.Explore;
+using Wildbrush.Land;
+using Wildbrush.Scenery;
+using Wildbrush.Studio;
+using Wildbrush.World;
+
+namespace Wildbrush.Adventure.Play
+{
+    /// <summary>
+    /// One adventure being played: the state, the parts, and what they share. Start one with
+    /// <see cref="New"/> or <see cref="Continue"/>.
+    /// </summary>
+    public sealed class AdventurePlay : IAdventure
+    {
+        private readonly List<Part> parts;
+        private readonly List<Happening> waiting = new List<Happening>();
+        private Offer offer;
+        private bool offered;
+
+        /// <summary>The adventure now being played, or null.</summary>
+        public static AdventurePlay Current { get; private set; }
+
+        public StudioScreen Studio { get; private set; }
+        public Kit Kit { get; }
+        public AdventureState State { get; }
+        public Player Me => State.Me;
+        public WorldData World => Studio.World;
+        public WorldView Land => Studio.View;
+        public Explorer Walker => Studio.Walker;
+        public Camera Camera => Studio.View3;
+        /// <summary>Everything made in the scene hangs under this and goes with it.</summary>
+        public Transform Root { get; private set; }
+        /// <summary>Still things drawn in one go, for all parts. A part that takes things away has an Instances of its own.</summary>
+        public Instances Props { get; } = new Instances();
+        /// <summary>For anything random that need not be the same twice.</summary>
+        public System.Random Random { get; } = new System.Random();
+        public float Hour => World.Hour;
+        public bool Night => World.Hour < 5.5f || World.Hour >= 20.5f;
+        /// <summary>This frame's keys, for a part with a key of its own. Null on a phone.</summary>
+        public Keyboard Keys { get; private set; }
+        public Mouse Mouse { get; private set; }
+
+        private AdventurePlay(Kit kit, AdventureState state)
+        {
+            Kit = kit;
+            State = state;
+            parts = Parts.Make();
+            foreach (Part part in parts) part.Play = this;
+        }
+
+        /// <summary>Set out in a made world. <paramref name="path"/>: its file, written over.</summary>
+        public static AdventurePlay New(StudioScreen studio, Kit kit, WorldData world, string code, int players, string path)
+        {
+            var state = new AdventureState { Code = code };
+            for (int i = 1; i < Mathf.Clamp(players, 1, 4); i++) state.Players.Add(new Player());
+            return Start(studio, kit, world, state, path);
+        }
+
+        /// <summary>Go on where it was left. Throws what WorldStore.Load throws for a broken file.</summary>
+        public static AdventurePlay Continue(StudioScreen studio, Kit kit, string path)
+        {
+            WorldData world = WorldStore.Load(path) ?? throw new FileNotFoundException(path);
+            AdventureState state = world.Blocks.TryGetValue(AdventureState.Block, out byte[] block) ? AdventureState.Read(block) : new AdventureState();
+            return Start(studio, kit, world, state, path);
+        }
+
+        private static AdventurePlay Start(StudioScreen studio, Kit kit, WorldData world, AdventureState state, string path)
+        {
+            var play = new AdventurePlay(kit, state);
+            studio.BeginAdventure(world, path, play);
+            return play;
+        }
+
+        /// <summary>Another part by what it can do, or null.</summary>
+        public T Get<T>() where T : class
+        {
+            foreach (Part part in parts)
+                if (!part.Off && part is T wanted)
+                    return wanted;
+            return null;
+        }
+
+        /// <summary>Tell all parts. They hear it at the end of this frame, in order.</summary>
+        public void Tell(string what, string which = "", float amount = 1f, Vector3? at = null) =>
+            waiting.Add(new Happening(what, which, amount, at ?? (Walker != null ? Walker.Position : Vector3.zero)));
+
+        /// <summary>A soft line in the middle of the screen.</summary>
+        public void Say(string words, float seconds = 2.5f) => Studio.Tell(words, seconds);
+
+        /// <summary>
+        /// Into the bag, or what does not fit into the store when at home. Says how many were taken and tells
+        /// everyone "gained".
+        /// </summary>
+        public int Gain(string item, int count = 1, Vector3? at = null)
+        {
+            int got = Me.Bag.Add(item, count);
+            if (got < count && (Get<ICabin>()?.Inside ?? false)) got += State.Store.Add(item, count - got);
+            if (got > 0)
+            {
+                State.Note(item, got);
+                Tell("gained", item, got, at);
+            }
+            if (got < count) Say("The bag is full");
+            return got;
+        }
+
+        /// <summary>
+        /// How well the walker aims at this: metres, plus more the further it is from the middle of the view.
+        /// Infinity beyond <paramref name="within"/> or behind.
+        /// </summary>
+        public float Aim(Vector3 at, float within = 2.6f)
+        {
+            Vector3 to = at - Walker.Eye;
+            float far = to.magnitude;
+            if (far > within + 1.2f || new Vector2(at.x - Walker.Position.x, at.z - Walker.Position.z).magnitude > within) return float.PositiveInfinity;
+            float off = Vector3.Angle(Camera.transform.forward, to);
+            return off > 60f && far > .9f ? float.PositiveInfinity : far + off * .05f;
+        }
+
+        /// <summary>Run this for one part; if it fails the part is left out from now on, and only that part.</summary>
+        private void Safe(Part part, Action act, string when)
+        {
+            if (part.Off) return;
+            try { act(); }
+            catch (Exception e)
+            {
+                part.Off = true;
+                Debug.LogError($"adventure part {part.Name} left out: it failed in {when}: {e}");
+            }
+        }
+
+        void IAdventure.Begin(StudioScreen studio)
+        {
+            Studio = studio;
+            Current = this;
+            Root = new GameObject("Adventure").transform;
+            foreach (Part part in parts)
+            {
+                if (World.Blocks.TryGetValue("part." + part.Name, out byte[] block))
+                    Safe(part, () => part.Read(new BinaryReader(new MemoryStream(block))), "Read");
+                Safe(part, part.Begin, "Begin");
+            }
+            Tell("began", State.Code);
+        }
+
+        void IAdventure.Tick(Keyboard keys, Mouse mouse, float step)
+        {
+            Keys = keys;
+            Mouse = mouse;
+            State.Played += step;
+            foreach (Part part in parts) Safe(part, () => part.Tick(step), "Tick");
+            Props.Draw(Camera);
+            // What happens while telling is heard in the next frame.
+            if (waiting.Count > 0)
+            {
+                Happening[] now = waiting.ToArray();
+                waiting.Clear();
+                foreach (Happening one in now)
+                    foreach (Part part in parts) Safe(part, () => part.Heard(one), "Heard");
+            }
+            offered = false;
+            offer = new Offer { Far = float.PositiveInfinity };
+            if (Get<IHands>()?.Busy ?? false) return;
+            foreach (Part part in parts)
+                Safe(part, () =>
+                {
+                    if (!part.Offers(out Offer one) || !(one.Far < offer.Far)) return;
+                    offer = one;
+                    offered = true;
+                }, "Offers");
+        }
+
+        void IAdventure.Draw()
+        {
+            foreach (Part part in parts) Safe(part, part.Draw, "Draw");
+        }
+
+        bool IAdventure.Press()
+        {
+            if (!offered || offer.Do == null) return false;
+            offered = false;
+            offer.Do();
+            return true;
+        }
+
+        string IAdventure.Hint => offered ? "E  " + offer.Words : null;
+        Vector3 IAdventure.HintAt => offer.At;
+
+        /// <summary>A day of forty minutes: 28 of light (6 to 20 o'clock), 12 of dark.</summary>
+        float IAdventure.Pace(float hour) => hour >= 6f && hour < 20f ? 120f : 72f;
+
+        void IAdventure.Slept()
+        {
+            State.Day++;
+            Tell("morning", "", State.Day);
+        }
+
+        void IAdventure.Keep()
+        {
+            World.Blocks[AdventureState.Block] = State.Write();
+            foreach (Part part in parts)
+                Safe(part, () =>
+                {
+                    var bytes = new MemoryStream();
+                    using (var to = new BinaryWriter(bytes)) part.Write(to);
+                    byte[] block = bytes.ToArray();
+                    if (block.Length > 0) World.Blocks["part." + part.Name] = block;
+                    else World.Blocks.Remove("part." + part.Name);
+                }, "Write");
+        }
+
+        void IAdventure.End()
+        {
+            foreach (Part part in parts) Safe(part, part.End, "End");
+            if (Root != null) UnityEngine.Object.Destroy(Root.gameObject);
+            Current = null;
+        }
+    }
+}

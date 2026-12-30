@@ -125,7 +125,10 @@ namespace Wildbrush.App
             {
                 studio.World.Hour = Wildbrush.World.DayClock.Wrap(at);
                 studio.World.Stopped = true;
+                AdventureStart.Hour = studio.World.Hour;
             }
+            // -adventure [seed]: straight into a new one; -players n; -without names of parts; -continue its file.
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-adventure") >= 0) { AdventureStart.Begin(studio, kit, Path.GetDirectoryName(Path.GetFullPath(save)), Argument("-adventure"), Argument("-players"), Argument("-without"), Argument("-continue")); if (scripted == null) yield break; }
             if (film != null && visit) BayFilm.Begin(studio, camera, film, Argument("-filmsize"));
             else if (film != null) Film.Begin(studio, camera, film);
             else if (tour != null) Tour.Start(studio, camera, Path.GetFullPath(tour));

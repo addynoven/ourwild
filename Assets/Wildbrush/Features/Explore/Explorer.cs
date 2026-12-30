@@ -40,6 +40,11 @@ namespace Wildbrush.Explore
         public float Stride => stride;
         public float Ducking => dip / .35f;
 
+        /// <summary>No flying and no high jump (the adventure).</summary>
+        public bool Earthbound;
+        /// <summary>Stands still, looks about (a hand is busy, a line is out).</summary>
+        public bool Rooted;
+
         public float Yaw { get; private set; }
         public float Pitch { get; private set; }
         public Vector3 Position => feet;
@@ -180,9 +185,19 @@ namespace Wildbrush.Explore
             Vector2 stick = controls.Stick;
             bool space = controls.Space, pressed = controls.SpacePressed, shift = controls.Shift, sink = controls.Sink, fly = controls.Fly;
             if (Enclosed && !pilot.Flying) pressed = fly = false;
+            if (Earthbound)
+            {
+                fly = false;
+                if (!grounded) pressed = false;
+            }
+            if (Rooted)
+            {
+                stick = Vector2.zero;
+                pressed = false;
+            }
 
             bool wasFlying = pilot.Flying;
-            Jump jump = Motion.Step(ref pilot, grounded, space, pressed, shift, fly, dt);
+            Jump jump = Motion.Step(ref pilot, grounded, space, pressed, shift && !Earthbound, fly, dt);
             Vector3 move = Quaternion.Euler(0, Yaw, 0) * new Vector3(stick.x, 0, stick.y).normalized;
             float deep = Mathf.InverseLerp(WorldData.WaterLevel, WorldData.WaterLevel - Wade, LandHeight(feet.x, feet.z));
             if (Indoors || feet.y > WorldData.WaterLevel - .02f) deep = 0f;
