@@ -203,8 +203,8 @@ def lay_moss(m, lod, faces, size, ground, seed, amount, crack):
                 + 0.35 * math.sin((p.y + p.z) * 9.5 / ns + ph[3]))
 
     def value(p, up, near):
-        hem = 0.5 * math.sin(p.x * 11.0 / ns + ph[1]) * math.sin((p.y + p.z) * 9.0 / ns + ph[2]) if lod == 0 else 0.0
-        return noise(p) * 0.7 + hem + (up - 0.80) * 2.6 + (amount - 0.56) * 1.7 + (0.7 if near else 0.0)
+        hem = 0.3 * math.sin(p.x * 11.0 / ns + ph[1]) * math.sin((p.y + p.z) * 9.0 / ns + ph[2]) if lod == 0 else 0.0
+        return noise(p) * 0.45 + hem + (up - 0.79) * 3.2 + (amount - 0.55) * 1.7 + (0.7 if near else 0.0)
 
     def near_crack(p, width=1.3):
         return crack is not None and abs(crack[0].dot(p - crack[1])) < crack[2] * width
@@ -264,6 +264,13 @@ def lay_moss(m, lod, faces, size, ground, seed, amount, crack):
         for i in range(3):
             a, b = tri[i], tri[(i + 1) % 3]
             edges.setdefault(tuple(sorted((key(a[0]), key(b[0])))), []).append((a, b, normal, (tri[0][0] + tri[1][0] + tri[2][0]) / 3))
+
+    alone = set()
+    for i, (tri, _, _) in enumerate(kept):
+        if all(len(edges[tuple(sorted((key(tri[j][0]), key(tri[(j + 1) % 3][0]))))]) == 1 for j in range(3)):
+            alone.add(i)
+    kept = [k for i, k in enumerate(kept) if i not in alone]
+    edges = {k: v for k, v in edges.items() if len(v) > 0}
 
     m.group()
     for tri, normal, value in kept:
@@ -331,7 +338,7 @@ def boulder_a(m, lod):
 def boulder_b(m, lod):
     """A tall leaning stone, cleft nearly to the foot."""
     with m.at(0, 0, 0, 0, 1.0, 0.10):
-        mass(m, lod, 223, 1.9, 1.5, 3.9, 2.1, 0.4, ((0.15, 0.35, 0.016, 0.02), (3.5, 0.85, 0.018, 0.02)), 0.5, 3.4, 7)
+        mass(m, lod, 223, 1.9, 1.5, 3.9, 2.1, 0.4, ((0.3, 0.55, 0.022, 0.03),), 0.55, 3.4, 8)
     chunk(m, lod, 231, 1.75, -0.9, 0.75, 0.65, 0.9, 0.65, -0.15, 0.55, 3.4)
     chunk(m, lod, 232, -1.55, -1.05, 0.4, 0.45, 0.35, 0.35, -0.1, 0.3, 3.4)
 
