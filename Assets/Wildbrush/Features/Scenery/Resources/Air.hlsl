@@ -68,6 +68,44 @@ float4 _LookFire;   // x = how much a fire keeps its own warm colour in the ligh
 float4 _LookWater;  // x = calmer lakes, y = more mirror, z = a dark edge under the bank
 // Windows glow warm from outside in the evening and at night; 0 while the eye is in a room (Scenery/Weather.cs).
 float _WindowWarm;
+// Rooms with a roof (Play.Lamps.Room): the daylight of their windows, and with lamps or a stove on a warm
+// fill light on everything in them. No room: the count is 0 and nothing changes.
+float4 _Rooms[4];     // xyz = the middle of the room, w = how warm its lamps make it, 0 to 1
+float4 _RoomSizes[4]; // xyz = half its width, height and depth, w = its turn in radians
+float _RoomCount;
+float4 _RoomDay;      // rgb = the light of the windows by day
+float4 _RoomWarm;     // rgb = the fill of the lamps, a = how dark the corners stay
+float _RoomGlow;      // how much a lit room's glass glows, seen from outside; 0 while the eye is in a room
+
+// x = 1 inside a room and 0 outside, soft through the wall; y = the warmth of its lamps;
+// z = 1 in the open room, less where two faces meet; w = 1 in and close round the room (its glass, its sills).
+float4 RoomAt(float3 w)
+{
+    float4 best = 0;
+    for (int r = 0; r < (int)_RoomCount; r++)
+    {
+        float3 p = w - _Rooms[r].xyz;
+        float s, c;
+        sincos(_RoomSizes[r].w, s, c);
+        p.xz = float2(p.x * c - p.z * s, p.x * s + p.z * c);
+        float3 in3 = _RoomSizes[r].xyz - abs(p);
+        float least = min(in3.x, min(in3.y, in3.z));
+        float inside = smoothstep(-.12, .06, least), about = smoothstep(-.6, -.15, least);
+        // Where two faces meet, a corner or the foot of a wall, the light is less.
+        float two = in3.x + in3.y + in3.z - max(in3.x, max(in3.y, in3.z));
+        float open = lerp(1., smoothstep(-.1, 1.1, two), _RoomWarm.a);
+        if (about > best.w) best = float4(inside, _Rooms[r].w, open, about);
+    }
+    return best;
+}
+
+// The light in a room on a face that looks along n: windows by day, lamps when they are on.
+float3 RoomLight(float4 room, float3 n)
+{
+    float3 day = _RoomDay.rgb * (1. - .85 * _Night);
+    float3 warm = _RoomWarm.rgb * (room.y * (.6 + .4 * _Night));
+    return (day * (1. - .7 * room.y) + warm) * room.z * (.88 + .12 * n.y);
+}
 
 // Integer hash: float hashes left one-pixel spikes. Same numbers as Core/Noise.cs.
 float Hash21(int2 p)
@@ -272,25 +310,44 @@ float4 HazeOver(float3 w)
     return float4(lerp(k * f, mist, thick), (1. - f) * (1. - thick));
 }
 
-float3 Fogged(float3 c, float3 w) { return Hazed(Lit(c), w); }
+// In a room the light is the room's own, not the hour's, and seen from close by no mist lies in it.
+float3 Fogged(float3 c, float3 w)
+{
+    if (_RoomCount < .5) return Hazed(Lit(c), w);
+    float room = RoomAt(w).x;
+    float3 own = lerp(Lit(c), c, room);
+    return lerp(Hazed(own, w), own, room * smoothstep(16., 9., distance(w, _WorldSpaceCameraPos)));
+}
 
 // What fires and lamps add to a thing of colour c: warm whatever the hour's own light is, so a night fire
 // is orange on the ground and the trunks, not blue.
-float3 Firelight(float3 c, float3 w)
+// n = 0 for something lit from every side.
+float3 Firelight(float3 c, float3 w, float3 n)
 {
-    float3 glow = SpotGlow(w, float3(0, 0, 0));
+    float3 glow = SpotGlow(w, n);
     float3 keep = lerp(float3(1, 1, 1), 1. / max(_LandTint.rgb, .2), saturate(_LookFire.x));
+    if (_RoomCount > .5)
+    {
+        // In a room the hour's light is not laid over it afterwards: nothing to make up for. And several
+        // lamps close together add up softly there, on top of the room's fill, so that no wall burns out.
+        float room = RoomAt(w).x;
+        keep = lerp(keep, float3(1, 1, 1), room);
+        glow = lerp(glow, glow / (1. + .5 * glow), room);
+    }
     return (c + .03 * saturate(_LookFire.x)) * glow * keep;
 }
 
 // The foreground sinks into blue shade: the darkest thing in the picture is what is nearest.
-float3 Foreground(float3 c, float3 w)
+// Only the shade of it; Foreground adds the light of fires and lamps.
+float3 Fronted(float3 c, float3 w)
 {
     float3 from = w - _WorldSpaceCameraPos;
     float far = length(from);
     // Looking down at one's own boots the whole picture is foreground: the shade lifts, so ground, boots and grass show.
     float down = 1. - _LookNear.a * smoothstep(.35, .85, -from.y / max(far, 1e-3));
     // Snow keeps its light near the eye: the dark foreground mostly lifts in winter.
+    // In a room nothing of the forest's dark front.
+    if (_RoomCount > .5) down *= 1. - RoomAt(w).x;
     float near = smoothstep(11., 3., far) * _NearShade * (1. - .65 * SeasonWeights().y) * down;
     float3 done = lerp(c, c * float3(.42, .64, .84) + float3(0., .008, .02), near);
     if (_DeepNear > 0.)
@@ -298,8 +355,10 @@ float3 Foreground(float3 c, float3 w)
         float3 deep = dot(_LookNear.rgb, float3(1, 1, 1)) > 0. ? _LookNear.rgb : float3(.36, .50, .78);
         done = lerp(done, done * deep + float3(0., .004, .016), smoothstep(24., 3., far) * _DeepNear * down);
     }
-    return done + Firelight(c, w);
+    return done;
 }
+
+float3 Foreground(float3 c, float3 w) { return Fronted(c, w) + Firelight(c, w, float3(0, 0, 0)); }
 
 // r = shade under trees, g = golden meadow, b = bare or stony ground.
 float3 ShadeAt(float2 world)

@@ -368,16 +368,52 @@ namespace Wildbrush.App
             var warm = new Color(1f, .52f, .2f);
             Lamp(Ground(SpotPlan.Fire) + Vector3.up * .7f, Mathf.Max(9f, Atmosphere.Look.Get("fire.reach")), warm, Atmosphere.Look.Get("lamps.fire") * dark * flicker, 1f);
             // Six of the cabin's lamps; the last place is the lantern's.
-            float lampLight = Atmosphere.Look.Get("lamps.lamp") * dark;
+            float lampLight = Mathf.Lerp(Atmosphere.Look.Get("lamps.day"), Atmosphere.Look.Get("lamps.lamp"), Atmosphere.Dusk);
+            float lampReach = Atmosphere.Look.Get("lamps.reach");
+            StageRoom();
             if (stageLamps != null)
-                foreach (Vector3 lamp in stageLamps) Lamp(lamp, 4.5f, warm, lampLight);
+                foreach (Vector3 lamp in stageLamps) Lamp(lamp, lampReach, warm, lampLight);
             else for (int i = 0; i < shape.lamps.Length && i < 6; i++)
-                Lamp(OfCabin(shape.lamps[i].x, shape.lamps[i].y, shape.lamps[i].z), 4.5f, warm, lampLight);
+                Lamp(OfCabin(shape.lamps[i].x, shape.lamps[i].y, shape.lamps[i].z), lampReach, warm, lampLight);
             if (body != null && body.Held == 2 && walker != null)
                 Lamp(walker.Eye + Quaternion.Euler(0, walker.Yaw, 0) * new Vector3(.25f, -.35f, .55f), 7f, warm, 1.3f * dark, .4f);
             Shader.SetGlobalVectorArray("_SpotLights", spots);
             Shader.SetGlobalVectorArray("_SpotColours", colours);
             Shader.SetGlobalFloat("_SpotCount", n);
+        }
+
+        private readonly Vector4[] roomAt = new Vector4[4], roomSize = new Vector4[4];
+        private Wildbrush.Adventure.Play.Plan[] stagePlans;
+
+        /// <summary>
+        /// The room on the stage with its lamps on, for the shaders, as Play.Lamps.Room gives it in the game:
+        /// the box over the roofed floors of the plan whose lamps these are.
+        /// </summary>
+        private void StageRoom()
+        {
+            int n = 0;
+            if (stageLamps != null && stageLamps.Length > 0)
+            {
+                if (stagePlans == null)
+                {
+                    stagePlans = new Wildbrush.Adventure.Play.Plan[Rooms.Length];
+                    for (int i = 0; i < Rooms.Length; i++) stagePlans[i] = Wildbrush.Adventure.Play.Plan.Load("Plan" + Rooms[i]);
+                }
+                foreach (Wildbrush.Adventure.Play.Plan one in stagePlans)
+                {
+                    if (one == null || n > 0) continue;
+                    bool mine = false;
+                    foreach (Wildbrush.Adventure.Play.PlanPlace lamp in one.Lamps)
+                        if ((OfCabin(lamp.At.x, lamp.At.y, lamp.At.z) - stageLamps[0]).sqrMagnitude < .01f) mine = true;
+                    if (!mine || !Wildbrush.Adventure.Play.Lamps.Box(one, out Vector3 centre, out Vector3 size)) continue;
+                    Vector3 at = OfCabin(centre.x, centre.y, centre.z);
+                    roomAt[n] = new Vector4(at.x, at.y, at.z, 1f);
+                    roomSize[n++] = new Vector4(size.x * .5f, size.y * .5f, size.z * .5f, Mathf.PI);
+                }
+            }
+            Shader.SetGlobalVectorArray("_Rooms", roomAt);
+            Shader.SetGlobalVectorArray("_RoomSizes", roomSize);
+            Shader.SetGlobalFloat("_RoomCount", n);
         }
 
         private bool scripted;
@@ -409,7 +445,8 @@ namespace Wildbrush.App
 
         private void LateUpdate()
         {
-            float flicker = 1f + Mathf.Sin(Time.time * 11f) * .08f + Mathf.Sin(Time.time * 23f) * .05f;
+            // A fire flickers softly: slow, and never by much.
+            float flicker = 1f + Mathf.Sin(Time.time * 6.1f) * .045f + Mathf.Sin(Time.time * 13.7f) * .025f;
             Light(hour, flicker);
             view.transform.SetPositionAndRotation(eyeAt ?? walker.Eye, lookAt ?? Quaternion.Euler(walker.Pitch, walker.Yaw, 0));
             if (stage == null) body.Follow(walker, view.transform, Time.deltaTime);
