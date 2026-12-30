@@ -19,6 +19,8 @@ namespace Wildbrush.Adventure.Play
         Vector3 Towards { get; }
         /// <summary>The reel is being turned.</summary>
         bool Reeling { get; }
+        /// <summary>A fish hangs at the rod: F lets it go and is not the lantern's key.</summary>
+        bool Holds { get; }
     }
 
     /// <summary>
@@ -69,6 +71,7 @@ namespace Wildbrush.Adventure.Play
         public float Bend => bend;
         public Vector3 Towards => floatAt;
         public bool Reeling => reeling || now == Now.Returning;
+        public bool Holds => now == Now.Landing || now == Now.Caught;
 
         private Explorer Walker => Play.Walker;
         private static Vector3 Flat(float yaw) => new Vector3(Mathf.Sin(yaw * Mathf.Deg2Rad), 0f, Mathf.Cos(yaw * Mathf.Deg2Rad));
