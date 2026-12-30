@@ -18,6 +18,7 @@ namespace Wildbrush.World
             if (!into.Big) throw new ArgumentException("an adventure needs a big world", nameof(into));
             into.Seed = seed;
             var plan = new Plan(seed);
+            yield return 0f;
             var pieces = new (IEnumerable<int> work, float until)[]
             {
                 (plan.Lakes(), .06f), (plan.Heights(), .22f), (plan.Gorge(), .25f), (plan.Walks(), .32f),
@@ -121,18 +122,6 @@ namespace Wildbrush.World
                 wx = wx * 1024 / length;
                 wz = wz * 1024 / length;
                 return true;
-            }
-
-            private bool Place(PlaceType type, out MapPlace place)
-            {
-                foreach (MapPlace p in spots)
-                    if (p.Type == type)
-                    {
-                        place = p;
-                        return true;
-                    }
-                place = default;
-                return false;
             }
         }
     }

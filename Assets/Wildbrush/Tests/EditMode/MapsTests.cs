@@ -82,6 +82,7 @@ namespace Wildbrush.Tests
         {
             var world = new WorldData(5, WorldData.BigSize);
             var watch = Stopwatch.StartNew();
+            TimeSpan began = Process.GetCurrentProcess().TotalProcessorTime;
             var steps = new List<double>();
             double last = 0;
             float before = 0f;
@@ -98,7 +99,8 @@ namespace Wildbrush.Tests
             steps.Sort();
             // This PC does other work too: nearly all of them, not the very longest.
             Assert.Less(steps[steps.Count * 98 / 100], 12.0);
-            Assert.Less(watch.Elapsed.TotalSeconds, 8.0);
+            // Work done, not time gone by: the machine may stop a test for a while.
+            Assert.Less((Process.GetCurrentProcess().TotalProcessorTime - began).TotalSeconds, 8.0);
         }
 
         private static List<string> Faults(WorldData world)
@@ -251,8 +253,14 @@ namespace Wildbrush.Tests
             foreach (int seed in new[] { 1, 2, 3, 77, 4821, 99 })
             {
                 var watch = Stopwatch.StartNew();
-                WorldData world = AdventureMaker.Whole(seed);
-                words.AppendLine($"{seed} {AdventureMaker.Code(seed)}: {watch.ElapsedMilliseconds} ms, {world.Spots.Count} places");
+                var world = new WorldData(seed, WorldData.BigSize);
+                double last = 0, longest = 0;
+                foreach (float _ in AdventureMaker.Make(seed, 1, world))
+                {
+                    longest = Math.Max(longest, watch.Elapsed.TotalMilliseconds - last);
+                    last = watch.Elapsed.TotalMilliseconds;
+                }
+                words.AppendLine($"{seed} {AdventureMaker.Code(seed)}: {last:F0} ms, longest step {longest:F1} ms, {world.Spots.Count} places");
                 foreach (MapPlace p in world.Spots) words.AppendLine($"  {p.Type} {p.X:F0} {p.Z:F0} yaw {p.Yaw:F0} r {p.Radius:F0} look {p.Look} height {world.Height(p.X, p.Z):F1}");
                 foreach (string fault in Faults(world)) words.AppendLine("  FAULT " + fault);
                 Picture(world, $"{folder}/{seed}.ppm", 0f, 0f, WorldData.BigSize);
