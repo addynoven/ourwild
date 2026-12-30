@@ -132,6 +132,8 @@ namespace Wildbrush.Studio
             Vector2 last = Toolbar.Centre(Tool.Erase);
             float icon = Mathf.Max(30f, Screen.height / 24f);
             float bottom = last.x + icon > left ? Screen.height - icon * 3.8f : Screen.height - pad;
+            // In the browser the page's Share and Full screen buttons lie over the bottom right corner.
+            if (Application.platform == RuntimePlatform.WebGLPlayer) bottom = Mathf.Min(bottom, Screen.height - 64f);
             return new Rect(left, bottom - tall, wide, tall);
         }
 

@@ -1,5 +1,6 @@
 // The browser checks of a Web build, in a private, muted Chrome, against a sharing server on this computer.
-//   node tools/browser/check.mjs Builds/web-next Shots/web
+//   node tools/browser/check.mjs Builds/web-next Shots/web [sea]
+// With "sea": only the sea brush, what stands in or beside the sea, and the sliders panel.
 // Every brush and thing is checked by saving the world as a file and comparing it with the one before.
 // Not checked here: climbing the lighthouse (the page cannot say where the walker is), sound, a real mouse.
 import { spawn, execFileSync } from 'node:child_process';
@@ -12,12 +13,12 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../.
 const globals = execFileSync('npm', ['root', '-g'], { encoding: 'utf8' }).trim();
 const { chromium } = createRequire(path.join(globals, 'x.js'))('playwright');
 
-const [build, out] = process.argv.slice(2);
+const [build, out, part] = process.argv.slice(2);
 if (!build || !out) { console.error('usage: check.mjs <web build> <picture folder>'); process.exit(2); }
 mkdirSync(out, { recursive: true });
 mkdirSync('/storage/tmp-wildbrush', { recursive: true });
 const work = mkdtempSync('/storage/tmp-wildbrush/web-'); // not /tmp: that is memory on this PC
-const GAME = 'http://127.0.0.1:8080/', SERVER = 'http://127.0.0.1:8787';
+const GAME = 'http://127.0.0.1:8791/', SERVER = 'http://127.0.0.1:8787';
 const W = 1600, H = 900;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -133,10 +134,53 @@ const land = [[[520, 420], [640, 450]], [[640, 560], [760, 580]], [[500, 640], [
 const water = [[1150, 420], [1250, 520], [1100, 300], [1350, 650], [1050, 600], [1000, 450]].map((p) => [p]);
 // Along the shore, for what needs both land and sea.
 const shore = [];
-for (let x = 850; x <= 1150; x += 50) for (const y of [450, 550, 350]) shore.push([[x, y]]);
+for (let x = 700; x <= 1200; x += 50) for (const y of [450, 550, 350]) shore.push([[x, y]]);
+
+/** The sliders panel, as StudioScreen.Shaping.cs places it: its bottom slider takes clicks, clear of the page's buttons. */
+async function sliders(page, w, h) {
+  await page.setViewportSize({ width: w, height: h });
+  await sleep(3000);
+  await page.locator('#game').focus();
+  await key(page, '1');
+  const small = Math.max(11, Math.floor(h / 80)), pad = small * .6, left = w - small * 19 - pad;
+  const icon = Math.max(30, h / 24), last = (w - (10 * icon + 9 * icon * .25)) / 2 + 9 * icon * 1.25 + icon / 2;
+  const bottom = Math.min(last + icon > left ? h - icon * 3.8 : h - pad, h - 64);
+  const y = bottom - pad - small, ends = [left + small * 5.2 + 2, left + small * 13.2 - 2];
+  const clip = { x: left, y: bottom - pad - small * 2, width: small * 19, height: small * 2 };
+  let free = true;
+  for (const x of ends) free &&= await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id === 'game', [x, y]);
+  const seen = [];
+  for (const x of ends) {
+    await page.mouse.click(x, y, { delay: 120 });
+    await sleep(1000);
+    seen.push(await page.screenshot({ clip }));
+  }
+  result(free && !seen[0].equals(seen[1]), 'sliders take the mouse in a ' + w + ' x ' + h + ' window');
+  await picture(page, 'sliders-' + w);
+}
+
+async function seaOnly(page) {
+  await picture(page, 's1-sea');
+  for (const [i, name, places] of [[0, 'pier', shore], [1, 'boat', water]]) {
+    await key(page, '9');
+    await press(page, choice(i));
+    await sleep(500);
+    await tried(page, name, places);
+  }
+  for (const [i, name] of [[6, 'shell'], [7, 'driftwood']]) {
+    await press(page, group(2));
+    await sleep(500);
+    await press(page, member(2, i, 8));
+    await sleep(500);
+    await tried(page, name, shore);
+  }
+  await picture(page, 's2-things');
+  await sliders(page, W, H);
+  await sliders(page, 1000, 600);
+}
 
 async function main() {
-  start('python3', ['-I', '-m', 'http.server', '8080', '--bind', '127.0.0.1', '--directory', path.resolve(build)], work);
+  start('python3', ['-I', '-m', 'http.server', '8791', '--bind', '127.0.0.1', '--directory', path.resolve(build)], work);
   const server = path.join(root, 'server'), state = path.join(work, 'server');
   execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', state, '--file', 'schema.sql'],
     { cwd: server, stdio: 'ignore' });
@@ -171,10 +215,13 @@ async function main() {
 
     await key(page, '7'); // sea, down the right side
     for (let i = 0; i < 6; i++) await key(page, ']');
-    await drag(page, [1300, 150], [1300, 750]);
-    await drag(page, [1500, 150], [1500, 750]);
+    // Drags must start on the land: the top of the picture is sky.
+    await drag(page, [1250, 720], [1250, 420]);
+    await drag(page, [1450, 720], [1450, 420]);
     result(!(await save(page)).equals(still), 'sea paints');
     for (let i = 0; i < 4; i++) await key(page, '[');
+
+    if (part === 'sea') { await seaOnly(page); return; }
 
     const names = ['hills', 'water', 'forest', 'meadow', 'rocks', 'cabin'];
     for (let i = 0; i < names.length; i++) {
