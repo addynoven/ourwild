@@ -36,10 +36,10 @@ Shader "Wildbrush/Plant"
                     // Grass (Land/ForestCards): the trees' own slow gust, a lean away from the walker's feet, and
                     // on foot the carpet thins out card by card into the painted ground, so that it has no edge.
                     float2 away = o.foot.xz - _Walker.xz;
-                    float off = distance(o.foot.xz, _WorldSpaceCameraPos.xz) + frac(abs(v.data.y) * 7.13) * _GrassEdge.z;
+                    float apart = distance(o.foot.xz, _WorldSpaceCameraPos.xz) + frac(abs(v.data.y) * 7.13) * _GrassEdge.z;
                     o.w.xz += (float2(.8, .6) * (sin(_Now * .9 + o.foot.x * .21 + o.foot.z * .17) * .07)
                                + normalize(away + 1e-4) * (smoothstep(1.1, .25, length(away)) * .2 * _Walker.w)) * (v.uv.y * v.uv.y);
-                    o.w = lerp(o.foot, o.w, _GrassEdge.y > 0. ? smoothstep(_GrassEdge.y, _GrassEdge.x, off) : 1.);
+                    o.w = lerp(o.foot, o.w, _GrassEdge.y > 0. ? smoothstep(_GrassEdge.y, _GrassEdge.x, apart) : 1.);
                     o.cs = TransformWorldToHClip(o.w);
                 }
 #ifdef WILDBRUSH_PHONE

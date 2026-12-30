@@ -54,7 +54,7 @@ namespace Wildbrush.Land
 
         private readonly Ring trees = new Ring(32f, ForestRules.TreeFar, ForestRules.TreeFade, 1.4f);
         private readonly Ring mid = new Ring(32f, ForestRules.MidFar, ForestRules.MidFade);
-        private readonly Ring floor = new Ring(16f, ForestRules.FloorFar, ForestRules.FloorFade);
+        private readonly Ring floor = new Ring(16f, ForestRules.FloorFar, ForestRules.FloorFade, .8f);
         private readonly List<Plant> plants = new List<Plant>(1024);
         private readonly List<Rock> rocks = new List<Rock>(128);
         private readonly List<Vector2Int> gone = new List<Vector2Int>();
@@ -75,7 +75,8 @@ namespace Wildbrush.Land
         public int Drawn => trees.Shown.Drawn + mid.Shown.Drawn + floor.Shown.Drawn + floor.Grass.Drawn;
         public int Calls => trees.Shown.Calls + mid.Shown.Calls + floor.Shown.Calls + floor.Grass.Calls;
 
-        public ForestView() => floor.Grass = new Instances(floor.Cell) { Fade = ForestRules.FloorFade, Detail = 1.3f };
+        // Its finer level reaches to 15 m: where it gives way to the coarser one a tuft is too small to be seen changing.
+        public ForestView() => floor.Grass = new Instances(floor.Cell) { Fade = ForestRules.FloorFade, Detail = .65f };
 
         /// <summary>
         /// The grass cards of one lawn as they stand on foot: none in the trodden middle of the way or under
