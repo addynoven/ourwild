@@ -150,6 +150,7 @@ namespace Wildbrush.Adventure.Play
         private IEnumerator Calm()
         {
             searching = false;
+            studio.Quiet = false;
             studio.Drive = default(Controls);
             InputSystem.QueueStateEvent(keys, new KeyboardState());
             yield return null;
@@ -248,7 +249,8 @@ namespace Wildbrush.Adventure.Play
                 if (gone >= length - .08f)
                 {
                     landed = p;
-                    return aside < .17f && p.y > Water - .9f && walker.Grounded;
+                    bool drowned = p.y < Water - .9f && World.Height(p.x, p.z) <= p.y + .2f;
+                    return aside < .17f && !drowned && walker.Grounded;
                 }
                 if (i > 2 && gone < last + .004f) break;
                 last = gone;
@@ -310,6 +312,8 @@ namespace Wildbrush.Adventure.Play
         private static bool There(Vector3 goal, float near) =>
             Pathfinder.Flat(Walker.Position, goal) <= near && Mathf.Abs(Walker.Position.y - goal.y) < 1.6f;
 
+        private static bool Under(Vector3 at) => at.y < World.Height(at.x, at.z) - .8f;
+
         /// <summary>On foot to the goal, round what is in the way. Fails when no nearer can be got.</summary>
         private IEnumerator WalkTo(Vector3 goal, float near)
         {
@@ -325,7 +329,9 @@ namespace Wildbrush.Adventure.Play
                 }
                 Vector3 here = Walker.Position, aim = goal;
                 float far = Pathfinder.Flat(here, goal), reach = near;
-                bool distant = far > 12f;
+                // Under the ground (a cave) the way is searched whole: points on the surface would mislead.
+                bool under = Under(here) || Under(goal);
+                bool distant = far > 12f && !under;
                 if (distant || stale > 0)
                 {
                     AutoRules.LookAt(here, goal, out float yaw, out _);
@@ -333,6 +339,7 @@ namespace Wildbrush.Adventure.Play
                     if (stale > 0) yaw += turns[(stale - 1) % turns.Length];
                     float a = yaw * Mathf.Deg2Rad, step = Mathf.Min(10f, Mathf.Max(4f, far));
                     aim = Ground(here.x + Mathf.Sin(a) * step, here.z + Mathf.Cos(a) * step);
+                    if (under) aim.y = here.y;
                     reach = 1.5f;
                 }
                 var path = new Pathfinder(here, aim, reach, Probe, distant ? 2500 : 6000);
@@ -378,6 +385,8 @@ namespace Wildbrush.Adventure.Play
         }
 
         private bool used;
+        /// <summary>What was offered when E was last pressed by <see cref="Use"/>.</summary>
+        private string pressed;
 
         /// <summary>Look about the thing until E offers one of these deeds, then press it.</summary>
         private IEnumerator Use(Vector3 at, params string[] words)
@@ -389,6 +398,7 @@ namespace Wildbrush.Adventure.Play
                     yield return FaceAt(at, off, up);
                     yield return Wait(.25f);
                     if (!Says(words)) continue;
+                    pressed = Hint;
                     yield return Tap(Key.E);
                     used = true;
                     yield return Wait(.3f);

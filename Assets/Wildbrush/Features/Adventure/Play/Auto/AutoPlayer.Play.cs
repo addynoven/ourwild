@@ -38,7 +38,8 @@ namespace Wildbrush.Adventure.Play
         private static List<Vector3> FireSpots()
         {
             var spots = new List<Vector3>();
-            foreach (float turn in new[] { 65f, -65f, 75f, -75f, 55f, -55f, 85f, -85f })
+            // Two spots a side cover the arc a fire could be on.
+            foreach (float turn in new[] { 62f, 80f, -62f, -80f })
             {
                 Vector3 at = Home(Mathf.Sin(turn * Mathf.Deg2Rad) * 7.8f, 0f, 3f + Mathf.Cos(turn * Mathf.Deg2Rad) * 7.8f);
                 spots.Add(Ground(at.x, at.z));
@@ -53,9 +54,9 @@ namespace Wildbrush.Adventure.Play
             yield return Step("cabin", 60f, EnterCabin());
             yield return Step("tools and pages", 30f, ToolsAndPages());
             yield return Step("sticks and berries", 70f, Gather());
-            yield return Step("light the fire", 45f, Light());
+            yield return Step("light the fire", 60f, Light());
             yield return Step("fish", 70f, Fish());
-            yield return Step("cook", 80f, Cook());
+            yield return Step("cook", 90f, Cook());
             yield return Step("build kitchen", 25f, BuildKitchen());
             yield return Step("rooms", 45f, Rooms());
             yield return Step("sleep", 40f, SleepOneNight());
@@ -86,9 +87,13 @@ namespace Wildbrush.Adventure.Play
             yield return GoTo(door, .5f, 35f, "the cabin door");
             yield return Use(Home(3.9f, 1.6f, 1.97f), "open the door", "close the door");
             bool offered = used;
-            // Open already: E has shut it, so once more.
-            if (used && Says(new[] { "open the door" })) yield return Tap(Key.E);
             yield return Wait(1.2f);
+            // It was open already: E has shut it, so once more.
+            if (used && pressed.Contains("close"))
+            {
+                yield return Tap(Key.E);
+                yield return Wait(1.2f);
+            }
             yield return GoTo(Home(2.6f, .6f, 1.97f), .5f, 12f, "the hall inside the door");
             yield return GoTo(Home(.2f, .6f, 1.2f), .8f, 10f, "the middle of the room");
             yield return Wait(.5f);
@@ -161,10 +166,14 @@ namespace Wildbrush.Adventure.Play
             Supply("the fire", false, new Need("wood", 3), new Need("stick", 3));
             int before = Heard("lit");
             yield return Seek(FireSpots(), "light");
+            if (used) fire = Walker.Position;
             if (!used) yield return new Trial.Failed("no fire to light was offered round the cabin or at the stove");
             for (float until = Now + 6f; Now < until && Heard("lit") == before;) yield return null;
             if (Heard("lit") == before) yield return new Trial.Failed("pressed, but 'lit' was not told");
         }
+
+        /// <summary>Where the fire was offered.</summary>
+        private Vector3? fire;
 
         private void Supply(string what, bool shared, params Need[] needs)
         {
@@ -209,7 +218,7 @@ namespace Wildbrush.Adventure.Play
                 {
                     yield return FaceAt(water);
                     yield return Tap(Key.E, .9f);
-                    yield return Wait(1f);
+                    yield return Wait(2.5f);
                 }
                 else yield return Wait(.15f);
             }
@@ -224,7 +233,9 @@ namespace Wildbrush.Adventure.Play
             Play.Get<IHands>()?.Hold(null);
             if (Play.State.Have(Play.Me, "fish_perch") + Play.State.Have(Play.Me, "fish_minnow") + Play.State.Have(Play.Me, "fish_trout") == 0)
                 Supply("cooking", false, new Need("fish_perch", 1));
-            yield return Seek(FireSpots(), "cook");
+            List<Vector3> spots = FireSpots();
+            if (fire.HasValue) spots.Insert(0, fire.Value);
+            yield return Seek(spots, "cook");
             bool offered = used;
             yield return Wait(.5f);
             if (studio.PageOpen)

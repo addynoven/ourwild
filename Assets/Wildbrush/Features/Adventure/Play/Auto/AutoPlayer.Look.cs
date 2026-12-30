@@ -20,7 +20,11 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Stand here, wait for the land, note the frames, take the picture.</summary>
         private IEnumerator Shot(string name, Vector3 feet, float yaw, float pitch, float settle = .8f)
         {
-            if (Now > end - 5f) yield break;
+            if (Now > end - 5f)
+            {
+                Report.Note("no time left for the picture " + name);
+                yield break;
+            }
             Walker.Put(feet, yaw, pitch, false);
             yield return Wait(settle);
             for (float until = Now + 8f; studio.View.Waiting > 0 && Now < until;) yield return null;
