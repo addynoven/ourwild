@@ -16,6 +16,63 @@ namespace Wildbrush.Studio
 
         private WorldData visit;
 
+        /// <summary>The app: walk in someone else's world without restarting. Theirs is never saved.</summary>
+        public void BeginVisit(WorldData theirs)
+        {
+            if (!Visiting) PageHidden(); // the player's own is kept first
+            ShutPage();
+            Visiting = false;
+            Swap(theirs);
+            Visiting = true;
+            StepIn();
+        }
+
+        /// <summary>Back to the player's own world, as it was saved.</summary>
+        public void EndVisit()
+        {
+            Visiting = false;
+            Frozen = false;
+            ShutPage();
+            Swap(LoadOrNew());
+        }
+
+        private void Swap(WorldData next)
+        {
+            Replace(next);
+            brush = new Painting(World); // one does not undo into another world
+            saveAt = -1f;
+            ShowSeason();
+        }
+
+        /// <summary>The visited world is now the player's own.</summary>
+        public void KeepVisit()
+        {
+            if (!Visiting) return;
+            Keeping.Adopt(Seen(), savePath);
+            Visiting = false;
+        }
+
+        /// <summary>The world kept aside and the present one change places.</summary>
+        public void BringOldBack()
+        {
+            if (Visiting) return;
+            PageHidden();
+            if (Keeping.BringBack(savePath)) Swap(LoadOrNew());
+        }
+
+        public bool HasOldWorld => System.IO.File.Exists(Keeping.Aside(savePath));
+        public bool HasOwnWorld => Keeping.HasOwn(savePath);
+
+        /// <summary>A world file the player chose takes the own one's place; that one is kept aside.</summary>
+        public bool OpenFile(string path)
+        {
+            if (Visiting || WorldFile.Check(path) != WorldFile.Verdict.Ok) return false;
+            PageHidden();
+            Keeping.Adopt(WorldStore.Load(path), savePath);
+            Swap(LoadOrNew());
+            return true;
+        }
+
         /// <summary>A copy of the world that opens where the player is now, looking the same way.</summary>
         public WorldData Seen()
         {

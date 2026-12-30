@@ -36,14 +36,14 @@ namespace Wildbrush.Studio
         private string use, told;
 
         [Serializable]
-        private sealed class TouchTool
+        internal sealed class TouchTool
         {
             public string name, icon;
             public bool main;
         }
 
         [Serializable]
-        private sealed class TouchState
+        internal sealed class TouchState
         {
             public string mode, use, say, page, field, value, season;
             public bool fly, visiting, muted, stopped;
@@ -211,9 +211,18 @@ namespace Wildbrush.Studio
         private void TellPage()
         {
             if (!Touching || Time.frameCount % 4 != 0) return;
+            string json = JsonUtility.ToJson(Shown());
+            if (json == told) return;
+            told = json;
+            WebPage.Touch(json);
+        }
+
+        /// <summary>What the buttons should show now: for the page, or for the app's own overlay.</summary>
+        internal TouchState Shown()
+        {
             Settle();
             var typing = page as ITouchTyping;
-            var state = new TouchState
+            return new TouchState
             {
                 mode = PageOpen ? "page" : Moving || sleeping >= 0f ? "wait" : Walker != null ? "walk" : "paint",
                 use = Walker != null && use != null ? Deed() : "",
@@ -230,10 +239,6 @@ namespace Wildbrush.Studio
                 size = Mathf.Log(Radius / Painting.MinRadius) / Mathf.Log(Painting.MaxRadius / Painting.MinRadius),
                 tools = Shelf().ConvertAll(s => s.told).ToArray()
             };
-            string json = JsonUtility.ToJson(state);
-            if (json == told) return;
-            told = json;
-            WebPage.Touch(json);
         }
 
         /// <summary>The hint's words without its key: what the use button says.</summary>

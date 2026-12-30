@@ -3,8 +3,6 @@ using System.Collections;
 using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
 using Wildbrush.Scenery;
 using Wildbrush.World;
 
@@ -17,8 +15,6 @@ namespace Wildbrush.Studio
     /// </summary>
     public sealed class ShareBridge : MonoBehaviour
     {
-        private const int PhotoWidth = 1920, WidestPhoto = 4096;
-
         private Kit kit;
         private Camera view;
         private string own;
@@ -158,35 +154,10 @@ namespace Wildbrush.Studio
                 StartCoroutine(Photo());
         }
 
-        /// <summary>The camera's view alone, without words or buttons, at least 1920 wide.</summary>
         private IEnumerator Photo()
         {
             taking = true;
-            studio.Shutter = true;
-            int most = Mathf.Min(WidestPhoto, SystemInfo.maxTextureSize);
-            float width = Mathf.Max(PhotoWidth, Screen.width), height = width * Screen.height / Screen.width;
-            float fit = Mathf.Min(1f, most / Mathf.Max(width, height));
-            int w = Mathf.RoundToInt(width * fit), h = Mathf.RoundToInt(height * fit);
-            var target = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
-            // A slow machine draws coarser while playing; a photo is taken at full sharpness.
-            var pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
-            float scale = pipeline != null ? pipeline.renderScale : 1f;
-            if (pipeline != null) pipeline.renderScale = 1f;
-            view.targetTexture = target;
-            yield return null;
-            yield return new WaitForEndOfFrame();
-            RenderTexture.active = target;
-            var picture = new Texture2D(w, h, TextureFormat.RGB24, false);
-            picture.ReadPixels(new Rect(0, 0, w, h), 0, 0);
-            picture.Apply();
-            RenderTexture.active = null;
-            view.targetTexture = null;
-            if (pipeline != null) pipeline.renderScale = scale;
-            studio.Shutter = false;
-            WebPage.Photo(picture.EncodeToPNG());
-            Destroy(picture);
-            target.Release();
-            Destroy(target);
+            yield return PhotoTaker.Take(view, studio, WebPage.Photo);
             taking = false;
         }
     }

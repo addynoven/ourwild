@@ -47,7 +47,22 @@ namespace Wildbrush.Studio
         /// <summary>To the clipboard; in the browser Unity's own does not reach it.</summary>
         public static void Copy(string text) => WildBrushCopy(text);
 #else
-        public static void Share(BrushRecipe recipe) { }
+        /// <summary>The app's sharing, where there is no page.</summary>
+        internal static AppSharing InApp;
+
+        public static void Share(BrushRecipe recipe)
+        {
+            if (InApp != null) InApp.ShareBrush(recipe);
+        }
+
+        /// <summary>A brush that came by a link into the app: checked as any is, then shown.</summary>
+        internal static void Arrive(string recipe)
+        {
+            var carrier = new GameObject(Name, typeof(BrushShare));
+            DontDestroyOnLoad(carrier);
+            carrier.GetComponent<BrushShare>().Visit(recipe);
+        }
+
         public static void Report() { }
         public static void Copy(string text) => GUIUtility.systemCopyBuffer = text;
 #endif

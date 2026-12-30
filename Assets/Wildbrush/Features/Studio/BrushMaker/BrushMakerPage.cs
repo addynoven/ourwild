@@ -420,7 +420,7 @@ namespace Wildbrush.Studio
             {
                 if (Keep() != null) Say("Kept in your brushes.");
             }) + 34;
-            if (WebPage.InBrowser)
+            if (WebPage.InBrowser || Application.isMobilePlatform)
                 Word(after, 800, "Share", 28, true, false, () =>
                 {
                     BrushRecipe kept = Keep();
@@ -580,7 +580,7 @@ namespace Wildbrush.Studio
             if (yours) Word(1290, 280, "Edit", 26, true, false, () => Edit(recipe, false));
             else Word(1290, 280, "Remix", 26, true, false, () => Edit(recipe, true));
             Word(1290, 336, "Copy", 26, true, false, () => Copy(recipe));
-            if (WebPage.InBrowser) Word(1290, 392, "Share", 26, true, false, () => BrushShare.Share(recipe));
+            if (WebPage.InBrowser || Application.isMobilePlatform) Word(1290, 392, "Share", 26, true, false, () => BrushShare.Share(recipe));
             if (!yours) return;
             if (!asking)
             {

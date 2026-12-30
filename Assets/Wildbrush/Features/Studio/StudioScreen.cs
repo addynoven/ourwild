@@ -105,7 +105,7 @@ namespace Wildbrush.Studio
             WebPage.TouchReady(gameObject.name);
         }
 
-        private void Say(string words, float seconds)
+        internal void Say(string words, float seconds)
         {
             said = words;
             sayUntil = Time.unscaledTime + seconds;

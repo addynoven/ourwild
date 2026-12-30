@@ -30,6 +30,12 @@ namespace Wildbrush.App
             // A calm game has no use for more, and a laptop stays cooler. Scripted runs lift it again.
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = 60;
+            bool phone = Application.platform == RuntimePlatform.Android;
+            if (phone)
+            {
+                Screen.sleepTimeout = SleepTimeout.SystemSetting;
+                gameObject.AddComponent<PhoneApp>();
+            }
             var camera = Camera.main;
             if (camera == null)
             {
@@ -37,7 +43,7 @@ namespace Wildbrush.App
                 camera.gameObject.AddComponent<AudioListener>();
             }
             Kit kit = null;
-            if (!WebPage.InBrowser) kit = Kit.Make();
+            if (!WebPage.InBrowser && !phone) kit = Kit.Make();
             else
             {
                 // No threads here: one picture per frame, while the page shows how far it is.
@@ -48,11 +54,13 @@ namespace Wildbrush.App
                 foreach (float done in Textures.PaintInTurn(t => pictures = t))
                 {
                     WebPage.Progress(done * .9f);
+                    if (phone) GetComponent<PhoneApp>().Painting(done * .9f);
                     yield return null;
                 }
                 foreach (float done in RoomPaint.PaintInTurn(t => painted = t))
                 {
                     WebPage.Progress(.9f + done * .1f);
+                    if (phone) GetComponent<PhoneApp>().Painting(.9f + done * .1f);
                     yield return null;
                 }
                 kit = Kit.Make(pictures, painted);
@@ -76,6 +84,16 @@ namespace Wildbrush.App
             // Opens the player's own world, or the one the link names, and tells the page.
             ShareBridge.Open(kit, camera, Path.Combine(Application.persistentDataPath, "world.wild"));
 #else
+            if (phone)
+            {
+                string own = Path.Combine(Application.persistentDataPath, "world.wild");
+                StudioScreen app = StudioScreen.Open(kit, camera, own);
+                AppSharing sharing = AppSharing.Make(app, camera);
+                TouchOverlay.Open(app, sharing);
+                gameObject.AddComponent<Pace>();
+                GetComponent<PhoneApp>().Ready(app);
+                yield break;
+            }
             string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film"), coast = Argument("-seastills"), shots = Argument("-shots"), pages = Argument("-pages"), worlds = Argument("-worlds"), map = Argument("-map"), seasons = Argument("-seasons");
             // A scripted run has a world file of its own, never the player's.
             string scripted = tour ?? stills ?? coast ?? shots ?? pages ?? worlds ?? map ?? seasons ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);

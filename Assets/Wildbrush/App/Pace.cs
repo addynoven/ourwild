@@ -22,6 +22,10 @@ namespace Wildbrush.App
         private float since, settle = 4f;
         private int frames, step, good;
         private bool coarse;
+        // A phone that cannot keep 60 even coarsely is held at a steady 30, and drawn finer again.
+        private int slowly;
+        private bool halved;
+        private static bool Phone => Application.platform == RuntimePlatform.Android;
 
         private void Start()
         {
@@ -51,8 +55,31 @@ namespace Wildbrush.App
             since = 0f;
             frames = 0;
             good = rate > Quick ? good + 1 : 0;
+            if (Phone)
+            {
+                PaceThePhone(rate);
+                return;
+            }
             if (rate < Slow && step < Steps.Length - 1) Set(step + 1);
             // Finer again only after a long quick stretch, so that it does not swing to and fro.
+            else if (good >= 6 && step > 0) Set(step - 1);
+        }
+
+        private void PaceThePhone(float rate)
+        {
+            if (halved)
+            {
+                if (rate < 27f && step < Steps.Length - 1) Set(step + 1);
+                return;
+            }
+            slowly = rate < 52f ? slowly + 1 : 0;
+            if (slowly >= 2 && step >= 4)
+            {
+                halved = true;
+                Application.targetFrameRate = 30;
+                Set(2);
+            }
+            else if (rate < 52f && step < 4) Set(step + 1);
             else if (good >= 6 && step > 0) Set(step - 1);
         }
 
