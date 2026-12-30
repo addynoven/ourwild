@@ -105,7 +105,7 @@ def stand(pose, bones, offsets=None):
     """All four feet where they rest (moved by offsets[(which, side)] in f)."""
     for which, side in LEGS:
         t = fetlock(bones, which, side) + np.array(((offsets or {}).get((which, side), 0.0), 0.0))
-        straight = {"Forearm": (0, 3), "FrontCannon": (0, 5)} if which == "Front" else {}
+        straight = {"Scapula": (0, 8), "Forearm": (0, 3), "FrontCannon": (0, 5)} if which == "Front" else {}
         reach(pose, bones, which, side, t, 0.0, straight)
 
 
@@ -139,6 +139,26 @@ def gait(bones, phase, g):
         if p < g["duty"]:
             worst = max(worst, err)
     return pose, worst
+
+
+def aim(pose, bones, name, direction):
+    """Points a bone along `direction` (armature axes), whatever its parents do."""
+    parent = bones[name][0]
+    turned = pose.solve(bones)[parent][1]
+    rest = (bones[name][2] - bones[name][1]).normalized()
+    pose.rot[name] = turned.inverted() @ rest.rotation_difference(direction.normalized())
+
+
+def tail(pose, bones, elevations, yaws):
+    """One angle up and one to the animal's left (degrees, 0 = straight back) for each tail bone."""
+    for i, (e, y) in enumerate(zip(elevations, yaws)):
+        e, y = math.radians(e), math.radians(y)
+        aim(pose, bones, f"Tail{i + 1}", Vector((math.sin(y) * math.cos(e), math.cos(y) * math.cos(e), math.sin(e))))
+
+
+def yaw(pose, bone, a):
+    """Turn to the animal's left for bones that point forward."""
+    pose.rot[bone] = Quaternion((0, 0, 1), math.radians(a)) @ pose.rot.get(bone, Quaternion())
 
 
 def write(rig, bones, name, poses):
