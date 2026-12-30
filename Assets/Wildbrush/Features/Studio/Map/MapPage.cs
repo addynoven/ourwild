@@ -147,7 +147,13 @@ namespace Wildbrush.Studio
         /// <summary>Find what the world has that the sheet has not, and have it drawn.</summary>
         private void See()
         {
-            Area area = sheet.Walked != null ? NewlyWalked() : sheet.Memory.Changed(studio.World);
+            if (sheet.Walked != null)
+            {
+                Area walkedSince = NewlyWalked();
+                if (!walkedSince.Empty) sheet.Painter.Reveal(walkedSince);
+                return;
+            }
+            Area area = sheet.Memory.Changed(studio.World);
             if (area.Empty) return;
             if (area.MaxX - area.MinX >= sheet.Painter.Field.World.Size - 1) sheet.Painter.DirtyAll();
             else sheet.Painter.Dirty(area);

@@ -69,6 +69,22 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void WalkingUncoversTheSheetWithoutPaintingItAnew()
+        {
+            var world = new WorldData(5);
+            var options = new MapOptions { Width = 480, FieldStep = 2 };
+            options.Seen = world.WasSeen;
+            var painter = new MapPainter(world, options);
+            painter.Paint();
+            var before = (byte[])painter.Pixels.Clone();
+            world.See(0f, 0f);
+            painter.Reveal(Area.Around(0f, 0f, WorldData.SeenReach));
+            Assert.IsTrue(painter.Busy);
+            while (painter.Busy) painter.Work(1000);
+            CollectionAssert.AreNotEqual(before, painter.Pixels);
+        }
+
+        [Test]
         public void TheCompassKnowsItsWay()
         {
             Assert.AreEqual(0f, JournalRules.Bearing(0f, 0f, 0f, 10f), 1e-4);
