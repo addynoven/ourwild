@@ -22,6 +22,8 @@ namespace Wildbrush.World
         /// <summary>For a phone held in the hand: no small word under a readable size, fewer names, all of them
         /// well inside the frame, and a narrower drawing so the legend has room.</summary>
         public bool Handheld;
+        /// <summary>Metres between the places the map looks at (<see cref="MapField.Step"/>).</summary>
+        public int FieldStep = 1;
     }
 
     public struct PixelRect
@@ -82,7 +84,7 @@ namespace Wildbrush.World
             World = world;
             Options = options ?? new MapOptions();
             Names = Options.Names ?? new List<PlaceName>();
-            Field = new MapField(world);
+            Field = new MapField(world) { Step = Math.Max(1, Options.FieldStep) };
             int width = Math.Max(64, Options.Width);
             int height = Options.Frame ? (int)Math.Round(width * .92f) : width;
             MapX = Options.Frame ? (int)Math.Round(width * .033f) : 0;
@@ -500,7 +502,8 @@ namespace Wildbrush.World
             const float reach = 12f;
 
             // Row by row from the north, so that a nearer tree stands before a farther one.
-            const float gap = 5.6f;
+            // On a map of a big world the trees stand further apart, or the woods turn black.
+            float gap = Scale >= .8f ? 5.6f : 8f / Scale;
             for (int j = (int)Math.Floor((bz + reach) / gap); j >= (int)Math.Floor((az - reach) / gap); j--)
             for (int i = (int)Math.Floor((ax - reach) / gap); i <= (int)Math.Floor((bx + reach) / gap); i++)
             {
