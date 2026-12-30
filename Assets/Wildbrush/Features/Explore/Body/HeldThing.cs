@@ -1,0 +1,123 @@
+using UnityEngine;
+
+namespace Wildbrush.Explore
+{
+    /// <summary>
+    /// One thing in the hand. How it lies in the fist is taken once, from the pose in which it is held at rest;
+    /// from then on it goes with the fist, so a blade follows its swing and a mug tilts when one drinks.
+    /// </summary>
+    internal sealed class HeldThing
+    {
+        /// <summary>The far end of the rod's line lies past its tip: the tip as a share of the whole.</summary>
+        private const float RodTip = .842f;
+        private const float RodGrip = .08f, HaftGrip = .2f;
+
+        private readonly Transform holder;
+        private readonly Bounds size;
+        private readonly Carry how;
+        private readonly Vector3 along, side;
+        private readonly float length, butt;
+        private Quaternion inFist = Quaternion.identity;
+
+        /// <summary>The arms' action that holds it, found once; -1 for none.</summary>
+        public int Hold = -1;
+        /// <summary>That action is run through this many seconds and then again; 0 keeps its first frame.</summary>
+        public float Round;
+
+        public HeldThing(Transform parent, string name, GameObject thing, Bounds size, Carry how)
+        {
+            holder = new GameObject("Held " + name).transform;
+            holder.SetParent(parent, false);
+            // Under a holder, so that whatever turn the file came with stays.
+            thing.transform.SetParent(holder, false);
+            holder.gameObject.SetActive(false);
+            this.size = size;
+            this.how = how;
+            along = Longest(size, Vector3.zero, out length);
+            butt = Vector3.Dot(size.center, along) - length / 2f;
+            side = Longest(size, along, out _);
+        }
+
+        /// <summary>
+        /// The axis a thing reaches furthest along, towards the end that is further from its origin;
+        /// <paramref name="but"/> is left out.
+        /// </summary>
+        public static Vector3 Longest(Bounds size, Vector3 but, out float length)
+        {
+            Vector3 best = Vector3.zero;
+            float most = -1f;
+            length = 0f;
+            for (int i = 0; i < 3; i++)
+            {
+                if (Mathf.Abs(but[i]) > .5f) continue;
+                float reach = size.size[i] + 2f * Mathf.Abs(size.center[i]);
+                if (reach <= most) continue;
+                most = reach;
+                best = Vector3.zero;
+                best[i] = size.center[i] < 0f ? -1f : 1f;
+                length = size.size[i];
+            }
+            return best;
+        }
+
+        /// <summary>So long that it must be tipped away to be out of sight.</summary>
+        public bool Long => how == Carry.Rod;
+
+        public void Show(bool on)
+        {
+            if (holder.gameObject.activeSelf != on) holder.gameObject.SetActive(on);
+        }
+
+        /// <summary>The arms are in the pose that holds it at rest: remember how it lies in the fist.</summary>
+        public void Take(Quaternion fist, Quaternion eye) => inFist = Quaternion.Inverse(fist) * AtRest(fist * Vector3.up, eye);
+
+        private Quaternion AtRest(Vector3 up, Quaternion eye)
+        {
+            if (how == Carry.Upright) return Quaternion.Euler(0f, eye.eulerAngles.y + 90f, 0f);
+            Vector3 face = eye * (how == Carry.Haft ? new Vector3(.15f, -.35f, .9f) : Vector3.down);
+            return Quaternion.LookRotation(Vector3.ProjectOnPlane(face, up), up) * Quaternion.Inverse(Quaternion.LookRotation(side, along));
+        }
+
+        /// <param name="fist">Where the fist is and how it is turned.</param>
+        /// <param name="other">The other fist, for what both hold.</param>
+        /// <param name="swing">Degrees out of the plumb.</param>
+        public void Place(Vector3 fist, Quaternion turn, Vector3 other, Transform eye, Vector2 swing)
+        {
+            Quaternion lies = turn * inFist;
+            switch (how)
+            {
+                case Carry.Haft:
+                case Carry.Rod:
+                    holder.SetPositionAndRotation(fist - lies * along * (butt + length * (how == Carry.Rod ? RodGrip : HaftGrip)), lies);
+                    break;
+                case Carry.Upright:
+                    holder.SetPositionAndRotation(fist - lies * size.center, lies);
+                    break;
+                case Carry.Hang:
+                    lies = Quaternion.Euler(0f, eye.eulerAngles.y, 0f) * Quaternion.Euler(swing.x, 0f, swing.y);
+                    holder.SetPositionAndRotation(fist - lies * Vector3.up * size.max.y, lies);
+                    break;
+                default:
+                    Vector3 middle = (fist + other) * .5f + eye.up * .06f;
+                    Vector3 face = (eye.position - middle).normalized;
+                    lies = Quaternion.LookRotation(Vector3.ProjectOnPlane(eye.up, face), face);
+                    holder.SetPositionAndRotation(middle - lies * size.center, lies);
+                    break;
+            }
+        }
+
+        /// <summary>The middle of the thing: a lantern's flame.</summary>
+        public Vector3 Middle => holder.TransformPoint(size.center);
+
+        /// <summary>Its far end: the tip of the rod, the head of the axe.</summary>
+        public Vector3 Tip
+        {
+            get
+            {
+                float share = how == Carry.Rod ? RodTip : 1f;
+                Vector3 bent = size.center - along * Vector3.Dot(size.center, along);
+                return holder.TransformPoint(along * (butt + length * share) + (how == Carry.Rod ? bent * 1.4f : Vector3.zero));
+            }
+        }
+    }
+}
