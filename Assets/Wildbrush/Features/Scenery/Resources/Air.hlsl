@@ -99,6 +99,22 @@ float4 RoomAt(float3 w)
     return best;
 }
 
+// 1 in the open, 0 on the ground under a room's floor: no lamp shines through the boards.
+float UnderFloor(float3 w)
+{
+    float lit = 1.;
+    for (int r = 0; r < (int)_RoomCount; r++)
+    {
+        float3 p = w - _Rooms[r].xyz;
+        float s, c;
+        sincos(_RoomSizes[r].w, s, c);
+        p.xz = float2(p.x * c - p.z * s, p.x * s + p.z * c);
+        float2 in2 = _RoomSizes[r].xz - abs(p.xz);
+        lit *= 1. - smoothstep(-.45, .05, min(in2.x, in2.y)) * smoothstep(-.02, -.14, p.y + _RoomSizes[r].y);
+    }
+    return lit;
+}
+
 // The light in a room on a face that looks along n: windows by day, lamps when they are on.
 float3 RoomLight(float4 room, float3 n)
 {
@@ -322,28 +338,19 @@ float3 Fogged(float3 c, float3 w)
     return lerp(Hazed(own, w), own, room.x * clear);
 }
 
-// Where lamps and fires add up, a colour gets full but keeps its hue: honey stays honey and never burns out
-// to yellow and white. Below .72 nothing changes.
-float3 Full(float3 c)
-{
-    float most = max(c.r, max(c.g, c.b)), over = max(most - .72, 0.);
-    return c * ((min(most, .72) + .26 * (1. - exp(-over * 1.6))) / max(most, 1e-4));
-}
 
 // What fires and lamps add to a thing of colour c: warm whatever the hour's own light is, so a night fire
 // is orange on the ground and the trunks, not blue.
 // n = 0 for something lit from every side.
 float3 Firelight(float3 c, float3 w, float3 n)
 {
-    float3 glow = SpotGlow(w, n);
+    float3 glow = SoftLight(SpotGlow(w, n));
     float3 keep = lerp(float3(1, 1, 1), 1. / max(_LandTint.rgb, .2), saturate(_LookFire.x));
     if (_RoomCount > .5)
     {
-        // In a room the hour's light is not laid over it afterwards: nothing to make up for. And several
-        // lamps close together add up softly there, on top of the room's fill, so that no wall burns out.
-        float room = RoomAt(w).x;
-        keep = lerp(keep, float3(1, 1, 1), room);
-        glow = lerp(glow, glow / (1. + .5 * glow), room);
+        // In a room the hour's light is not laid over it afterwards: nothing to make up for.
+        keep = lerp(keep, float3(1, 1, 1), RoomAt(w).x);
+        glow *= UnderFloor(w);
     }
     return (c + .03 * saturate(_LookFire.x)) * glow * keep;
 }
@@ -369,11 +376,7 @@ float3 Fronted(float3 c, float3 w)
     return done;
 }
 
-float3 Foreground(float3 c, float3 w)
-{
-    float3 done = Fronted(c, w) + Firelight(c, w, float3(0, 0, 0));
-    return _LookFire.x > 0. ? Full(done) : done;
-}
+float3 Foreground(float3 c, float3 w) { return Fronted(c, w) + Firelight(c, w, float3(0, 0, 0)); }
 
 // r = shade under trees, g = golden meadow, b = bare or stony ground.
 float3 ShadeAt(float2 world)
