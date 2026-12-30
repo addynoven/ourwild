@@ -40,6 +40,8 @@ namespace Wildbrush.Adventure.Play
         int Step(string room);
         /// <summary>Everything one can work at that is there now, in world points (docs/adventure-parts.md, section 1).</summary>
         IReadOnlyList<StationAt> Stations { get; }
+        /// <summary>When the one who lay down last wakes: 7, or 12 and 18 for a nap.</summary>
+        float WakeHour { get; }
     }
 
     /// <summary>A place to work, in the world: stand at At, look along Yaw.</summary>

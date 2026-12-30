@@ -170,6 +170,8 @@ namespace Wildbrush.Adventure.Play
                 Safe(part, part.Begin, "Begin");
             }
             Goals.Begin(State, World);
+            ForestPath way = ForestPath.Of(World);
+            if (way != null) Walker.Open = (x, z) => way.Distance(x, z) < ForestRules.PathBare;
             Tell("began", State.Code);
         }
 
@@ -239,6 +241,13 @@ namespace Wildbrush.Adventure.Play
 
         void IAdventure.Slept()
         {
+            // A nap by day (the cabin's better beds) is no new day.
+            float wake = Get<ICabin>()?.WakeHour ?? 7f;
+            if (wake != 7f)
+            {
+                World.Hour = wake;
+                return;
+            }
             State.Day++;
             Tell("morning", "", State.Day);
         }

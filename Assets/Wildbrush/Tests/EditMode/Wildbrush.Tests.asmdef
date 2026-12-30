@@ -10,6 +10,7 @@
         "Wildbrush.Wildlife",
         "Wildbrush.Sound",
         "Wildbrush.Scenery",
+        "Wildbrush.Land",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

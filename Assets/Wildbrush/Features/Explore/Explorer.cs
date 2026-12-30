@@ -42,6 +42,8 @@ namespace Wildbrush.Explore
 
         /// <summary>How fast on foot: 1 as always, 1.1 a tenth faster.</summary>
         public float Haste = 1f;
+        /// <summary>No trunk stands here (a way kept open): the picture leaves the same trees out.</summary>
+        public Func<float, float, bool> Open;
         /// <summary>No flying and no high jump (the adventure).</summary>
         public bool Earthbound;
         /// <summary>Stands still, looks about (a hand is busy, a line is out).</summary>
@@ -282,7 +284,7 @@ namespace Wildbrush.Explore
             }
             foreach (Plant tree in trunks)
             {
-                if (p.y > tree.Y + tree.Height) continue;
+                if (p.y > tree.Y + tree.Height || Open != null && Open(tree.X, tree.Z)) continue;
                 var away = new Vector2(p.x - tree.X, p.z - tree.Z);
                 float keep = BodyRadius + .1f + tree.Height * .012f, distance = away.magnitude;
                 if (distance >= keep) continue;
