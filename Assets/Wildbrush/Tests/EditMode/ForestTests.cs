@@ -133,6 +133,21 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void TheFarWoodsThinOutTreeByTreeAndAQuarterStandsToTheFog()
+        {
+            int far = 0, all = 3000;
+            for (long id = 1; id <= all; id++)
+            {
+                float reach = ForestRules.TreeReach(ForestTree.PineTallB, id);
+                Assert.That(reach, Is.InRange(130f, ForestRules.TreeFar));
+                if (reach == ForestRules.TreeFar) far++;
+                // A young or broken one is near-by scenery only.
+                Assert.That(ForestRules.TreeReach(ForestTree.PineYoungA, id), Is.InRange(110f, 230f));
+            }
+            Assert.That(far / (float)all, Is.InRange(.22f, .34f));
+        }
+
+        [Test]
         public void ASpotIsWhereItIsForEver()
         {
             for (int g = -30; g < 30; g++)

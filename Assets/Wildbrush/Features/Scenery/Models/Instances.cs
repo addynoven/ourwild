@@ -23,7 +23,7 @@ namespace Wildbrush.Scenery
         {
             public Matrix4x4 Place;
             public Vector3 At;
-            public float Scale;
+            public float Scale, Reach;
         }
 
         /// <summary>What is seen of one model this frame, from all cells, by level.</summary>
@@ -70,6 +70,8 @@ namespace Wildbrush.Scenery
         /// means from 80 % of the reach inwards it stands full size. 0: it is simply there.
         /// </summary>
         public float Fade { get; set; }
+        /// <summary>Above 1 the coarser levels of detail come sooner: for what stands in thousands.</summary>
+        public float Detail { get; set; } = 1f;
 
         public static Vector2Int CellOf(float x, float z) => new Vector2Int(Mathf.FloorToInt(x / CellSize), Mathf.FloorToInt(z / CellSize));
 
@@ -106,7 +108,7 @@ namespace Wildbrush.Scenery
             }
             kind.Reach = Mathf.Max(kind.Reach, reach);
             cell.Reach = Mathf.Max(cell.Reach, reach);
-            kind.Ones.Add(new One { Place = Matrix4x4.TRS(at, Quaternion.Euler(0, yaw, 0), Vector3.one * scale), At = at, Scale = scale });
+            kind.Ones.Add(new One { Place = Matrix4x4.TRS(at, Quaternion.Euler(0, yaw, 0), Vector3.one * scale), At = at, Scale = scale, Reach = reach });
             var box = new Bounds(at + model.Bounds.center * scale, model.Bounds.size * scale * 1.5f);
             if (cell.Filled) cell.Bounds.Encapsulate(box);
             else cell.Bounds = box;
@@ -147,7 +149,7 @@ namespace Wildbrush.Scenery
             GeometryUtility.CalculateFrustumPlanes(camera, planes);
             Vector3 eye = camera.transform.position;
             // A narrow view makes things large: they keep their detail further off.
-            float zoom = Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2f) / Mathf.Tan(Mathf.PI / 6f);
+            float zoom = Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2f) / Mathf.Tan(Mathf.PI / 6f) * Mathf.Max(.1f, Detail);
             float fade = Mathf.Clamp01(Fade);
             Drawn = 0;
             Calls = 0;
@@ -160,12 +162,13 @@ namespace Wildbrush.Scenery
                     if (ones.Count == 0) continue;
                     Seen all = kind.Seen;
                     int count = Mathf.Min(Levels, all.Model.Lods.Count);
-                    float tall = all.Model.Bounds.size.y, reach = kind.Reach, full = reach * (1f - fade);
+                    float tall = all.Model.Bounds.size.y;
                     bool any = false;
                     for (int i = 0; i < ones.Count; i++)
                     {
                         One one = ones[i];
                         float far = Vector3.Distance(eye, one.At);
+                        float reach = one.Reach, full = reach * (1f - fade);
                         if (far >= reach) continue;
                         if (far > full)
                         {
@@ -248,6 +251,8 @@ namespace Wildbrush.Scenery
         public const float TreeFade = .16f, MidFade = .22f, FloorFade = .22f;
         /// <summary>A grown tree stands this tall, so that one feels small under it.</summary>
         public const float TallMin = 14f, TallMax = 26f;
+        /// <summary>The share of the grown trees that stand all the way to the far fog.</summary>
+        public const float FarShare = .28f;
         /// <summary>What Scatter made lower than this is a young tree in a gap.</summary>
         public const float Young = 8.5f;
         /// <summary>The trodden middle of the way, and where the growth beside it is whole again.</summary>
@@ -332,6 +337,18 @@ namespace Wildbrush.Scenery
         /// <summary>Is this a grown tree, one of those that stand 14 to 26 m?</summary>
         public static bool Grown(ForestTree look) =>
             look != ForestTree.PineYoungA && look != ForestTree.PineYoungB && look != ForestTree.PineBroken && look != ForestTree.PineFallen;
+
+        /// <summary>
+        /// How far this tree is drawn. Every fourth grown one stands to the far fog; the others give way one
+        /// by one between 130 and 330 m, where trunk hides trunk anyway, so the far woods cost a third. Small
+        /// and broken ones are not seen from far.
+        /// </summary>
+        public static float TreeReach(ForestTree look, long id)
+        {
+            float u = Unit(id, 9);
+            if (!Grown(look)) return 110f + 120f * u;
+            return u < FarShare ? TreeFar : 130f + (u - FarShare) / (1f - FarShare) * 200f;
+        }
 
         /// <summary>How thick the woods are painted here: the chance of a tree on a spot, 0 to 1.</summary>
         public static float Wood(WorldData world, float x, float z)

@@ -30,11 +30,11 @@ namespace Wildbrush.Land
             public readonly HashSet<Vector2Int> Made = new HashSet<Vector2Int>();
             public readonly float Cell, Far;
 
-            public Ring(float cell, float far, float fade)
+            public Ring(float cell, float far, float fade, float detail = 1f)
             {
                 Cell = cell;
                 Far = far;
-                Shown = new Instances(cell) { Fade = fade };
+                Shown = new Instances(cell) { Fade = fade, Detail = detail };
             }
 
             /// <summary>Squares are made this far out: before any copy of theirs can be seen.</summary>
@@ -48,7 +48,7 @@ namespace Wildbrush.Land
             }
         }
 
-        private readonly Ring trees = new Ring(32f, ForestRules.TreeFar, ForestRules.TreeFade);
+        private readonly Ring trees = new Ring(32f, ForestRules.TreeFar, ForestRules.TreeFade, 1.4f);
         private readonly Ring mid = new Ring(32f, ForestRules.MidFar, ForestRules.MidFade);
         private readonly Ring floor = new Ring(16f, ForestRules.FloorFar, ForestRules.FloorFade);
         private readonly List<Plant> plants = new List<Plant>(1024);
@@ -239,7 +239,7 @@ namespace Wildbrush.Land
                 if (model == null) continue;
                 Vector3 size = model.Bounds.size;
                 float scale = ForestRules.Tall(look, p.Height, edge, p.Id) / Mathf.Max(.5f, Mathf.Max(size.x, Mathf.Max(size.y, size.z)));
-                trees.Shown.Add(key, model, new Vector3(p.X, p.Y, p.Z), ForestRules.Unit(p.Id, 6) * 360f, scale, ForestRules.TreeFar);
+                trees.Shown.Add(key, model, new Vector3(p.X, p.Y, p.Z), ForestRules.Unit(p.Id, 6) * 360f, scale, ForestRules.TreeReach(look, p.Id));
             }
             // The one big rock of each group of stones is seen from as far as the trees round it.
             Sow(trees, key, x0, z0, Stones, 27f);
