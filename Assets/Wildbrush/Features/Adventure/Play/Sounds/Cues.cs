@@ -136,9 +136,9 @@ namespace Wildbrush.Adventure.Play
     public sealed class RodEar
     {
         /// <summary>A cast is over after this long; hands still busy then are reeling.</summary>
-        private const float Cast = 1.7f, Turn = .8f;
+        private const float Cast = 1.7f, Turn = .8f, Forgotten = 45f;
         private bool was, out_;
-        private float busy, next;
+        private float busy, next, idle;
 
         /// <summary>The line is in: landed, lost or put away.</summary>
         public void In() => out_ = false;
@@ -149,6 +149,9 @@ namespace Wildbrush.Adventure.Play
             if (!rod) out_ = false;
             bool now = rod && hands, began = now && !was;
             was = now;
+            // A line nobody has wound for so long is in again: nothing tells an empty one coming back.
+            idle = now ? 0f : idle + step;
+            if (idle > Forgotten) out_ = false;
             if (!now) return null;
             if (began)
             {

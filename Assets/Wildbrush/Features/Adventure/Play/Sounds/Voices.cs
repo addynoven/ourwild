@@ -15,6 +15,7 @@ namespace Wildbrush.Adventure.Play
         {
             public AudioSource Source;
             public AudioLowPassFilter Tone;
+            public bool On;
         }
 
         private readonly Voice[] shots = new Voice[Mix.Shots];
@@ -80,18 +81,20 @@ namespace Wildbrush.Adventure.Play
             AudioSource source = voice.Source;
             if (!source.isPlaying)
             {
-                if (level <= 0f || source.clip == null || playing >= Mix.MostLayers * 2) return;
+                if (level <= 0f || source.clip == null || (!voice.On && playing >= Mix.MostLayers * 2)) return;
                 source.volume = 0f;
                 source.time = (float)random.NextDouble() * source.clip.length * .95f;
                 source.Play();
-                playing++;
+                if (!voice.On) playing++;
+                voice.On = true;
             }
             // The exponential way there, and a little straight way so that silence is reached.
             source.volume = Mathf.MoveTowards(Mathf.Lerp(source.volume, level, ease), level, step * .02f);
             voice.Tone.cutoffFrequency = Mathf.Lerp(voice.Tone.cutoffFrequency, cutoff, ease);
             if (level > 0f || source.volume > .002f) return;
             source.Stop();
-            playing--;
+            if (voice.On) playing--;
+            voice.On = false;
         }
     }
 

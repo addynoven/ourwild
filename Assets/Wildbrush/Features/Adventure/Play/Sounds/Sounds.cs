@@ -47,7 +47,8 @@ namespace Wildbrush.Adventure.Play
         private Music music;
         private AudioClip[] birds;
         private Surroundings around = Surroundings.Open(12f);
-        private Vector3 campfire, stove, chopAt, waterWay;
+        private Vector3 campfire, stove, chopAt, waterWay, knob;
+        private System.Action turnOn;
         private bool campfireLit, stoveLit, cabinSeen, paged, sang;
         private int nightDay;
         private float look, listen, drip, musicWait, radioWait;
@@ -60,8 +61,12 @@ namespace Wildbrush.Adventure.Play
         /// For a part whose deed is not told: "cast", "splash", "reel", "fish_on", "line_gone", "water",
         /// "log_fall", "cook". Nothing happens without an adventure; twice in one breath plays once.
         /// </summary>
-        public static void Cue(string name, Vector3? at = null) =>
-            current?.Now(name, .5f, .05f, at ?? current.Play.Walker.Position);
+        public static void Cue(string name, Vector3? at = null)
+        {
+            if (current == null) return;
+            if (name == "line_gone") current.rod.In();
+            current.Now(name, .5f, .05f, at ?? current.Play.Walker.Position);
+        }
 
         public override void Begin()
         {
@@ -80,6 +85,7 @@ namespace Wildbrush.Adventure.Play
                 dull = root.gameObject.AddComponent<Dull>();
                 dull.Watch(studio);
             }
+            turnOn = Radio;
             current = this;
         }
 
@@ -305,25 +311,26 @@ namespace Wildbrush.Adventure.Play
             {
                 StationAt one = stations[i];
                 if (one.Kind != "read" || one.Room != "reading") continue;
-                Vector3 knob = one.At + Vector3.up * 1f + Ahead(one.Yaw) * .6f;
-                offer = new Offer { At = knob, Words = "listen to the radio", Far = Play.Aim(knob), Do = () => Radio(knob) };
+                knob = one.At + Vector3.up * 1f + Ahead(one.Yaw) * .6f;
+                offer = new Offer { At = knob, Words = "listen to the radio", Far = Play.Aim(knob), Do = turnOn };
                 return !float.IsPositiveInfinity(offer.Far);
             }
             return false;
         }
 
-        private void Radio(Vector3 knob)
+        private void Radio()
         {
             radioWait = 60f;
             IHands hands = Play.Get<IHands>();
-            if (hands == null || !hands.Do("opendoor", knob, () => Now("radio", .4f, 0f, knob)))
-                Now("radio", .4f, 0f, knob);
+            if (hands == null || !hands.Do("opendoor", knob, Tones)) Tones();
             string tomorrow = (Play.State.Day % 3) == 0 ? "a light wind off the lake"
                 : (Play.State.Day % 3) == 1 ? "mist early, then clear" : "still and mild";
             Play.Say("Tomorrow, " + tomorrow, 5f);
             rare.Force();
             musicWait = 5f;
         }
+
+        private void Tones() => Now("radio", .4f, 0f, knob);
 
         public override void Write(BinaryWriter to)
         {
