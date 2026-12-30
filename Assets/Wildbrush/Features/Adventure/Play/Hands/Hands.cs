@@ -29,7 +29,7 @@ namespace Wildbrush.Adventure.Play
         private string told;
         private bool hadIt, rooted;
         private Vector3 thing, flame;
-        private float asked, free = LooksAhead, light, sinceHit = 99f, lastHeight;
+        private float asked, free = LooksAhead, reach = 9f, light, sinceHit = 99f, lastHeight;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Join() => Parts.Add("hands", 10, () => new Hands());
@@ -54,8 +54,9 @@ namespace Wildbrush.Adventure.Play
             tools.Load();
             work.Met += Met;
             told = Held;
+            if (told != null && !body.Has(told)) Bring(told);
             Look();
-            hadIt = Owns(Held);
+            hadIt = Owns(told);
             lastHeight = Play.Walker.Position.y;
         }
 
@@ -63,7 +64,7 @@ namespace Wildbrush.Adventure.Play
 
         private void Bring(string id)
         {
-            Model model = Get(Items.Of(id).Model, id == "pick" ? "axe" : id);
+            Model model = Get(Items.Of(id).Model, id == "pick" ? "axe" : Array.IndexOf(Tools.Order, id) >= 0 ? id : "mug");
             (Carry how, string[] holds, float round) = Tools.Carried(id);
             body.Item(id, Models.Spawn(model, body.transform, true), model.Bounds, how, holds, round);
         }
@@ -89,6 +90,7 @@ namespace Wildbrush.Adventure.Play
             if (told == Held) return;
             told = Held;
             hadIt = Owns(told);
+            if (told != null && !body.Has(told)) Bring(told); // a fish, a letter: anything may be held
             Look();
             tools.Show();
             Play.Tell("tool", told ?? "");
@@ -146,6 +148,7 @@ namespace Wildbrush.Adventure.Play
             {
                 asked = AsksEvery;
                 free = walker.Ahead(LooksAhead);
+                reach = 9f * (1f + Play.Kind("night"));
                 // Given away or put in no bag of ours: it is not in the hand any more either.
                 if (hadIt && !Owns(Held)) Hold(null);
             }
@@ -210,7 +213,7 @@ namespace Wildbrush.Adventure.Play
             Vector3 at = (work.Shown == Tools.Lantern && work.Raised > 0f ? body.Middle : Hip) - walker.Eye;
             flame = light <= 0f ? at : Vector3.Lerp(flame, at, 1f - Mathf.Exp(-14f * step));
             float dark = Mathf.Max(Atmosphere.Night, Play.Get<ICaves>()?.Depth ?? 0f), on = Mathf.SmoothStep(0f, 1f, light);
-            if (on > 0f) Play.Lamps.Shine(walker.Eye + flame, Flame, 9f * (1f + Play.Kind("night")), Mathf.Lerp(.6f, 1.6f, dark) * on, true);
+            if (on > 0f) Play.Lamps.Shine(walker.Eye + flame, Flame, reach, Mathf.Lerp(.6f, 1.6f, dark) * on, true);
             if (on < 1f && dark > .2f && !(Play.Get<ICabin>()?.Inside ?? false))
                 Play.Lamps.Shine(walker.Eye + Vector3.up * .3f, Starlight, 6f, .3f * dark * (1f - on));
         }

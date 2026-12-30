@@ -1,5 +1,5 @@
 using UnityEngine;
-using Wildbrush.World;
+using Wildbrush.Core;
 
 namespace Wildbrush.Explore
 {

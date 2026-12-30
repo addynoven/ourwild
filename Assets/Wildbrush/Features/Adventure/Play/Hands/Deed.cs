@@ -57,8 +57,8 @@ namespace Wildbrush.Adventure.Play
         static Deed()
         {
             Add(new Deed { Id = "pickup", Actions = new[] { "PickUp" }, End = 1.45f, Speed = 1.35f, Hits = new[] { .80f }, Meets = Grab, Aims = 30f, Bend = .24f });
-            Add(new Deed { Id = "chop", Actions = new[] { "Chop" }, End = 3f * Swing, Speed = 1.15f, Hits = Three, Stroke = Swing, Tool = "axe", Keeps = true, Roots = true, Noise = "chop", Loud = .8f, Nod = 1.5f, Meets = Blade, Aims = 16f });
-            Add(new Deed { Id = "mine", Actions = new[] { "Mine", "Chop" }, End = 3f * Swing, Speed = 1.05f, Hits = Three, Stroke = Swing, Tool = "pick", Keeps = true, Roots = true, Noise = "mine", Loud = .8f, Nod = 1.9f, Meets = Blade, Aims = 16f });
+            Add(new Deed { Id = "chop", Actions = new[] { "Chop" }, End = 3f * Swing, Speed = 1.15f, Hits = Three, Stroke = Swing, Tool = "axe", Keeps = true, Loops = true, Roots = true, Noise = "chop", Loud = .8f, Nod = 1.5f, Meets = Blade, Aims = 16f });
+            Add(new Deed { Id = "mine", Actions = new[] { "Mine", "Chop" }, End = 3f * Swing, Speed = 1.05f, Hits = Three, Stroke = Swing, Tool = "pick", Keeps = true, Loops = true, Roots = true, Noise = "mine", Loud = .8f, Nod = 1.9f, Meets = Blade, Aims = 16f });
             Add(new Deed { Id = "castrod", Actions = new[] { "CastRod" }, End = 1.6f, Hits = new[] { .86f }, Tool = "rod", Keeps = true, Nod = .5f });
             Add(new Deed { Id = "reelrod", Actions = new[] { "ReelRod" }, End = .8f, Hits = new[] { .4f }, Tool = "rod", Keeps = true, Loops = true });
             Add(new Deed { Id = "warmhands", Actions = new[] { "WarmHands" }, End = 4f, Hits = new[] { .5f }, Leaves = true, Stays = true, Loops = true, Meets = new Vector3(0f, -.17f, .46f), Aims = 18f, Bend = .1f });

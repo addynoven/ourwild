@@ -16,7 +16,7 @@ namespace Wildbrush.Adventure.Play
         private const float Grace = .3f;
 
         private Action touch, done;
-        private bool begun;
+        private bool begun, goesOn;
         private int hits, strokes;
         private float end;
         private float walked;
@@ -102,6 +102,7 @@ namespace Wildbrush.Adventure.Play
                     return;
                 }
                 begun = true;
+                goesOn = Weight > 0f;
                 Acting = Now;
                 Clip = Now.From;
             }
@@ -135,7 +136,7 @@ namespace Wildbrush.Adventure.Play
             {
                 if (Acting == null || Acting.Hits.Length == 0) return 0f;
                 float first = Acting.Hits[0];
-                if (Acting.Stays || Acting.Hits.Length > 1) return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(Acting.From, first, Clip)) * Weight;
+                if (Acting.Stays || Acting.Hits.Length > 1) return goesOn ? Weight : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(Acting.From, first, Clip)) * Weight;
                 float there = Mathf.InverseLerp(Acting.From, first, Clip), back = Mathf.InverseLerp(first + .08f, Acting.End, Clip);
                 return Mathf.SmoothStep(0f, 1f, there) * (1f - Mathf.SmoothStep(0f, 1f, back)) * Weight;
             }
