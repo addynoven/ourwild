@@ -150,7 +150,7 @@ namespace Wildbrush.Explore
                 // No walking up a cliff's face, nor out of one's depth.
                 if (next.y - p.y > .6f && world.CliffAt(next.x, next.z) > .25f) return false;
                 float to = Ground(next.x, next.z, p.y);
-                if (to < WorldData.WaterLevel - Deepest && to < Ground(p.x, p.z, p.y) - .005f && p.y < WorldData.WaterLevel + 1.5f) return false;
+                if (to < WorldData.WaterLevel - Deepest && to < Ground(p.x, p.z, p.y) - .005f && p.y < WorldData.WaterLevel + 1.5f && !Hollowed(next.x, next.z)) return false;
             }
             p = next;
             return true;

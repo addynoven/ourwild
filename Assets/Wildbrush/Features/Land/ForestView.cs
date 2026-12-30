@@ -141,12 +141,14 @@ namespace Wildbrush.Land
         {
             named = true;
             for (int i = 0; i < tree.Length; i++) tree[i] = Models.Get(ForestRules.TreeNames[i]);
+            // Broken and fallen pines give wood: Adventure/Play/Gathering lays them, an old one stands here instead.
+            tree[(int)ForestTree.PineBroken] = tree[(int)ForestTree.PineFallen] = null;
             // A tree whose model is not there yet stands as an old pine.
             for (int i = 0; i < tree.Length; i++) tree[i] ??= tree[0] ?? tree[1] ?? tree[2];
             boulders = Some("BoulderA", "BoulderB", "BoulderC");
             stones = Some("RockMossyA", "RockMossyB", "RockMossyC", "RockFlat", "RockSlab", "RockPile");
             ferns = Some("FernA", "FernB");
-            lying = Some("BranchesFallen", "LogLying", "BranchesFallen", "Stump", "LogLying", "RootArch");
+            lying = Some("BranchesFallen", "RootArch", "BranchesFallen", "Stump");
             tallGrass = Some("GrassTallA", "GrassTallB", "GrassTallC");
             shortGrass = Models.Get("GrassShort");
             reeds = Models.Get("Reeds");

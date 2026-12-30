@@ -17,6 +17,8 @@ namespace Wildbrush.Studio
         void Begin(StudioScreen studio);
         /// <summary>Once a frame on foot, after the walker and the camera have moved; not under a page.</summary>
         void Tick(Keyboard keys, Mouse mouse, float step);
+        /// <summary>The same under a page and in bed: things go on and are drawn, but nobody acts.</summary>
+        void Under(float step);
         /// <summary>From OnGUI, over the world and under pages.</summary>
         void Draw();
         /// <summary>E was pressed. True when it was used.</summary>
@@ -96,7 +98,15 @@ namespace Wildbrush.Studio
         {
             if (Adventure == null || Walker == null || Moving) return;
             clock.Pace = Mathf.Max(1f, Adventure.Pace(World.Hour));
-            if (!PageOpen && sleeping < 0f) Adventure.Tick(keys, mouse, Mathf.Min(Time.deltaTime, .05f));
+            float step = Mathf.Min(Time.deltaTime, .05f);
+            if (!PageOpen && sleeping < 0f)
+            {
+                Adventure.Tick(keys, mouse, step);
+                return;
+            }
+            // The walker stands still and does not set the camera, and the hands move it a little in every frame.
+            view.transform.SetPositionAndRotation(Walker.Eye, Quaternion.Euler(Walker.Pitch, Walker.Yaw, 0));
+            Adventure.Under(step);
         }
     }
 }

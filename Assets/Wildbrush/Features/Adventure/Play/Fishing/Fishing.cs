@@ -291,6 +291,7 @@ namespace Wildbrush.Adventure.Play
             Splash(floatAt, .8f);
             Plop(2, .4f, floatAt);
             Word("glup", floatAt);
+            Sounds.Cue("fish_on", floatAt);
             Become(Now.Bite);
         }
 
@@ -399,6 +400,7 @@ namespace Wildbrush.Adventure.Play
             if (fight.End == FightEnd.Lost)
             {
                 Play.Say(FishRecords.Lost(Play.Random), 3.2f);
+                Sounds.Cue("line_gone", fishAt);
                 Splash(fishAt, 1f);
                 Splashing(.35f, fishAt);
                 below.Startle();

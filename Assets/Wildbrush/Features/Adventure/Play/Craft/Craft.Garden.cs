@@ -227,6 +227,7 @@ namespace Wildbrush.Adventure.Play
         private void Water(Patch one) => Deed("water", one.At, () =>
         {
             if (!one.Bed.Water(Play.State.Day)) return;
+            Sounds.Cue("water", one.At);
             one.Pouring = 1.4f;
             Play.Say("The soil drinks it in");
         });

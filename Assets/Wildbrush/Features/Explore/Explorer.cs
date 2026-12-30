@@ -29,7 +29,7 @@ namespace Wildbrush.Explore
         private Pilot pilot;
         private CliffWalls walls;
         private Vector3 feet, flight;
-        private float speedY, crouching, bob, stride, dip;
+        private float speedY, crouching, bob, stride, dip, low;
         private bool grounded = true;
 
         /// <summary>A made place (the proof spot): its own land in the place of the world's, and its own trunks and rocks.</summary>
@@ -41,6 +41,9 @@ namespace Wildbrush.Explore
         /// <summary>For the body: where the step is, and how far ducked, 0 to 1.</summary>
         public float Stride => stride;
         public float Ducking => dip / .35f;
+        /// <summary>Creeping along on bent knees (C, in the adventure), 0 to 1: half as fast, and hardly heard.</summary>
+        public float Creeping => low;
+        private const float Knees = .62f;
 
         /// <summary>How fast on foot: 1 as always, 1.1 a tenth faster.</summary>
         public float Haste = 1f;
@@ -230,7 +233,7 @@ namespace Wildbrush.Explore
                     pilot.Jumped = true;
                 }
                 else speedY = Motion.Vertical(speedY, grounded, dt);
-                float pace = (shift ? Motion.RunSpeed : Motion.WalkSpeed) * Haste * (grounded ? Mathf.Lerp(1f, .5f, deep) : 1f);
+                float pace = (shift && low < .5f ? Motion.RunSpeed : Motion.WalkSpeed) * (1f - .5f * low) * Haste * (grounded ? Mathf.Lerp(1f, .5f, deep) : 1f);
                 Vector3 along = Motion.Limit(move * pace, feet, Vector3.zero, world.WalkRadius, -100f, 1000f);
                 velocity = new Vector3(along.x, speedY, along.z);
             }
@@ -268,7 +271,8 @@ namespace Wildbrush.Explore
             float step = grounded && walked > .001f ? Mathf.Abs(Mathf.Sin(stride)) * .045f : 0f;
             float hover = pilot.Flying ? Mathf.Sin(bob * 2.2f) * .06f : 0f;
             dip = Mathf.MoveTowards(dip, crouching > 0f ? .35f : 0f, dt * 3f);
-            Eye = Ducked(feet + Vector3.up * (EyeHeight + step + hover - dip));
+            low = Mathf.MoveTowards(low, Earthbound && sink && !shift && grounded && !pilot.Flying ? 1f : 0f, dt * 4f);
+            Eye = Ducked(feet + Vector3.up * (EyeHeight + step + hover - dip - Knees * Mathf.SmoothStep(0f, 1f, low)));
         }
 
         private static float Axis(bool plus, bool minus) => (plus ? 1f : 0f) - (minus ? 1f : 0f);

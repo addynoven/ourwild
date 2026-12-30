@@ -164,7 +164,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
         }
     }
 
-    /// <summary>The one thing being made, joined to the game: it goes on under a page and without one.</summary>
+    /// <summary>The one thing being made, joined to the game: it goes on under a page and without one, by the part's own Tick.</summary>
     internal sealed class Work
     {
         private const float TryEvery = 1f;

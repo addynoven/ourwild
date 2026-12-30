@@ -39,7 +39,7 @@ namespace Wildbrush.Adventure.Play
             public bool Used;
         }
 
-        private const int Rooms = 4;
+        private const int Rooms = 8;
         private readonly Lit[] rooms = new Lit[Rooms];
         private readonly Vector4[] roomAt = new Vector4[Rooms], roomSize = new Vector4[Rooms];
 
@@ -47,7 +47,7 @@ namespace Wildbrush.Adventure.Play
         /// A room with a roof in this frame: everything in it gets the daylight of its windows and, by
         /// <paramref name="warmth"/> (0 lamps and stove off, 1 all on), a warm fill light; its glass glows from outside.
         /// Give the inner box, to the faces of walls, floor and ceiling: <paramref name="centre"/>, <paramref name="size"/>
-        /// (width, height, depth) and <paramref name="yaw"/> in degrees as the building is turned. The nearest four count.
+        /// (width, height, depth) and <paramref name="yaw"/> in degrees as the building is turned. Eight at most.
         /// Warmth glides by itself: say 1 the moment a lamp is switched on.
         /// </summary>
         public void Room(Vector3 centre, Vector3 size, float yaw, float warmth)

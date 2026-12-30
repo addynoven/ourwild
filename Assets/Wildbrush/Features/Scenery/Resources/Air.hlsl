@@ -70,8 +70,8 @@ float4 _LookWater;  // x = calmer lakes, y = more mirror, z = a dark edge under 
 float _WindowWarm;
 // Rooms with a roof (Play.Lamps.Room): the daylight of their windows, and with lamps or a stove on a warm
 // fill light on everything in them. No room: the count is 0 and nothing changes.
-float4 _Rooms[4];     // xyz = the middle of the room, w = how warm its lamps make it, 0 to 1
-float4 _RoomSizes[4]; // xyz = half its width, height and depth, w = its turn in radians
+float4 _Rooms[8];     // xyz = the middle of the room, w = how warm its lamps make it, 0 to 1
+float4 _RoomSizes[8]; // xyz = half its width, height and depth, w = its turn in radians
 float _RoomCount;
 float4 _RoomDay;      // rgb = the light of the windows by day
 float4 _RoomWarm;     // rgb = the fill of the lamps, a = how dark the corners stay

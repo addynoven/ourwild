@@ -16,6 +16,7 @@ Shader "Wildbrush/Plant"
             #pragma fragment Frag
             #pragma multi_compile _ WILDBRUSH_PHONE
             #include "Card.hlsl"
+            #include "Holes.hlsl"
 
             TEXTURE2D_ARRAY(_Pictures);
             SAMPLER(sampler_Pictures);
@@ -38,6 +39,7 @@ Shader "Wildbrush/Plant"
 
             float4 Frag(CardOut i) : SV_Target
             {
+                CutHoles(i.foot);
                 float4 t = SAMPLE_TEXTURE2D_ARRAY(_Pictures, sampler_Pictures, i.uv, i.data.x);
                 float a = Coverage(t.a, .45);
                 clip(a - .02);

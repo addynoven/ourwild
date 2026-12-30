@@ -23,7 +23,7 @@ namespace Wildbrush.App
             if (without != null)
                 foreach (string name in without.Split(',')) Parts.Without.Add(name.Trim());
             // A run by itself has no chance in it that is not of its seed.
-            if (!int.TryParse(seed, out int from)) from = mode != null ? 77 : Random.Range(1, 100000);
+            if (!int.TryParse(seed, out int from) && !AdventureMaker.Seed(seed, out from)) from = mode != null ? 77 : Random.Range(1, 100000);
             if (mode == null)
             {
                 Start(studio, kit, folder, from, players, resume != null ? Path.GetFullPath(resume) : null);
@@ -64,7 +64,7 @@ namespace Wildbrush.App
             }
             mapSeconds = Time.realtimeSinceStartup - began;
             Debug.Log($"adventure {from}: made in {mapSeconds:F1} s, {world.Spots.Count} places");
-            AdventurePlay.New(studio, kit, world, from.ToString(), many, Path.Combine(folder, "adventure.wild"));
+            AdventurePlay.New(studio, kit, world, AdventureMaker.Code(from), many, Path.Combine(folder, "adventure.wild"));
         }
     }
 }

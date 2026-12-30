@@ -404,6 +404,7 @@ namespace Wildbrush.Adventure.Play
             if (near > 120f) return;
             Door(step);
             Glows(step);
+            Rooms();
             Breathe(step);
         }
 
@@ -475,6 +476,24 @@ namespace Wildbrush.Adventure.Play
             if (first != null) Shine(first);
             if (second != null) Shine(second);
             if (stale) Wisps();
+        }
+
+        /// <summary>Every room that stands, for the light in it: warm by its brightest lamp or its fire.</summary>
+        private void Rooms()
+        {
+            Play.Lamps.Room(house, main, Warmth(CabinRooms.Main));
+            foreach (string room in CabinRooms.All)
+                if (room != "pier" && CabinRooms.Step(Play.State.Built, room) > 0)
+                    Play.Lamps.Room(house, Plan.Load(CabinRooms.PlanFile(room)), Warmth(room));
+        }
+
+        private float Warmth(string room)
+        {
+            float most = 0f;
+            foreach (Lamp lamp in lamps)
+                if (lamp.Room == room && lamp.Glow > most)
+                    most = lamp.Glow;
+            return Mathf.Clamp01(most);
         }
 
         private void Shine(Lamp lamp) =>

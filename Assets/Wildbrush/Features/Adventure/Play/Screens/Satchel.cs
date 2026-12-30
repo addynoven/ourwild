@@ -140,7 +140,6 @@ namespace Wildbrush.Adventure.Play.PaperPages
 
         public bool Tick(Keyboard keys, Mouse mouse)
         {
-            Work.Tick(Mathf.Min(.1f, Time.unscaledDeltaTime));
             if (Work.FinishedAt > heardDone)
             {
                 heardDone = Work.FinishedAt;
