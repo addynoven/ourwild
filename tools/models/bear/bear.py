@@ -81,10 +81,10 @@ def tubes(spec):
         (-0.93, 0.72, 0, 0.22, 0.24),
         (-0.76, 0.72, 0, 0.31, 0.32),
         (-0.50, 0.73, 0, 0.33, 0.31),
-        (-0.18, 0.72, 0, 0.32, 0.27),
-        (0.10, 0.76, 0, 0.30, 0.31),
-        (0.30, 0.81, 0, 0.28, 0.36),
-        (0.46, 0.82, 0, 0.23, 0.31),
+        (-0.18, 0.72, 0, 0.33, 0.29),
+        (0.10, 0.76, 0, 0.31, 0.33),
+        (0.30, 0.81, 0, 0.30, 0.37),
+        (0.46, 0.82, 0, 0.25, 0.32),
         (0.58, 0.82, 0, 0.14, 0.20)])
     add("torso.hump", [
         (0.00, 1.00, 0, 0.12, 0.06),
@@ -107,9 +107,9 @@ def tubes(spec):
         (1.128, 0.798, 0, 0.052, 0.044)])
     add("head.jaw", [
         (0.84, 0.785, 0, 0.115, 0.050),
-        (0.95, 0.742, 0, 0.080, 0.034),
-        (1.03, 0.720, 0, 0.058, 0.026),
-        (1.07, 0.714, 0, 0.042, 0.020)])
+        (0.95, 0.748, 0, 0.080, 0.034),
+        (1.03, 0.726, 0, 0.058, 0.026),
+        (1.07, 0.720, 0, 0.042, 0.020)])
     add("tail", [
         (-0.95, 0.86, 0, 0.050, 0.040),
         (-1.02, 0.80, 0, 0.045, 0.035),
@@ -183,25 +183,40 @@ def claw_parts(spec, detail=2):
     return out
 
 
+NOSE, NOSE_R, NOSE_SQUASH = (1.135, 0.822), 0.046, (1.0, 0.85, 0.8)
+EYE_R, RIM_R = 0.0185, 0.026
+
+
+def cut(ob, other):
+    shape.apply_modifier(ob, "BOOLEAN", operation="DIFFERENCE", solver="EXACT", object=other)
+    bpy.data.objects.remove(other)
+
+
 def additions(spec, ob, detail):
-    """Eyes with their light point, hollow ears and claws: joined into the one surface."""
-    hit, normal = side_hit(ob, 0.945, 0.905)
-    eyes = []
+    """Eyes in a dark rim, the nose with its nostrils, hollow ears and claws: joined into the one surface."""
+    hit, normal = side_hit(ob, 0.965, 0.898)
+    marks = {"eyes": [], "nose": P(*NOSE), "nostrils": []}
     for s in (1, -1):
-        centre = Vector((hit.x * s, hit.y, hit.z)) - Vector((normal.x * s, normal.y, normal.z)) * 0.009
-        glint = centre + Vector((s * 0.0096, -0.0062, 0.0062))
-        union(ob, ball("eye", centre, 0.0148, (0.8, 1.1, 0.95), 2 if detail else 1))
-        if detail > 1:
-            union(ob, ball("glint", glint, 0.0034, detail=1))
-        eyes.append((centre, glint))
+        out = Vector((normal.x * s, normal.y, normal.z))
+        skin = Vector((hit.x * s, hit.y, hit.z))
+        centre, rim = skin - out * 0.011, skin - out * 0.020
+        if detail:
+            union(ob, ball("rim", rim, RIM_R, detail=2))
+        union(ob, ball("eye", centre, EYE_R, detail=2 if detail else 1))
+        spark = centre + (out + Vector((0, -0.45, 0.55))).normalized() * EYE_R
+        marks["eyes"].append((centre, rim, spark))
+    union(ob, ball("nose", P(*NOSE), NOSE_R, NOSE_SQUASH, 2 if detail else 1))
+    if detail > 1:
+        for s in (1, -1):
+            hole = P(NOSE[0] + 0.035, NOSE[1] - 0.008, s * 0.018)
+            cut(ob, ball("nostril", hole, 0.0115, detail=1))
+            marks["nostrils"].append(hole)
     if detail:
         for s in (1, -1):
-            scoop = ball("scoop", P(0.834, 1.066, s * 0.149), 0.043, (1.0, 0.62, 1.0), 2 if detail > 1 else 1)
-            shape.apply_modifier(ob, "BOOLEAN", operation="DIFFERENCE", solver="EXACT", object=scoop)
-            bpy.data.objects.remove(scoop)
+            cut(ob, ball("scoop", P(0.834, 1.066, s * 0.149), 0.043, (1.0, 0.62, 1.0), 2 if detail > 1 else 1))
         for verts, faces, _ in claw_parts(spec, detail).values():
             union(ob, new_object("claw", verts, faces))
-    return eyes
+    return marks
 
 
 def srgb(h):
@@ -213,42 +228,47 @@ def mix(a, b, t):
     return tuple(x + (y - x) * t for x, y in zip(a, b))
 
 
-def painter(spec, labels, eyes):
-    """One colour for each plane (taken at its centre): clean steps, no blotches along edges."""
-    coat, top, light = srgb("634029"), srgb("7e5c3b"), srgb("a48356")
+def painter(spec, labels, marks):
+    """Coat shades run smoothly from point to point over wide bands; eyes, nose, mouth, ears and claws
+    are whole planes of one colour."""
+    coat, top, light = srgb("634029"), srgb("7a5838"), srgb("8a6843")
     dark, under = srgb("2c1b11"), srgb("46291a")
     pale, horn = srgb("c4a377"), srgb("b8ac96")
 
     def colour(co, centre, vi):
-        f, z, x = -centre.y, centre.z, abs(centre.x)
-        for eye, glint in eyes:
-            if (centre - glint).length < 0.0044:
-                return srgb("f4f6ff")
-            d = centre - eye
-            if Vector((d.x / 0.8, d.y / 1.1, d.z / 0.95)).length < 0.0158:
-                return srgb("0b0706")
+        for hole in marks["nostrils"]:
+            if (centre - hole).length < 0.0128:
+                return srgb("040303")
+        d = centre - marks["nose"]
+        if Vector((d.x / NOSE_SQUASH[0], d.y / NOSE_SQUASH[1], d.z / NOSE_SQUASH[2])).length < NOSE_R * 1.03:
+            return srgb("19120f")
+        for eye, rim, spark in marks["eyes"]:
+            if (centre - eye).length < EYE_R * 1.02:
+                return srgb("f4f6ff") if (centre - spark).length < 0.0062 else srgb("3a2312")
+            if (centre - rim).length < RIM_R * 1.02:
+                return srgb("0c0706")
         part, t = labels.at(centre)
         kind = part.split(".")[0]
         if kind == "claw":
             return horn
+        f, z, x = -co.y, co.z, abs(co.x)
         c = mix(under, coat, (z - 0.50) / 0.22)
-        c = mix(c, top, (z - 0.90) / 0.20)
-        hump = 1.15 - math.hypot((f - 0.25) / 0.36, (z - 1.16) / 0.22)
-        c = mix(c, light, hump / 0.7)
+        c = mix(c, top, (z - 0.88) / 0.24)
+        hump = 1.2 - math.hypot((f - 0.25) / 0.42, (z - 1.16) / 0.28)
+        c = mix(c, light, hump / 1.0)
         if kind not in ("head", "ear"):
             c = mix(c, dark, (0.66 - z) / 0.36)
         if kind == "head":
-            c = mix(c, top, (f - 0.80) / 0.12)
-            c = mix(c, pale, (f - 0.945) / 0.07)
-            line = jaw_line(f)
-            if 0.985 < f < 1.105 and abs(z - line - 0.004) < 0.015:
-                return srgb("1d0e0c")
-            if f > 1.108 and z > line + 0.026:
-                return srgb("0f0b0a")
+            c = mix(c, top, (f - 0.78) / 0.14)
+            c = mix(c, pale, (f - 0.89) / 0.17)
+            fc, zc = -centre.y, centre.z
+            if 0.985 < fc < 1.105 and abs(zc - jaw_line(fc) - 0.004) < 0.007:
+                return srgb("2a1611")
         if kind == "ear":
+            fc, zc, xc = -centre.y, centre.z, abs(centre.x)
             c = mix(coat, dark, 0.35)
-            axis = 0.125 + (z - 1.0) * 0.33
-            if f > 0.80 - (z - 1.0) * 0.1 + 0.006 and abs(x - axis) < 0.043 and 1.02 < z < 1.115:
+            axis = 0.125 + (zc - 1.0) * 0.33
+            if fc > 0.80 - (zc - 1.0) * 0.1 + 0.006 and abs(xc - axis) < 0.043 and 1.02 < zc < 1.115:
                 c = srgb("241610")
         return c
 
@@ -323,7 +343,7 @@ def idle(bones, n=100):
         neck_yaw(p, 7 * wave(t, 1, 0.05))
         flick = bump(t, 0.36, 0.06) - 0.6 * bump(t, 0.45, 0.05)
         ears(p, -12 * flick, 20 * flick, only="R")
-        p.turn("Jaw", -3 * bump(t, 0.7, 0.1))
+        shut(p, t)
         motion.stand(p, bones)
         out.append(p)
     return out
@@ -340,6 +360,7 @@ def look(bones, n=100):
         neck(p, 24 * up, -9 * up)
         neck_yaw(p, 38 * math.sin(2 * math.pi * s) * up)
         ears(p, 14 * up, -6 * up)
+        shut(p, t)
         motion.stand(p, bones)
         out.append(p)
     return out
@@ -356,7 +377,7 @@ def growl(bones, n=76):
         p.turn("Chest", -5 * g)
         neck(p, -13 * g, 15 * g)
         neck_yaw(p, 5 * g * wave(t, 4))
-        p.turn("Jaw", -30 * g * (0.82 + 0.18 * abs(wave(t, 5))))
+        p.turn("Jaw", SHUT * (1 - g) - 30 * g * (0.82 + 0.18 * abs(wave(t, 5))))
         ears(p, -28 * g, 10 * g)
         motion.stand(p, bones)
         out.append(p)
@@ -375,14 +396,20 @@ def eat(bones, n=120):
         p.turn("Chest", -2 * r)
         neck(p, 9 * r - 5, 9 * r)
         neck_yaw(p, 12 * wave(t) + 9 * bump(ph, 0.68, 0.16))
-        p.turn("Jaw", -20 * bump(ph, 0.42, 0.16) - 7 * abs(wave(t, 13)) * (1 - r))
+        p.turn("Jaw", SHUT - 28 * bump(ph, 0.42, 0.16) - 12 * abs(wave(t, 13)) * (1 - r))
         ears(p, 5 * r)
         motion.stand(p, bones, {("Front", "R"): 0.05})
         out.append(p)
     return out
 
 
-ARMS = (("UpperArm", -8), ("Forearm", -48), ("FrontCannon", -22), ("FrontPastern", -45))
+SHUT = 8.0  # the mouth is modelled a little open; this turn of the jaw closes it
+ARMS = (("UpperArm", 0), ("Forearm", -30), ("FrontCannon", -28), ("FrontPastern", -42))
+
+
+def shut(p, t):
+    """Mouth closed, with a breath of movement so the file keeps the channel."""
+    p.turn("Jaw", SHUT + 0.9 * wave(t, 2))
 
 
 def stand_up(bones, n=160):
@@ -393,17 +420,22 @@ def stand_up(bones, n=160):
         u = smooth((t - 0.03) / 0.22) * (1 - smooth((t - 0.79) / 0.18))
         s = min(max((t - 0.27) / 0.50, 0.0), 1.0)
         p = Pose()
-        p.shift = Vector((0, 0.03 * u, -0.10 * u - 0.05 * math.sin(math.pi * u)))
-        p.turn("Hips", 60 * u)
-        p.turn("Spine1", 4 * u)
-        p.turn("Spine2", 4 * u + 0.8 * wave(t, 4) * u)
-        neck(p, -34 * u - 9 * bump(t, 0.965, 0.035), -22 * u)
+        p.shift = Vector((0, 0.03 * u, -0.14 * u - 0.05 * math.sin(math.pi * u)))
+        p.turn("Hips", 62 * u)
+        p.turn("Spine1", 2 * u)
+        p.turn("Spine2", -4 * u + 0.8 * wave(t, 4) * u)
+        p.turn("Chest", -8 * u)
+        p.turn("Jaw", SHUT - 13 * u)
+        neck(p, -24 * u - 9 * bump(t, 0.965, 0.035), -16 * u)
         neck_yaw(p, 42 * math.sin(2 * math.pi * s) * u)
         ears(p, 12 * u)
         for side, s2 in (("L", 1), ("R", -1)):
             motion.reach(p, bones, "Hind", side, motion.fetlock(bones, "Hind", side), 0.0, {"Thigh": (-60 * u, 0.5)})
             for name, a in ARMS:
-                p.turn(f"{name}.{side}", (a + 6 * s2 * wave(t, 2)) * u)
+                p.turn(f"{name}.{side}", (a + 5 * s2 * wave(t, 2)) * u)
+            # elbows out, round the barrel of the chest
+            arm = f"UpperArm.{side}"
+            p.rot[arm] = Quaternion((0, 1, 0), math.radians(-17 * s2 * u)) @ p.rot[arm]
         out.append(p)
     return out
 
@@ -434,17 +466,22 @@ def sleep(bones, n=120):
         b = 0.5 - 0.5 * math.cos(2 * math.pi * t)
         p = Pose()
         p.shift = Vector((0, 0, -0.42 + 0.014 * b))
-        for bone, a in (("Spine1", 15), ("Spine2", 17), ("Chest", 17)):
+        for bone, a, lift in (("Spine1", 15, 1.2), ("Spine2", 17, 1.5), ("Chest", 17, -1.5)):
+            p.turn(bone, lift * b)
             yaw(p, bone, a)
         for bone, a, down in (("Neck1", 22, -14), ("Neck2", 22, -12), ("Neck3", 20, -8)):
-            p.turn(bone, down + 0.5 * b)
+            p.turn(bone, down + 1.0 * b)
             yaw(p, bone, a)
-        p.turn("Head", 12)
-        yaw(p, "Head", 16)
+        p.turn("Head", 12 - 2.0 * b)
+        yaw(p, "Head", 16 + 1.2 * b)
         ears(p, -10, 10)
         p.turn("Tail1", -10)
+        shut(p, t)
         for which, side in LEGS:
             folded(bones, p, which, side, LIE_FRONT if which == "Front" else LIE_HIND)
+            # every joint breathes a little, so no channel of this clip is left out of the file
+            for k, name in enumerate(motion.spine_leg(which, side)):
+                p.turn(name, (1.0 if k % 2 else -1.0) * b)
         out.append(p)
     return out
 
@@ -463,6 +500,7 @@ def swim(bones, n=40):
         neck(p, 20 + 2 * wave(t, 2, 0.3), -8)
         neck_yaw(p, 3 * wave(t))
         ears(p, -12)
+        shut(p, t)
         for which, side in LEGS:
             ph = 2 * math.pi * (t - SWIM[which, side])
             centre = motion.fetlock(bones, which, side) + np.array((0.10 if which == "Front" else 0.03, 0.30))
@@ -480,6 +518,7 @@ def walk_body(p, t):
     neck_yaw(p, 7 * wave(t, 1, 0.1))
     roll(p, -4.5 * math.cos(2 * math.pi * (t - 0.57)))
     p.turn("Tail1", 4 * wave(t, 2))
+    shut(p, t)
 
 
 def run_body(p, t):
@@ -491,7 +530,7 @@ def run_body(p, t):
     p.turn("Chest", -3 * wave(t, 1, 0.1))
     neck(p, -10 - 7 * wave(t, 1, 0.1), 6 - 3 * wave(t))
     ears(p, -25, 6)
-    p.turn("Jaw", -6)
+    shut(p, t)
 
 
 GAITS = {

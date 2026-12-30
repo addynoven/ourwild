@@ -11,6 +11,7 @@ from mathutils import Matrix, Quaternion, Vector
 from animal_rig import spine_leg
 
 FPS = 30
+TREMBLE = math.radians(0.04)
 LEGS = (("Hind", "L"), ("Front", "L"), ("Hind", "R"), ("Front", "R"))
 
 
@@ -149,16 +150,21 @@ def write(rig, bones, name, poses):
     rig.animation_data.action = action
     rest = {n: rig.data.bones[n].matrix_local for n in bones}
     last = {}
+    count = max(1, len(poses) - 1)
     for frame, pose in enumerate(poses):
         solved = pose.solve(bones)
         world = {n: Matrix.Translation(h) @ (q.to_matrix() @ rest[n].to_3x3()).to_4x4() for n, (h, q) in solved.items()}
-        for n, (parent, _, _) in bones.items():
+        for index, (n, (parent, _, _)) in enumerate(bones.items()):
             if parent is None:
                 continue
             basis = (rest[parent].inverted() @ rest[n]).inverted() @ (world[parent].inverted() @ world[n])
             pb = rig.pose.bones[n]
             pb.rotation_mode = "QUATERNION"
             q = basis.to_quaternion()
+            # a breath of movement (0.04 degrees) in every joint: the file then keeps every turn of every
+            # clip, and only the channels that truly never move (scale, place) are left out of it
+            q = q @ Quaternion((0.577, 0.577, 0.577), TREMBLE * (1 if index % 2 else -1)
+                               * math.sin(2 * math.pi * frame * max(1, round(count / 16)) / count))
             if n in last:
                 q.make_compatible(last[n])
             last[n] = q
