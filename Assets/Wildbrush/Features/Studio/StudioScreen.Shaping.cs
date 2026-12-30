@@ -10,7 +10,6 @@ namespace Wildbrush.Studio
 {
     public sealed partial class StudioScreen
     {
-        private GUIStyle number;
 
         /// <summary>One slider of the panel: its value from 0 to 1, and how it reads.</summary>
         private readonly struct Slider
@@ -35,7 +34,6 @@ namespace Wildbrush.Studio
             new Dictionary<Tool, (float, float, float)>();
         private Tool? settled;
         private int dragging = -1;
-        private GUIStyle word;
 
         private bool Planted => Tool.Kind == ToolKind.Thing && Planting.Is(Tool.Thing);
         private bool Strong => Shaping.Holds(Tool.Kind) || Tool.Kind == ToolKind.Push;
@@ -161,26 +159,17 @@ namespace Wildbrush.Studio
         private void DrawPanel()
         {
             if (Quiet || Walker != null || Moving || sliders.Count == 0) return;
-            if (word == null) word = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleLeft };
-            word.fontSize = Small;
-            word.normal.textColor = new Color(1f, .94f, .86f, .85f);
             Rect panel = Panel();
-            void Box(Rect r, Color c)
-            {
-                GUI.color = c;
-                GUI.DrawTexture(r, Texture2D.whiteTexture);
-                GUI.color = Color.white;
-            }
-            Box(panel, new Color(.08f, .09f, .2f, .42f));
+            Ui.Panel(panel, new Color(Ui.Night.r, Ui.Night.g, Ui.Night.b, .6f));
             for (int i = 0; i < sliders.Count; i++)
             {
                 Rect track = Track(panel, i);
-                float at = Mathf.Clamp01(sliders[i].Get()), mid = track.center.y;
-                GUI.Label(new Rect(panel.x + Small * .7f, track.y, Small * 4.5f, track.height), sliders[i].Name, word);
-                Box(new Rect(track.x, mid - 1f, track.width, 2f), new Color(1f, .94f, .86f, .25f));
-                Box(new Rect(track.x, mid - 1f, track.width * at, 2f), new Color(1f, .93f, .82f, .8f));
-                Box(new Rect(track.x + track.width * at - Small * .25f, mid - Small * .5f, Small * .5f, Small), new Color(1f, .93f, .82f, .95f));
-                GUI.Label(new Rect(track.xMax + Small * .6f, track.y, Small * 5f, track.height), sliders[i].Words(), word);
+                float at = Mathf.Clamp01(sliders[i].Get()), mid = track.center.y, knob = Small * 1.1f;
+                Ui.Label(new Rect(panel.x + Small * .7f, track.y, Small * 4.5f, track.height), sliders[i].Name, Small, Ui.Cream, TextAnchor.MiddleLeft);
+                Ui.Fill(new Rect(track.x, mid - 1f, track.width, 2f), new Color(Ui.Cream.r, Ui.Cream.g, Ui.Cream.b, .3f));
+                Ui.Fill(new Rect(track.x, mid - 1f, track.width * at, 2f), Ui.Cream);
+                Ui.Draw(new Rect(track.x + track.width * at - knob / 2f, mid - knob / 2f, knob, knob), "knob", Ui.Gold);
+                Ui.Label(new Rect(track.xMax + Small * .6f, track.y, Small * 5f, track.height), sliders[i].Words(), Small, Ui.Cream, TextAnchor.MiddleLeft);
             }
         }
 
@@ -206,14 +195,9 @@ namespace Wildbrush.Studio
             if (Quiet || !aim.HasValue || !Shaping.Shapes(Tool.Kind) || Event.current.type != EventType.Repaint) return;
             Vector3 at = view.WorldToScreenPoint(aim.Value);
             if (at.z <= 0f) return;
-            if (number == null) number = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperLeft };
-            number.fontSize = Mathf.Max(11, Screen.height / 80);
-            var where = new Rect(at.x + number.fontSize * 1.4f, Screen.height - at.y + number.fontSize * .4f, number.fontSize * 8f, number.fontSize * 2f);
-            string words = Shaping.Readout(World, aim.Value.x, aim.Value.z);
-            number.normal.textColor = new Color(.08f, .05f, .12f, .5f);
-            GUI.Label(new Rect(where.x + 1, where.y + 1, where.width, where.height), words, number);
-            number.normal.textColor = new Color(1f, .94f, .86f, .75f);
-            GUI.Label(where, words, number);
+            float size = Mathf.Max(11, Screen.height / 80);
+            var where = new Rect(at.x + size * 1.4f, Screen.height - at.y + size * .4f, size * 8f, size * 2f);
+            Ui.Label(where, Shaping.Readout(World, aim.Value.x, aim.Value.z), size, Ui.Cream, TextAnchor.UpperLeft);
         }
     }
 }

@@ -61,7 +61,6 @@ namespace Wildbrush.Studio
         private Quaternion fromLook;
         private float fromField;
         private Vector3? aim;
-        private GUIStyle text;
         private string hint;
         private float hintShown;
         private float turn, nextRing, nextDuck;
@@ -719,19 +718,15 @@ namespace Wildbrush.Studio
             }
             if (!HelpShown || Quiet) return;
             int size = Mathf.Max(11, Screen.height / 76);
-            if (text == null || text.fontSize != size)
-                text = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = size };
             string line = Walker != null
                 ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  " + (Visiting ? VisitHelp : "Tab paints  ·  ") + "T time (hold stops)  ·  O season  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide"
                 : "drag paints  ·  [ ] size  ·  , . strength  ·  ; ' cliff height  ·  V kind  ·  right-drag turns  ·  wheel zooms  ·  Q turns a thing  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  "
                     + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  O season  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide";
-            // A narrow window takes two lines.
-            float tall = text.CalcHeight(new GUIContent(line), Screen.width);
-            var at = new Rect(0, Walker != null ? Screen.height - tall - size * .4f : size * .5f, Screen.width, tall);
-            text.normal.textColor = new Color(.08f, .05f, .12f, .55f);
-            GUI.Label(new Rect(at.x + 1, at.y + 1, at.width, at.height), line, text);
-            text.normal.textColor = new Color(1f, .94f, .86f, .8f);
-            GUI.Label(at, line, text);
+            // A narrow window takes more lines: they grow away from the edge.
+            float tall = size * 4f;
+            bool low = Walker != null;
+            var at = new Rect(0, low ? Screen.height - tall - size * .4f : size * .5f, Screen.width, tall);
+            Ui.Label(at, line, size, Ui.Cream, low ? TextAnchor.LowerCenter : TextAnchor.UpperCenter);
         }
     }
 }
