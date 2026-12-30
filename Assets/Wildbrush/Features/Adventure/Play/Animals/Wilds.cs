@@ -29,6 +29,8 @@ namespace Wildbrush.Adventure.Play.Wild
         /// <summary>From a meal: 0 to 1, how much less they mind the walker.</summary>
         public float Calm;
         public Walker Walker;
+        /// <summary>Kinds that stay away, because there is no model of them.</summary>
+        public readonly HashSet<Species> Without = new HashSet<Species>();
 
         private readonly WorldData world;
         private readonly System.Random random;
@@ -214,7 +216,7 @@ namespace Wildbrush.Adventure.Play.Wild
                 {
                     if (tries == 0 && band.RestTill > 0f) band.RestTill -= .25f;
                     // Two places are kept for the fox and a bear, and birds want one or two.
-                    if (band.Out || band.RestTill > 0f || band.Count > Room - 3) continue;
+                    if (band.Out || band.RestTill > 0f || Without.Contains(band.Species) || band.Count > Room - 3) continue;
                     float far = (band.Home - me).magnitude;
                     if (far >= nearest || !Unseen(band.Home.x, band.Home.y)) continue;
                     if (Same(band.Species) >= (band.Species == Species.Deer ? 5 : 4)) continue;
