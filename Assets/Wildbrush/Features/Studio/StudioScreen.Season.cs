@@ -29,7 +29,7 @@ namespace Wildbrush.Studio
         private void NextSeason()
         {
             if (Visiting) return;
-            World.Season = (Season)(((int)World.Season + 1) % 4);
+            brush.Change((Season)(((int)World.Season + 1) % 4));
             said = World.Season.ToString().ToLowerInvariant();
             sayUntil = Time.unscaledTime + 2.5f;
             Edited();

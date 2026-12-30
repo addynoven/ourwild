@@ -49,6 +49,8 @@ namespace Wildbrush.World
             public WorldData Whole;
             /// <summary>Where the world came from, before this stroke marked it as drawn in.</summary>
             public string MadeFrom;
+            /// <summary>The season to go back to: a step that only changed the season.</summary>
+            public Season? Season;
         }
 
         public readonly WorldData World;
@@ -81,6 +83,16 @@ namespace Wildbrush.World
             undone.Clear();
             WasWhole = true;
             return Everywhere;
+        }
+
+        /// <summary>Change the season, as one step that undo takes back. No ground changes.</summary>
+        public void Change(Season season)
+        {
+            End();
+            done.AddLast(new Step { Season = World.Season });
+            World.Season = season;
+            if (done.Count > HistoryLimit) done.RemoveFirst();
+            undone.Clear();
         }
 
         private static Area Everywhere => new Area { MinX = -WorldData.Half, MinZ = -WorldData.Half, MaxX = WorldData.Half, MaxZ = WorldData.Half };
@@ -172,6 +184,13 @@ namespace Wildbrush.World
                 return Everywhere;
             }
             var area = new Area();
+            if (step.Season.HasValue)
+            {
+                Season now = World.Season;
+                World.Season = step.Season.Value;
+                step.Season = now;
+                return area;
+            }
             if (step.MadeFrom != null)
             {
                 string now = World.MadeFrom;

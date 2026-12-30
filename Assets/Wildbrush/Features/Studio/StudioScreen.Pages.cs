@@ -27,8 +27,18 @@ namespace Wildbrush.Studio
         /// <summary>A page changed what is not paint (names, the season): save it.</summary>
         public void Edited() => saveAt = Time.unscaledTime + SaveAfter;
 
-        public void Undo() => Took(brush.Undo());
-        public void Redo() => Took(brush.Redo());
+        // Saved even when no ground changed: the step taken back may have been the season.
+        public void Undo()
+        {
+            Took(brush.Undo());
+            Edited();
+        }
+
+        public void Redo()
+        {
+            Took(brush.Redo());
+            Edited();
+        }
 
         /// <summary>Take on a whole other world, in the same object; undo takes it back.</summary>
         public void Replace(WorldData next)

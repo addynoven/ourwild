@@ -47,6 +47,21 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void UndoTakesTheSeasonBackAndRedoBringsItAgain()
+        {
+            var world = new WorldData(7);
+            var painting = new Painting(world);
+            painting.Change(Season.Autumn);
+            painting.Change(Season.Winter);
+            Assert.That(painting.Undo().Empty, Is.True);
+            Assert.That(world.Season, Is.EqualTo(Season.Autumn));
+            painting.Undo();
+            Assert.That(world.Season, Is.EqualTo(Season.Summer));
+            painting.Redo();
+            Assert.That(world.Season, Is.EqualTo(Season.Autumn));
+        }
+
+        [Test]
         public void ASeasonComesOnInEightSecondsAndGoesStraightThere()
         {
             var glide = new SeasonGlide();
