@@ -38,6 +38,10 @@ namespace Wildbrush.Tests
             Dump("clump", Painters.Clump(3), 512, 384);
             Dump("bush", Painters.Bush(9, new UnityEngine.Vector3(16, 44, 62), new UnityEngine.Vector3(92, 146, 96)), 512, 384);
             Dump("flowers", Painters.Flowers(6), 512, 384);
+            Dump("bare", Painters.BareBirch(31), 256, 512);
+            Dump("ridge0", Painters.Ridge(3), 1024, 256);
+            Dump("ridge1", Painters.Ridge(8), 1024, 256);
+            Dump("ridge2", Painters.Ridge(14), 1024, 256);
             foreach (Season season in (Season[])Enum.GetValues(typeof(Season)))
                 Dump("icon" + (int)season, Painters.SeasonIcon(season), 128, 128);
         }

@@ -36,15 +36,28 @@ bool SeasonAny()
 
 float SeasonTone(float3 c) { return dot(c, float3(.3, .55, .15)); }
 
-// Deeper colour and darker darks away from summer, so the near land does not go pale.
+// The air takes the season too, sky and fog alike, so the whole picture carries its colour and not only the land:
+// warm in autumn, clear in spring, blue in winter.
+float3 SeasonSky(float3 c)
+{
+    float3 s = SeasonWeights();
+    float any_ = saturate(s.x + s.y + s.z);
+    if (any_ <= 0.) return c;
+    float3 tint = lerp(float3(1., 1., 1.), float3(1.04, .95, .80), s.x);
+    tint = lerp(tint, float3(.82, .93, 1.10), s.y);
+    tint = lerp(tint, float3(.93, 1.02, .97), s.z);
+    float3 t = c * tint;
+    return saturate(lerp(float3(1., 1., 1.) * SeasonTone(t), t, 1. + .55 * any_));
+}
+
+// A touch more depth away from summer, so the near land does not go pale. The look stays painted and misty.
 float3 SeasonGrade(float3 c)
 {
     float3 s = SeasonWeights();
     float any_ = saturate(s.x + s.y + s.z);
     if (any_ <= 0.) return c;
-    float3 rich = lerp(float3(1., 1., 1.) * SeasonTone(c), c, 1. + .30 * s.x + .24 * s.y + .22 * s.z);
-    rich = saturate(rich);
-    return lerp(c, lerp(rich, rich * rich * (3. - 2. * rich), .30), any_);
+    float3 rich = saturate(lerp(float3(1., 1., 1.) * SeasonTone(c), c, 1. + .34 * s.x + .30 * s.y + .28 * s.z));
+    return lerp(c, lerp(rich, rich * rich * (3. - 2. * rich), .14), any_);
 }
 
 // Fallen leaves and petals: one to a little cell, turned and shaped by its own number. rgb and how much.
@@ -61,8 +74,8 @@ float4 SeasonLitter(float2 p, float size, float share, float3 a, float3 b, float
     return float4(c * (.82 + .36 * pick), there);
 }
 
-// The ground and the grass that takes its colour from it. shade: r woods, g golden meadow, b stony; inland:
-// metres from the sea.
+// The ground and the grass that takes its colour from it. shade: r leaf trees' shade, g golden meadow, b stony;
+// inland: metres from the sea.
 float3 SeasonGround(float3 c, float2 w, float3 shade, float inland)
 {
     float3 s = SeasonAt(w);
@@ -74,29 +87,32 @@ float3 SeasonGround(float3 c, float2 w, float3 shade, float inland)
     float broad = fb(p * .11 + 27.), fine = fb(p * .9 + 3.), tone = SeasonTone(c);
     if (s.x > 0.)
     {
-        float3 fall = lerp(float3(.42, .16, .06), float3(.66, .42, .08), smoothstep(.32, .68, broad));
-        fall = lerp(fall, float3(.17, .15, .07), smoothstep(.56, .28, fine));
-        fall = lerp(fall, float3(.36, .06, .08), smoothstep(.60, .78, fb(p * .23 + 61.)) * .7);
-        c = lerp(c, fall * (.55 + tone * 1.6), s.x * green * .92);
-        c = lerp(c, c * float3(1.25, .86, .55), s.x * grows * (1. - green) * .5);
-        // Leaves lie thick under the trees and thin out in the open.
-        float share = grows * max(smoothstep(.12, .55, shade.r) * .85, smoothstep(.52, .75, broad) * .28);
-        float4 leaf = SeasonLitter(w, .13, share, float3(.78, .20, .05), float3(.90, .55, .07), float3(.45, .07, .09));
+        // Ochre and old gold, rust in places, dark olive in the hollows.
+        float3 fall = lerp(float3(.36, .25, .17), float3(.55, .43, .20), smoothstep(.32, .68, broad));
+        fall = lerp(fall, float3(.19, .20, .17), smoothstep(.56, .28, fine));
+        fall = lerp(fall, float3(.34, .15, .15), smoothstep(.62, .80, fb(p * .23 + 61.)) * .6);
+        c = lerp(c, fall * (.50 + tone * 1.7), s.x * green * .86);
+        // Leaves lie in drifts under the leaf trees.
+        float drift = smoothstep(.40, .66, fb(p * .55 + 7.) + shade.r * .22);
+        float share = grows * smoothstep(.10, .55, shade.r) * drift;
+        c = lerp(c, lerp(float3(.45, .22, .11), float3(.62, .42, .17), fine) * (.75 + tone), s.x * share * .55);
+        float4 leaf = SeasonLitter(w, .12, share * .9, float3(.66, .29, .12), float3(.74, .54, .18), float3(.42, .13, .13));
         c = lerp(c, leaf.rgb, leaf.a * s.x);
     }
     if (s.z > 0.)
     {
-        float3 fresh = lerp(float3(.14, .38, .14), float3(.50, .66, .14), smoothstep(.30, .70, broad));
-        fresh = lerp(fresh, float3(.07, .24, .16), smoothstep(.54, .30, fine));
-        c = lerp(c, fresh * (.62 + tone * 1.4), s.z * green * .88);
-        float share = grows * smoothstep(.46, .70, fb(p * .21 + 13.)) * .55;
-        float4 bloom = SeasonLitter(w, .11, share, float3(.98, .95, .90), float3(.98, .80, .16), float3(.95, .46, .66));
+        // Soft yellow-green and sage, with a few small flowers.
+        float3 fresh = lerp(float3(.25, .40, .33), float3(.50, .57, .31), smoothstep(.30, .70, broad));
+        fresh = lerp(fresh, float3(.15, .29, .29), smoothstep(.54, .30, fine));
+        c = lerp(c, fresh * (.55 + tone * 1.55), s.z * green * .78);
+        float share = grows * smoothstep(.52, .74, fb(p * .21 + 13.)) * .34;
+        float4 bloom = SeasonLitter(w, .10, share, float3(.90, .88, .82), float3(.86, .76, .42), float3(.86, .64, .68));
         c = lerp(c, bloom.rgb, bloom.a * s.z);
     }
     if (s.y > 0.)
     {
         // Under and between the snow: dead straw and dark wet earth.
-        float3 dead = lerp(float3(.22, .17, .17), float3(.56, .41, .20), smoothstep(.35, .65, fine));
+        float3 dead = lerp(float3(.20, .19, .22), float3(.46, .38, .28), smoothstep(.35, .65, fine));
         c = lerp(c, dead, s.y * grows * .85);
     }
     return c;
@@ -106,8 +122,8 @@ float3 SeasonGround(float3 c, float2 w, float3 shade, float inland)
 float3 SeasonSnowColour(float3 w, float3 n)
 {
     float drift = fb(w.xz * .23 + 71.), lit = dot(n, _LightDir.xyz) - _LightDir.y;
-    float3 c = lerp(float3(.36, .50, .84), float3(.90, .90, .95), saturate(.62 + lit * 2.6 + (drift - .5) * 1.7));
-    c = lerp(c, float3(1., .90, .82), saturate(lit * 3.) * .6);
+    float3 c = lerp(float3(.34, .44, .66), float3(.84, .82, .82), saturate(.56 + lit * 2.6 + (drift - .5) * 1.7));
+    c = lerp(c, float3(.95, .86, .76), saturate(lit * 3.) * .6);
     c *= .93 + .14 * fb(w.xz * float2(1.7, 3.1));
     return c;
 }
@@ -135,16 +151,18 @@ float3 SeasonSnowGround(float3 c, float3 w, float3 n, float up, float woods, flo
     if (cover <= 0.) return c;
     float3 snow = SeasonSnowColour(w, n) * lerp(float3(1., 1., 1.), float3(.52, .62, .92), woods);
     // Straw and stones look through where it lies thin.
-    float thin = smoothstep(.66, .80, ns(w.xz * 2.7 + 9.)) * .6;
+    float thin = smoothstep(.70, .86, ns(w.xz * 2.7 + 9.)) * .35;
     return lerp(c, snow, cover * (1. - thin * (1. - woods)));
 }
 
-// The colour a leaf turns to. own: 0 to 1, one number a tree or bush; light: the summer leaf's brightness.
+// The colour a leaf turns to. own: 0 to 1, one number a tree or bush; light: the summer leaf's brightness. The
+// shaded side stays cool and dark and the sunny side warm, so a crown keeps its depth.
 float3 SeasonAutumnLeaf(float own, float light)
 {
-    float3 hue = own < .28 ? float3(.98, .66, .08) : own < .52 ? float3(.92, .36, .04)
-        : own < .76 ? float3(.70, .17, .05) : float3(.50, .05, .13);
-    return hue * (.10 + light * 1.55);
+    float3 hue = own < .36 ? float3(.80, .60, .24) : own < .62 ? float3(.74, .46, .17)
+        : own < .84 ? float3(.66, .31, .16) : float3(.46, .16, .18);
+    float sunny = smoothstep(.20, .55, light);
+    return hue * lerp(float3(.72, .68, .95), float3(1.08, 1.04, .96), sunny) * (.16 + light * 1.30);
 }
 
 // A broad-leaved tree's painted card. bark and branches are kept; its leaves turn. a: coverage, returned
@@ -167,27 +185,30 @@ float4 SeasonLeafTree(float3 c, float a, float2 uv, float own, float3 foot, floa
     }
     if (s.z > 0.)
     {
-        float3 fresh = float3(.62, .90, .24) * (.12 + light * 1.5);
+        float3 fresh = lerp(float3(.46, .62, .50), float3(.78, .82, .42), smoothstep(.2, .55, light)) * (.16 + light * 1.3);
         float flowering = step(.62, frac(own * 3.7));
-        float3 petal = frac(own * 11.3) < .5 ? float3(1., .72, .82) : float3(1., .95, .93);
+        float3 petal = frac(own * 11.3) < .5 ? float3(.90, .70, .74) : float3(.92, .88, .85);
         float bloom = flowering * smoothstep(.36, .52, clump);
         fresh = lerp(fresh, petal * (.45 + light * 1.1), bloom);
         done = lerp(done, fresh, s.z * leaf);
     }
-    if (s.y > 0.)
+    // Seen from above, the crown thins to a haze of twigs with snow on it.
+    if (s.y > 0. && above > 0.)
     {
-        // Twigs: the ridges of a stretched noise, fine and crooked.
-        float2 q = uv * float2(30., 62.) + float2(ns(uv * 13.) * 2.5, 0.);
-        float twig = smoothstep(.085, .03, abs(ns(q + float2(q.y * .45, 0.)) - .5));
-        twig = max(twig, smoothstep(.07, .02, abs(ns(q * float2(.6, .45) - float2(q.y * .4, 0.) + 19.) - .5)));
-        float keep = lerp(1., twig, s.y * leaf * (1. - above * .55));
-        float3 wood = lerp(float3(.17, .12, .20), float3(.40, .28, .28), saturate(light * 1.6));
-        float frost = smoothstep(.60, .76, ns(uv * float2(34., 90.) + 3.));
-        wood = lerp(wood, float3(.88, .90, .98), max(frost, above * smoothstep(.45, .7, clump)));
-        done = lerp(done, wood, s.y * leaf);
-        a *= keep;
+        float twigs = smoothstep(.45, .62, ns(uv * 34.));
+        done = lerp(done, lerp(float3(.30, .25, .30), float3(.80, .82, .90), smoothstep(.45, .7, clump)), s.y * leaf * above);
+        a *= lerp(1., twigs, s.y * leaf * above);
     }
     return float4(done, a);
+}
+
+// In winter a leaf tree is its painted bare picture (Painters.BareBirch): from one to the other through the glide.
+float4 SeasonBare(float3 c, float a, float4 bare, float3 foot, float above)
+{
+    float winter = SeasonAt(foot.xz).y * (1. - above);
+    if (winter <= 0.) return float4(c, a);
+    float3 ink = bare.rgb / max(bare.a, .01);
+    return float4(lerp(c, ink, winter), lerp(a, saturate((bare.a - .28) * 2.2), winter));
 }
 
 // Conifers stay dark green; snow lies along the tops of their boughs. over: the picture's coverage a little
@@ -200,10 +221,10 @@ float3 SeasonPine(float3 c, float2 uv, float over, float own, float3 foot, float
     c = lerp(c, c * float3(1.05, 1.18, .88), s.z * smoothstep(.3, .9, uv.y));
     if (s.y > 0.)
     {
-        float patch_ = ns(uv * float2(26., 58.) + own * 29.);
+        float patch_ = ns(uv * float2(22., 90.) + own * 29.);
         float top = max(1. - over, above * .8);
-        float snow = smoothstep(.34, .62, top * .9 + patch_ * .55 - .12) * s.y;
-        c = lerp(c * float3(1., .94, 1.06), lerp(float3(.48, .60, .88), float3(.93, .93, .98), saturate(patch_ * 1.6 - .2)), snow);
+        float snow = smoothstep(.30, .62, top * .85 + patch_ * .75 - .24) * s.y;
+        c = lerp(c * float3(1., .94, 1.06), lerp(float3(.46, .56, .76), float3(.86, .86, .88), saturate(patch_ * 1.6 - .2)), snow);
     }
     return c;
 }
@@ -219,9 +240,9 @@ float4 SeasonPlant(float3 c, float a, float2 uv, float kind, float own, float3 w
     if (s.x > 0.)
     {
         float3 fall = c;
-        if (kind < .5) fall = lerp(c, c * float3(1.45, .95, .50), smoothstep(.15, .8, uv.y));
+        if (kind < .5) fall = lerp(c, c * float3(1.22, .98, .70), smoothstep(.15, .8, uv.y));
         else if (kind < 1.5) fall = SeasonAutumnLeaf(frac(own + (speck - .5) * .3), light);
-        else if (kind < 2.5) fall = float3(.78, .40, .08) * (.10 + light * 1.5);
+        else if (kind < 2.5) fall = float3(.62, .42, .18) * (.14 + light * 1.35);
         else fall = c * float3(.90, .70, .48);
         done = lerp(done, fall, s.x);
         if (kind > 2.5) a *= 1. - s.x * step(speck, .55);
@@ -231,16 +252,16 @@ float4 SeasonPlant(float3 c, float a, float2 uv, float kind, float own, float3 w
         float3 fresh = c;
         if (kind < .5)
         {
-            fresh = c * float3(1.05, 1.16, .84);
+            fresh = c * float3(1.04, 1.07, .92);
             // Small flowers stand in the grass.
             float dot_ = smoothstep(.80, .88, ns(uv * float2(15., 11.) + own * 91.)) * smoothstep(.35, .65, uv.y) * step(.5, frac(own * 7.));
-            fresh = lerp(fresh, frac(own * 13.) < .5 ? float3(.98, .94, .86) : float3(.98, .82, .24), dot_);
+            fresh = lerp(fresh, frac(own * 13.) < .5 ? float3(.90, .87, .82) : float3(.88, .76, .40), dot_);
         }
         else if (kind < 2.5)
         {
-            fresh = float3(.52, .82, .28) * (.10 + light * 1.45);
+            fresh = float3(.56, .68, .40) * (.14 + light * 1.3);
             float bloom = step(kind, 1.5) * step(.55, frac(own * 3.7)) * smoothstep(.62, .76, speck) * smoothstep(.3, .6, uv.y);
-            fresh = lerp(fresh, frac(own * 11.3) < .5 ? float3(1., .72, .82) : float3(1., .96, .93), bloom);
+            fresh = lerp(fresh, frac(own * 11.3) < .5 ? float3(.90, .70, .74) : float3(.92, .90, .86), bloom);
         }
         else fresh = c * float3(1.12, 1.06, 1.04);
         done = lerp(done, fresh, s.z);
@@ -250,9 +271,9 @@ float4 SeasonPlant(float3 c, float a, float2 uv, float kind, float own, float3 w
         float3 cold = float3(.55, .41, .30) * (.20 + light * 1.2);
         if (kind < .5)
         {
-            // Straw in tufts, snow about its feet.
-            cold = lerp(float3(.88, .90, .97), float3(.70, .54, .30), smoothstep(.10, .55, uv.y));
-            a *= 1. - s.y * step(speck, .52);
+            // Only a few straw tufts stand out of the snow.
+            cold = lerp(float3(.66, .70, .82), float3(.50, .41, .30), smoothstep(.10, .55, uv.y));
+            a *= 1. - s.y * step(.035, own);
         }
         else
         {

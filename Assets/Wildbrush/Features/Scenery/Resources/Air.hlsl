@@ -25,6 +25,9 @@ TEXTURE2D(_SeaMap);
 SAMPLER(sampler_SeaMap);
 // By direction round the world: how far the sea goes on out there.
 TEXTURE2D(_SeaRim);
+// Shade of the broad-leaved trees alone, where the autumn leaves lie; all shade while _HasLeafMap is 0.
+TEXTURE2D(_LeafMap);
+float _HasLeafMap;
 float _HasSea, _HasCliff;
 
 float4 CoastAt(float2 world)
@@ -83,7 +86,7 @@ float3 AirAt(float x, float y)
     c = lerp(c, _Halo.rgb, halo * .34);
     // By the sea the low sun is rose and gentler, so what stands against it keeps its shape.
     float3 rose = _HasSea > .5 ? float3(.99, .90, .99) : float3(1, 1, 1);
-    return lerp(c * lerp(float3(1, 1, 1), rose, halo), _SunGlow.rgb * rose * rose * rose, g * _SunGlow.a * (_HasSea > .5 ? .5 : 1.));
+    return SeasonSky(lerp(c * lerp(float3(1, 1, 1), rose, halo), _SunGlow.rgb * rose * rose * rose, g * _SunGlow.a * (_HasSea > .5 ? .5 : 1.)));
 }
 
 float3 Air(float3 d) { return AirAt(AirX(d), d.y); }
@@ -175,7 +178,8 @@ float3 Fogged(float3 c, float3 w) { return Hazed(Lit(c), w); }
 // The foreground sinks into blue shade: the darkest thing in the picture is what is nearest.
 float3 Foreground(float3 c, float3 w)
 {
-    float near = smoothstep(11., 3., distance(w, _WorldSpaceCameraPos)) * _NearShade;
+    // Snow keeps its light near the eye: the dark foreground mostly lifts in winter.
+    float near = smoothstep(11., 3., distance(w, _WorldSpaceCameraPos)) * _NearShade * (1. - .65 * SeasonWeights().y);
     return lerp(c, c * float3(.42, .64, .84) + float3(0., .008, .02), near);
 }
 
@@ -223,7 +227,9 @@ float3 GroundColor(float2 world)
     c = lerp(c, float3(.66, .52, .28), shade.g * smoothstep(.35, .7, fb(p * .4 + 3.)) * .6);
     c = lerp(c, float3(.25, .22, .30), shade.b * .5);
     c = PaintedGround(c, world);
-    c = SeasonGround(c, world, shade, inland);
+    float leaves = _HasLeafMap > .5
+        ? SAMPLE_TEXTURE2D_LOD(_LeafMap, sampler_ShadeMap, (world - _ShadeRect.xy) * _ShadeRect.z, 0).r : shade.r;
+    c = SeasonGround(c, world, float3(leaves, shade.g, shade.b), inland);
     return lerp(c, c * float3(.42, .50, .72), shade.r);
 }
 

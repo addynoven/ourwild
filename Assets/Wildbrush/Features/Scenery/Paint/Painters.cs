@@ -172,6 +172,74 @@ namespace Wildbrush.Scenery.Paint
             return x;
         }
 
+        /// <summary>
+        /// The birch of <see cref="Birch"/> in winter: the same leaning trunk, boughs that rise and divide
+        /// twice, and snow lying along the top of the thicker ones.
+        /// </summary>
+        public static Canvas BareBirch(int seed)
+        {
+            var x = new Canvas(640, 1536);
+            var r = new Lcg(seed);
+            const float cx = 320, top = 40, bot = 1530;
+            // The first number of the seed, as in Birch: the trunk leans the same way.
+            float lean = r.Range(-22, 22);
+            float Tx(float t) => cx + lean * Mathf.Sin(t * 2.4f) + 7 * Mathf.Sin(t * 8 + seed);
+            float Y(float t) => bot + (top - bot) * t;
+            Color bark = Rgb(62, 50, 72), twig = Rgb(84, 64, 82), snow = Rgb(226, 230, 244);
+
+            for (int i = 0; i < 260; i++)
+            {
+                float t = i / 270f, w = 24 * Mathf.Pow(1 - t, .9f) + 2.5f;
+                x.Rect(Tx(t) - w, Y(t) - 9, w * 2, 10, t < .55f ? Mix(112, 112, 148, 150, 146, 172, r.Next()) : bark);
+                if (t < .62f) x.Rect(Tx(t) - w, Y(t) - 9, w * .5f, 10, Rgb(232, 196, 184, .75f));
+            }
+            for (int i = 0; i < 60; i++)
+            {
+                float t = r.Range(0, .55f), w = 24 * Mathf.Pow(1 - t, .9f) + 2.5f, at = r.Range(-.9f, .4f) * w;
+                x.Line(V(Tx(t) + at, Y(t)), V(Tx(t) + at + r.Range(.3f, .8f) * w, Y(t) + r.Range(-3, 3)), r.Range(4f, 8f), Rgb(38, 34, 62, .85f));
+            }
+
+            void Grow(Vector2 from, float angle, float length, float width, int depth)
+            {
+                var dir = V(Mathf.Cos(angle), Mathf.Sin(angle));
+                var side = V(-dir.y, dir.x);
+                Vector2 bend = from + dir * (length * .5f) + side * r.Range(-.12f, .12f) * length;
+                // Ends turn up towards the sky.
+                Vector2 end = from + dir * length + V(0, -length * r.Range(.08f, .22f));
+                end.x = Mathf.Clamp(end.x, 14, 626);
+                end.y = Mathf.Max(end.y, 14);
+                x.Curve(from, bend, end, width, depth > 1 ? bark : twig);
+                if (width > 4f)
+                {
+                    var lift = V(0, -width * .55f);
+                    x.Curve(from + (bend - from) * .3f + lift, bend + lift, end + (bend - end) * .25f + lift, width * .42f, snow);
+                }
+                if (depth <= 0) return;
+                int shoots = depth > 1 ? 4 : 3;
+                for (int k = 0; k < shoots; k++)
+                {
+                    float f = .3f + .7f * (k + r.Next() * .6f) / shoots, u = 1 - f;
+                    Vector2 at = from * (u * u) + bend * (2 * u * f) + end * (f * f);
+                    float turn = (k % 2 == 0 ? 1 : -1) * r.Range(.5f, 1.05f);
+                    Grow(at, angle + turn, length * r.Range(.34f, .52f), width * .52f, depth - 1);
+                }
+            }
+
+            const int boughs = 13;
+            for (int i = 0; i < boughs; i++)
+            {
+                float f = i / (float)(boughs - 1), t = .34f + .58f * f + r.Range(-.015f, .015f);
+                float side = i % 2 == 0 ? -1 : 1;
+                // Longest below the middle of the crown; steeper the higher they start.
+                float length = (130 + 150 * Mathf.Sin(Mathf.PI * (.15f + .75f * f))) * r.Range(.85f, 1.1f);
+                float rise = Mathf.Lerp(.35f, 1.2f, f) + r.Range(-.12f, .12f);
+                float angle = side > 0 ? -rise : -Mathf.PI + rise;
+                Grow(V(Tx(t), Y(t)), angle, length, 17f - 9f * f, 2);
+            }
+            Grow(V(Tx(.9f), Y(.9f)), -Mathf.PI / 2 + r.Range(-.1f, .1f), 120, 6, 1);
+            return x;
+        }
+
         public static Canvas BirchTop(int seed)
         {
             var x = new Canvas(512, 512);

@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 using Wildbrush.Core;
+using Wildbrush.Scenery.Paint;
 using Wildbrush.World;
 
 namespace Wildbrush.Scenery
@@ -17,6 +18,7 @@ namespace Wildbrush.Scenery
         public static bool Indoors;
 
         private MeshRenderer shown;
+        private Texture2DArray bare;
 
         /// <summary>Hand the shaders the shares of a glide between seasons.</summary>
         public static void Show(SeasonGlide glide) =>
@@ -45,6 +47,27 @@ namespace Wildbrush.Scenery
             float season = Mathf.Repeat(Shader.GetGlobalFloat("_Season"), 4f);
             bool any = blend.w > .5f ? blend.x + blend.y + blend.z > 0f : season > 0f;
             shown.enabled = any && !Indoors;
+            // Painted when winter first comes, not before: summer pays nothing for it.
+            bool winter = blend.w > .5f ? blend.y > 0f : season > 1f && season < 3f;
+            if (winter && bare == null) PaintBare();
+        }
+
+        /// <summary>The broad-leaved trees without their leaves, one slice for each picture of them.</summary>
+        private void PaintBare()
+        {
+            bare = new Texture2DArray(256, 512, Planting.BirchLooks, TextureFormat.RGBA32, true, false)
+            {
+                wrapMode = TextureWrapMode.Clamp, anisoLevel = 4, filterMode = FilterMode.Trilinear
+            };
+            for (int i = 0; i < Planting.BirchLooks; i++)
+            {
+                // The same seeds as Textures, so that each keeps its own trunk.
+                Color32[][] mips = Painters.BareBirch(31 + i * 46).Mips(256, 512, .3f);
+                for (int mip = 0; mip < mips.Length; mip++) bare.SetPixels32(mips[mip], i, mip);
+            }
+            bare.Apply(false, true);
+            Shader.SetGlobalTexture("_Bare", bare);
+            Shader.SetGlobalFloat("_HasBare", 1f);
         }
 
         /// <summary>

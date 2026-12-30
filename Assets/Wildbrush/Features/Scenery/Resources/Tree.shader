@@ -18,6 +18,9 @@ Shader "Wildbrush/Tree"
             TEXTURE2D_ARRAY(_Pictures);
             SAMPLER(sampler_Pictures);
             float _Top;
+            // The bare broad-leaved trees, painted when winter first comes (Scenery/Weather.cs).
+            TEXTURE2D_ARRAY(_Bare);
+            float _HasBare;
 
             CardOut Vert(CardIn v)
             {
@@ -69,10 +72,18 @@ Shader "Wildbrush/Tree"
                         float4 turned = SeasonLeafTree(t.rgb / max(t.a, .01), a, i.uv, own, i.foot, above);
                         c = turned.rgb * i.color.rgb * lerp(float3(1, 1, 1), lerp(float3(1, 1, 1), hue * 1.12, .25), above);
                         a = turned.a;
+                        if (_HasBare > .5 && _Top < .5)
+                        {
+                            float4 bare = SAMPLE_TEXTURE2D_ARRAY(_Bare, sampler_Pictures, i.uv, i.data.x - 10.);
+                            float4 stands = SeasonBare(c, a, bare, i.foot, above);
+                            c = stands.rgb;
+                            a = stands.a;
+                        }
                     }
                     else
                     {
-                        float over = SAMPLE_TEXTURE2D_ARRAY(_Pictures, sampler_Pictures, i.uv + float2(0, _Top < .5 ? .008 : .03), i.data.x).a;
+                        float over = SAMPLE_TEXTURE2D_ARRAY(_Pictures, sampler_Pictures, i.uv + float2(0, _Top < .5 ? .007 : .03), i.data.x).a
+                            * SAMPLE_TEXTURE2D_ARRAY(_Pictures, sampler_Pictures, i.uv + float2(0, _Top < .5 ? .018 : .06), i.data.x).a;
                         c = SeasonPine(c, i.uv, over, own, i.foot, above);
                     }
                 }
