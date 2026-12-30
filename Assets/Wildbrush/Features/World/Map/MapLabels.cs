@@ -1,0 +1,280 @@
+using System;
+using System.Collections.Generic;
+
+namespace Wildbrush.World
+{
+    /// <summary>
+    /// How a label is to be set: Title and Water and River in Fraunces light (the last two italic),
+    /// Land in Figtree semibold, the small words of the sheet in Figtree.
+    /// </summary>
+    public enum LabelKind
+    {
+        Title,
+        Subtitle,
+        Water,
+        River,
+        Land,
+        Note
+    }
+
+    public sealed class MapLabel
+    {
+        public string Text;
+        /// <summary>The middle of the words (their left end if <see cref="Left"/>), in pixels of the sheet.</summary>
+        public float X, Y;
+        /// <summary>Degrees, clockwise as seen on the sheet.</summary>
+        public float Angle;
+        /// <summary>The type's size in pixels, and the space between letters as a share of it.</summary>
+        public float Size, Tracking;
+        public LabelKind Kind;
+        /// <summary>For a river: the line its letters follow, x, y pairs in pixels, left to right.</summary>
+        public float[] Path;
+        /// <summary>Set in capitals (small capitals if the font has them).</summary>
+        public bool Caps;
+        public bool Left;
+        /// <summary>A typed name of a place not yet seen: draw it in pencil.</summary>
+        public bool Faint;
+
+        /// <summary>A generous guess at the words' width, without the fonts.</summary>
+        public float Width => Text.Length * Size * ((Caps ? .66f : .5f) + Tracking);
+    }
+
+    public sealed partial class MapPainter
+    {
+        private struct Round
+        {
+            public float X, Y, R;
+        }
+
+        private static readonly PlaceKind[] Order =
+        {
+            PlaceKind.Lake, PlaceKind.Bay, PlaceKind.River, PlaceKind.Wood, PlaceKind.Island, PlaceKind.Hilltop,
+            PlaceKind.Cape, PlaceKind.Pond, PlaceKind.Meadow
+        };
+
+        /// <summary>Lay the words out again (after names were changed by hand, say).</summary>
+        public void LayOut()
+        {
+            Labels.Clear();
+            var taken = new List<Round>();
+            foreach (MapSign s in Signs) taken.Add(new Round { X = s.X, Y = s.Y, R = s.Size * .55f });
+            // Names keep off the footpaths too, where they can.
+            foreach (float[] path in paths)
+                for (int i = 0; i < path.Length; i += 4)
+                {
+                    ToPixel(path[i], path[i + 1], out float x, out float y);
+                    taken.Add(new Round { X = x, Y = y, R = 1f });
+                }
+            SheetWords();
+
+            Feature[] places = PlaceNames.Match(Names, features);
+            var order = new List<int>();
+            for (int i = 0; i < Names.Count; i++)
+                if (Names[i].Kind != PlaceKind.World)
+                    order.Add(i);
+            // Typed names first, then by kind, then the larger.
+            order.Sort((a, b) =>
+            {
+                if (Names[a].Own != Names[b].Own) return Names[a].Own ? -1 : 1;
+                int ka = Array.IndexOf(Order, Names[a].Kind), kb = Array.IndexOf(Order, Names[b].Kind);
+                if (ka != kb) return ka.CompareTo(kb);
+                float aa = places[a]?.Area ?? 0f, ab = places[b]?.Area ?? 0f;
+                return aa != ab ? ab.CompareTo(aa) : a.CompareTo(b);
+            });
+
+            var ofKind = new int[(int)PlaceKind.Cape + 1];
+            int most = (int)(16 * Math.Min(1.25f, Math.Max(.4f, Unit))), placed = 0;
+            foreach (int i in order)
+            {
+                PlaceName name = Names[i];
+                int kind = (int)name.Kind;
+                int cap = name.Kind == PlaceKind.Lake ? 6 : name.Kind == PlaceKind.Wood || name.Kind == PlaceKind.Hilltop || name.Kind == PlaceKind.Pond ? 4 : 3;
+                if (!name.Own && (placed >= most || ofKind[kind] >= cap)) continue;
+                if (!Place(name, places[i], taken)) continue;
+                ofKind[kind]++;
+                placed++;
+            }
+        }
+
+        private void SheetWords()
+        {
+            if (!Options.Frame) return;
+            float w = Width, u = w / 1024f;
+            foreach (PlaceName n in Names)
+                if (n.Kind == PlaceKind.World)
+                    Labels.Add(new MapLabel { Text = n.Text, X = MapX + MapSide * .5f, Y = 40f * u, Size = 46f * u, Tracking = .04f, Kind = LabelKind.Title });
+            Labels.Add(new MapLabel { Text = "painted by hand, walked on foot", X = MapX + MapSide * .5f, Y = 73f * u, Size = 13f * u, Tracking = .22f, Kind = LabelKind.Subtitle, Caps = true });
+
+            float cx = w * .918f, cy = MapY + 62f * u;
+            foreach ((string letter, float dx, float dy) in new[] { ("N", 0f, -53f), ("E", 53f, 0f), ("S", 0f, 53f), ("W", -53f, 0f) })
+                Labels.Add(new MapLabel { Text = letter, X = cx + dx * u, Y = cy + dy * u, Size = 13f * u, Kind = LabelKind.Note });
+            for (int i = 0; i < Legend.Length; i++)
+                Labels.Add(new MapLabel { Text = Legend[i], X = w * LegendLeft + 32f * u, Y = w * (LegendTop + LegendRow * i), Size = 12.5f * u, Kind = LabelKind.Note, Left = true });
+
+            float bar = ScaleBar(out string words);
+            Labels.Add(new MapLabel { Text = words, X = MapX + 4f * u + bar + 14f * u, Y = MapY + MapSide + 17f * u, Size = 13f * u, Kind = LabelKind.Note, Left = true });
+        }
+
+        private bool Place(in PlaceName name, Feature place, List<Round> taken)
+        {
+            float x = place?.X ?? name.X, z = place?.Z ?? name.Z;
+            bool faint = SeenAt(x, z) < .5f;
+            // Where one has not been there is nothing to call by name, unless the player did.
+            if (faint && !name.Own) return false;
+
+            float u = Math.Max(.7f, Unit);
+            var label = new MapLabel { Text = name.Text, Kind = LabelKind.Land, Caps = true, Tracking = .14f, Faint = faint };
+            switch (name.Kind)
+            {
+                case PlaceKind.Lake: Watery(label, 20f * u); break;
+                case PlaceKind.Bay: Watery(label, 19f * u); break;
+                case PlaceKind.Pond: Watery(label, 14.5f * u); break;
+                case PlaceKind.River:
+                    Watery(label, 16f * u);
+                    label.Kind = LabelKind.River;
+                    break;
+                case PlaceKind.Wood: label.Size = 13.5f * u; break;
+                case PlaceKind.Hilltop: label.Size = 11.5f * u; break;
+                default: label.Size = 12f * u; break;
+            }
+
+            ToPixel(x, z, out float px, out float py);
+            if (label.Kind == LabelKind.River && place?.Spine != null) return Along(label, place, taken);
+            if (label.Kind == LabelKind.River) label.Kind = LabelKind.Water;
+
+            if (label.Kind == LabelKind.Water && place != null)
+            {
+                float turn = -place.Angle * 180f / (float)Math.PI;
+                label.Angle = Math.Abs(turn) <= 35f ? turn : 0f;
+            }
+            // A pond or a top is too small to write on: beside it.
+            float first = name.Kind == PlaceKind.Pond || name.Kind == PlaceKind.Hilltop ? label.Size * 1.3f : 0f;
+            float line = label.Size * 1.25f;
+            foreach ((float dx, float dy) in new[]
+            {
+                (0f, first), (0f, -first - line), (0f, first + line), (0f, -line * 2f), (label.Width * .45f, 0f), (-label.Width * .45f, 0f),
+                (0f, -line * 3f), (0f, line * 3f)
+            })
+            {
+                // An area's name stays on its own ground.
+                ToWorld(px + dx, py + dy, out float wx, out float wz);
+                if ((name.Kind == PlaceKind.Wood || name.Kind == PlaceKind.Meadow) && place != null && (dx != 0f || dy != 0f) && !place.Has(wx, wz)) continue;
+                label.X = px + dx;
+                label.Y = py + dy;
+                // A name at the edge of the sheet moves in, if its place is in sight.
+                float half = label.Width * .5f + 6f;
+                if (px >= MapX && px <= MapX + MapSide)
+                    label.X = Math.Max(MapX + half, Math.Min(MapX + MapSide - half, label.X));
+                if (Take(label, taken)) return true;
+            }
+            return false;
+        }
+
+        private static void Watery(MapLabel label, float size)
+        {
+            label.Kind = LabelKind.Water;
+            label.Caps = false;
+            label.Tracking = .03f;
+            label.Size = size;
+        }
+
+        /// <summary>A river's name runs beside it, bending gently with it, where it runs straightest.</summary>
+        private bool Along(MapLabel label, Feature place, List<Round> taken)
+        {
+            int n = place.Spine.Length / 2;
+            var line = new float[n * 2];
+            for (int i = 0; i < n; i++) ToPixel(place.Spine[i * 2], place.Spine[i * 2 + 1], out line[i * 2], out line[i * 2 + 1]);
+            // Smoothed over a few letters: each one turning with every wiggle would be unreadable.
+            var soft = new float[n * 2];
+            int span = Math.Max(2, (int)(label.Size * 2.2f / Math.Max(1f, 2f * Scale)));
+            for (int i = 0; i < n; i++)
+            {
+                int reach = Math.Min(span, Math.Min(i, n - 1 - i));
+                for (int k = i - reach; k <= i + reach; k++)
+                {
+                    soft[i * 2] += line[k * 2] / (2 * reach + 1);
+                    soft[i * 2 + 1] += line[k * 2 + 1] / (2 * reach + 1);
+                }
+            }
+            var along = new float[n];
+            for (int i = 1; i < n; i++)
+            {
+                float dx = soft[i * 2] - soft[i * 2 - 2], dy = soft[i * 2 + 1] - soft[i * 2 - 1];
+                along[i] = along[i - 1] + (float)Math.Sqrt(dx * dx + dy * dy);
+            }
+            float want = label.Width;
+            if (along[n - 1] < want) return false;
+
+            var tries = new List<(float bend, int first, int last)>();
+            for (int first = 0; first < n; first += 2)
+            {
+                int last = first;
+                while (last < n - 1 && along[last] - along[first] < want) last++;
+                if (along[last] - along[first] < want) break;
+                float cx = soft[last * 2] - soft[first * 2], cy = soft[last * 2 + 1] - soft[first * 2 + 1];
+                float chord = Math.Max(1f, (float)Math.Sqrt(cx * cx + cy * cy)), bend = 0f;
+                for (int i = first; i <= last; i++)
+                    bend = Math.Max(bend, Math.Abs((soft[i * 2] - soft[first * 2]) * cy - (soft[i * 2 + 1] - soft[first * 2 + 1]) * cx) / chord);
+                // Better near the middle of the river than at an end.
+                bend += Math.Abs((along[first] + along[last]) * .5f - along[n - 1] * .5f) * .03f;
+                tries.Add((bend, first, last));
+            }
+            tries.Sort((a, b) => a.bend != b.bend ? a.bend.CompareTo(b.bend) : a.first.CompareTo(b.first));
+            foreach ((float bend, int first, int last) in tries)
+            {
+                if (bend > label.Size * 2.5f) break;
+                float ex = soft[last * 2] - soft[first * 2], ey = soft[last * 2 + 1] - soft[first * 2 + 1];
+                // Read from the left; a river running up the sheet is read upwards.
+                bool turn = Math.Abs(ex) > Math.Abs(ey) * .35f ? ex < 0f : ey > 0f;
+                var path = new float[(last - first + 1) * 2];
+                for (int k = 0; k <= last - first; k++)
+                {
+                    int i = turn ? last - k : first + k;
+                    float dx = turn ? -ex : ex, dy = turn ? -ey : ey;
+                    float length = Math.Max(1f, (float)Math.Sqrt(dx * dx + dy * dy)), off = label.Size * 1.05f;
+                    path[k * 2] = soft[i * 2] + dy / length * off;
+                    path[k * 2 + 1] = soft[i * 2 + 1] - dx / length * off;
+                }
+                label.Path = path;
+                label.X = path[path.Length / 4 * 2];
+                label.Y = path[path.Length / 4 * 2 + 1];
+                label.Angle = (float)(Math.Atan2(path[path.Length - 1] - path[1], path[path.Length - 2] - path[0]) * 180 / Math.PI);
+                if (Take(label, taken)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Put the label down if it lies on the drawing and on nothing else.</summary>
+        private bool Take(MapLabel label, List<Round> taken)
+        {
+            var mine = new List<Round>();
+            float r = label.Size * .62f, width = label.Width;
+            if (label.Path != null)
+                for (int i = 0; i < label.Path.Length; i += 2)
+                    mine.Add(new Round { X = label.Path[i], Y = label.Path[i + 1], R = r });
+            else
+            {
+                double turn = label.Angle * Math.PI / 180;
+                float cos = (float)Math.Cos(turn), sin = (float)Math.Sin(turn);
+                int count = Math.Max(2, (int)Math.Ceiling((width - 2f * r) / r) + 1);
+                for (int i = 0; i < count; i++)
+                {
+                    float at = (i / (float)(count - 1) - .5f) * Math.Max(0f, width - 2f * r);
+                    mine.Add(new Round { X = label.X + cos * at, Y = label.Y + sin * at, R = r });
+                }
+            }
+            foreach (Round a in mine)
+            {
+                if (a.X - a.R < MapX + 4 || a.X + a.R > MapX + MapSide - 4 || a.Y - a.R < MapY + 4 || a.Y + a.R > MapY + MapSide - 4) return false;
+                foreach (Round b in taken)
+                {
+                    float dx = a.X - b.X, dy = a.Y - b.Y, near = b.R <= 1f ? a.R * .7f : a.R + b.R + label.Size * .5f;
+                    if (dx * dx + dy * dy < near * near) return false;
+                }
+            }
+            taken.AddRange(mine);
+            Labels.Add(label);
+            return true;
+        }
+    }
+}

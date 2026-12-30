@@ -1,0 +1,131 @@
+using System;
+using Wildbrush.Core;
+
+namespace Wildbrush.World
+{
+    /// <summary>
+    /// What the world is like, cell by cell (the world's own one metre grid), as the map and the names
+    /// see it. A change of a small area is read again for that area alone.
+    /// </summary>
+    public sealed class MapField
+    {
+        public const int N = WorldData.Size;
+
+        /// <summary>Metres of ground, and the same gently blurred for shading and height lines.</summary>
+        public readonly float[] Height = new float[N * N], Smooth = new float[N * N];
+        /// <summary>Metres of water over the ground: positive under water.</summary>
+        public readonly float[] Wet = new float[N * N];
+        /// <summary>Metres inland to sea, positive at sea.</summary>
+        public readonly float[] Shore = new float[N * N];
+        /// <summary>0 to 1.</summary>
+        public readonly float[] Woods = new float[N * N], Meadow = new float[N * N], Rock = new float[N * N],
+            Sand = new float[N * N], Grass = new float[N * N];
+
+        public readonly WorldData World;
+
+        public MapField(WorldData world) => World = world;
+
+        public void Read() => Read(0, 0, N - 1, N - 1);
+
+        /// <summary>Read these cells (both ends included) again.</summary>
+        public void Read(int x0, int z0, int x1, int z1)
+        {
+            x0 = Math.Max(0, x0);
+            z0 = Math.Max(0, z0);
+            x1 = Math.Min(N - 1, x1);
+            z1 = Math.Min(N - 1, z1);
+            byte[] ground = World.Maps[(int)Layer.Ground];
+            bool cliffs = World.AnyCliff, sea = World.Coast.Any;
+            for (int cz = z0; cz <= z1; cz++)
+            for (int cx = x0; cx <= x1; cx++)
+            {
+                int i = cz * N + cx;
+                float x = cx + .5f - WorldData.Half, z = cz + .5f - WorldData.Half;
+                float h = World.Height(x, z);
+                float shore = sea ? World.Shore(x, z) : -Coast.Far;
+                Height[i] = h;
+                Wet[i] = WorldData.WaterLevel - h;
+                Shore[i] = shore;
+
+                float woods = 0f, meadow = 0f, stones = 0f;
+                foreach (PaintLayer layer in World.Painted)
+                {
+                    BrushRecipe recipe = layer.Recipe;
+                    if (recipe == null) continue;
+                    float v = layer.At(cx, cz) / 255f;
+                    if (v <= 0f) continue;
+                    if (recipe.Woods) woods = Math.Max(woods, v);
+                    else if (recipe.Ground == GroundLook.Meadow) meadow = Math.Max(meadow, v);
+                    else if (recipe.Ground == GroundLook.Stones) stones = Math.Max(stones, v);
+                }
+
+                float sand = 0f, grass = 0f;
+                byte paint = ground[i];
+                if (paint != 0)
+                {
+                    float strength = GroundPaint.Strength(paint) / (float)GroundPaint.Strongest;
+                    GroundKind kind = GroundPaint.Kind(paint);
+                    if (kind == GroundKind.Sand) sand = strength;
+                    else if (kind == GroundKind.Grass) grass = strength;
+                    else if (kind == GroundKind.Rock) stones = Math.Max(stones, strength);
+                }
+                if (shore > -6f && shore <= 1f) sand = Math.Max(sand, Noise.Smooth(-6f, -3.5f, shore));
+                if (cliffs)
+                {
+                    float cliff = World.CliffAt(x, z);
+                    stones = Math.Max(stones, Noise.Smooth(.12f, .45f, cliff));
+                }
+                // Past the walking ground the land rises into wooded hills.
+                float r = (float)Math.Sqrt(x * x + z * z);
+                float far = Noise.Smooth(WorldData.WalkRadius + 2f, WorldData.WalkRadius + 30f, r + (Noise.Value(x * .05f, z * .05f) - .5f) * 30f);
+                if (far > 0f && shore < -4f) woods = Math.Max(woods, far * (.55f + .45f * Noise.Value(x * .04f + 9f, z * .04f)));
+
+                Woods[i] = woods;
+                Meadow[i] = meadow;
+                Rock[i] = stones;
+                Sand[i] = sand;
+                Grass[i] = grass;
+            }
+            Blur(x0 - 2, z0 - 2, x1 + 2, z1 + 2);
+        }
+
+        private const int Reach = 2;
+        private readonly float[] row = new float[N * N];
+
+        private void Blur(int x0, int z0, int x1, int z1)
+        {
+            x0 = Math.Max(0, x0);
+            z0 = Math.Max(0, z0);
+            x1 = Math.Min(N - 1, x1);
+            z1 = Math.Min(N - 1, z1);
+            for (int z = Math.Max(0, z0 - Reach); z <= Math.Min(N - 1, z1 + Reach); z++)
+            for (int x = x0; x <= x1; x++)
+            {
+                float sum = 0f;
+                for (int k = -Reach; k <= Reach; k++)
+                    sum += Math.Max(WorldData.WaterLevel, Height[z * N + Math.Max(0, Math.Min(N - 1, x + k))]);
+                row[z * N + x] = sum / (2 * Reach + 1);
+            }
+            for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
+            {
+                float sum = 0f;
+                for (int k = -Reach; k <= Reach; k++) sum += row[Math.Max(0, Math.Min(N - 1, z + k)) * N + x];
+                Smooth[z * N + x] = sum / (2 * Reach + 1);
+            }
+        }
+
+        /// <summary>A field blended between cell middles, at a point in metres.</summary>
+        public static float At(float[] field, float x, float z)
+        {
+            float gx = x + WorldData.Half - .5f, gz = z + WorldData.Half - .5f;
+            gx = gx < 0f ? 0f : gx > N - 1.001f ? N - 1.001f : gx;
+            gz = gz < 0f ? 0f : gz > N - 1.001f ? N - 1.001f : gz;
+            int ix = (int)gx, iz = (int)gz, i = iz * N + ix;
+            float fx = gx - ix, fz = gz - iz;
+            float near = field[i] + (field[i + 1] - field[i]) * fx;
+            float far = field[i + N] + (field[i + N + 1] - field[i + N]) * fx;
+            return near + (far - near) * fz;
+        }
+    }
+}
