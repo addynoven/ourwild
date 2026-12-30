@@ -56,6 +56,8 @@ namespace Wildbrush.Studio
         private Rect safe;
         private string mode = "";
         private TouchScreenKeyboard typing;
+        /// <summary>The last frame in which a sharing screen was up.</summary>
+        private int sharedAt = -9;
 
         public static TouchOverlay Open(StudioScreen studio, AppSharing sharing)
         {
@@ -104,6 +106,7 @@ namespace Wildbrush.Studio
             }
             if (typing != null) Typing();
             FadeWalk();
+            if (sharing.Open) sharedAt = Time.frameCount;
             Lay();
             Fingers();
             Backdrop();
@@ -180,7 +183,9 @@ namespace Wildbrush.Studio
 
         private void Down(int id, Vector2 at, Vector2 pixel)
         {
-            if (sharing.Open) return; // its own boxes take the taps
+            // The sharing screens' own boxes take the taps. They hear of a finger before it is seen here,
+            // so the tap that closed one must not go on to what lies under it.
+            if (sharing.Open || Time.frameCount - sharedAt <= 2) return;
             // The last drawn lies on top.
             for (int i = keys.Count - 1; i >= 0; i--)
                 if (!keys[i].Shut && keys[i].At.Contains(at))
