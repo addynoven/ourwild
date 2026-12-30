@@ -58,6 +58,12 @@ namespace Wildbrush.Scenery
         /// <summary>How warm windows glow from outside at this hour (Weather hands it to the shaders).</summary>
         public static float WindowWarm { get; private set; }
 
+        /// <summary>0 by day, 1 from dusk through the night.</summary>
+        public static float Dusk => Look.Dusk(moods);
+
+        /// <summary>How much the glass of a lit room glows from outside at this hour (Weather hands it to the shaders).</summary>
+        public static float RoomGlow { get; private set; }
+
         /// <summary>A new look: take it and show it at once.</summary>
         public static void Use(Look next)
         {
@@ -142,6 +148,10 @@ namespace Wildbrush.Scenery
             Shader.SetGlobalVector("_LookFire", new Vector4(Look.Get("fire.warm"), Look.Get("fire.fog"), 0f, 0f) * ground);
             Shader.SetGlobalVector("_LookWater", new Vector4(Look.Get("water.calm"), Look.Get("water.mirror"), Look.Get("water.edge"), 0f) * ground);
             WindowWarm = Look.Mood("window", moods) * ground;
+            // Rooms: the same seen from the ground and from above.
+            RoomGlow = Plain ? 0f : Mathf.Lerp(Look.Get("room.glassDay"), Look.Get("room.glass"), Dusk);
+            Shader.SetGlobalVector("_RoomDay", new Vector4(Look.Get("room.day", 0), Look.Get("room.day", 1), Look.Get("room.day", 2), 0f));
+            Shader.SetGlobalVector("_RoomWarm", new Vector4(Look.Get("room.warm", 0), Look.Get("room.warm", 1), Look.Get("room.warm", 2), Look.Get("room.corners")));
             // The painted filter: its own dark front lifts a little, and what is near the eye stays sharp.
             PaintedFilter.NearClear = Look.Get("paint.near") * ground;
             PaintedFilter.Open = (1f - Look.Mood("paintFront", moods)) * ground;
