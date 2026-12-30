@@ -75,6 +75,7 @@ namespace Wildbrush.App
                 if (names.Exists(n => n.StartsWith(room, StringComparison.Ordinal))) yield return RoomStage(folder, room, names);
             names.RemoveAll(n => n.StartsWith("Cabin", StringComparison.Ordinal) || Array.Exists(Rooms, r => n.StartsWith(r, StringComparison.Ordinal)));
 
+            hour = 10.5f; // full light: at dusk one sees only outlines
             var small = new List<Model>();
             var middle = new List<Model>();
             foreach (string name in names)
