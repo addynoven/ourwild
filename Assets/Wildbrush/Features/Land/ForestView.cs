@@ -18,7 +18,7 @@ namespace Wildbrush.Land
     internal sealed class ForestView
     {
         /// <summary>Milliseconds a frame for making squares. One already begun is finished.</summary>
-        public const double Budget = 1.5;
+        public const double Budget = 1.0;
         // The grids of what is added here; Scatter's own kinds are 1 to 8.
         private const int Ferns = 41, Moss = 42, Flowers = 43, ReedBed = 44, Lying = 45, Stones = 46, EdgeBush = 47, Tufts = 48;
         /// <summary>Tall tufts are drawn this far; beyond, the carpet of cards carries the picture alone.</summary>
@@ -66,6 +66,8 @@ namespace Wildbrush.Land
         private bool named;
         private WorldData world;
         private ForestPath path;
+        private readonly List<Cabin> houses = new List<Cabin>();
+        private int places = -1;
         private float sweepAt;
 
         /// <summary>Copies standing, copies drawn last frame and the draw calls they took.</summary>
@@ -86,7 +88,7 @@ namespace Wildbrush.Land
             {
                 Plant p = grass[i];
                 float keep = ForestRules.Carpet(ForestRules.Wood(world, p.X, p.Z), path.Distance(p.X, p.Z));
-                if (ForestRules.Unit(p.Id, 8) >= keep || ForestRules.Roofed(world, p.X, p.Z)) continue;
+                if (ForestRules.Unit(p.Id, 8) >= keep || ForestRules.Roofed(houses, p.X, p.Z)) continue;
                 grass[kept++] = p;
             }
             grass.RemoveRange(kept, grass.Count - kept);
@@ -95,10 +97,18 @@ namespace Wildbrush.Land
         public void Load(WorldData next)
         {
             world = next;
-            path = ForestPath.Of(world);
+            Places();
             Clear(trees);
             Clear(mid);
             Clear(floor);
+        }
+
+        /// <summary>The way and the cabins, from the places of the map as they now are.</summary>
+        private void Places()
+        {
+            places = world.Spots.Count * 64 + world.Cabins.Count;
+            path = ForestPath.Of(world);
+            ForestRules.Houses(world, houses);
         }
 
         private static void Clear(Ring ring)
@@ -149,6 +159,13 @@ namespace Wildbrush.Land
         public void Tick(Vector3 focus, Camera camera, bool all)
         {
             if (!named) Name();
+            // A map maker may put its places down after the world was shown: the floor is then made again.
+            if (places != world.Spots.Count * 64 + world.Cabins.Count)
+            {
+                Places();
+                Clear(mid);
+                Clear(floor);
+            }
             double until = all ? double.MaxValue : clock.Elapsed.TotalMilliseconds + Budget;
             while (Step(focus) && clock.Elapsed.TotalMilliseconds < until) { }
             if (Time.time >= sweepAt || all)
@@ -430,7 +447,7 @@ namespace Wildbrush.Land
         /// <summary>One thing on dry ground, unless the way or a place of people wants the ground free.</summary>
         private void Stand(Ring ring, Vector2Int key, long id, float x, float z, Model model, float small, float large, float least, float reach = 0f)
         {
-            if (model == null || ForestRules.Roofed(world, x, z)) return;
+            if (model == null || ForestRules.Roofed(houses, x, z)) return;
             float open = ForestRules.Open(world, path, x, z);
             if (open < least && ForestRules.Unit(id, 7) >= open) return;
             float y = world.Height(x, z);
@@ -449,7 +466,7 @@ namespace Wildbrush.Land
                 float turn = ForestRules.Unit(id, 20 + i) * Mathf.PI * 2f, far = .15f + ForestRules.Unit(id, 40 + i) * 1.05f;
                 float px = x + Mathf.Sin(turn) * far, pz = z + Mathf.Cos(turn) * far;
                 Model model = Of(tallGrass, ForestRules.Unit(one, 5)) ?? shortGrass;
-                if (model == null || ForestRules.Roofed(world, px, pz)) continue;
+                if (model == null || ForestRules.Roofed(houses, px, pz)) continue;
                 if (ForestRules.Unit(one, 7) >= ForestRules.Open(world, path, px, pz)) continue;
                 float y = world.Height(px, pz);
                 if (y < WorldData.WaterLevel + .05f) continue;

@@ -205,6 +205,27 @@ namespace Wildbrush.Tests
             Assert.IsFalse(ForestRules.Roofed(world, 10f, 13f), "beside the house");
             Assert.IsFalse(ForestRules.Roofed(world, 1f, 20f), "behind the rooms");
             Assert.IsFalse(ForestRules.Roofed(world, 22f, 26f), "beside the pier");
+            var houses = new System.Collections.Generic.List<Cabin>();
+            ForestRules.Houses(world, houses);
+            Assert.AreEqual(1, houses.Count);
+            for (float x = -10f; x < 30f; x += 1.5f)
+            for (float z = 0f; z < 40f; z += 1.5f)
+                Assert.AreEqual(ForestRules.Roofed(world, x, z), ForestRules.Roofed(houses, x, z));
+        }
+
+        [Test]
+        public void TheCarpetIsClosedRoundTheWalkerAndHasNoEdge()
+        {
+            foreach (float grassFar in new[] { 62f, 48f, 36f, 24f })
+            {
+                ForestRules.CarpetEdge(grassFar, out float whole, out float gone, out float spread);
+                Assert.Greater(whole - spread, 0f, "closed round the feet");
+                Assert.Greater(gone - whole, 4f, "it thins out, it does not stop");
+                // A lawn of 16 m is switched on by its middle: its nearest card is 11.4 m nearer and must be gone by then.
+                Assert.LessOrEqual(gone + 11.4f, grassFar, "a lawn that comes or goes shows nothing");
+            }
+            ForestRules.CarpetEdge(62f, out float full, out float _, out float apart);
+            Assert.GreaterOrEqual(full - apart, 18f, "whole in the first 18 to 25 m");
         }
     }
 }

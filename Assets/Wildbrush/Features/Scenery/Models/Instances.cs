@@ -461,6 +461,35 @@ namespace Wildbrush.Scenery
             return false;
         }
 
+        /// <summary>The cabins of a world, gathered once, for asking about thousands of blades.</summary>
+        public static void Houses(WorldData world, List<Cabin> into)
+        {
+            into.Clear();
+            into.AddRange(world.Cabins);
+            foreach (MapPlace place in world.Spots)
+                if (place.Type == PlaceType.Cabin)
+                    into.Add(new Cabin { X = place.X, Z = place.Z, Yaw = place.Yaw });
+        }
+
+        public static bool Roofed(List<Cabin> houses, float x, float z)
+        {
+            for (int i = 0; i < houses.Count; i++)
+                if (InHouse(x - houses[i].X, z - houses[i].Z, houses[i].Yaw))
+                    return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Where the carpet of grass cards ends on foot, for lawns shown to <paramref name="grassFar"/>: whole
+        /// up to x, gone by y, and z is how many metres apart single cards give up, so that there is no line.
+        /// </summary>
+        public static void CarpetEdge(float grassFar, out float whole, out float gone, out float spread)
+        {
+            gone = Math.Max(8f, grassFar - 12f);
+            whole = Math.Max(gone - 18f, gone * .6f);
+            spread = Math.Min(12f, whole * .4f);
+        }
+
         /// <summary>The measures of adventure-parts.md: house, rooms and deck in one box, the pier before it.</summary>
         private static bool InHouse(float dx, float dz, float yaw)
         {

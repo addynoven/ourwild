@@ -33,7 +33,8 @@ namespace Wildbrush.Land
             // Plant.shader and Model.shader: the grass leans away from these feet, and on foot the carpet of
             // cards is whole to 20 m and thins out, card by card, into the painted ground by 50 m.
             Shader.SetGlobalVector("_Walker", new Vector4(focus.x, focus.y, focus.z, afoot ? 1f : 0f));
-            Shader.SetGlobalVector("_GrassEdge", afoot ? new Vector4(32f, 50f, 12f, 0f) : Vector4.zero);
+            ForestRules.CarpetEdge(GrassFar, out float whole, out float gone, out float spread);
+            Shader.SetGlobalVector("_GrassEdge", afoot ? new Vector4(whole, gone, spread, 0f) : Vector4.zero);
             if (afoot) forest.Tick(focus, camera, all);
             if (!turned && !all && Time.time < cardsAt) return;
             cardsAt = Time.time + .25f;

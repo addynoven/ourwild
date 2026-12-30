@@ -41,7 +41,7 @@ namespace Wildbrush.Land
         {
             public GameObject Root;
             public Mesh Mesh;
-            public Dictionary<long, float> Births = new Dictionary<long, float>();
+            public Dictionary<long, float> Births = new Dictionary<long, float>(), Spare = new Dictionary<long, float>();
             public bool Stale = true, Built;
         }
 
@@ -490,10 +490,13 @@ namespace Wildbrush.Land
                 Scatter.Grass(world, x0, z0, GrassChunk, plants);
                 if (PhoneLook.On) Thin(1.5f, 1.1f);
                 if (afoot) forest.Carpet(plants);
-                var births = new Dictionary<long, float>(plants.Count);
+                // Two lists of births take turns: walking makes no new ones.
+                Dictionary<long, float> births = lawn.Spare;
+                births.Clear();
                 cards.Clear();
                 foreach (Plant p in plants) cards.Plant(p, Birth(lawn.Births, births, p.Id, lawn.Built));
                 cards.Apply(lawn.Mesh);
+                lawn.Spare = lawn.Births;
                 lawn.Births = births;
                 lawn.Built = true;
                 lawn.Stale = false;
