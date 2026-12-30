@@ -22,13 +22,13 @@ namespace Wildbrush.Tests
         [Test]
         public void EveryHourHasItsOwnLoopAndNeverMoreThanFive()
         {
-            Assert.Greater(Beds(Surroundings.Open(6.5f))[(int)Bed.Dawn], .3f);
-            Assert.Greater(Beds(Surroundings.Open(13f))[(int)Bed.Noon], .2f);
-            Assert.Greater(Beds(Surroundings.Open(19f))[(int)Bed.Evening], .2f);
+            Assert.Greater(Beds(Surroundings.Open(6.5f))[(int)Loop.Dawn], .3f);
+            Assert.Greater(Beds(Surroundings.Open(13f))[(int)Loop.Noon], .2f);
+            Assert.Greater(Beds(Surroundings.Open(19f))[(int)Loop.Evening], .2f);
             Surroundings lake = Surroundings.Open(1f);
             lake.Water = 5f;
-            Assert.Greater(Beds(lake)[(int)Bed.Night], Beds(Surroundings.Open(1f))[(int)Bed.Night] * 2f);
-            Assert.AreEqual(0f, Beds(Surroundings.Open(13f))[(int)Bed.Night]);
+            Assert.Greater(Beds(lake)[(int)Loop.Night], Beds(Surroundings.Open(1f))[(int)Loop.Night] * 2f);
+            Assert.AreEqual(0f, Beds(Surroundings.Open(13f))[(int)Loop.Night]);
             float[] before = Beds(Surroundings.Open(0f));
             for (float hour = 0f; hour < 24f; hour += .1f)
             {

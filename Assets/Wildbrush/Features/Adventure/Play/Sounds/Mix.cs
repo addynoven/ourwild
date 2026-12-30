@@ -3,7 +3,7 @@ using System;
 namespace Wildbrush.Adventure.Play
 {
     /// <summary>Loops of the hour and the place. The order is the order of <see cref="Mix.BedClips"/>.</summary>
-    public enum Bed { Dawn, Noon, Evening, Night, Shore, Deep, Clearing }
+    public enum Loop { Dawn, Noon, Evening, Night, Shore, Deep, Clearing }
 
     /// <summary>Loops of one spot. The order is the order of <see cref="Mix.SpotClips"/>.</summary>
     public enum Spot { Fire, Stove, Clock, Rain, Greenhouse, Pier, Cave }
@@ -74,14 +74,14 @@ namespace Wildbrush.Adventure.Play
             float outside = Outside(a), day = Window(a.Hour, 6f, 20f);
             float open = a.Clearing ? 1f : 1f - Clamp(a.Woods);
             float insects = a.Winter ? 0f : 1f;
-            into[(int)Bed.Dawn] = .5f * Window(a.Hour, 5f, 8.5f) * (a.Winter ? .3f : 1f);
-            into[(int)Bed.Noon] = .35f * Window(a.Hour, 10.5f, 16f, 1.5f) * insects;
-            into[(int)Bed.Evening] = .4f * Window(a.Hour, 17f, 20.5f) * (a.Winter ? .3f : 1f);
+            into[(int)Loop.Dawn] = .5f * Window(a.Hour, 5f, 8.5f) * (a.Winter ? .3f : 1f);
+            into[(int)Loop.Noon] = .35f * Window(a.Hour, 10.5f, 16f, 1.5f) * insects;
+            into[(int)Loop.Evening] = .4f * Window(a.Hour, 17f, 20.5f) * (a.Winter ? .3f : 1f);
             // Crickets and frogs belong to the lake; away from it they are only a murmur.
-            into[(int)Bed.Night] = Window(a.Hour, 20.5f, 5f) * (.16f + .34f * Near(a.Water - 8f, 40f)) * insects;
-            into[(int)Bed.Shore] = .55f * Near(a.Water - 2f, 28f);
-            into[(int)Bed.Deep] = .45f * Clamp(a.Woods * 1.4f - .3f) * (a.Clearing ? .25f : 1f) * (.6f + .4f * day);
-            into[(int)Bed.Clearing] = .35f * Clamp(open * 1.5f - .5f) * day * (a.Winter ? .5f : 1f);
+            into[(int)Loop.Night] = Window(a.Hour, 20.5f, 5f) * (.16f + .34f * Near(a.Water - 8f, 40f)) * insects;
+            into[(int)Loop.Shore] = .55f * Near(a.Water - 2f, 28f);
+            into[(int)Loop.Deep] = .45f * Clamp(a.Woods * 1.4f - .3f) * (a.Clearing ? .25f : 1f) * (.6f + .4f * day);
+            into[(int)Loop.Clearing] = .35f * Clamp(open * 1.5f - .5f) * day * (a.Winter ? .5f : 1f);
             for (int i = 0; i < Beds; i++) into[i] *= outside;
             Keep(into, MostLayers);
         }
