@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Always the same twelve pictures of a Linux build, and one sheet of them. Silent, and off the screen.
 #   tools/shots.sh Builds/next /tmp/shots-next
+# PROOF=1 takes instead the ten pictures of the adventure's proof spot, with their frame times in proof.log;
+# STANDINS=1 puts plain shapes where models are missing.
 # TOWER=1 adds the toolbar and the bay lighthouse, inside and out, and a few close views (toolbar-*, tower-*,
 # extra-*, life-*, not on the sheet). The game is held to four threads and 30 frames a second.
 set -eu
@@ -18,6 +20,19 @@ run() {
     "$game" -screen-fullscreen 0 -screen-width 1600 -screen-height 900 -logFile "$out/$1.log" -shots "$out" $2 \
     </dev/null >"$out/$1-gamescope.log" 2>&1 || echo "shots: the $1 run did not end cleanly, see $out/$1.log" >&2
 }
+if [ -n "${PROOF:-}" ]; then
+  extra="-proof"
+  [ -n "${STANDINS:-}" ] && extra="$extra -standins"
+  rm -f "$out"/[01][0-9]-*.png
+  run proof "$extra"
+  count=$(find "$out" -maxdepth 1 -name '[01][0-9]-*.png' | wc -l)
+  ffmpeg -nostdin -loglevel error -y -pattern_type glob -i "$out/[01][0-9]-*.png" \
+    -vf "scale=640:360,tile=2x5:padding=4:color=black" -frames:v 1 -q:v 3 "$out/sheet.jpg"
+  grep -a "^proof \|model missing" "$out/proof.log" || true
+  echo "shots: $count of 10 pictures, sheet in $out/sheet.jpg"
+  [ "$count" -eq 10 ]
+  exit
+fi
 run coast ""
 run bay -bay
 if [ -n "${TOWER:-}" ]; then run tower "-bay -tower"; run extra -extra; run life "-bay -life"; fi

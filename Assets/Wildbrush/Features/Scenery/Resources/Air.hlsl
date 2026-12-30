@@ -49,6 +49,9 @@ float4 CoastAt(float2 world)
 float Shore(float2 world) { return _HasSea > .5 ? (CoastAt(world).r - .5) * 32. : -16.; }
 #include "Sea/Shore.hlsl"
 #include "Sand.hlsl"
+#include "Light.hlsl"
+// 0 as ever; the adventure spot sinks what is near into a deeper, blacker blue.
+float _DeepNear;
 
 // Integer hash: float hashes left one-pixel spikes. Same numbers as Core/Noise.cs.
 float Hash21(int2 p)
@@ -230,7 +233,10 @@ float3 Foreground(float3 c, float3 w)
 {
     // Snow keeps its light near the eye: the dark foreground mostly lifts in winter.
     float near = smoothstep(11., 3., distance(w, _WorldSpaceCameraPos)) * _NearShade * (1. - .65 * SeasonWeights().y);
-    return lerp(c, c * float3(.42, .64, .84) + float3(0., .008, .02), near);
+    float3 done = lerp(c, c * float3(.42, .64, .84) + float3(0., .008, .02), near);
+    if (_DeepNear > 0.)
+        done = lerp(done, done * float3(.36, .50, .78) + float3(0., .004, .016), smoothstep(24., 3., distance(w, _WorldSpaceCameraPos)) * _DeepNear);
+    return done + c * SpotGlow(w, float3(0, 0, 0));
 }
 
 // r = shade under trees, g = golden meadow, b = bare or stony ground.

@@ -67,6 +67,13 @@ namespace Wildbrush.Explore
             }
         }
 
+        /// <summary>One more building that is not one of the world's things.</summary>
+        public void Add(Building building)
+        {
+            _ = Buildings;
+            buildings.Add(building);
+        }
+
         private bool BuildingDeed(out string hint, out Action press)
         {
             hint = null;

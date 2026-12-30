@@ -11,6 +11,9 @@ namespace Wildbrush.Scenery
         /// <summary>To compare pictures with and without the filter.</summary>
         public static bool Off;
 
+        /// <summary>0 as ever; more and the painting fades out near the eye, so that outlines there stay sharp.</summary>
+        public static float NearClear;
+
         private readonly Material material;
 
         private sealed class Data
@@ -34,7 +37,11 @@ namespace Wildbrush.Scenery
             RenderPipelineManager.beginCameraRendering += (context, rendering) =>
             {
                 if (rendering == camera && !Off)
+                {
+                    filter.ConfigureInput(NearClear > 0f ? ScriptableRenderPassInput.Depth : ScriptableRenderPassInput.None);
+                    Shader.SetGlobalFloat("_PaintNear", NearClear);
                     camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(filter);
+                }
             };
         }
 
@@ -105,6 +112,7 @@ namespace Wildbrush.Scenery
                 builder.UseTexture(data.Result, AccessFlags.Write);
                 builder.AllowPassCulling(false);
                 builder.AllowGlobalStateModification(true);
+                if (NearClear > 0f) builder.UseAllGlobalTextures(true);
                 builder.SetRenderFunc((Data d, UnsafeGraphContext context) => Run(d, CommandBufferHelpers.GetNativeCommandBuffer(context.cmd), w, h));
                 resources.cameraColor = data.Result;
             }

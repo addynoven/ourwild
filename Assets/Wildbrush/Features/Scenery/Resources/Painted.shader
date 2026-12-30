@@ -61,10 +61,18 @@ Shader "Hidden/Wildbrush/Painted"
             #pragma vertex Vert
             #pragma fragment Frag
             TEXTURE2D(_Painted);
+            TEXTURE2D(_CameraDepthTexture);
+            float _PaintNear;
             float4 Frag(Varyings i) : SV_Target
             {
                 float3 p = SAMPLE_TEXTURE2D(_Painted, sampler_LinearClamp, i.texcoord).rgb;
-                return float4(Tap(i.texcoord) * .42 + p * .58, 1);
+                float paint = .58;
+                if (_PaintNear > 0.)
+                {
+                    float depth = SAMPLE_TEXTURE2D_LOD(_CameraDepthTexture, sampler_PointClamp, i.texcoord, 0).r;
+                    paint *= 1. - _PaintNear * smoothstep(14., 4., LinearEyeDepth(depth, _ZBufferParams));
+                }
+                return float4(lerp(Tap(i.texcoord), p, paint), 1);
             }
             ENDHLSL
         }

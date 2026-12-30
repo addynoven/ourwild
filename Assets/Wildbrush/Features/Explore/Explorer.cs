@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -30,6 +31,14 @@ namespace Wildbrush.Explore
         private Vector3 feet, flight;
         private float speedY, crouching, bob, stride, dip;
         private bool grounded = true;
+
+        /// <summary>A made place (the proof spot): its own land in the place of the world's, and its own trunks and rocks.</summary>
+        public Func<float, float, float> Land;
+        public Func<Vector3, Vector3> Solids;
+        private float LandHeight(float x, float z) => Land?.Invoke(x, z) ?? world.Height(x, z);
+        /// <summary>For the body: where the step is, and how far ducked, 0 to 1.</summary>
+        public float Stride => stride;
+        public float Ducking => dip / .35f;
 
         public float Yaw { get; private set; }
         public float Pitch { get; private set; }
@@ -175,7 +184,7 @@ namespace Wildbrush.Explore
             bool wasFlying = pilot.Flying;
             Jump jump = Motion.Step(ref pilot, grounded, space, pressed, shift, fly, dt);
             Vector3 move = Quaternion.Euler(0, Yaw, 0) * new Vector3(stick.x, 0, stick.y).normalized;
-            float deep = Mathf.InverseLerp(WorldData.WaterLevel, WorldData.WaterLevel - Wade, world.Height(feet.x, feet.z));
+            float deep = Mathf.InverseLerp(WorldData.WaterLevel, WorldData.WaterLevel - Wade, LandHeight(feet.x, feet.z));
             if (Indoors || feet.y > WorldData.WaterLevel - .02f) deep = 0f;
             Vector3 velocity;
             if (pilot.Flying)
@@ -246,6 +255,7 @@ namespace Wildbrush.Explore
         /// <summary>Push a body out of any trunk it would be inside.</summary>
         private Vector3 Trunks(Vector3 p)
         {
+            if (Solids != null) return Solids(p);
             var cell = new Vector2Int(Mathf.FloorToInt(p.x / 8f), Mathf.FloorToInt(p.z / 8f));
             if (cell != trunkCell)
             {

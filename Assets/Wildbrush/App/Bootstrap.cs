@@ -71,6 +71,14 @@ namespace Wildbrush.App
 #endif
             Atmosphere.Build(camera);
 
+            // The adventure's proof spot: its own place, no world file read or written.
+            if (!phone && Array.IndexOf(Environment.GetCommandLineArgs(), "-proof") >= 0)
+            {
+                ProofSpot.Open(kit, camera, Argument("-shots"), Array.IndexOf(Environment.GetCommandLineArgs(), "-standins") >= 0,
+                    Argument("-time"), Argument("-plan"));
+                yield break;
+            }
+
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-look") >= 0)
             {
                 Showcase.Showcase.Open(kit, camera);
