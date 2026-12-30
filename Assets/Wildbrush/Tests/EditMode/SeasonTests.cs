@@ -42,8 +42,6 @@ namespace Wildbrush.Tests
             Dump("ridge0", Painters.Ridge(3), 1024, 256);
             Dump("ridge1", Painters.Ridge(8), 1024, 256);
             Dump("ridge2", Painters.Ridge(14), 1024, 256);
-            foreach (Season season in (Season[])Enum.GetValues(typeof(Season)))
-                Dump("icon" + (int)season, Painters.SeasonIcon(season), 128, 128);
         }
 
         [Test]

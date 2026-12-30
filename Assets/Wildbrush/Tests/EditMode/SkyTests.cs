@@ -12,13 +12,13 @@ namespace Wildbrush.Tests
         [TestCase(1280f, 720f, 1f)]
         public void ThePanelFitsAndItsButtonsDoNotMeet(float wide, float high, float unit)
         {
-            var sky = new SkyPanel(wide, high, unit, 14f * unit, 74f * unit, true, false);
+            var sky = new SkyPanel(wide, high, unit, true);
             var all = new List<PageRect>(sky.Times) { sky.Switch };
             all.AddRange(sky.Seasons);
             for (int i = 0; i < all.Count; i++)
             {
                 PageRect a = all[i];
-                Assert.That(a.W >= 44f * unit * .9f && a.H >= 44f * unit * .9f, "button " + i + " small");
+                Assert.That(a.W >= 43.9f * sky.Unit && a.H >= 43.9f * sky.Unit, "button " + i + " small");
                 Assert.That(a.X >= 0f && a.Y >= 0f && a.X + a.W <= wide && a.Y + a.H <= high, "button " + i + " cut");
                 for (int j = i + 1; j < all.Count; j++)
                 {
@@ -31,8 +31,8 @@ namespace Wildbrush.Tests
         [Test]
         public void ASharedWorldHasNoSeasonRow()
         {
-            var own = new SkyPanel(870f, 400f, 1f, 14f, 74f, true, false);
-            var shared = new SkyPanel(870f, 400f, 1f, 14f, 74f, false, false);
+            var own = new SkyPanel(870f, 400f, 1f, true);
+            var shared = new SkyPanel(870f, 400f, 1f, false);
             Assert.That(shared.Seasons, Is.Null);
             Assert.That(shared.Panel.H, Is.LessThan(own.Panel.H));
         }

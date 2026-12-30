@@ -9,7 +9,7 @@ namespace Wildbrush.Studio
     {
         private static readonly string[] TimeNames = { "Dawn", "Day", "Evening", "Night" };
         private bool sky;
-        private readonly Texture2D[] timeFaces = new Texture2D[4];
+        private float skyOpened;
 
         public bool SkyOpen => sky;
 
@@ -17,7 +17,9 @@ namespace Wildbrush.Studio
         {
             if (PageOpen || Moving || sleeping >= 0f) return;
             sky = !sky;
-            if (sky) brush.End();
+            if (!sky) return;
+            brush.End();
+            skyOpened = Time.unscaledTime;
         }
 
         /// <summary>The computer's Sky button, where the season's face stood. True: the pointer is not the land's.</summary>
@@ -33,31 +35,14 @@ namespace Wildbrush.Studio
 
         private void DrawSkyButton()
         {
-            if (Walker != null || Moving || Quiet || Shutter) return;
-            int now = SkyPanel.Part(World.Hour);
-            if (timeFaces[now] == null) timeFaces[now] = TimeFace(now);
-            Rect at = SeasonAt();
-            GUI.color = new Color(.08f, .09f, .2f, .42f);
-            GUI.DrawTexture(at, Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            float pad = at.width * .08f;
-            GUI.DrawTexture(new Rect(at.x + pad, at.y + pad, at.width - 2 * pad, at.height - 2 * pad), timeFaces[now]);
+            if (Walker != null || Moving || Quiet || Shutter || sky) return;
+            Ui.Icon(SeasonAt(), World.Hour >= 19.5f || World.Hour < 5.5f ? "moon" : "sky", Ui.Cream);
         }
 
         /// <summary>Pixels to a point of the panel.</summary>
         private static float SkyUnit => Touching ? TouchRatio : Mathf.Max(1f, Screen.height / 720f);
 
-        private SkyPanel SkyLayout()
-        {
-            float u = SkyUnit;
-            if (!Touching)
-            {
-                Rect face = SeasonAt();
-                return new SkyPanel(Screen.width, Screen.height, u, face.xMin - 8f * u, face.y, !Visiting, true);
-            }
-            Rect safe = Screen.safeArea;
-            return new SkyPanel(Screen.width, Screen.height, u, safe.x + 14f * u, Screen.height - safe.yMax + 74f * u, !Visiting, false);
-        }
+        private SkyPanel SkyLayout() => new SkyPanel(Screen.width, Screen.height, SkyUnit, !Visiting);
 
         /// <summary>A press at this point of the screen (pixels, y from the top) while the panel is open.</summary>
         private void SkyTap(float x, float y)
@@ -84,67 +69,46 @@ namespace Wildbrush.Studio
             }
         }
 
+        /// <summary>Pictures to tap, low on the screen over the darkened world.</summary>
         private void DrawSky()
         {
             if (!sky || Quiet || Shutter || Event.current.type != EventType.Repaint) return;
             SkyPanel panel = SkyLayout();
-            float u = panel.Unit;
-            Ui.Panel(On(panel.Panel), Ui.Plum, 16f * u);
+            float u = panel.Unit, since = Time.unscaledTime - skyOpened;
+            Ui.Alpha = Ui.Come(since, .2f);
+            float from = panel.Panel.Y - 110f * u;
+            Ui.Fill(new Rect(0f, 0f, Screen.width, Screen.height), new Color(Ui.Night.r, Ui.Night.g, Ui.Night.b, .22f));
+            Ui.Edge(new Rect(0f, from, Screen.width, Screen.height - from), false, 1f);
+            Ui.Edge(new Rect(0f, from + 60f * u, Screen.width, Screen.height - from - 60f * u), false, .85f);
             int now = SkyPanel.Part(clock.Aim(World));
+            float come = Ui.Come(since - .05f, .18f);
             for (int i = 0; i < 4; i++)
             {
-                if (timeFaces[i] == null) timeFaces[i] = TimeFace(i);
-                Card(On(panel.Times[i]), timeFaces[i], TimeNames[i], i == now, u);
-                if (panel.Seasons == null) continue;
-                if (seasonFaces[i] == null) seasonFaces[i] = Face((Season)i);
-                Card(On(panel.Seasons[i]), seasonFaces[i], ((Season)i).ToString(), (int)World.Season == i, u);
+                Card(On(panel.Times[i]), TimeNames[i], i == now, u, come);
+                if (panel.Seasons != null) Card(On(panel.Seasons[i]), ((Season)i).ToString(), (int)World.Season == i, u, come);
             }
             Rect row = On(panel.Switch);
-            Ui.Label(new Rect(row.x + 4f * u, row.y, row.width - 70f * u, row.height), "Time moves by itself", 13f * u, Ui.Ink, TextAnchor.MiddleLeft);
-            var track = new Rect(row.xMax - 60f * u, row.center.y - 15f * u, 56f * u, 30f * u);
-            Ui.Panel(track, World.Stopped ? Ui.Well : Ui.Gold, 15f * u);
-            float knob = 24f * u;
-            Ui.Panel(new Rect(World.Stopped ? track.x + 3f * u : track.xMax - knob - 3f * u, track.y + 3f * u, knob, knob),
-                World.Stopped ? Ui.Ink : Ui.Plum, knob / 2f);
+            Ui.Caps(row.x, row.center.y - 7f * u, "Time moves by itself", 11f * u, Ui.Cream, false);
+            Ui.Switch(new Rect(row.xMax - 52f * u, row.center.y - 13f * u, 52f * u, 26f * u), !World.Stopped);
+            Ui.Alpha = 1f;
         }
 
         private static Rect On(PageRect r) => new Rect(r.X, r.Y, r.W, r.H);
 
-        private void Card(Rect at, Texture2D picture, string name, bool chosen, float u)
+        private static void Card(Rect at, string name, bool chosen, float u, float come)
         {
-            var frame = new Rect(at.center.x - 29f * u, at.y, 58f * u, 58f * u);
-            GUI.DrawTexture(new Rect(frame.x + 4f * u, frame.y + 4f * u, frame.width - 8f * u, frame.height - 8f * u), picture);
-            if (chosen) Ui.Rim(frame, Ui.Gold, 3f * u, frame.width / 2f);
-            Ui.Label(new Rect(at.x - 6f * u, at.y + 60f * u, at.width + 12f * u, 18f * u), name, 13f * u, chosen ? Ui.Gold : Ui.Ink);
-        }
-
-        /// <summary>A round little sky with its sun or moon over a dark hill.</summary>
-        private static Texture2D TimeFace(int part)
-        {
-            const int side = 96;
-            Color[] high = { new Color32(124, 120, 170, 255), new Color32(110, 164, 214, 255), new Color32(104, 90, 150, 255), new Color32(20, 30, 62, 255) };
-            Color[] low = { new Color32(255, 196, 160, 255), new Color32(204, 232, 244, 255), new Color32(246, 160, 108, 255), new Color32(60, 74, 120, 255) };
-            Color[] land = { new Color32(70, 66, 96, 255), new Color32(78, 122, 90, 255), new Color32(62, 42, 66, 255), new Color32(12, 18, 36, 255) };
-            // Where the sun or moon stands, y from the top.
-            Vector2[] orb = { new Vector2(34f, 58f), new Vector2(48f, 30f), new Vector2(64f, 56f), new Vector2(52f, 34f) };
-            var pixels = new Color32[side * side];
-            for (int y = 0; y < side; y++)
-            for (int x = 0; x < side; x++)
+            var frame = new Rect(at.x, at.y, at.width, at.width / 2.35f);
+            Ui.Draw(frame, "sky-" + name.ToLowerInvariant(), new Color(1f, 1f, 1f, chosen ? 1f : .85f));
+            if (chosen)
             {
-                var p = new Vector2(x + .5f, y + .5f);
-                Color c = Color.Lerp(high[part], low[part], p.y / 70f);
-                float sun = Mathf.Clamp01(15f - Vector2.Distance(p, orb[part]));
-                if (part == 3) sun *= Mathf.Clamp01(Vector2.Distance(p, orb[part] + new Vector2(8f, -5f)) - 13f);
-                c = Color.Lerp(c, part == 3 ? new Color(.94f, .93f, .85f) : new Color(1f, .93f, .66f), sun);
-                float hill = 70f + Mathf.Sin(p.x / side * 5f + 1f) * 6f;
-                c = Color.Lerp(c, land[part], Mathf.Clamp01(p.y - hill));
-                c.a = Mathf.Clamp01(side / 2f - Vector2.Distance(p, new Vector2(side / 2f, side / 2f)));
-                pixels[(side - 1 - y) * side + x] = c;
+                float off = 4f * u, thick = Mathf.Max(1.5f, 2f * u);
+                var rim = new Rect(frame.x - off, frame.y - off, frame.width + 2f * off, frame.height + 2f * off);
+                Ui.Fill(new Rect(rim.x, rim.y, rim.width, thick), Ui.Gold);
+                Ui.Fill(new Rect(rim.x, rim.yMax - thick, rim.width, thick), Ui.Gold);
+                Ui.Fill(new Rect(rim.x, rim.y, thick, rim.height), Ui.Gold);
+                Ui.Fill(new Rect(rim.xMax - thick, rim.y, thick, rim.height), Ui.Gold);
             }
-            var texture = new Texture2D(side, side, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            texture.SetPixels32(pixels);
-            texture.Apply(false, true);
-            return texture;
+            Ui.Word(new Rect(at.x, frame.yMax + 3f * u, at.width, 24f * u), name, 16f * u, chosen, TextAnchor.MiddleCenter, come);
         }
     }
 }

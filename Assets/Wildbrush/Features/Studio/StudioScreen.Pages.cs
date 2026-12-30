@@ -13,7 +13,6 @@ namespace Wildbrush.Studio
     {
         private IStudioPage page;
         private Func<IStudioPage> pageFrom;
-        private GUIStyle button;
 
         public bool PageOpen => page != null;
         /// <summary>The one brush of this world, with its undo: pages paint with it too.</summary>
@@ -166,17 +165,8 @@ namespace Wildbrush.Studio
         {
             List<(string words, Action press)> all = Buttons();
             if (all.Count == 0) return;
-            if (button == null) button = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
-            button.fontSize = Small;
-            button.normal.textColor = new Color(1f, .94f, .86f, .9f);
-            for (int i = 0; i < all.Count; i++)
-            {
-                Rect at = ButtonAt(i, all.Count);
-                GUI.color = new Color(.08f, .09f, .2f, .42f);
-                GUI.DrawTexture(at, Texture2D.whiteTexture);
-                GUI.color = Color.white;
-                GUI.Label(at, all[i].words, button);
-            }
+            Ui.Edge(new Rect(0f, 0f, Screen.width, Small * 7f), true, .55f);
+            for (int i = 0; i < all.Count; i++) Ui.Word(ButtonAt(i, all.Count), all[i].words, Small * 1.35f, false);
         }
     }
 }

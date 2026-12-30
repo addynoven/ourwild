@@ -704,21 +704,18 @@ namespace Wildbrush.Studio
             DrawSky();
             if (Touching) return;
             DrawLessons();
+            float big = Mathf.Max(16, Screen.height / 40), little = Mathf.Max(11, Screen.height / 80);
             if (!Quiet && Time.unscaledTime < sayUntil)
+                Ui.Name(new Rect(0, Screen.height * .12f, Screen.width, big * 2f), said, big, new Color(Ui.Cream.r, Ui.Cream.g, Ui.Cream.b, Mathf.Clamp01(sayUntil - Time.unscaledTime)));
+            if (hintShown > 0f && !Quiet && hint != null)
             {
-                if (small == null) small = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
-                small.fontSize = Mathf.Max(12, Screen.height / 62);
-                small.normal.textColor = new Color(1f, .93f, .82f, Mathf.Clamp01(sayUntil - Time.unscaledTime));
-                GUI.Label(new Rect(0, Screen.height * .12f, Screen.width, small.fontSize * 2f), said, small);
-            }
-            if (hintShown > 0f && !Quiet)
-            {
-                var style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.Max(12, Screen.height / 62) };
-                var where = new Rect(0, Screen.height * .8f, Screen.width, style.fontSize * 2f);
-                style.normal.textColor = new Color(.08f, .05f, .12f, .6f * hintShown);
-                GUI.Label(new Rect(where.x + 1, where.y + 1, where.width, where.height), hint, style);
-                style.normal.textColor = new Color(1f, .93f, .82f, .9f * hintShown);
-                GUI.Label(where, hint, style);
+                // "E  open the door": the deed is its name, the key stands small under it.
+                bool keyed = hint.StartsWith("E  ", System.StringComparison.Ordinal);
+                string deed = keyed ? char.ToUpperInvariant(hint[3]) + hint.Substring(4) : hint;
+                Ui.Alpha = hintShown;
+                Ui.Name(new Rect(0, Screen.height * .76f, Screen.width, big * 1.8f), deed, big * 1.2f, Ui.Cream);
+                if (keyed) Ui.Caps(Screen.width / 2f, Screen.height * .76f + big * 1.9f, "Press E", little, Ui.Cream);
+                Ui.Alpha = 1f;
             }
             if (!HelpShown || Quiet) return;
             int size = Mathf.Max(11, Screen.height / 76);

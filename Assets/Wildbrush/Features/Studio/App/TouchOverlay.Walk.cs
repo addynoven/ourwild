@@ -52,27 +52,25 @@ namespace Wildbrush.Studio
 
         private void DrawStick()
         {
-            float alpha = thumb >= 0 ? .5f : .8f * Mathf.Max(moveSeen, state.always ? .6f : 0f);
+            float alpha = thumb >= 0 ? .7f : .9f * Mathf.Max(moveSeen, state.always ? .6f : 0f);
             if (alpha <= 0f) return;
-            Fill(Stick, disc, new Color(Night.r, Night.g, Night.b, .5f * alpha));
-            Fill(Stick, ring, new Color(Ink.r, Ink.g, Ink.b, .7f * alpha));
+            var faint = new Color(Ui.Cream.r, Ui.Cream.g, Ui.Cream.b, alpha);
+            Ui.Pool(new Rect(Stick.center.x - 80f, Stick.center.y - 80f, 160f, 160f), .45f * alpha);
+            Ui.Icon(Stick, "ring", faint);
             Vector2 c = Stick.center + (thumb >= 0 ? knob : Vector2.zero);
-            Fill(new Rect(c.x - 26f, c.y - 26f, 52f, 52f), disc, new Color(Ink.r, Ink.g, Ink.b, alpha));
+            Ui.Icon(new Rect(c.x - 18f, c.y - 18f, 36f, 36f), "knob", faint);
         }
 
         private void DrawHints()
         {
             Hint(new Rect(safe.x + 34f, safe.yMax - 182f, 120f, 24f), "Move", moveSeen);
             Hint(new Rect(safe.x + safe.width * .55f, safe.center.y - 12f, safe.width * .3f, 24f), "Drag to look", lookSeen);
-            Hint(new Rect(safe.xMax - 127f, safe.yMax - 134f, 120f, 24f), "Jump", jumpSeen);
+            Hint(new Rect(safe.xMax - 120f, safe.yMax - 130f, 120f, 24f), "Jump", jumpSeen);
         }
 
         private void Hint(Rect at, string what, float alpha)
         {
-            if (alpha <= 0f) return;
-            // A shadow, so the word reads over snow and sky alike.
-            Line(new Rect(at.x + 1f, at.y + 1f, at.width, at.height), what, 17, new Color(.08f, .05f, .12f, .7f * alpha));
-            Line(at, what, 17, new Color(Ink.r, Ink.g, Ink.b, alpha));
+            if (alpha > 0f) Ui.Name(at, what, 19f, new Color(Ui.Cream.r, Ui.Cream.g, Ui.Cream.b, alpha));
         }
     }
 }

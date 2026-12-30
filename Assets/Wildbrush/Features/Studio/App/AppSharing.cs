@@ -319,7 +319,7 @@ namespace Wildbrush.Studio
             if (box == Box.None) return;
             float wide = Mathf.Min(560f, safe.width - 24f), high = Mathf.Min(320f, safe.height - 16f);
             var on = new Rect(safe.center.x - wide / 2f, safe.y + 8f, wide, high);
-            Ui.Panel(on, Ui.Plum);
+            Ui.Panel(on, Ui.Ground);
             float x = on.x + 14f, y = on.y + 10f, inner = wide - 28f;
             bool Press(float px, float py, float w, string what) => Ui.Button(new Rect(px, py, w, 48f), what) && !busy;
             void Words(Rect at, string what) => Ui.Label(at, what, 15f, Ui.Ink);

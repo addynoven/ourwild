@@ -17,7 +17,6 @@ namespace Wildbrush.Studio
         private float turnedFrom, walkedFar, turnedFar;
         private Vector3? offer;
         private readonly float[] lesson = new float[3];
-        private Texture2D dot;
 
         internal Coach Coach => coach ??= new Coach(keepCoach ? PlayerPrefs.GetString(CoachKey, "") : null);
 
@@ -77,26 +76,8 @@ namespace Wildbrush.Studio
             if (!offer.HasValue || worded || Quiet || Shutter || Walker == null || Moving) return;
             Vector3 at = view.WorldToScreenPoint(offer.Value);
             if (at.z <= 0f) return;
-            if (dot == null) dot = Soft(32);
             float side = Mathf.Max(10f, Screen.height / 48f);
-            GUI.color = new Color(1f, .93f, .82f, .8f);
-            GUI.DrawTexture(new Rect(at.x - side / 2f, Screen.height - at.y - side / 2f, side, side), dot);
-            GUI.color = Color.white;
-        }
-
-        private static Texture2D Soft(int side)
-        {
-            var texture = new Texture2D(side, side, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            var pixels = new Color32[side * side];
-            for (int y = 0; y < side; y++)
-            for (int x = 0; x < side; x++)
-            {
-                float far = new Vector2(x - (side - 1) / 2f, y - (side - 1) / 2f).magnitude / (side / 2f);
-                pixels[y * side + x] = new Color32(255, 255, 255, (byte)(255f * Mathf.Clamp01((1f - far) * 2.2f)));
-            }
-            texture.SetPixels32(pixels);
-            texture.Apply(false, true);
-            return texture;
+            Ui.Icon(new Rect(at.x - side / 2f, Screen.height - at.y - side / 2f, side, side), "knob", new Color(Ui.Cream.r, Ui.Cream.g, Ui.Cream.b, .85f));
         }
 
         /// <summary>The computer's three words, low in the middle, each gone once used.</summary>
@@ -115,17 +96,8 @@ namespace Wildbrush.Studio
                 most = Mathf.Max(most, lesson[i]);
             }
             if (line.Length == 0) return;
-            Soft(line, Screen.height * .86f, most);
-        }
-
-        private void Soft(string line, float y, float alpha)
-        {
-            var style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.Max(12, Screen.height / 62) };
-            var where = new Rect(0, y, Screen.width, style.fontSize * 2f);
-            style.normal.textColor = new Color(.08f, .05f, .12f, .6f * alpha);
-            GUI.Label(new Rect(where.x + 1, where.y + 1, where.width, where.height), line, style);
-            style.normal.textColor = new Color(1f, .93f, .82f, .9f * alpha);
-            GUI.Label(where, line, style);
+            float size = Mathf.Max(15, Screen.height / 46);
+            Ui.Name(new Rect(0f, Screen.height * .86f, Screen.width, size * 2f), line, size, new Color(Ui.Cream.r, Ui.Cream.g, Ui.Cream.b, most));
         }
     }
 }

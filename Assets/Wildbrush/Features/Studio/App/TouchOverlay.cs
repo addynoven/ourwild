@@ -19,16 +19,22 @@ namespace Wildbrush.Studio
         private sealed class Key
         {
             public Rect At;
+            /// <summary>Under an icon these are the small label; without one the word itself.</summary>
             public string Words = "", Icon;
-            public bool Round, Gold;
+            /// <summary>The icon's side, or the word's size.</summary>
+            public float Size = 28f;
+            /// <summary>Chosen: the ring round an icon, the gold stroke under a word.</summary>
+            public bool Gold;
+            /// <summary>A lone icon over the bare world gets a pool of dark; a list's word starts at the left.</summary>
+            public bool Pool, Left;
+            /// <summary>A switch at the right end of a word, on or off.</summary>
+            public bool? Switch;
             /// <summary>Not to be seen or not yet: <see cref="Alpha"/> fades it; a Shut key lets the finger through.</summary>
             public bool Shut;
             public float Alpha = 1f;
             /// <summary>Held: down and up are told. Otherwise pressed when the finger lifts on it.</summary>
             public Action Down, Up, Tap;
         }
-
-        private static readonly Color Ink = Ui.Ink, Night = Ui.Night, GoldColor = Ui.Gold, Brown = Ui.Brown, Panel = Ui.Plum;
 
         private StudioScreen studio;
         private AppSharing sharing;
@@ -38,13 +44,14 @@ namespace Wildbrush.Studio
         private readonly Dictionary<int, Vector2> looks = new Dictionary<int, Vector2>();
         private PaintGesture brush;
         private int thumb = -1, sizing = -1, pointing = -1;
-        private bool menu, more, asking;
+        private bool menu, more, asking, settings;
+        /// <summary>The world behind a menu or a question, softened, and the picture of it beside the menu.</summary>
+        private RenderTexture soft, still;
+        private float opened;
         private Vector2 knob;
         private float point, told;
         private Rect safe;
         private string mode = "";
-        private Texture2D disc, ring;
-        private readonly Dictionary<string, Texture2D> icons = new Dictionary<string, Texture2D>();
         private TouchScreenKeyboard typing;
 
         public static TouchOverlay Open(StudioScreen studio, AppSharing sharing)
@@ -59,8 +66,6 @@ namespace Wildbrush.Studio
 
         private void Awake()
         {
-            disc = Disc(96, 0f);
-            ring = Disc(96, .93f);
             brush = new PaintGesture
             {
                 Pointer = (word, x, y) => Say(word, x / Screen.width, y / Screen.height),
@@ -90,13 +95,14 @@ namespace Wildbrush.Studio
                 if (thumb >= 0) Rest();
                 held.Clear();
                 looks.Clear();
-                menu = more = asking = false;
+                menu = more = asking = settings = false;
                 mode = state.mode;
             }
             if (typing != null) Typing();
             FadeWalk();
             Lay();
             Fingers();
+            Backdrop();
             brush.Tick(Time.unscaledTime);
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) Back();
         }
@@ -105,7 +111,8 @@ namespace Wildbrush.Studio
         private void Back()
         {
             if (sharing.Back()) return;
-            if (menu || more) menu = more = false;
+            if (menu && settings) settings = false;
+            else if (menu || more) menu = more = false;
             else if (asking) asking = false;
             else if (state.mode == "page" || state.mode == "sky") studio.Touch("close");
             else if (state.mode == "walk" && !state.visiting) studio.Touch("paint");
@@ -119,7 +126,25 @@ namespace Wildbrush.Studio
             studio.Touch("move 0 0 0");
         }
 
-        private Rect SizeSlider => new Rect(safe.x + 14f, safe.y + 84f, 48f, safe.height - 182f);
+        private Rect SizeSlider => new Rect(safe.xMax - 62f, safe.y + 90f, 48f, safe.height - 190f);
+
+        /// <summary>A still of the world is taken when a full screen opens, and let go when it closes.</summary>
+        private void Backdrop()
+        {
+            bool full = menu || asking;
+            if (full && soft == null)
+            {
+                still = studio.Shot(640);
+                soft = Ui.Soften(still);
+                opened = Time.unscaledTime;
+            }
+            else if (!full && soft != null)
+            {
+                if (soft != still) Destroy(soft);
+                Destroy(still);
+                soft = still = null;
+            }
+        }
 
         /// <summary>The fingers that are down, and those already seen to lift (their last state lingers).</summary>
         private readonly HashSet<int> live = new HashSet<int>(), gone = new HashSet<int>();
@@ -161,7 +186,7 @@ namespace Wildbrush.Studio
                 }
             if (menu || more || asking)
             {
-                menu = more = asking = false;
+                menu = more = asking = settings = false;
                 return;
             }
             // The Sky panel is the game's: it is told where the finger lifts.
@@ -240,10 +265,19 @@ namespace Wildbrush.Studio
 
         private void Resize(Vector2 at) => Say("size", Mathf.Clamp01((SizeSlider.yMax - at.y) / SizeSlider.height));
 
-        private Key Add(Rect at, string what, Action tap, string icon = null, bool round = false, bool gold = false)
+        private Key Add(Rect at, string what, Action tap, string icon = null, bool gold = false)
         {
-            var key = new Key { At = at, Words = what, Tap = tap, Icon = icon, Round = round, Gold = gold };
+            var key = new Key { At = at, Words = what, Tap = tap, Icon = icon, Gold = gold };
             keys.Add(key);
+            return key;
+        }
+
+        /// <summary>A word of its own, in the list's hand.</summary>
+        private Key Words(Rect at, string what, Action tap, float size, bool gold = false, bool left = false)
+        {
+            Key key = Add(at, what, tap, null, gold);
+            key.Size = size;
+            key.Left = left;
             return key;
         }
 
@@ -255,116 +289,133 @@ namespace Wildbrush.Studio
             // While the question stands, only its two answers can be pressed.
             if (asking)
             {
-                Add(new Rect(safe.center.x - 130f, safe.center.y, 120f, 52f), "Stay", () => asking = false, null, false, true);
-                Add(new Rect(safe.center.x + 10f, safe.center.y, 120f, 52f), "Quit", Application.Quit);
+                Words(new Rect(safe.center.x - 140f, safe.center.y + 20f, 120f, 56f), "Stay", () => asking = false, 24f, true);
+                Words(new Rect(safe.center.x + 20f, safe.center.y + 20f, 120f, 56f), "Leave", Application.Quit, 24f);
                 menu = more = false;
                 return;
             }
-            if (state.mode == "walk")
+            if (menu)
             {
-                Key jump = Add(new Rect(right - 108f, bottom - 108f, 82f, 82f), "", null, "up", true);
+                Menu();
+                return;
+            }
+            bool walk = state.mode == "walk";
+            if (walk)
+            {
+                Key jump = Add(new Rect(right - 96f, bottom - 96f, 72f, 72f), "", null, "jump");
+                jump.Size = 34f;
+                jump.Pool = true;
                 jump.Alpha = seen;
                 jump.Down = () => studio.Touch("jump 1");
                 jump.Up = () => studio.Touch("jump 0");
-                if (state.use.Length > 0) Add(new Rect(right - 200f, bottom - 128f, 76f, 76f), state.use, () => studio.Touch("use"), null, true, true);
+                // What is in reach: its name, and a tap on it does it.
+                if (state.use.Length > 0) Words(new Rect(safe.center.x - 120f, top + safe.height * .6f, 240f, 64f), state.use, () => studio.Touch("use"), 24f);
                 if (state.fly)
                 {
-                    Key sink = Add(new Rect(right - 98f, bottom - 190f, 68f, 68f), "", null, "down", true);
+                    Key sink = Add(new Rect(right - 88f, bottom - 168f, 56f, 56f), "", null, "jump");
+                    sink.Pool = true;
                     sink.Alpha = seen;
                     sink.Down = () => studio.Touch("sink 1");
                     sink.Up = () => studio.Touch("sink 0");
-                    Key land = Add(new Rect(right - 210f, bottom - 192f, 98f, 48f), "Land", () => studio.Touch("land"));
+                    sink.Size = -34f; // the jump arrow, turned down
+                    Key land = Words(new Rect(right - 200f, bottom - 82f, 90f, 48f), "Land", () => studio.Touch("land"), 20f);
                     land.Alpha = seen;
-                    land.Shut = !state.shown && !menu;
+                    land.Shut = !state.shown;
                 }
             }
             else if (state.mode == "paint")
             {
-                Add(new Rect(left + 80f, top + 10f, 56f, 56f), "", () => studio.Touch("undo"), "undo", true);
-                Add(new Rect(right - 124f, bottom - 72f, 110f, 56f), "Explore", () => studio.Touch("explore"), null, false, true);
+                Add(new Rect(left + 74f, top + 8f, 56f, 56f), "", () => studio.Touch("undo"), "undo");
+                Words(new Rect(right - 160f, bottom - 72f, 146f, 56f), "Step inside", () => studio.Touch("explore"), 22f, true);
                 var main = new List<int>();
                 for (int i = 0; i < state.tools.Length; i++)
                     if (state.tools[i].main)
                         main.Add(i);
-                float room = safe.width - 148f, wide = Mathf.Min(60f, room / (main.Count + 1) - 4f);
-                float x = left + 10f + (room - (main.Count + 1) * (wide + 4f)) / 2f;
+                float wide = Mathf.Min(64f, (safe.width - 188f) / (main.Count + 1));
+                float x = left + 12f;
                 bool inMore = state.tool < 0 || !state.tools[state.tool].main;
                 foreach (int i in main)
                 {
                     int chosen = i;
-                    Add(new Rect(x, bottom - 76f, wide, 68f), state.tools[i].name, () => studio.Touch("tool " + chosen), state.tools[i].icon, true, i == state.tool);
-                    x += wide + 4f;
+                    Add(new Rect(x, bottom - 68f, wide, 64f), state.tools[i].name, () => studio.Touch("tool " + chosen), state.tools[i].icon, i == state.tool);
+                    x += wide;
                 }
-                Add(new Rect(x, bottom - 76f, wide, 68f), "More", () => { more = !more; menu = false; }, "more", true, inMore);
+                Add(new Rect(x, bottom - 68f, wide, 64f), "More", () => { more = !more; menu = false; }, "more", inMore);
             }
-            if (state.mode == "walk" || state.mode == "paint")
+            if (walk || state.mode == "paint")
             {
-                Key list = Add(new Rect(left + 14f, top + 10f, 56f, 56f), "", () => { menu = !menu; more = false; }, "menu", true);
-                Key map = Add(new Rect(right - 70f, top + 10f, 56f, 56f), "", () => studio.Touch("map"), "map", true);
-                if (state.mode == "walk")
+                Key list = Add(new Rect(left + 14f, top + 8f, 56f, 56f), "", () => { menu = true; settings = more = false; }, "menu");
+                Key skies = Add(new Rect(right - 134f, top + 8f, 56f, 56f), "", () => { more = false; studio.Touch("sky"); }, state.night ? "moon" : "sky");
+                Key map = Add(new Rect(right - 70f, top + 8f, 56f, 56f), "", () => studio.Touch("map"), "map");
+                foreach (Key key in new[] { list, skies, map })
                 {
+                    key.Pool = walk;
+                    if (!walk) continue;
                     // Unseen, they do not open: the first tap only shows them.
-                    list.Alpha = map.Alpha = seen;
-                    list.Shut = map.Shut = !state.shown && !menu;
-                }
-            }
-            if (state.mode == "walk" || state.mode == "paint")
-            {
-                // Beside undo while painting, beside the menu while walking.
-                Key skies = Add(new Rect(left + (state.mode == "paint" ? 146f : 80f), top + 10f, 56f, 56f), "", () => { menu = more = false; studio.Touch("sky"); },
-                    state.night ? "moon" : "sun", true);
-                if (state.mode == "walk")
-                {
-                    skies.Alpha = seen;
-                    skies.Shut = !state.shown && !menu;
+                    key.Alpha = seen;
+                    key.Shut = !state.shown;
                 }
             }
             if (state.mode == "page")
             {
-                Add(new Rect(right - 70f, top + 10f, 56f, 56f), "", () => studio.Touch("close"), "close", true);
+                Add(new Rect(right - 70f, top + 8f, 56f, 56f), "", () => studio.Touch("close"), "close").Pool = true;
                 if (state.field.Length > 0)
-                    Add(new Rect(safe.center.x - 120f, top + 10f, 240f, 48f),
-                        state.field + (state.value.Length > 0 ? ": " + state.value : "…"), Write);
+                    Words(new Rect(safe.center.x - 130f, top + 10f, 260f, 48f),
+                        state.field + (state.value.Length > 0 ? ": " + state.value : "…"), Write, 20f);
             }
-            if (menu) Menu();
             if (more)
             {
-                var rest = new List<(string, Action, bool)>();
+                var rest = new List<int>();
                 for (int i = 0; i < state.tools.Length; i++)
-                {
-                    int chosen = i;
                     if (!state.tools[i].main)
-                        rest.Add((state.tools[i].name, () => { studio.Touch("tool " + chosen); more = false; }, i == state.tool));
+                        rest.Add(i);
+                int columns = Mathf.Min(8, Mathf.FloorToInt((safe.width - 24f) / 76f)), rows = (rest.Count + columns - 1) / columns;
+                float high = Mathf.Min(68f, (safe.height - 100f) / rows);
+                for (int k = 0; k < rest.Count; k++)
+                {
+                    int chosen = rest[k];
+                    Add(new Rect(safe.center.x - columns * 38f + k % columns * 76f, bottom - 84f - rows * high + k / columns * high, 76f, high),
+                        state.tools[chosen].name, () => { studio.Touch("tool " + chosen); more = false; }, state.tools[chosen].icon, chosen == state.tool);
                 }
-                Grid(rest, 5, 104f, true);
             }
         }
 
         private void Menu()
         {
-            var list = new List<(string, Action, bool)>();
-            void Entry(string what, Action run) => list.Add((what, () => { menu = false; run(); }, false));
-            Entry(state.muted ? "Sound on" : "Sound off", () => studio.Touch("sound"));
-            Entry("Photo", sharing.Photo);
-            if (state.visiting) sharing.VisitEntries(Entry);
+            var list = new List<(string words, Action run, bool? on)>();
+            void Entry(string what, Action run) => list.Add((what, () => { menu = false; run(); }, null));
+            if (settings)
+            {
+                list.Add(("Sound", () => studio.Touch("sound"), !state.muted));
+                list.Add(("Always show controls", () => studio.Touch("always"), state.always));
+                list.Add(("Back", () => settings = false, null));
+            }
             else
             {
-                Entry("Share", sharing.ShowShare);
-                Entry("Open a link", sharing.ShowOpen);
-                if (state.mode == "walk") Entry("Back to painting", () => studio.Touch("paint"));
-                else Entry("Brush maker", () => studio.Touch("brushes"));
+                Entry("Continue", () => { });
+                if (state.visiting) sharing.VisitEntries(Entry);
+                else
+                {
+                    Entry("Share this world", sharing.ShowShare);
+                    Entry("Visit a world", sharing.ShowOpen);
+                    if (state.mode == "walk") Entry("Back to painting", () => studio.Touch("paint"));
+                    else
+                    {
+                        Entry("New world", () => studio.Touch("newworld"));
+                        Entry("Brush maker", () => studio.Touch("brushes"));
+                    }
+                }
+                list.Add(("Settings", () => settings = true, null));
+                Add(new Rect(safe.x + safe.width * .56f, safe.yMax - 66f, 56f, 56f), "", () => { menu = false; sharing.Photo(); }, "photo");
             }
-            list.Add(("Always show controls", () => { menu = false; studio.Touch("always"); }, state.always));
-            Grid(list, 2, 150f, false);
-        }
-
-        private void Grid(List<(string words, Action tap, bool gold)> list, int columns, float wide, bool low)
-        {
-            int rows = (list.Count + columns - 1) / columns;
-            float x = low ? safe.xMax - columns * (wide + 6f) - 10f : safe.x + 14f;
-            float y = low ? safe.yMax - 84f - rows * 54f : safe.y + 74f;
+            float high = Mathf.Min(52f, (safe.height - 24f) / list.Count);
+            float y = safe.center.y - list.Count * high / 2f;
             for (int i = 0; i < list.Count; i++)
-                Add(Ui.List(i, columns, x, y, wide), list[i].words, list[i].tap, null, false, list[i].gold);
+            {
+                Key key = Words(new Rect(safe.x + safe.width * .08f, y + i * high, safe.width * .42f, high), list[i].words, list[i].run, 26f, i == 0 && !settings, true);
+                key.Switch = list[i].on;
+                if (list[i].on.HasValue) key.Size = 22f;
+            }
         }
 
         private void Write()
@@ -395,142 +446,96 @@ namespace Wildbrush.Studio
 
         private void DrawKeys()
         {
-            fade = 1f;
-            if (state.mode == "walk") DrawStick();
-            if (state.mode == "paint")
+            var screen = new Rect(0f, 0f, Screen.width / point, Screen.height / point);
+            Ui.Alpha = 1f;
+            if (soft != null)
             {
-                Rect s = SizeSlider;
-                Fill(new Rect(s.center.x - 3f, s.y, 6f, s.height), Texture2D.whiteTexture, new Color(Ink.r, Ink.g, Ink.b, .5f));
-                Fill(new Rect(s.center.x - 18f, s.yMax - Mathf.Clamp01(state.size) * s.height - 18f, 36f, 36f), disc, Ink);
-            }
-            if (asking || menu || more) Behind();
-            foreach (Key key in keys) Draw(key);
-            fade = 1f;
-            if (state.mode == "walk" && !menu && !asking) DrawHints();
-            if (asking) Line(new Rect(safe.center.x - 160f, safe.center.y - 60f, 320f, 40f), "Leave Wildbrush?", 22, Ink);
-            if (state.say.Length > 0 && !menu && !more) Line(new Rect(safe.x + 150f, safe.y + 70f, safe.width - 300f, 30f), state.say, 16, Ink);
-        }
-
-        private void Behind()
-        {
-            float x = float.MaxValue, y = float.MaxValue, xx = 0f, yy = 0f;
-            foreach (Key key in keys)
-            {
-                // The lists' own keys are the only plain ones 48 high and at least 100 wide.
-                if (key.Round || key.At.height != 48f || key.At.width < 100f) continue;
-                x = Mathf.Min(x, key.At.x);
-                y = Mathf.Min(y, key.At.y);
-                xx = Mathf.Max(xx, key.At.xMax);
-                yy = Mathf.Max(yy, key.At.yMax);
-            }
-            if (xx > 0f) Ui.Panel(new Rect(x - 10f, y - 10f, xx - x + 20f, yy - y + 20f), Panel);
-            else if (asking) Ui.Panel(new Rect(safe.center.x - 170f, safe.center.y - 72f, 340f, 140f), Panel);
-        }
-
-        /// <summary>How clearly what is being drawn shows.</summary>
-        private float fade = 1f;
-
-        private Color Faded(Color colour) => new Color(colour.r, colour.g, colour.b, colour.a * fade);
-
-        private void Draw(Key key)
-        {
-            if (key.Alpha <= 0f) return;
-            fade = key.Alpha;
-            bool down = held.ContainsValue(key);
-            if (key.Icon != null)
-            {
-                // A tool has its word under it.
-                bool named = key.Words.Length > 0;
-                float side = named ? 48f : key.At.width;
-                var round = new Rect(key.At.center.x - side / 2f, key.At.y, side, side);
-                Fill(round, disc, key.Gold ? GoldColor : Night);
-                Fill(round, ring, new Color(Ink.r, Ink.g, Ink.b, down ? 1f : .4f));
-                Fill(new Rect(round.x + side * .26f, round.y + side * .26f, side * .48f, side * .48f), Icon(key.Icon), key.Gold ? Brown : Ink);
-                if (named) Line(new Rect(key.At.x - 6f, key.At.y + 50f, key.At.width + 12f, 18f), key.Words, 12, Ink);
+                Ui.Alpha = Ui.Come(Time.unscaledTime - opened, .2f);
+                Ui.Picture(screen, soft, Color.white);
+                Ui.Fill(screen, new Color(Ui.Night.r, Ui.Night.g, Ui.Night.b, asking ? .72f : .66f));
+                if (asking)
+                {
+                    Ui.Name(new Rect(0f, safe.center.y - 72f, screen.width, 52f), "Leave Wildbrush?", 40f, Ui.Cream);
+                    Ui.Caps(screen.width / 2f, safe.center.y - 12f, "Your world is saved", 11f, Ui.Cream);
+                }
+                else Beside();
+                float come = Ui.Come(Time.unscaledTime - opened - .05f, .18f);
+                foreach (Key key in keys) Draw(key, come);
+                Ui.Alpha = 1f;
                 return;
             }
-            if (key.Round) Fill(key.At, disc, key.Gold ? GoldColor : Night);
-            else Ui.Panel(key.At, Faded(key.Gold ? GoldColor : Night));
-            Line(new Rect(key.At.x + 4f, key.At.y, key.At.width - 8f, key.At.height), key.Words, 14, key.Gold ? Brown : Ink);
-        }
-
-        private void Line(Rect at, string what, int size, Color colour) => Ui.Label(at, what, size, Faded(colour));
-
-        private void Fill(Rect at, Texture2D picture, Color colour)
-        {
-            GUI.color = Faded(colour);
-            GUI.DrawTexture(at, picture);
-        }
-
-        /// <summary>A white disc, or with <paramref name="hole"/> only its rim.</summary>
-        private static Texture2D Disc(int side, float hole)
-        {
-            var texture = new Texture2D(side, side, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            var pixels = new Color32[side * side];
-            float r = side / 2f;
-            for (int y = 0; y < side; y++)
-            for (int x = 0; x < side; x++)
+            // The soft dark that icons at an edge of the screen stand on.
+            if (state.mode == "paint")
             {
-                float far = Mathf.Sqrt((x + .5f - r) * (x + .5f - r) + (y + .5f - r) * (y + .5f - r));
-                float a = Mathf.Clamp01(r - far);
-                if (hole > 0f) a = Mathf.Min(a, Mathf.Clamp01(far - r * hole));
-                pixels[y * side + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                Ui.Edge(new Rect(0f, screen.height - 128f, screen.width, 128f), false, .85f);
+                Ui.Edge(new Rect(0f, 0f, screen.width, 92f), true, .6f);
+                DrawSize();
             }
-            texture.SetPixels32(pixels);
-            texture.Apply();
-            return texture;
+            if (state.mode == "walk") DrawStick();
+            if (more) Ui.Fill(screen, new Color(Ui.Night.r, Ui.Night.g, Ui.Night.b, .82f));
+            foreach (Key key in keys) Draw(key, 1f);
+            if (state.mode == "walk") DrawHints();
+            if (state.say.Length > 0 && !more) Ui.Name(new Rect(safe.x + 140f, safe.y + 68f, safe.width - 280f, 30f), state.say, 18f, Ui.Cream);
         }
 
-        /// <summary>The page's line drawings (touch.js), 24 by 24, drawn with a round pen.</summary>
-        private Texture2D Icon(string name)
+        /// <summary>Beside the list: the world as it is, and what it is.</summary>
+        private void Beside()
         {
-            if (icons.TryGetValue(name, out Texture2D had)) return had;
-            const int side = 96;
-            var pixels = new Color32[side * side];
-            foreach (float[] line in Lines(name))
-                for (int i = 0; i + 3 < line.Length; i += 2)
+            float wide = safe.width * .36f, x = safe.x + safe.width * .56f, high = wide * .5f, y = safe.center.y - (high + 70f) / 2f - 16f;
+            Ui.Picture(new Rect(x, y, wide, high), still, Color.white);
+            Ui.Name(new Rect(x, y + high + 8f, wide, 34f), state.visiting ? "A friend's world" : "Your world", 26f, Ui.Cream, TextAnchor.MiddleLeft);
+            string hour = new[] { "Dawn", "Day", "Evening", "Night" }[SkyPanel.Part(studio.Hour)];
+            Ui.Caps(x, y + high + 46f, state.season + "  ·  " + hour + (state.visiting ? "" : "  ·  Saved"), 11f, Ui.Cream, false);
+        }
+
+        private void DrawSize()
+        {
+            Rect s = SizeSlider;
+            float x = s.center.x;
+            Ui.Icon(new Rect(x - 5f, s.y - 16f, 10f, 10f), "ring", Ui.Cream);
+            Ui.Fill(new Rect(x - .6f, s.y, 1.2f, s.height), new Color(Ui.Cream.r, Ui.Cream.g, Ui.Cream.b, .7f));
+            Ui.Icon(new Rect(x - 11f, s.yMax + 6f, 22f, 22f), "ring", Ui.Cream);
+            Ui.Icon(new Rect(x - 9f, s.yMax - Mathf.Clamp01(state.size) * s.height - 9f, 18f, 18f), "knob", Ui.Gold);
+        }
+
+        private void Draw(Key key, float come)
+        {
+            if (key.Alpha <= 0f) return;
+            float page = Ui.Alpha;
+            Ui.Alpha *= key.Alpha;
+            // A pressed thing dips a little.
+            float dip = held.ContainsValue(key) && !Ui.Still ? 2f : 0f;
+            Color colour = key.Gold ? Ui.Gold : Ui.Cream;
+            if (key.Icon != null)
+            {
+                bool named = key.Words.Length > 0;
+                var middle = new Vector2(key.At.center.x, (named ? key.At.y + 22f : key.At.center.y) + dip);
+                float side = Mathf.Abs(key.Size), pool = key.At.width * 1.3f;
+                if (key.Pool) Ui.Pool(new Rect(middle.x - pool / 2f, middle.y - pool / 2f, pool, pool), .6f);
+                var at = new Rect(middle.x - side / 2f, middle.y - side / 2f, side, side);
+                if (key.Size < 0f)
                 {
-                    Vector2 a = new Vector2(line[i], line[i + 1]) * 4f, b = new Vector2(line[i + 2], line[i + 3]) * 4f;
-                    for (int y = 0; y < side; y++)
-                    for (int x = 0; x < side; x++)
-                    {
-                        var p = new Vector2(x + .5f, y + .5f);
-                        Vector2 ab = b - a;
-                        float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
-                        var alpha = (byte)(Mathf.Clamp01(5f - Vector2.Distance(p, a + ab * t)) * 255f);
-                        int at = (side - 1 - y) * side + x;
-                        if (alpha > pixels[at].a) pixels[at] = new Color32(255, 255, 255, alpha);
-                    }
+                    Matrix4x4 upright = GUI.matrix;
+                    GUIUtility.RotateAroundPivot(180f, GUIUtility.GUIToScreenPoint(middle) / point);
+                    Ui.Icon(at, key.Icon, colour);
+                    GUI.matrix = upright;
                 }
-            var texture = new Texture2D(side, side, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            texture.SetPixels32(pixels);
-            texture.Apply();
-            return icons[name] = texture;
-        }
-
-        private static float[][] Lines(string name)
-        {
-            float[] L(params float[] p) => p;
-            switch (name)
-            {
-                case "hills": return new[] { L(3, 19, 9, 8, 13, 14, 16, 10, 21, 19, 3, 19) };
-                case "water": return new[] { L(3, 8, 6, 6, 9, 8, 12, 10, 15, 8, 18, 6, 21, 8), L(3, 15, 6, 13, 9, 15, 12, 17, 15, 15, 18, 13, 21, 15) };
-                case "tree": return new[] { L(12, 3, 18, 12, 15, 12, 19, 18, 5, 18, 9, 12, 6, 12, 12, 3), L(12, 18, 12, 21) };
-                case "flower": return new[] { L(12, 12, 12, 21), L(12, 6, 15, 9, 12, 12, 9, 9, 12, 6), L(12, 18, 15, 17, 16, 15) };
-                case "stones": return new[] { L(3, 18, 7, 10, 12, 12, 15, 8, 21, 18, 3, 18) };
-                case "cabin": return new[] { L(4, 11, 12, 4, 20, 11, 20, 20, 4, 20, 4, 11), L(10, 20, 10, 14, 14, 14, 14, 20) };
-                case "erase": return new[] { L(4, 15, 13, 6, 19, 12, 12, 19, 8, 19, 4, 15), L(9, 10, 15, 16) };
-                case "menu": return new[] { L(4, 7, 20, 7), L(4, 12, 20, 12), L(4, 17, 20, 17) };
-                case "map": return new[] { L(3, 6, 9, 4, 15, 6, 21, 4, 21, 18, 15, 20, 9, 18, 3, 20, 3, 6), L(9, 4, 9, 18), L(15, 6, 15, 20) };
-                case "undo": return new[] { L(9, 7, 4, 12, 9, 17), L(4, 12, 15, 12, 19, 14, 20, 17, 19, 20, 15, 22, 13, 22) };
-                case "up": return new[] { L(12, 20, 12, 5), L(5, 12, 12, 5, 19, 12) };
-                case "down": return new[] { L(12, 4, 12, 19), L(5, 12, 12, 19, 19, 12) };
-                case "sun": return new[] { L(12, 8, 15, 9, 16, 12, 15, 15, 12, 16, 9, 15, 8, 12, 9, 9, 12, 8), L(12, 2, 12, 4), L(12, 20, 12, 22), L(2, 12, 4, 12),
-                    L(20, 12, 22, 12), L(5, 5, 6.5f, 6.5f), L(17.5f, 17.5f, 19, 19), L(5, 19, 6.5f, 17.5f), L(17.5f, 6.5f, 19, 5) };
-                case "moon": return new[] { L(15, 4, 10, 5, 7, 9, 7, 15, 11, 19, 16, 20, 20, 17, 15, 17, 12, 14, 12, 8, 15, 4) };
-                case "close": return new[] { L(6, 6, 18, 18), L(18, 6, 6, 18) };
-                default: return new[] { L(6, 12, 6.1f, 12), L(12, 12, 12.1f, 12), L(18, 12, 18.1f, 12) };
+                else Ui.Icon(at, key.Icon, colour);
+                if (key.Gold) Ui.Icon(new Rect(middle.x - 23f, middle.y - 23f, 46f, 46f), "ring", Ui.Gold);
+                if (named) Ui.Caps(key.At.center.x, key.At.y + 46f, key.Words, 11f, colour);
             }
+            else
+            {
+                var at = new Rect(key.At.x, key.At.y + dip, key.At.width, key.At.height);
+                if (state.mode == "walk" && !menu && key.Words == state.use)
+                {
+                    Ui.Name(new Rect(at.x, at.y, at.width, 36f), key.Words, key.Size, Ui.Cream);
+                    Ui.Caps(at.center.x, at.y + 40f, "Tap to use", 11f, Ui.Cream);
+                }
+                else Ui.Word(at, key.Words, key.Size, key.Gold, key.Left ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter, come);
+                if (key.Switch.HasValue) Ui.Switch(new Rect(at.xMax - 52f, at.center.y - 13f, 52f, 26f), key.Switch.Value);
+            }
+            Ui.Alpha = page;
         }
     }
 }

@@ -241,6 +241,13 @@ def sky_pictures():
             os.path.join(OUT, f"sky-{name}.bytes"), "JPEG", quality=72, optimize=True)
 
 
+def pool_svg(side=64):
+    """A round soft dark under a lone icon."""
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{side}" height="{side}"><radialGradient id="g">'
+            '<stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset=".55" stop-color="#fff" stop-opacity=".6"/>'
+            f'<stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><rect width="{side}" height="{side}" fill="url(#g)"/></svg>')
+
+
 def pieces():
     all_ = {name: icon_svg(body) for name, body in ICONS.items()}
     for i, seed in enumerate((4, 11, 23)):
@@ -252,6 +259,7 @@ def pieces():
     all_["switchoff"] = switch_svg(False)
     all_["knob"] = knob_svg()
     all_["fade"] = fade_svg()
+    all_["pool"] = pool_svg()
     return all_
 
 

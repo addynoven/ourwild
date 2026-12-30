@@ -1,7 +1,6 @@
 using UnityEngine;
 using Wildbrush.Land;
 using Wildbrush.Scenery;
-using Wildbrush.Scenery.Paint;
 using Wildbrush.World;
 
 namespace Wildbrush.Studio
@@ -10,7 +9,6 @@ namespace Wildbrush.Studio
     public sealed partial class StudioScreen
     {
         private readonly SeasonGlide glide = new SeasonGlide();
-        private readonly Texture2D[] seasonFaces = new Texture2D[4];
         private Footprints prints;
 
         private void ShowSeason()
@@ -64,23 +62,6 @@ namespace Wildbrush.Studio
         {
             float side = Small * 4.2f;
             return new Rect(Screen.width - side - Small * .6f, Small * 5.8f, side, side);
-        }
-
-        private static Texture2D Face(Season season)
-        {
-            Color32[] texels = Painters.SeasonIcon(season).Mips(128, 128, .01f)[0];
-            for (int i = 0; i < texels.Length; i++)
-            {
-                // The canvas is premultiplied, the screen is not.
-                Color32 c = texels[i];
-                if (c.a == 0) continue;
-                texels[i] = new Color32((byte)Mathf.Min(255, c.r * 255 / c.a), (byte)Mathf.Min(255, c.g * 255 / c.a),
-                    (byte)Mathf.Min(255, c.b * 255 / c.a), c.a);
-            }
-            var face = new Texture2D(128, 128, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            face.SetPixels32(texels);
-            face.Apply(false, true);
-            return face;
         }
     }
 }

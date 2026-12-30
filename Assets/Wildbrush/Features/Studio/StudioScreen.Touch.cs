@@ -67,7 +67,7 @@ namespace Wildbrush.Studio
             {
                 foreach ((Tool had, TouchTool _) in shelf)
                     if (had == tool) return;
-                shelf.Add((tool, new TouchTool { name = name, icon = icon, main = main }));
+                shelf.Add((tool, new TouchTool { name = name, icon = icon.Length > 0 ? icon : Toolbar.IconName(tool), main = main }));
             }
             Add(Tool.Hills, "Hills", "hills", true);
             Add(Tool.Water, "Water", "water", true);
@@ -85,8 +85,9 @@ namespace Wildbrush.Studio
         }
 
         /// <summary>"SeaStack" as "Sea stack".</summary>
-        private static string Plain(Tool tool)
+        internal static string Plain(Tool tool)
         {
+            if (tool.Kind == ToolKind.Thing && tool.Thing == ThingKind.Tree) return "One tree";
             string name = tool.ToString();
             var words = new System.Text.StringBuilder().Append(name[0]);
             for (int i = 1; i < name.Length; i++)
@@ -164,6 +165,7 @@ namespace Wildbrush.Studio
                     else ShutPage();
                     break;
                 case "sky": ToggleSky(); break;
+                case "newworld": if (!busy && Walker == null && !Visiting && StudioPages.NewWorld != null) Replace(StudioPages.NewWorld()); break;
                 case "sound": sounds?.ToggleMute(); break;
             }
         }
@@ -223,6 +225,10 @@ namespace Wildbrush.Studio
             told = json;
             WebPage.Touch(json);
         }
+
+        internal float Hour => World.Hour;
+
+        internal RenderTexture Shot(int wide) => Ui.Shot(view, wide);
 
         /// <summary>What the buttons should show now: for the page, or for the app's own overlay.</summary>
         internal TouchState Shown()
