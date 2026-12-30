@@ -50,7 +50,7 @@ namespace Wildbrush.Adventure.Play
                 float a = i * Mathf.PI * 2f / sides, b = (i + 1) * Mathf.PI * 2f / sides;
                 var p = new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a));
                 var q = new Vector3(Mathf.Sin(b), 0, Mathf.Cos(b));
-                Quad(p * lowRadius + Vector3.up * low, p * highRadius + Vector3.up * high, q * highRadius + Vector3.up * high, q * lowRadius + Vector3.up * low, colour);
+                Quad(p * lowRadius + Vector3.up * low, q * lowRadius + Vector3.up * low, q * highRadius + Vector3.up * high, p * highRadius + Vector3.up * high, colour);
             }
         }
 

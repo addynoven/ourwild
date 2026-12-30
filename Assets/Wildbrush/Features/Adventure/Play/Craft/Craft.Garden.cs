@@ -63,11 +63,12 @@ namespace Wildbrush.Adventure.Play
                 foreach (Patch patch in patches)
                     if (patch.Name == one.Name)
                         had = patch;
-                if (had == null) AddPatch(one.Name, one.Pots, Garden.Seeds);
+                string name = one.Name ?? CraftData.FireName(one.At.x, one.At.z);
+                if (had == null) AddPatch(name, one.Pots, Garden.Seeds);
                 else if (had.Pots.Length != one.Pots.Length || (had.Pots[0] - one.Pots[0]).sqrMagnitude > .001f)
                 {
                     Discard(had);
-                    AddPatch(one.Name, one.Pots, Garden.Seeds);
+                    AddPatch(name, one.Pots, Garden.Seeds);
                 }
             }
         }
@@ -116,7 +117,7 @@ namespace Wildbrush.Adventure.Play
             {
                 if (Far(one.At)) continue;
                 Bed bed = one.Bed;
-                one.Damp = Mathf.MoveTowards(one.Damp, Mathf.Clamp01(bed.Wet / 6f), step);
+                one.Damp = Mathf.MoveTowards(one.Damp, bed.WateredDay == Play.State.Day ? 1f : 0f, step);
                 one.Pouring = Mathf.Max(0f, one.Pouring - step);
                 one.Drops.Tick(step, one.Pouring > 0f ? 1f : 0f);
                 bool damp = one.Damp > .02f;

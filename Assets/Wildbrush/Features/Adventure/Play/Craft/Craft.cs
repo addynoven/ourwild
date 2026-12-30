@@ -39,7 +39,8 @@ namespace Wildbrush.Adventure.Play
         public override void Tick(float step)
         {
             float hours = data.Pass(Play.Hour);
-            if (hours > 0f) data.Burn(hours, Play.State.Known.Contains("grow_warm"));
+            if (hours > 0f) data.Burn(hours);
+            data.Nights(Play.State.Day, Play.State.Known.Contains("grow_warm"));
             TickFires(step);
             TickBeds(step);
             TickJobs(step);

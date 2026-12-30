@@ -51,13 +51,12 @@ namespace Wildbrush.Adventure.Play
     /// <summary>One bed with one sowing.</summary>
     public sealed class Bed
     {
-        public const float DaysWatered = 3f, DaysDry = 5f, WetHours = 24f;
+        public const float DaysWatered = 3f, DaysDry = 5f;
         /// <summary>The seed's id, or null for bare soil.</summary>
         public string Seed;
         /// <summary>0 just sown to 1 ripe.</summary>
         public float Grown;
-        /// <summary>Game hours the soil stays wet.</summary>
-        public float Wet;
+        /// <summary>The day it was last watered; the soil is wet until that night is over.</summary>
         public int WateredDay;
 
         public bool Empty => Seed == null;
@@ -65,31 +64,28 @@ namespace Wildbrush.Adventure.Play
         /// <summary>1 sprout, 2 half grown, 3 ripe.</summary>
         public int Stage => Grown >= 1f ? 3 : Grown >= .4f ? 2 : 1;
 
-        /// <summary>Once a day; soil that has dried may be watered again.</summary>
-        public bool Thirsty(int day) => !Empty && !Ripe && (WateredDay != day || Wet <= 0f);
+        /// <summary>Once a day.</summary>
+        public bool Thirsty(int day) => !Empty && !Ripe && WateredDay != day;
 
         public void Sow(string seed)
         {
             Seed = seed;
             Grown = 0f;
+            WateredDay = 0;
         }
 
         public bool Water(int day)
         {
             if (!Thirsty(day)) return false;
             WateredDay = day;
-            Wet = WetHours;
             return true;
         }
 
-        /// <summary>So many game hours go by. Nothing ever dies.</summary>
-        public void Grow(float hours, bool warm)
+        /// <summary>The night after <paramref name="day"/>: it grows, more when watered that day. Nothing ever dies.</summary>
+        public void Night(int day, bool warm)
         {
-            float wet = Math.Min(Math.Max(0f, Wet), hours);
-            Wet = Math.Max(0f, Wet - hours);
             if (Empty) return;
-            float days = wet / 24f / DaysWatered + (hours - wet) / 24f / DaysDry;
-            Grown = Math.Min(1f, Grown + days * (warm ? 2f : 1f));
+            Grown += (WateredDay == day ? 1f / DaysWatered : 1f / DaysDry) * (warm ? 2f : 1f);
             if (Grown > .9999f) Grown = 1f;
         }
 
@@ -138,6 +134,8 @@ namespace Wildbrush.Adventure.Play
         private const byte Version = 1;
         /// <summary>The game's hour when time was last counted; below 0 before the first time.</summary>
         public float Hour = -1f;
+        /// <summary>The adventure's day the beds have grown up to; 0 before the first time.</summary>
+        public int Day;
         /// <summary>By <see cref="FireName"/>.</summary>
         public readonly Dictionary<string, Fire> Fires = new Dictionary<string, Fire>(StringComparer.Ordinal);
         public readonly Dictionary<Station, Job> Jobs = new Dictionary<Station, Job>();
@@ -166,19 +164,28 @@ namespace Wildbrush.Adventure.Play
         {
             float passed = Hour < 0f ? 0f : ((hour - Hour) % 24f + 24f) % 24f;
             Hour = hour;
-            return passed > 23f ? 0f : passed;
+            return passed > 23.75f ? 0f : passed;
         }
 
-        public void Burn(float hours, bool warm)
+        public void Burn(float hours)
         {
             foreach (Fire fire in Fires.Values) fire.Burn(hours);
-            foreach (Bed bed in Beds.Values) bed.Grow(hours, warm);
+        }
+
+        /// <summary>Let the beds have every night up to this day.</summary>
+        public void Nights(int day, bool warm)
+        {
+            if (Day <= 0) Day = day;
+            for (; Day < day; Day++)
+                foreach (Bed bed in Beds.Values)
+                    bed.Night(Day, warm);
         }
 
         public void Write(BinaryWriter to)
         {
             to.Write(Version);
             to.Write(Hour);
+            to.Write(Day);
             to.Write(Fires.Count);
             foreach (KeyValuePair<string, Fire> pair in Fires)
             {
@@ -202,7 +209,6 @@ namespace Wildbrush.Adventure.Play
                 to.Write(pair.Key);
                 to.Write(pair.Value.Seed ?? "");
                 to.Write(pair.Value.Grown);
-                to.Write(pair.Value.Wet);
                 to.Write(pair.Value.WateredDay);
             }
         }
@@ -214,6 +220,7 @@ namespace Wildbrush.Adventure.Play
             Jobs.Clear();
             Beds.Clear();
             Hour = from.ReadSingle();
+            Day = from.ReadInt32();
             for (int i = from.ReadInt32(); i > 0; i--) Fires[from.ReadString()] = new Fire { Fuel = from.ReadSingle() };
             for (int i = from.ReadInt32(); i > 0; i--)
             {
@@ -229,7 +236,7 @@ namespace Wildbrush.Adventure.Play
                 string name = from.ReadString(), seed = from.ReadString();
                 Beds[name] = new Bed
                 {
-                    Seed = seed.Length == 0 ? null : seed, Grown = from.ReadSingle(), Wet = from.ReadSingle(), WateredDay = from.ReadInt32()
+                    Seed = seed.Length == 0 ? null : seed, Grown = from.ReadSingle(), WateredDay = from.ReadInt32()
                 };
             }
         }

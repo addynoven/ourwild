@@ -126,8 +126,10 @@ namespace Wildbrush.Adventure.Play
                     else Consider(middle, "light the fire", one.Kindle);
                     continue;
                 }
+                // What waits in the pot comes first: the pot and the flames are too close to aim between.
+                bool waits = data.Jobs.TryGetValue(Station.Campfire, out Job job) && job.Waiting > 0 && Mathf.Abs(job.X - one.At.x) + Mathf.Abs(job.Z - one.At.z) < .1f;
                 if (fire.Fuel < Fire.Low && Fire.Fuelling(Play.State, Play.Me) != null) Consider(middle, "add wood", one.Add);
-                else Consider(middle, "cook, or hold to warm your hands", one.Use);
+                else if (!waits) Consider(middle, "cook, or hold to warm your hands", one.Use);
                 if (fire.Takes) Consider(one.Wood + Vector3.up * .15f, "add wood", one.Add);
             }
         }
