@@ -5,7 +5,7 @@ using Wildbrush.World;
 
 namespace Wildbrush.Scenery
 {
-    public enum SpotKind { Pine, Grass, Bush, Rock, Log, Tent, Campfire, Tuft, Reed, Flower, Mushroom }
+    public enum SpotKind { Pine, Grass, Bush, Rock, Log, Tent, Campfire, Tuft, Reed, Flower, Mushroom, Seat }
 
     public struct SpotThing
     {
@@ -63,7 +63,7 @@ namespace Wildbrush.Scenery
 
             Put(SpotKind.Campfire, Fire.x, Fire.y, 0f, 1f);
             Put(SpotKind.Tent, Tent.x, Tent.y, 120f, 1f);
-            Put(SpotKind.Log, Fire.x - .4f, Fire.y + 1.7f, 8f, .7f);
+            Put(SpotKind.Seat, Fire.x - .4f, Fire.y + 1.7f, 8f, .7f);
             Put(SpotKind.Log, 9f, 21f, 63f, 1.2f);
             Put(SpotKind.Log, -17f, 17f, 140f, 1f);
             Put(SpotKind.Log, 24f, 2f, 20f, .9f);
@@ -149,7 +149,7 @@ namespace Wildbrush.Scenery
             {
                 var at = new Vector2(t.At.x, t.At.z);
                 if (t.Kind == SpotKind.Pine) Blob(at, 3.2f * t.Scale, .7f);
-                else if (t.Kind == SpotKind.Bush || t.Kind == SpotKind.Log || t.Kind == SpotKind.Rock) Blob(at, 1.3f * t.Scale, .6f);
+                else if (t.Kind == SpotKind.Bush || t.Kind == SpotKind.Log || t.Kind == SpotKind.Seat || t.Kind == SpotKind.Rock) Blob(at, 1.3f * t.Scale, .6f);
                 else if (t.Kind == SpotKind.Tent) Blob(at, 2.2f, .8f);
             }
             for (float x = -3.5f; x <= 3.5f; x += 1f) Blob(Cabin + new Vector2(x, 0), 4.2f, .7f);

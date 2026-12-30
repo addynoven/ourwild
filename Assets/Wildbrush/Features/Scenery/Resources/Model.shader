@@ -67,7 +67,8 @@ Shader "Wildbrush/Model"
             tint = t.rgb;
             float2 px = uv * _Picture_TexelSize.zw;
             float mip = max(0., .5 * log2(max(max(dot(ddx(px), ddx(px)), dot(ddy(px), ddy(px))), 1e-8)));
-            return t.a * (1. + mip * .25);
+            // The import keeps the coverage in the mips; this makes up for what filtering still takes.
+            return t.a * (1. + mip * .1);
         }
         ENDHLSL
 

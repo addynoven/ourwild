@@ -161,6 +161,8 @@ namespace Wildbrush.App
                 { SpotKind.Reed, Of(names, "grass", 70f, "reed") },
                 { SpotKind.Flower, Of(names, "bush", 38f, "flower") },
                 { SpotKind.Mushroom, Of(names, "rock", 25f, "mushroom") },
+                // By the fire something short to sit on, not a whole fallen pine.
+                { SpotKind.Seat, Of(names, "log", 90f, "loglying", "stump") },
                 { SpotKind.Bush, Of(names, "bush", 80f, "bush", "fern", "shrub") },
                 { SpotKind.Rock, Of(names, "rock", 110f, "rock", "boulder", "stone") },
                 { SpotKind.Log, Of(names, "log", 90f, "fallen", "stump", "log") },
