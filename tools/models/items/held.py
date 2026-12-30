@@ -24,9 +24,9 @@ def fishing_rod(m, lod=0, thick=1.0, short=1.0):
     # cork handle, 2.6 cm thick, swelling where the palm lies
     zs = (-0.14, -0.132, -0.10, -0.065, -0.03, 0.0, 0.03, 0.065, 0.10, 0.132, 0.14)
     rs = (0.0105, 0.013, 0.0136, 0.0122, 0.0128, 0.0134, 0.0128, 0.012, 0.0128, 0.012, 0.0085)
-    for a in range(0, len(zs) - 1, 1 if lod == 0 else 2):
-        b = min(a + (1 if lod == 0 else 2), len(zs) - 1)
-        m.sweep([(0, 0, zs[a]), (0, 0, zs[b])], [rs[a] * thick, rs[b] * thick], cork, n, spread=0.09)
+    if lod:
+        zs, rs = zs[::2], rs[::2]
+    m.sweep([(0, 0, z) for z in zs], [r * thick for r in rs], cork, n, spread=0.09)
     m.sweep([(0, 0, -0.215), (0, 0, -0.205), (0, 0, -0.19)], [0.008 * thick, 0.0135 * thick, 0.0115 * thick], BLACK, n)
     m.sweep([(0, 0, -0.192), (0, 0, -0.14)], 0.0092 * thick, BLACK_L, n)
     for z in (-0.188, -0.146, 0.142):

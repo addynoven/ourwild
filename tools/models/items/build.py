@@ -370,6 +370,13 @@ def sheets(sheet):
     bg = (0.23, 0.25, 0.33)
     for p in range(0, len(sheet), 24):
         page([s[1] for s in sheet[p:p + 24]], 6, 200, bg, os.path.join(OUT, "preview-big%d.png" % (p // 24 + 1)))
+    page([s[2] for s in sheet], 9, 136, bg, os.path.join(OUT, "preview-icons.png"))
+    page([small48(s[2]) for s in sheet], 11, 56, (0.78, 0.72, 0.58), os.path.join(OUT, "preview-icons48.png"))
+
+
+def small48(a):
+    """128 to 48 by area."""
+    return shrink(np.repeat(np.repeat(a, 3, 0), 3, 1), 8)
 
 
 def table(silhouette):
