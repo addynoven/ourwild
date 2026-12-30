@@ -91,7 +91,8 @@ namespace Wildbrush.Studio
             building = Maker.Steps(code, (world, x, z) =>
             {
                 world.MadeFrom = code;
-                world.Left = new Departure { X = x, Y = world.Height(x, z), Z = z, Pitch = -3f };
+                // The maker already looks from the start toward something worth seeing.
+                if (!world.Left.HasValue) world.Left = new Departure { X = x, Y = world.Height(x, z), Z = z, Pitch = -3f };
                 next = world;
             }).GetEnumerator();
             built = 0f;

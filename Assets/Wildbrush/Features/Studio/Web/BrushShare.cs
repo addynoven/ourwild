@@ -43,9 +43,13 @@ namespace Wildbrush.Studio
 
         public static void Share(BrushRecipe recipe) => WildBrushShare(BrushFile.Write(recipe), recipe.Name);
         public static void Report() => WildBrushReport();
+        [DllImport("__Internal")] private static extern void WildBrushCopy(string text);
+        /// <summary>To the clipboard; in the browser Unity's own does not reach it.</summary>
+        public static void Copy(string text) => WildBrushCopy(text);
 #else
         public static void Share(BrushRecipe recipe) { }
         public static void Report() { }
+        public static void Copy(string text) => GUIUtility.systemCopyBuffer = text;
 #endif
 
         /// <summary>From the page: the recipe of the brush in the address.</summary>

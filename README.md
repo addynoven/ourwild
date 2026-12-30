@@ -117,6 +117,7 @@ To build it yourself, for the browser or for Linux, see [docs/DEVELOPING.md](doc
 | Any time | |
 |---|---|
 | T | Next part of the day; hold to stop the clock |
+| O | The next season: summer, autumn, winter, spring |
 | B | Brush maker: mix your own brush, or take one of ours (painting) |
 | M | The map: the whole world on a sheet, to draw on; while walking, the map in your hands |
 | N, `-`, `=` | Sound on or off, quieter, louder |

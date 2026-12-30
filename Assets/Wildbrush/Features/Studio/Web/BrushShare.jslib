@@ -154,6 +154,11 @@ mergeInto(LibraryManager.library, {
     }, 0);
   },
 
+  WildBrushCopy: function (text) {
+    var words = UTF8ToString(text);
+    if (navigator.clipboard) navigator.clipboard.writeText(words).catch(function () {});
+  },
+
   WildBrushReport__deps: ['$WildBrush'],
   WildBrushReport: function () {
     var id = WildBrush.id;

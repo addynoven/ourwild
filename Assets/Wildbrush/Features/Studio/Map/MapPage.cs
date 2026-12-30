@@ -269,7 +269,7 @@ namespace Wildbrush.Studio
             }
             if (CopyRect().Contains(at) && studio.World.Code.Length > 0)
             {
-                GUIUtility.systemCopyBuffer = studio.World.Code;
+                BrushShare.Copy(studio.World.Code);
                 Say("code copied");
                 return;
             }
