@@ -394,7 +394,7 @@ float3 WetOver(float3 c, float3 w, float3 n)
     float graze = 1. - saturate(dot(up, v));
     float pool = smoothstep(.52, .74, ns(w.xz * .3 + 4.)) * smoothstep(.88, .97, up.y) * faced * _RainLook.w;
     float3 sky = Air(normalize(float3(-v.x, abs(v.y) + .08, -v.z)));
-    float sheen = graze * graze * graze * lerp(.35, saturate(up.y), faced) * _WetLook.a * (1. + 2. * pool);
+    float sheen = graze * graze * graze * lerp(.12, saturate(up.y), faced) * _WetLook.a * (1. + 2. * pool);
     return lerp(c, c * _WetLook.rgb, wet) + sky * (sheen * wet);
 }
 

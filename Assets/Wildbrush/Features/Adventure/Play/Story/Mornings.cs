@@ -56,14 +56,16 @@ namespace Wildbrush.Adventure.Play
 
         /// <summary>
         /// The thing of this day, or null on the first. The second morning is always fog; the first winter
-        /// morning is the snow, until <paramref name="snowSeen"/>.
+        /// morning is the snow, until <paramref name="snowSeen"/>; after rain in the night it is the rain.
         /// </summary>
         public static Morning Pick(int seed, int day, Season season, bool snowSeen)
         {
             if (day < 2) return null;
             if (day == 2) return Of("fog");
             if (season == Season.Winter && !snowSeen) return Of("snow");
-            List<Morning> fit = all.FindAll(m => m.Id != "snow" && (m.Only == null || m.Only == season));
+            // The rain line belongs to the weather (WeatherPlan): only on a morning after rain in the night.
+            if (WeatherPlan.RainMorning(seed, day, season == Season.Winter)) return Of("rain");
+            List<Morning> fit = all.FindAll(m => m.Id != "snow" && m.Id != "rain" && (m.Only == null || m.Only == season));
             // A shuffle of our own: System.Random need not be the same on every machine.
             uint next = unchecked((uint)seed * 2654435761u + 1u);
             for (int i = fit.Count - 1; i > 0; i--)

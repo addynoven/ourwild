@@ -62,7 +62,20 @@ namespace Wildbrush.Scenery
             Set("water.calm", .7f);       // lakes: smaller, weaker pale patches
             Set("water.mirror", .35f);    // more of sky and far trees on them
             Set("water.edge", .6f);       // a dark edge under the bank
-            Set("paint.near", 1f);        // the painting fades out near the eye
+            Set("paint.near", 1f);
+            // The weather (Adventure/Play/Weather). When it rains is the plan of the map; how it looks is here.
+            Set("weather.strokes", .34f);            // the fine strokes near the eye
+            Set("weather.curtains", .20f);           // the soft grey curtains far off
+            Set("weather.rings", .5f);               // rings on every water
+            Set("weather.slant", .16f);              // how far the rain leans, and more in wind
+            Set("weather.wet", .74f, .78f, .86f);    // what wetness does to a colour
+            Set("weather.sheen", .30f);              // the sky on what is wet
+            Set("weather.puddles", 1f);
+            Set("weather.dull", .55f);               // clouds on sky and land: duller, never flat
+            Set("weather.air", .8f);                 // thicker air in rain: trees behind it paler
+            Set("weather.break", .55f);              // the warm break in the clouds afterwards
+            Set("weather.mist", 1.1f);               // the thick mist on the morning after
+            Set("weather.snowBetween", .3f);         // winter: the share of the snow that falls between snowfalls        // the painting fades out near the eye
         }
 
         private void Set(string key, params float[] value)

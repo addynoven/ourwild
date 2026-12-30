@@ -64,6 +64,17 @@ namespace Wildbrush.Scenery
         /// <summary>How much the glass of a lit room glows from outside at this hour (Weather hands it to the shaders).</summary>
         public static float RoomGlow { get; private set; }
 
+        private static float thick;
+
+        /// <summary>Thick mist of the weather, 0 to 1, over the fog of the hour: the morning after a rain.</summary>
+        public static void Thick(float mist)
+        {
+            mist = Mathf.Clamp01(mist);
+            if (Mathf.Abs(mist - thick) < .002f && (mist > 0f || thick == 0f)) return;
+            thick = mist;
+            Show();
+        }
+
         /// <summary>A new look: take it and show it at once.</summary>
         public static void Use(Look next)
         {
@@ -132,8 +143,15 @@ namespace Wildbrush.Scenery
         {
             float ground = Ground, above = aboveNow;
             float start = Plain ? FogStart : Look.Mood("fogStart", moods), density = Plain ? FogDensity : Look.Mood("fogDensity", moods);
+            // The mist of the weather: nearer and thicker, and more of it lying in layers.
+            float mist = Plain ? 0f : thick * Look.Get("weather.mist");
+            start *= 1f - .45f * Mathf.Min(mist, 1f);
+            density *= 1f + .9f * mist;
             Shader.SetGlobalFloat("_FogStart", Mathf.Lerp(start, farNow * .75f, above));
             Shader.SetGlobalFloat("_FogDensity", Mathf.Lerp(density, FogDensity * .27f, above));
+            Shader.SetGlobalVector("_WetLook", new Vector4(Look.Get("weather.wet", 0), Look.Get("weather.wet", 1), Look.Get("weather.wet", 2), Look.Get("weather.sheen")));
+            Shader.SetGlobalVector("_RainLook", new Vector4(Look.Get("weather.strokes"), Look.Get("weather.curtains"), Look.Get("weather.rings"), Look.Get("weather.puddles")));
+            Shader.SetGlobalVector("_SkyLook", new Vector4(Look.Get("weather.dull"), Look.Get("weather.air"), Look.Get("weather.break"), 0f));
             Shader.SetGlobalFloat("_NearShade", 1f - above); // the dark foreground belongs to the ground
 
             Shader.SetGlobalFloat("_DeepNear", Look.Mood("front", moods) * ground);
@@ -141,7 +159,7 @@ namespace Wildbrush.Scenery
                 Look.Mood("frontColour", moods, 2), Look.Get("front.down")) * ground);
             Shader.SetGlobalVector("_LookAir", new Vector4(Look.Mood("air", moods, 0), Look.Mood("air", moods, 1), Look.Mood("air", moods, 2),
                 Look.Mood("air", moods, 3) * ground));
-            Shader.SetGlobalVector("_LookAirWay", new Vector4(Look.Mood("airSun", moods), Look.Mood("stars", moods) * ground, Look.Mood("mist", moods) * ground, 0f));
+            Shader.SetGlobalVector("_LookAirWay", new Vector4(Look.Mood("airSun", moods), Look.Mood("stars", moods) * ground, Mathf.Min(1f, Look.Mood("mist", moods) + .45f * mist) * ground, 0f));
             Shader.SetGlobalVector("_LookFloor", new Vector4(Look.Get("floor.strength") * ground, Look.Get("floor.moss"), Look.Get("floor.leaves"), Look.Get("floor.damp")));
             Shader.SetGlobalVector("_LookRim", Mood3("rim") * ground);
             Shader.SetGlobalVector("_LookMoon", Mood3("moon") * ground);
