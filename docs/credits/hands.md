@@ -19,6 +19,11 @@ Clothes, boots, nails, the extra bones (`Eye`, `lowerarm_twist_*`, `Grip*`) and 
 - `PlayerArms.fbx` and `PlayerBody.fbx` have the same armature. Each carries only the curves of what it shows
   (arms: no legs; body: no arms), under the same action names. An importer may show a take as `PlayerRig|Idle`.
 - The camera goes at the bone `Eye` (1.65 m when standing). It carries bob and crouch, not the look direction.
-- `GripR` / `GripL`: a held rod or handle lies along the bone's own length, out of the fist on the thumb side.
-- Loops: `Idle`, `Walk` (1.1 s a stride pair), `Run`, `HoldRod`, `ReelRod`, `HoldLantern`, `Chop`, `HoldMug`,
-  `WarmHands`, `ReadMap`. Once: `Crouch` (ends crouched), `PickUp`, `CastRod`, `OpenDoor`.
+- `GripR` / `GripL`: the middle of a held handle; the bone's own length lies along it, out of the fist on the
+  thumb side. The bone moves with each grip, so attach the thing to it with its handle at the origin.
+  Finger poses are fitted to these sizes (diameter): rod 3 cm, axe and pick 3.5 cm, oar 3.6 cm, lantern ring
+  0.8 cm, mug handle 1.4 cm, rolled map 4 cm, watering can handle 2.2 cm.
+- Empty hands (`Idle`, `Walk`) rest below the picture.
+- Loops: `Idle`, `Walk` (1.1 s a stride pair), `Run`, `HoldRod`, `ReelRod`, `HoldLantern`, `Chop`, `Mine`,
+  `HoldMug`, `WarmHands`, `ReadMap`, `HoldMap` (the same as `ReadMap`; a 40 x 30 cm sheet between the grips),
+  `Row`, `Eat`, `Pet`. Once: `Crouch` (ends crouched), `PickUp`, `CastRod`, `OpenDoor`, `Water`, `Knock`.
