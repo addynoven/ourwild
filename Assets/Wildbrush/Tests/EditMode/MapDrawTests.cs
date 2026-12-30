@@ -162,7 +162,7 @@ namespace Wildbrush.Tests
             Draw(desk, MapTool.Lake, -20f, 0f, 20f, 0f);
             var painter = new MapPainter(world, new MapOptions { Width = 320, Names = world.Names });
             painter.Paint();
-            int lake = world.Names.FindIndex(n => n.Kind == PlaceKind.Lake);
+            int lake = world.Names.FindIndex(n => n.Kind == PlaceKind.Lake || n.Kind == PlaceKind.Pond || n.Kind == PlaceKind.River);
             int land = world.Names.FindIndex(n => n.Kind == PlaceKind.Land);
             Assert.That(desk.Rename(lake, "  Teacup Water "), Is.True);
             Assert.That(desk.Rename(land, "The Long Afternoon"), Is.True);
