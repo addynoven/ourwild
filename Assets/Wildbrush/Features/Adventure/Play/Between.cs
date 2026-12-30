@@ -18,7 +18,8 @@ namespace Wildbrush.Adventure.Play
         bool Busy { get; }
         /// <summary>
         /// Do this with the hands: "pickup", "chop", "castrod", "reelrod", "warmhands", "opendoor", "drink",
-        /// "readmap", "water", "mine". <paramref name="touch"/> runs when the hand meets the thing,
+        /// "readmap", "water", "mine". <paramref name="touch"/> runs each time hand or blade meets the
+        /// thing: once for most deeds, at every stroke for "chop" and "mine" (three, or two when strong),
         /// <paramref name="done"/> when it is over. False when busy.
         /// </summary>
         bool Do(string deed, Vector3 at, Action touch = null, Action done = null);
