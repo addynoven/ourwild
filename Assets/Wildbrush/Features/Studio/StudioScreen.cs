@@ -97,7 +97,7 @@ namespace Wildbrush.Studio
             creatures.Show(false);
             sea = new SeaLifeView(kit);
             ShowSeason();
-            MuteKeyFollows();
+            QuietKeys();
             Spray.Struck += Struck;
             Frame();
             View.Finish(Orbit.Target, view, false);

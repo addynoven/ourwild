@@ -178,7 +178,7 @@ namespace Wildbrush.Sound
         }
 
         /// <summary>The key that mutes; it moves off M when the game has another use for that.</summary>
-        public static Key MuteKey = Key.M;
+        public static Key MuteKey = Key.N;
         /// <summary>True while words are being typed: the keys are not ours.</summary>
         public static bool Typing;
 

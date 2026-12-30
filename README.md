@@ -118,7 +118,8 @@ To build it yourself, for the browser or for Linux, see [docs/DEVELOPING.md](doc
 |---|---|
 | T | Next part of the day; hold to stop the clock |
 | B | Brush maker: mix your own brush, or take one of ours (painting) |
-| M, `-`, `=` | Sound on or off, quieter, louder |
+| M | The map: the whole world on a sheet, to draw on; while walking, the map in your hands |
+| N, `-`, `=` | Sound on or off, quieter, louder |
 | P | Photo |
 | H | Hide the help line |
 

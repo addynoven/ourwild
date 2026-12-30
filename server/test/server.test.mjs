@@ -164,7 +164,7 @@ test("a version 7 world with season, names and code is taken, and they are check
   const bad = {
     "unknown season": changed((b) => b.writeUInt8(4, count - 1)),
     "too many names": changed((b) => b.writeInt32LE(65, count)),
-    "unknown place": changed((b) => b.writeUInt8(12, count + 4)),
+    "unknown place": changed((b) => b.writeUInt8(16, count + 4)),
     "name far away": changed((b) => b.writeFloatLE(1e6, count + 5)),
     "name too long": changed((b) => b.writeInt32LE(97, count + 13)),
     "code too long": changed((b) => b.writeInt32LE(193, code)),

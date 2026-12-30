@@ -47,7 +47,7 @@ Everything else is shared and the builder's.
   GUI and `Rect` have y from the top; the pointer has it from the bottom.
 - **A page:** implement `IStudioPage` (`Studio/StudioPages.cs`) in a file under `Features/Studio/` and set
   `StudioPages.Map` (key M) or `.BrushMaker` (key B) in a `[RuntimeInitializeOnLoadMethod(BeforeSceneLoad)]`.
-  Button, key, Esc, pointer and the darkened world behind are done for you. Filling `Map` moves mute to N.
+  Button, key, Esc, pointer and the darkened world behind are done for you. M opens the map, so mute is N.
 - **What a page may use** of `studio`: `World`, `Brush` (the one `Painting`: `Begin`, `Extend`, `End`), then
   `Painted(area)`; `Undo`, `Redo`; `Edited()` after names or season; `Replace(world)`; `Walker`, `Visiting` (change
   nothing then).

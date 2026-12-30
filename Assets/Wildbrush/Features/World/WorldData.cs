@@ -60,7 +60,12 @@ namespace Wildbrush.World
         Beach,
         Cabin,
         Lighthouse,
-        Pier
+        Pier,
+        // The map's further kinds. Land is the name of the whole world.
+        Pond,
+        Bay,
+        Island,
+        Cape
     }
 
     public struct PlaceName
@@ -100,7 +105,7 @@ namespace Wildbrush.World
         public const float CliffHeight = 6f;
         public const int MostPainted = 16;
         public const int MostNames = 64, LongestName = 32, LongestMadeFrom = 64;
-        public const int PlaceKinds = (int)PlaceKind.Pier + 1;
+        public const int PlaceKinds = (int)PlaceKind.Cape + 1;
         /// <summary><see cref="Seen"/> has this many squares each way, each <see cref="SeenCell"/> metres.</summary>
         public const int SeenSize = 48, SeenCell = Size / SeenSize;
 
@@ -142,21 +147,21 @@ namespace Wildbrush.World
 
         public static int Cell(int x, int z) => z * Size + x;
 
-        /// <summary>How far round the walker counts as seen, in metres.</summary>
-        public const float SeenAround = 24f;
+        /// <summary>How far round the walker the land counts as seen, in metres.</summary>
+        public const float SeenReach = 24f;
 
-        /// <summary>The walker stands here: every square whose middle is near enough is seen, and the one underfoot.</summary>
+        /// <summary>The walker stands here.</summary>
         public void See(float x, float z)
         {
-            int Square(float v) => (int)Math.Floor((v + Half) / SeenCell);
-            for (int iz = Square(z - SeenAround); iz <= Square(z + SeenAround); iz++)
-            for (int ix = Square(x - SeenAround); ix <= Square(x + SeenAround); ix++)
+            int Index(float v) => (int)Math.Floor((v + Half) / SeenCell);
+            if (x < -Half || z < -Half || x >= Half || z >= Half) return;
+            int own = Index(z) * SeenSize + Index(x);
+            for (int iz = Math.Max(0, Index(z - SeenReach)); iz <= Math.Min(SeenSize - 1, Index(z + SeenReach)); iz++)
+            for (int ix = Math.Max(0, Index(x - SeenReach)); ix <= Math.Min(SeenSize - 1, Index(x + SeenReach)); ix++)
             {
-                if (ix < 0 || iz < 0 || ix >= SeenSize || iz >= SeenSize) continue;
                 float dx = (ix + .5f) * SeenCell - Half - x, dz = (iz + .5f) * SeenCell - Half - z;
-                if (dx * dx + dz * dz > SeenAround * SeenAround && (ix != Square(x) || iz != Square(z))) continue;
                 int bit = iz * SeenSize + ix;
-                Seen[bit >> 3] |= (byte)(1 << (bit & 7));
+                if (bit == own || dx * dx + dz * dz <= SeenReach * SeenReach) Seen[bit >> 3] |= (byte)(1 << (bit & 7));
             }
         }
 

@@ -23,8 +23,7 @@ namespace Wildbrush.Studio
         /// <summary>The one brush of this world, with its undo: pages paint with it too.</summary>
         public Painting Brush => brush;
 
-        private static string MapHelp => StudioPages.Map != null ? "M map  ·  " : "";
-        private static string MuteName => StudioPages.Map != null ? "N" : "M";
+        private const string MapHelp = "M map  ·  ", MuteName = "N";
 
         /// <summary>A page painted here: draw it again and save it.</summary>
         public void Painted(Area area) => Changed(area);
@@ -78,9 +77,8 @@ namespace Wildbrush.Studio
             Atmosphere.Season(season);
         }
 
-        private static void MuteKeyFollows()
+        private static void QuietKeys()
         {
-            Soundscape.MuteKey = StudioPages.Map != null ? Key.N : Key.M;
             Soundscape.Typing = false;
         }
 
