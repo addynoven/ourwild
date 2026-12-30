@@ -72,6 +72,8 @@ namespace Wildbrush.Scenery
         public float Fade { get; set; }
         /// <summary>Above 1 the coarser levels of detail come sooner: for what stands in thousands.</summary>
         public float Detail { get; set; } = 1f;
+        /// <summary>What the shader is told about all copies drawn here (the floor's growth says so).</summary>
+        public MaterialPropertyBlock Props { get; set; }
 
         public static Vector2Int CellOf(float x, float z) => new Vector2Int(Mathf.FloorToInt(x / CellSize), Mathf.FloorToInt(z / CellSize));
 
@@ -218,7 +220,8 @@ namespace Wildbrush.Scenery
                         worldBounds = bounds,
                         shadowCastingMode = ShadowCastingMode.Off,
                         receiveShadows = false,
-                        lightProbeUsage = LightProbeUsage.Off
+                        lightProbeUsage = LightProbeUsage.Off,
+                        matProps = Props
                     };
                     for (int from = 0; from < places.Count; from += Batch)
                     {
@@ -416,6 +419,56 @@ namespace Wildbrush.Scenery
             if (distance >= reach) return 0f;
             float full = reach * (1f - fade);
             return distance <= full ? 1f : Smooth(0f, 1f, (reach - distance) / (reach - full));
+        }
+
+        /// <summary>Tall grass on foot is knee-high at most.</summary>
+        public const float KneeHigh = .5f;
+        /// <summary>The middle of the way where no grass card stands, and where the carpet is whole again.</summary>
+        public const float WayBare = .6f, WayEdge = 2.4f;
+
+        /// <summary>How tall a tuft of a group stands.</summary>
+        public static float TuftTall(long id) => .26f + (KneeHigh - .26f) * Unit(id, 4);
+
+        /// <summary>
+        /// The chance of a group of tall tufts on its spot: thick at the edge of a clearing, under the first
+        /// trees and at the water, few in the open middle, none deep under old trees.
+        /// </summary>
+        public static float Tufts(float wood, bool wet)
+        {
+            float edge = Smooth(.02f, .12f, wood) * (1f - Smooth(.4f, .7f, wood));
+            float chance = .16f + .6f * edge;
+            if (wet) chance = Math.Max(chance, .7f);
+            return chance * (1f - Smooth(.6f, .85f, wood));
+        }
+
+        /// <summary>
+        /// The share of the grass carpet that stays: all of it in the open, a fifth deep under old trees,
+        /// where moss and needles lie, and none in the trodden middle of the way.
+        /// </summary>
+        public static float Carpet(float wood, float way) => (1f - .8f * Smooth(.45f, .8f, wood)) * Smooth(WayBare, WayEdge, way);
+
+        /// <summary>Under the cabin, its rooms, its deck or its pier? Nothing grows up through the boards.</summary>
+        public static bool Roofed(WorldData world, float x, float z)
+        {
+            List<Cabin> cabins = world.Cabins;
+            for (int i = 0; i < cabins.Count; i++)
+                if (InHouse(x - cabins[i].X, z - cabins[i].Z, cabins[i].Yaw))
+                    return true;
+            List<MapPlace> spots = world.Spots;
+            for (int i = 0; i < spots.Count; i++)
+                if (spots[i].Type == PlaceType.Cabin && InHouse(x - spots[i].X, z - spots[i].Z, spots[i].Yaw))
+                    return true;
+            return false;
+        }
+
+        /// <summary>The measures of adventure-parts.md: house, rooms and deck in one box, the pier before it.</summary>
+        private static bool InHouse(float dx, float dz, float yaw)
+        {
+            if (dx * dx + dz * dz > 17f * 17f) return false;
+            double turn = yaw * Math.PI / 180;
+            float cos = (float)Math.Cos(turn), sin = (float)Math.Sin(turn);
+            float lx = dx * cos - dz * sin, lz = dx * sin + dz * cos;
+            return lx > -8.4f && lx < 5.9f && lz > -7.4f && lz < 7.2f || lx > -3.4f && lx < 3.6f && lz >= 7.2f && lz < 14.4f;
         }
 
         private static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;

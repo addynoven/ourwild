@@ -237,7 +237,8 @@ namespace Wildbrush.Land
                 Frame();
             }
             Forest(focus, camera, onGround, budget == int.MaxValue);
-            int lawned = afoot ? 0 : Grass(focus, budget);
+            // On foot one lawn a frame: the floor has 1.5 ms for all it makes.
+            int lawned = Grass(focus, afoot && budget != int.MaxValue ? 1 : budget);
             // While a stroke runs the rock waits until nothing else does.
             Rocks(focus, budget == int.MaxValue, Time.time - touched > .4f || (dirty.Count == 0 && lawned == 0));
             finds.Tick(focus);
@@ -488,6 +489,7 @@ namespace Wildbrush.Land
                 plants.Clear();
                 Scatter.Grass(world, x0, z0, GrassChunk, plants);
                 if (PhoneLook.On) Thin(1.5f, 1.1f);
+                if (afoot) forest.Carpet(plants);
                 var births = new Dictionary<long, float>(plants.Count);
                 cards.Clear();
                 foreach (Plant p in plants) cards.Plant(p, Birth(lawn.Births, births, p.Id, lawn.Built));

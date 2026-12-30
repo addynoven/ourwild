@@ -30,10 +30,14 @@ namespace Wildbrush.Land
             onGround &= !PhoneLook.On;
             bool turned = onGround != afoot;
             afoot = onGround;
+            // Plant.shader and Model.shader: the grass leans away from these feet, and on foot the carpet of
+            // cards is whole to 20 m and thins out, card by card, into the painted ground by 50 m.
+            Shader.SetGlobalVector("_Walker", new Vector4(focus.x, focus.y, focus.z, afoot ? 1f : 0f));
+            Shader.SetGlobalVector("_GrassEdge", afoot ? new Vector4(32f, 50f, 12f, 0f) : Vector4.zero);
             if (afoot) forest.Tick(focus, camera, all);
             if (!turned && !all && Time.time < cardsAt) return;
             cardsAt = Time.time + .25f;
-            if (turned && afoot) HideLawns();
+            if (turned) StaleLawns();
             Cards(focus);
         }
 
@@ -77,15 +81,22 @@ namespace Wildbrush.Land
             if (shown != null && shown.activeSelf != on) shown.SetActive(on);
         }
 
-        /// <summary>Grass on foot is the forest's; the painted lawns wait for the view from above.</summary>
-        private void HideLawns()
+        /// <summary>
+        /// The painted lawns are the carpet on foot as well, but there the way and the cabin's boards are
+        /// kept free (<see cref="ForestView.Carpet"/>): they are made again when the walker comes or goes.
+        /// </summary>
+        private void StaleLawns()
         {
             if (world.Big)
             {
-                for (int k = 0; k < liveLawns.Count; k++) Show(lawns[liveLawns[k]]?.Root, false);
+                for (int k = 0; k < liveLawns.Count; k++)
+                    if (lawns[liveLawns[k]] != null)
+                        lawns[liveLawns[k]].Stale = true;
                 return;
             }
-            for (int i = 0; i < lawns.Length; i++) Show(lawns[i]?.Root, false);
+            for (int i = 0; i < lawns.Length; i++)
+                if (lawns[i] != null)
+                    lawns[i].Stale = true;
         }
     }
 }

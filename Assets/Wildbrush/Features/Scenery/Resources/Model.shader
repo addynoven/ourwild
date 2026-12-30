@@ -22,6 +22,9 @@ Shader "Wildbrush/Model"
         SAMPLER(sampler_Picture);
         float4 _Picture_TexelSize;
         float _Kind, _Hand, _Unlit;
+        // The forest floor (Land/ForestView): 1 grass in the ground's colour, 2 growth that keeps its own above its foot.
+        float _Floor;
+        float4 _Walker;
 
         struct A
         {
@@ -43,6 +46,9 @@ Shader "Wildbrush/Model"
                 float gust = sin(_Now * .9 + foot.x * .21 + foot.z * .17);
                 float shiver = sin(_Now * 2.7 + foot.x * 1.3 + o.w.y * 2. + o.w.z);
                 o.w.xz += float2(.8, .6) * ((gust * .09 + shiver * .03) * a.color.a);
+                // The floor's growth leans away from the walker's feet.
+                float2 away = foot.xz - _Walker.xz;
+                if (_Floor > .5) o.w.xz += normalize(away + 1e-4) * (smoothstep(1.1, .25, length(away)) * .22 * _Walker.w * a.color.a);
             }
             o.cs = TransformWorldToHClip(o.w);
             if (_Hand > .5)
@@ -94,6 +100,14 @@ Shader "Wildbrush/Model"
                 {
                     clip(leaf - .5);
                     c *= tint;
+                }
+                if (_Floor > .5)
+                {
+                    // The ground's own colour at the foot; only the upper half is lighter, warm on the sun's side. Lit as the ground is.
+                    float3 g = GroundColor(i.w.xz);
+                    float sunny = (.5 + .5 * dot(normalize(i.n), _LightDir.xyz)) * (1. - .8 * _Night);
+                    float3 top = _Floor > 1.5 ? c * (.8 + .3 * sunny) : g * (1.1 + .8 * dot(c, float3(.3, .5, .2))) + float3(.14, .09, .02) * sunny * smoothstep(.5, 1., i.color.a);
+                    return float4(Fogged(Foreground(lerp(g, top, smoothstep(_Floor > 1.5 ? 0. : .35, _Floor > 1.5 ? .45 : .95, i.color.a)), i.w), i.w), 1);
                 }
                 if (_Unlit > .5) return float4(Fogged(Foreground(c, i.w), i.w), 1);
                 if (_Kind > 1.5 && _Kind < 2.5) return float4(Hazed(c * 1.35, i.w), 1);
