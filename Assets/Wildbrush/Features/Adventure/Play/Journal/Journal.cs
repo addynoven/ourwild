@@ -121,10 +121,10 @@ namespace Wildbrush.Adventure.Play
         private List<MapMark> MapMarks()
         {
             var marks = new List<MapMark>();
-            foreach ((MapPlace place, bool faint) in JournalRules.Marks(Play.State, Play.World))
+            foreach ((MapPlace place, string name, bool faint) in JournalRules.Marks(Play.State, Play.World))
                 marks.Add(new MapMark
                 {
-                    X = place.X, Z = place.Z, Faint = faint, Name = faint ? "?" : JournalRules.PlaceName(place.Type),
+                    X = place.X, Z = place.Z, Faint = faint, Name = name,
                     Picture = Paper.Drawing(place.Type.ToString(), !faint)
                 });
             return marks;

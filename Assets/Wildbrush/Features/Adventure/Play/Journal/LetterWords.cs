@@ -4,10 +4,10 @@ using System.Reflection;
 namespace Wildbrush.Adventure.Play
 {
     /// <summary>
-    /// The words of a letter. The story part has them (<c>Letters.Of(id)</c>); it is looked up by name, so that
+    /// What a letter says. The story part has them (<c>Letters.Of(id)</c>); it is looked up by name, so that
     /// the sketchbook works with and without it.
     /// </summary>
-    public static class Letter
+    public static class LetterWords
     {
         public const string Faded = "The ink has run. Only a few words are left: come by the lake in the evening.";
 
@@ -29,7 +29,7 @@ namespace Wildbrush.Adventure.Play
         private static object Ask(string id)
         {
             if (string.IsNullOrEmpty(id)) return null;
-            foreach (Assembly assembly in new[] { typeof(AdventureState).Assembly, typeof(Letter).Assembly })
+            foreach (Assembly assembly in new[] { typeof(AdventureState).Assembly, typeof(LetterWords).Assembly })
                 foreach (Type type in assembly.GetTypes())
                 {
                     if (type.Name != "Letters") continue;
