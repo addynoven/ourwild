@@ -202,7 +202,9 @@ def add_spots(verts, faces, tags, colours, sides, L, colour, wanted, size, name)
             d = (p + pts[(n + 1) % 4]) / 2 - c
             d *= 1.5
             # pike spots are long, the others round
-            verts.append(c + Vector((d.x * k, d.y * (k if name == "FishPike" else k * 0.8), d.z * k * 0.8)))
+            # a diamond tip must stay inside its face (d is 1.5 edges long), or the ring folds over
+            verts.append(c + Vector((d.x * k, d.y * min(k if name == "FishPike" else k * 0.8, 0.6),
+                                     d.z * min(k * 0.8, 0.55))))
         for n in range(4):
             faces.append((face[n], face[(n + 1) % 4], base + (n + 1) % 4, base + n))
             colours.append(colours[i])

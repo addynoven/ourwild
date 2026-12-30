@@ -68,7 +68,7 @@ BIRDS = {
         pitch=6, flap=46, fly_frames=12, rise=.10, move="Swim"),
     "Owl": dict(
         rows=[(-.070, .078, .022, .014), (-.050, .112, .062, .052), (-.016, .155, .092, .082), (0, .210, .100, .090),
-              (0, .258, .084, .076), (0, .300, .090, .082), (.002, .342, .096, .088), (0, .385, .076, .068),
+              (0, .258, .084, .076), (0, .300, .090, .076), (0, .342, .096, .078), (0, .385, .076, .066),
               (-.004, .408, .040, .032)],
         sides=18, steps=3, colour=owl_body, neck=(0, .26), neck_axis=(1, 0), neck_soft=.05,
         eye=None, beak="owl",
@@ -99,7 +99,7 @@ def feather_list(s, lod):
     fo, fl, arm, chord = s["folded"], s["flight"], s["arm"], s["chord"]
     out = []
     a0, a1, aw = fo["arm"]
-    out.append(("Wing", "arm", a0, a1, aw, 3.0, (-0.012 * arm / .19, chord * 0.30), 90, arm * 1.08, chord * 0.85))
+    out.append(("Wing", "arm", a0, a1, aw, 4.2, (-0.012 * arm / .19, chord * 0.30), 90, arm * 1.08, chord * 0.85))
     for kind, count in (("sec", 4), ("prim", 5)):
         r, t, w = fo[kind]
         for i in range(count):
@@ -111,7 +111,7 @@ def feather_list(s, lod):
             if kind == "sec":
                 at = (arm * (0.08 + 0.80 * u), chord * 0.42)
                 angle, length, width = 3 + 18 * u, fl["sec"], fl["wsec"]
-                layer = 2.0 - u * 0.5
+                layer = 1.7 - u * 0.4
             else:
                 at = (arm * (0.90 + 0.14 * u), chord * (0.42 - 0.30 * u))
                 angle, length = 26 + 62 * u, fl["prim"] * (0.82 + 0.18 * math.sin(math.pi * (0.2 + 0.7 * u)))
@@ -182,7 +182,7 @@ def beak(b, kind, lod):
                  ("edbc1e", "c8961a"))
         mandible([(.212, .298, .017, .006), (.242, .291, .016, .0045), (.270, .288, .012, .003)], ("c98a14", "6a3c10"))
     elif kind == "owl":
-        mandible([(.100, .328, .013, .013), (.116, .318, .009, .010), (.122, .303, .0035, .005), (.119, .292, .001, .002)],
+        mandible([(.089, .328, .013, .013), (.105, .318, .009, .010), (.111, .303, .0035, .005), (.108, .292, .001, .002)],
                  ("d9b446", "5a4418"))
     else:
         mandible([(.049, .1005, .0055, .0040), (.060, .0990, .0030, .0023), (.067, .0975, .0008, .0008)], ("33261a", "17100a"))
@@ -192,7 +192,7 @@ def beak(b, kind, lod):
 def owl_face(b, lod):
     sides = 20 if lod == 0 else 8
     # (radius across, radius up, forward) of the dish, from its hidden back to the middle of the face
-    plan = [(.087, .080, .020), (.077, .071, .080), (.068, .063, .097), (.058, .054, .092), (.030, .028, .096)]
+    plan = [(.087, .080, .010), (.077, .071, .068), (.068, .063, .086), (.058, .054, .081), (.030, .028, .085)]
     if lod:
         plan = [plan[0], plan[2], plan[3]]
     rings = []
@@ -203,7 +203,7 @@ def owl_face(b, lod):
             notch = 1 - 0.22 * max(0.0, math.cos(a)) ** 8
             ring.append(P(f - 0.012 * math.sin(a) ** 2, .332 + rz * math.cos(a) * notch, rx * math.sin(a)))
         rings.append(ring)
-    v, fs, tags = kit.bridge(rings, P(.03, .332), P(.098, .332))
+    v, fs, tags = kit.bridge(rings, P(.02, .332), P(.087, .332))
 
     def colour(c, i):
         r = tags[i][0]
@@ -219,14 +219,14 @@ def owl_face(b, lod):
 
     b.add(v, fs, colour, "Head")
     for sign in (1, -1):
-        kit.eye(b, P(.100, .342, sign * .030), Vector((sign * 0.16, -1, 0)), .0170, lin("52240c"), "Head",
+        kit.eye(b, P(.089, .342, sign * .030), Vector((sign * 0.16, -1, 0)), .0170, lin("52240c"), "Head",
                 sides=10 if lod == 0 else 5)
         # ear tufts
         pts = [P(.012, .390, sign * .050), P(.012, .425, sign * .070), P(.004, .455, sign * .090)]
         tv, tf = kit.tube(pts, [.024, .013, .003], 5 if lod == 0 else 3)
         b.add(tv, tf, lambda c, i: lin("3e2410" if c.z > 0.425 else "8a5a2c"), "Head")
         # a pale brow running into the tuft
-        brow = [P(.097, .354, sign * .005), P(.098, .377, sign * .028), P(.084, .386, sign * .051)]
+        brow = [P(.086, .354, sign * .005), P(.087, .377, sign * .028), P(.073, .386, sign * .051)]
         if lod == 0:
             tv, tf = kit.tube(brow, [.003, .0055, .0025], 4)
             b.add(tv, tf, lin("edd8b2"), "Head")
