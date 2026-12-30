@@ -14,6 +14,11 @@ namespace Wildbrush.Studio
         private float built;
         private WorldData next;
 
+        void IWorldChooser.ChooseWorld()
+        {
+            if (Maker != null) Choose();
+        }
+
         private void Choose()
         {
             Lift();

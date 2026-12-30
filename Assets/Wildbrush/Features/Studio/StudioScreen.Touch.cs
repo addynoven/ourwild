@@ -165,7 +165,11 @@ namespace Wildbrush.Studio
                     else ShutPage();
                     break;
                 case "sky": ToggleSky(); break;
-                case "newworld": if (!busy && Walker == null && !Visiting && StudioPages.NewWorld != null) Replace(StudioPages.NewWorld()); break;
+                case "newworld":
+                    if (busy || Walker != null || Visiting || StudioPages.Map == null) break;
+                    OpenPage(StudioPages.Map);
+                    (page as IWorldChooser)?.ChooseWorld();
+                    break;
                 case "sound": sounds?.ToggleMute(); break;
             }
         }

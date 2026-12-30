@@ -1,6 +1,5 @@
 using System;
 using UnityEngine.InputSystem;
-using Wildbrush.World;
 
 namespace Wildbrush.Studio
 {
@@ -28,7 +27,11 @@ namespace Wildbrush.Studio
         public static Func<IStudioPage> Map;
         /// <summary>Key B, painting only.</summary>
         public static Func<IStudioPage> BrushMaker;
-        /// <summary>"New world": the world to take on, or null to leave things as they are.</summary>
-        public static Func<WorldData> NewWorld;
+    }
+
+    /// <summary>A page that can ask for a new world: the phone's menu opens it straight on that.</summary>
+    public interface IWorldChooser
+    {
+        void ChooseWorld();
     }
 }

@@ -135,7 +135,6 @@ namespace Wildbrush.Studio
             if (StudioPages.Map != null) all.Add(("Map  M", () => OpenPage(StudioPages.Map)));
             if (Visiting) return all;
             if (StudioPages.BrushMaker != null) all.Add(("Brushes  B", () => OpenPage(StudioPages.BrushMaker)));
-            if (StudioPages.NewWorld != null) all.Add(("New world", () => Replace(StudioPages.NewWorld())));
             return all;
         }
 

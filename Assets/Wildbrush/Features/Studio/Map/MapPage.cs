@@ -12,7 +12,7 @@ namespace Wildbrush.Studio
     /// walked parts in colour. The drawing is <see cref="MapPainter"/>'s and what the pointer does
     /// <see cref="MapDesk"/>'s; this only shows them.
     /// </summary>
-    internal sealed partial class MapPage : IStudioPage, IMapHost, ITouchTyping
+    internal sealed partial class MapPage : IStudioPage, IMapHost, ITouchTyping, IWorldChooser
     {
         /// <summary>Set by the world maker's join; null shows no "New world".</summary>
         public static IMapMaker Maker;
