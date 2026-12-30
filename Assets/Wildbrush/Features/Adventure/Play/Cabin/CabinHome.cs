@@ -60,7 +60,12 @@ namespace Wildbrush.Adventure.Play
         private string growing;
         private bool there, inside, holding, doorOpen = true;
         private float doorTurn = 1f, doorOpenYaw = -100f, look, near = float.PositiveInfinity, calm, breath, smokeDrawn = -1f;
-        private Vector3 doorAt, stoveAt, smokeAt;
+        private Vector3 doorAt, stoveAt, smokeAt, fireAt;
+        private bool lay;
+        private int fixedBeds = -1;
+
+        /// <summary>The hour one wakes after lying down now: 7, or 12 and 18 for a nap once "sleep_any" is known.</summary>
+        public float WakeHour => CabinBeds.Wake(Play.Hour, Play.State.Known.Contains("sleep_any"));
         private bool hasDoor, hasStove;
         private Mesh glowMesh, smokeMesh;
         private MeshFilter glowShown, smokeShown;
@@ -98,7 +103,7 @@ namespace Wildbrush.Adventure.Play
 
             swing = Swing;
             feed = Feed;
-            warm = () => Hands("warmhands", stoveAt, null);
+            warm = () => Hands("warmhands", fireAt, null);
             wants = () => Play.Say("The stove wants a log of wood");
             flick = Flick;
             lie = Lie;
@@ -205,18 +210,7 @@ namespace Wildbrush.Adventure.Play
                     At = house.Out(new Vector3(at.x + side * .9f, at.y, at.z)), Yaw = Mathf.Repeat((side > 0f ? 270f : 90f) + Yaw, 360f),
                 });
                 Dictionary<string, object> lying = Map(p, "lie");
-                if (lying != null && index < CabinBeds.Count(players))
-                {
-                    Vector3 middle = Point(lying);
-                    var head = new Vector3(Plan.Number(lying, "headX", middle.x), middle.y, Plan.Number(lying, "headZ", middle.z));
-                    Vector3 along = middle - head;
-                    beds.Add(new Bed
-                    {
-                        At = house.Out(middle),
-                        Eye = house.Out(Vector3.Lerp(middle, head, .6f) + Vector3.up * .28f),
-                        Yaw = Mathf.Repeat(Mathf.Atan2(along.x, along.z) * Mathf.Rad2Deg + Yaw, 360f),
-                    });
-                }
+                if (lying != null && index < CabinBeds.Count(players)) beds.Add(Lying(lying));
                 index++;
             }
         }
@@ -263,6 +257,9 @@ namespace Wildbrush.Adventure.Play
 
             if (fixedStations < 0) fixedStations = stations.Count;
             stations.RemoveRange(fixedStations, stations.Count - fixedStations);
+            if (fixedBeds < 0) fixedBeds = beds.Count;
+            beds.RemoveRange(fixedBeds, beds.Count - fixedBeds);
+            foreach (string room in CabinRooms.All) BedsOf(Plan.Load(CabinRooms.PlanFile(room)), CabinRooms.Step(Play.State.Built, room));
             bool cook = false, store = false;
             foreach ((string room, PlanPlace place) in house.Each(p => p.Stations))
             {
@@ -291,6 +288,32 @@ namespace Wildbrush.Adventure.Play
                 }
         }
 
+        private Bed Lying(Dictionary<string, object> lying)
+        {
+            Vector3 middle = Point(lying);
+            var head = new Vector3(Plan.Number(lying, "headX", middle.x), middle.y, Plan.Number(lying, "headZ", middle.z));
+            Vector3 along = middle - head;
+            return new Bed
+            {
+                At = house.Out(middle),
+                Eye = house.Out(Vector3.Lerp(middle, head, .6f) + Vector3.up * .28f),
+                Yaw = Mathf.Repeat(Mathf.Atan2(along.x, along.z) * Mathf.Rad2Deg + Yaw, 360f),
+            };
+        }
+
+        /// <summary>The beds of a room: its stations that carry a place to lie.</summary>
+        private void BedsOf(Plan plan, int step)
+        {
+            List<object> all = step > 0 && plan != null ? Row(plan.All, "stations") : null;
+            if (all == null) return;
+            foreach (object one in all)
+            {
+                if (!(one is Dictionary<string, object> station) || !(Map(station, "lie") is Dictionary<string, object> lying)) continue;
+                int only = (int)Plan.Number(station, "step");
+                if (only == 0 || only == step) beds.Add(Lying(lying));
+            }
+        }
+
         /// <summary>The lamps of one plan at one step, each with its switch; the bedside lamps of the places too.</summary>
         private void LampsOf(string room, Plan plan, int step)
         {
@@ -305,7 +328,7 @@ namespace Wildbrush.Adventure.Play
                 lamps.Add(new Lamp
                 {
                     Key = room + "/" + name, Room = room, At = house.Out(at), Switch = house.Out(s != null ? Point(s) : at),
-                    Fire = name.Contains("fire"),
+                    Fire = name.Contains("fire") || name.Contains("stove"),
                 });
             }
             List<object> all = Row(plan.All, "lamps");
@@ -329,7 +352,13 @@ namespace Wildbrush.Adventure.Play
         {
             if (!there) return;
             // Nobody fed it through the night: the morning finds it cold.
-            if (what.What == "morning") fire.Out();
+            if (what.What == "morning")
+            {
+                fire.Out();
+                // A real bed: the mornings begin lighter.
+                if (lay && Play.State.Known.Contains("rested")) CabinBeds.Rested(Play.State, Play.Hour);
+                lay = false;
+            }
             if (what.What != "built") return;
             string room = CabinRooms.Of(what.Which);
             if (room == null) return;
@@ -487,7 +516,7 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Sitting by the lit stove the view breathes slowly, a little deeper with a mug in the hand. Nothing else.</summary>
         private void Breathe(float step)
         {
-            bool rest = hasStove && fire.Burning && Play.Walker.Seated && !Play.Walker.Abed && (Play.Walker.Eye - stoveAt).sqrMagnitude < 14f;
+            bool rest = fire.Burning && Play.Walker.Seated && !Play.Walker.Abed && ByFire(Play.Walker.Eye);
             calm = Mathf.MoveTowards(calm, rest ? 1f : 0f, step / 3f);
             if (calm <= 0f) return;
             breath += step;
@@ -497,19 +526,28 @@ namespace Wildbrush.Adventure.Play
             eye.rotation *= Quaternion.Euler(Mathf.Sin(breath * 1.15f - .6f) * .35f * deep, 0f, 0f);
         }
 
+        private bool ByFire(Vector3 eye)
+        {
+            foreach (Lamp lamp in lamps)
+                if (lamp.Fire && (lamp.At - eye).sqrMagnitude < 14f)
+                    return true;
+            return false;
+        }
+
         public override bool Offers(out Offer offer)
         {
             offer = new Offer { Far = float.PositiveInfinity };
             if (!there || near > 30f || growth.Holds || Play.Walker.Seated) return false;
             if (hasDoor) Better(ref offer, doorAt, doorOpen ? "close the door" : "open the door", swing);
-            if (hasStove)
-            {
-                bool log = fire.Takes && Play.State.Have(Play.Me, "wood") > 0;
-                Better(ref offer, stoveAt, log ? "add a log" : fire.Burning ? "warm your hands" : "light the stove", log ? feed : fire.Burning ? warm : wants);
-            }
+            bool log = fire.Takes && Play.State.Have(Play.Me, "wood") > 0;
             foreach (Lamp lamp in lamps)
-                if (!lamp.Fire && Better(ref offer, lamp.Switch, lamp.On ? "lamp off" : "lamp on", flick, 2.2f))
-                    aimedLamp = lamp;
+                if (lamp.Fire)
+                {
+                    // Every stove of the house is fed by the same logs and burns as one fire.
+                    if (Better(ref offer, lamp.At, log ? "add a log" : fire.Burning ? "warm your hands" : "light the stove", log ? feed : fire.Burning ? warm : wants))
+                        fireAt = lamp.At;
+                }
+                else if (Better(ref offer, lamp.Switch, lamp.On ? "lamp off" : "lamp on", flick, 2.2f)) aimedLamp = lamp;
             foreach (Bed bed in beds)
                 if (Better(ref offer, bed.At, "lie down", lie))
                     aimedBed = bed;
@@ -538,12 +576,12 @@ namespace Wildbrush.Adventure.Play
             Play.Say(doorOpen ? "creak" : "clack", 1.2f);
         });
 
-        private void Feed() => Hands("pickup", stoveAt, () =>
+        private void Feed() => Hands("pickup", fireAt, () =>
         {
             if (!fire.Takes || !Play.State.Pay(Play.Me, OneLog, false)) return;
             bool cold = !fire.Burning;
             fire.Add();
-            if (cold) Play.Tell("lit", "stove", 1f, stoveAt);
+            if (cold) Play.Tell("lit", "stove", 1f, fireAt);
             Play.Say("crackle", 1.6f);
         });
 
@@ -569,7 +607,9 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Into the bed, as the screen does it for its own: E again then sleeps until morning.</summary>
         private void Lie()
         {
-            if (aimedBed != null) Play.Walker.SitAt(aimedBed.Eye, aimedBed.Yaw, 12f, bed: true);
+            if (aimedBed == null) return;
+            lay = true;
+            Play.Walker.SitAt(aimedBed.Eye, aimedBed.Yaw, 12f, bed: true);
         }
 
         /// <summary>The soft dark while a room comes.</summary>

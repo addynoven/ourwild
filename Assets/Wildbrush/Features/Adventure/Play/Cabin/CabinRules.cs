@@ -75,6 +75,24 @@ namespace Wildbrush.Adventure.Play
         public static int Count(int players) => Mathf.Clamp(players, 1, 4);
         /// <summary>The station kind of place <paramref name="index"/> (0 to 3).</summary>
         public static string Kind(int index, int players) => index < Count(players) ? "sleep" : Nooks[Mathf.Clamp(index, 0, Nooks.Length - 1)];
+        /// <summary>
+        /// The hour one wakes when lying down at this hour. Always 7 at first; once one may sleep at any time
+        /// (<paramref name="any"/>) a morning in bed ends at noon and an afternoon in the evening.
+        /// </summary>
+        public static float Wake(float hour, bool any) => !any || hour < 5f || hour >= 17f ? 7f : hour < 11f ? 12f : 18f;
+
+        /// <summary>Slept well in a real bed: lighter feet for six hours, never less than a meal already gives.</summary>
+        public static void Rested(AdventureState state, float hour)
+        {
+            const double hours = 6;
+            double now = state.Day * 24.0 + hour;
+            float much = Math.Max(.06f, state.Kind("walk", hour));
+            double till = Math.Max(now + hours, state.Kind("walk", hour) > 0f ? state.Number("kind.walk.till") : 0);
+            state.Numbers["kind.walk"] = much;
+            state.Numbers["kind.walk.till"] = till;
+            state.Numbers["kind.walk.hours"] = till - now;
+        }
+
         /// <summary>The model of that place: the first of <paramref name="models"/> is the bed.</summary>
         public static string Model(int index, int players, IReadOnlyList<string> models)
         {

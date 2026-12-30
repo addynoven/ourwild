@@ -161,6 +161,27 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void AGoodBedGivesLightFeetAndLaterNaps()
+        {
+            Assert.AreEqual(7f, CabinBeds.Wake(9f, false), "at first every sleep ends in the morning");
+            Assert.AreEqual(12f, CabinBeds.Wake(9f, true));
+            Assert.AreEqual(18f, CabinBeds.Wake(14f, true));
+            Assert.AreEqual(7f, CabinBeds.Wake(22f, true));
+
+            var state = new Wildbrush.Adventure.AdventureState { Day = 3 };
+            CabinBeds.Rested(state, 7f);
+            Assert.AreEqual(.06f, state.Kind("walk", 9f), 1e-4f);
+            Assert.AreEqual(0f, state.Kind("walk", 13.5f), "it wears off by the afternoon");
+
+            // A better meal still in the legs is not made weaker or shorter.
+            state.Numbers["kind.walk"] = .12;
+            state.Numbers["kind.walk.till"] = 3 * 24.0 + 20;
+            state.Numbers["kind.walk.hours"] = 20;
+            CabinBeds.Rested(state, 7f);
+            Assert.AreEqual(.12f, state.Kind("walk", 19f), 1e-4f);
+        }
+
+        [Test]
         public void BedsForThosePlayingAndNooksForTheRest()
         {
             string[] models = { "CabinBed", "CabinNookReading", "CabinNookPlants", "CabinNookStore" };
