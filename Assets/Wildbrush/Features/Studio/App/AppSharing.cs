@@ -33,7 +33,6 @@ namespace Wildbrush.Studio
         private Box box;
         private string line = "", worldName = "", maker = "", typed = "", visitedId, visitedMaker = "", link;
         private bool busy, taking;
-        private GUIStyle button, field;
 
         public TouchOverlay Overlay { get; set; }
         public bool Open => box != Box.None;
@@ -315,26 +314,18 @@ namespace Wildbrush.Studio
 
         // ---- the boxes, in points (see TouchOverlay) ----
 
-        public void Draw(float point, Rect safe, GUIStyle words)
+        public void Draw(Rect safe)
         {
             if (box == Box.None) return;
-            if (button == null)
-            {
-                button = new GUIStyle(GUI.skin.button) { font = words.font, fontSize = 15, wordWrap = true };
-                field = new GUIStyle(GUI.skin.textField) { fontSize = 17, alignment = TextAnchor.MiddleLeft, padding = new RectOffset(8, 8, 0, 0) };
-            }
             float wide = Mathf.Min(560f, safe.width - 24f), high = Mathf.Min(320f, safe.height - 16f);
             var on = new Rect(safe.center.x - wide / 2f, safe.y + 8f, wide, high);
-            GUI.color = new Color32(43, 26, 38, 248);
-            GUI.DrawTexture(on, Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            words.fontSize = 15;
-            words.normal.textColor = new Color32(246, 236, 214, 255);
+            Ui.Panel(on, Ui.Plum);
             float x = on.x + 14f, y = on.y + 10f, inner = wide - 28f;
-            bool Press(float px, float py, float w, string what) => GUI.Button(new Rect(px, py, w, 48f), what, button) && !busy;
+            bool Press(float px, float py, float w, string what) => Ui.Button(new Rect(px, py, w, 48f), what) && !busy;
+            void Words(Rect at, string what) => Ui.Label(at, what, 15f, Ui.Ink);
             void Say(string what, float tall)
             {
-                GUI.Label(new Rect(x, y, inner, tall), what, words);
+                Words(new Rect(x, y, inner, tall), what);
                 y += tall + 4f;
             }
 
@@ -368,11 +359,11 @@ namespace Wildbrush.Studio
             if (box == Box.Share)
             {
                 Say("Share your world", 24f);
-                GUI.Label(new Rect(x, y, 110f, 44f), "World's name", words);
-                worldName = GUI.TextField(new Rect(x + 116f, y, inner - 116f, 44f), worldName, 40, field);
+                Words(new Rect(x, y, 110f, 44f), "World's name");
+                worldName = Ui.Field(new Rect(x + 116f, y, inner - 116f, 44f), worldName, 40);
                 y += 50f;
-                GUI.Label(new Rect(x, y, 110f, 44f), "Your name", words);
-                maker = GUI.TextField(new Rect(x + 116f, y, inner - 116f, 44f), maker, 40, field);
+                Words(new Rect(x, y, 110f, 44f), "Your name");
+                maker = Ui.Field(new Rect(x + 116f, y, inner - 116f, 44f), maker, 40);
                 y += 50f;
                 Mine mine = Read<Mine>(SharesKey);
                 float third = (inner - 12f) / 3f;
@@ -396,7 +387,7 @@ namespace Wildbrush.Studio
             else
             {
                 Say("Open a friend's world", 24f);
-                typed = GUI.TextField(new Rect(x, y, inner - 196f, 48f), typed, 120, field);
+                typed = Ui.Field(new Rect(x, y, inner - 196f, 48f), typed, 120);
                 if (Press(x + inner - 190f, y, 90f, "Paste")) typed = GUIUtility.systemCopyBuffer ?? "";
                 if (Press(x + inner - 94f, y, 94f, "Open")) Follow(typed);
                 y += 58f;
@@ -414,7 +405,7 @@ namespace Wildbrush.Studio
                 }
                 y += 56f;
             }
-            GUI.Label(new Rect(x, on.yMax - 108f, inner, 48f), line, words);
+            Words(new Rect(x, on.yMax - 108f, inner, 48f), line);
             if (Press(x + inner - 110f, on.yMax - 56f, 110f, "Close")) Show(Box.None);
         }
     }

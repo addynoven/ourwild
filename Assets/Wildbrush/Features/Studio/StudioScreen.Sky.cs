@@ -8,13 +8,8 @@ namespace Wildbrush.Studio
     public sealed partial class StudioScreen
     {
         private static readonly string[] TimeNames = { "Dawn", "Day", "Evening", "Night" };
-        private static readonly Color Gold = new Color32(243, 205, 131, 255), Cream = new Color32(246, 236, 214, 255),
-            Plum = new Color32(43, 26, 38, 242);
-
         private bool sky;
         private readonly Texture2D[] timeFaces = new Texture2D[4];
-        private GUIStyle skyWords;
-        private Font skyFont;
 
         public bool SkyOpen => sky;
 
@@ -94,11 +89,7 @@ namespace Wildbrush.Studio
             if (!sky || Quiet || Shutter || Event.current.type != EventType.Repaint) return;
             SkyPanel panel = SkyLayout();
             float u = panel.Unit;
-            if (skyFont == null) skyFont = Resources.Load<Font>("Fonts/Figtree-Medium");
-            if (skyWords == null) skyWords = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, padding = new RectOffset() };
-            skyWords.font = skyFont != null ? skyFont : GUI.skin.font;
-            skyWords.fontSize = Mathf.Max(10, Mathf.RoundToInt(13f * u));
-            Box(On(panel.Panel), Plum, 0f, 16f * u);
+            Ui.Panel(On(panel.Panel), Ui.Plum, 16f * u);
             int now = SkyPanel.Part(clock.Aim(World));
             for (int i = 0; i < 4; i++)
             {
@@ -109,14 +100,12 @@ namespace Wildbrush.Studio
                 Card(On(panel.Seasons[i]), seasonFaces[i], ((Season)i).ToString(), (int)World.Season == i, u);
             }
             Rect row = On(panel.Switch);
-            skyWords.alignment = TextAnchor.MiddleLeft;
-            Word(new Rect(row.x + 4f * u, row.y, row.width - 70f * u, row.height), "Time moves by itself", Cream);
-            skyWords.alignment = TextAnchor.MiddleCenter;
+            Ui.Label(new Rect(row.x + 4f * u, row.y, row.width - 70f * u, row.height), "Time moves by itself", 13f * u, Ui.Ink, TextAnchor.MiddleLeft);
             var track = new Rect(row.xMax - 60f * u, row.center.y - 15f * u, 56f * u, 30f * u);
-            Box(track, World.Stopped ? new Color(0f, 0f, 0f, .45f) : Gold, 0f, 15f * u);
+            Ui.Panel(track, World.Stopped ? Ui.Well : Ui.Gold, 15f * u);
             float knob = 24f * u;
-            Box(new Rect(World.Stopped ? track.x + 3f * u : track.xMax - knob - 3f * u, track.y + 3f * u, knob, knob),
-                World.Stopped ? Cream : Plum, 0f, knob / 2f);
+            Ui.Panel(new Rect(World.Stopped ? track.x + 3f * u : track.xMax - knob - 3f * u, track.y + 3f * u, knob, knob),
+                World.Stopped ? Ui.Ink : Ui.Plum, knob / 2f);
         }
 
         private static Rect On(PageRect r) => new Rect(r.X, r.Y, r.W, r.H);
@@ -125,18 +114,9 @@ namespace Wildbrush.Studio
         {
             var frame = new Rect(at.center.x - 29f * u, at.y, 58f * u, 58f * u);
             GUI.DrawTexture(new Rect(frame.x + 4f * u, frame.y + 4f * u, frame.width - 8f * u, frame.height - 8f * u), picture);
-            if (chosen) Box(frame, Gold, 3f * u, frame.width / 2f);
-            Word(new Rect(at.x - 6f * u, at.y + 60f * u, at.width + 12f * u, 18f * u), name, chosen ? Gold : Cream);
+            if (chosen) Ui.Rim(frame, Ui.Gold, 3f * u, frame.width / 2f);
+            Ui.Label(new Rect(at.x - 6f * u, at.y + 60f * u, at.width + 12f * u, 18f * u), name, 13f * u, chosen ? Ui.Gold : Ui.Ink);
         }
-
-        private void Word(Rect at, string what, Color colour)
-        {
-            skyWords.normal.textColor = colour;
-            GUI.Label(at, what, skyWords);
-        }
-
-        private static void Box(Rect at, Color colour, float border, float radius) =>
-            GUI.DrawTexture(at, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, colour, border, radius);
 
         /// <summary>A round little sky with its sun or moon over a dark hill.</summary>
         private static Texture2D TimeFace(int part)

@@ -28,8 +28,7 @@ namespace Wildbrush.Studio
             public Action Down, Up, Tap;
         }
 
-        private static readonly Color Ink = new Color32(246, 236, 214, 255), Night = new Color32(15, 24, 48, 175),
-            GoldColor = new Color32(243, 205, 131, 255), Brown = new Color32(51, 40, 26, 255), Panel = new Color32(43, 26, 38, 242);
+        private static readonly Color Ink = Ui.Ink, Night = Ui.Night, GoldColor = Ui.Gold, Brown = Ui.Brown, Panel = Ui.Plum;
 
         private StudioScreen studio;
         private AppSharing sharing;
@@ -44,7 +43,6 @@ namespace Wildbrush.Studio
         private float point, told;
         private Rect safe;
         private string mode = "";
-        private GUIStyle words;
         private Texture2D disc, ring;
         private readonly Dictionary<string, Texture2D> icons = new Dictionary<string, Texture2D>();
         private TouchScreenKeyboard typing;
@@ -356,7 +354,7 @@ namespace Wildbrush.Studio
             float x = low ? safe.xMax - columns * (wide + 6f) - 10f : safe.x + 14f;
             float y = low ? safe.yMax - 84f - rows * 54f : safe.y + 74f;
             for (int i = 0; i < list.Count; i++)
-                Add(new Rect(x + i % columns * (wide + 6f), y + i / columns * 54f, wide, 48f), list[i].words, list[i].tap, null, false, list[i].gold);
+                Add(Ui.List(i, columns, x, y, wide), list[i].words, list[i].tap, null, false, list[i].gold);
         }
 
         private void Write()
@@ -378,15 +376,9 @@ namespace Wildbrush.Studio
             if (state == null || studio.Shutter) return;
             GUI.depth = -10;
             GUI.matrix = Matrix4x4.Scale(new Vector3(point, point, 1f));
-            if (words == null)
-                words = new GUIStyle(GUI.skin.label)
-                {
-                    alignment = TextAnchor.MiddleCenter, wordWrap = true, clipping = TextClipping.Overflow,
-                    font = Resources.Load<Font>("Fonts/Figtree-Medium"), padding = new RectOffset()
-                };
             if (Event.current.type == EventType.Repaint) DrawKeys();
             // The sharing boxes are IMGUI's own buttons and fields: they need the taps, not only the drawing.
-            sharing.Draw(point, safe, words);
+            sharing.Draw(safe);
             GUI.matrix = Matrix4x4.identity;
             GUI.color = Color.white;
         }
@@ -421,8 +413,8 @@ namespace Wildbrush.Studio
                 xx = Mathf.Max(xx, key.At.xMax);
                 yy = Mathf.Max(yy, key.At.yMax);
             }
-            if (xx > 0f) Fill(new Rect(x - 10f, y - 10f, xx - x + 20f, yy - y + 20f), Texture2D.whiteTexture, Panel);
-            else if (asking) Fill(new Rect(safe.center.x - 170f, safe.center.y - 72f, 340f, 140f), Texture2D.whiteTexture, Panel);
+            if (xx > 0f) Ui.Panel(new Rect(x - 10f, y - 10f, xx - x + 20f, yy - y + 20f), Panel);
+            else if (asking) Ui.Panel(new Rect(safe.center.x - 170f, safe.center.y - 72f, 340f, 140f), Panel);
         }
 
         /// <summary>How clearly what is being drawn shows.</summary>
@@ -448,21 +440,11 @@ namespace Wildbrush.Studio
                 return;
             }
             if (key.Round) Fill(key.At, disc, key.Gold ? GoldColor : Night);
-            else
-            {
-                GUI.color = Color.white;
-                GUI.DrawTexture(key.At, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, Faded(key.Gold ? GoldColor : Night), 0f, 14f);
-            }
+            else Ui.Panel(key.At, Faded(key.Gold ? GoldColor : Night));
             Line(new Rect(key.At.x + 4f, key.At.y, key.At.width - 8f, key.At.height), key.Words, 14, key.Gold ? Brown : Ink);
         }
 
-        private void Line(Rect at, string what, int size, Color colour)
-        {
-            words.fontSize = size;
-            GUI.color = Color.white;
-            words.normal.textColor = Faded(colour);
-            GUI.Label(at, what, words);
-        }
+        private void Line(Rect at, string what, int size, Color colour) => Ui.Label(at, what, size, Faded(colour));
 
         private void Fill(Rect at, Texture2D picture, Color colour)
         {
