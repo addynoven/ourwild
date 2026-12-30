@@ -3,7 +3,7 @@
 // this file must learn it before the new game is published.
 
 export const MAGIC = 0x57494c44; // "WILD"
-export const NEWEST = 6;
+export const NEWEST = 7;
 const SIZE = 384;
 const HALF = SIZE / 2;
 const CELLS = SIZE * SIZE;
@@ -21,6 +21,13 @@ const TILES = (SIZE / 32) ** 2;
 const MOST_PAINTED = 16;
 const LONGEST_RECIPE = 8192 * 4;
 const MOST_CABINS = 4096;
+/** Version 7: the season, names on the map, the generator's code, where one has been. */
+const SEASONS = 4;
+const MOST_NAMES = 64;
+const LONGEST_NAME = 32;
+const LONGEST_MADE_FROM = 64;
+const PLACE_KINDS = 12;
+const SEEN_BYTES = (48 * 48) / 8;
 /** A little more than the largest world the format allows: 16 full brushes and 4096 cabins. */
 export const MOST_UNPACKED = 4 * 1024 * 1024;
 
@@ -102,10 +109,16 @@ class Cursor {
     return value;
   }
 
-  text(): string {
-    const length = this.count(LONGEST_RECIPE);
+  text(longest: number = LONGEST_RECIPE): string {
+    const length = this.count(longest);
     const from = this.take(length);
-    return new TextDecoder().decode(this.data.subarray(from, from + length));
+    // A byte order mark counts as a character, as it does in the game.
+    return new TextDecoder("utf-8", { ignoreBOM: true }).decode(this.data.subarray(from, from + length));
+  }
+
+  /** At most so many characters, counted as the game counts them. */
+  short(most: number): void {
+    if (this.text(most * 3).length > most) throw new BadWorld("broken", "a text is too long");
   }
 
   get done(): boolean {
@@ -176,6 +189,19 @@ export function parse(data: Uint8Array): WorldSummary {
       }
     }
     from.int(); // the boat one sits in: the game ignores a number that names none
+  }
+  if (version >= 7) {
+    if (from.byte() >= SEASONS) throw new BadWorld("broken", "an unknown season");
+    const names = from.count(MOST_NAMES);
+    for (let i = 0; i < names; i++) {
+      if (from.byte() >= PLACE_KINDS) throw new BadWorld("broken", "an unknown place");
+      from.float(-HALF, HALF);
+      from.float(-HALF, HALF);
+      from.short(LONGEST_NAME);
+      from.byte(); // typed by the player
+    }
+    from.short(LONGEST_MADE_FROM);
+    from.skip(SEEN_BYTES);
   }
   if (!from.done) throw new BadWorld("broken", "there is more after the end");
   return { version, brushes, cabins };

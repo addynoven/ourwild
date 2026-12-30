@@ -37,6 +37,23 @@ Everything else is shared and the builder's.
 - **Slow machines:** `Scenery.Quality.Step` (3 all, 0 plainest), `_Quality` in shaders.
 - The shader hooks in the include files return the colour unchanged; write inside them.
 
+## Pages
+
+- **UI** is IMGUI: `OnGUI`, `GUI.DrawTexture`, `GUI.Label`, sizes from `Screen.height`. The game has no font files:
+  words are in Unity's built-in font (Fraunces is only on the web page; a font in the game is a builder request).
+- **A CPU picture:** `new Texture2D(w, h, TextureFormat.RGBA32, false)`, `SetPixels32`, `Apply`, then
+  `GUI.DrawTexture(rect, texture)`. The project is in gamma space: colours show as written. Row 0 is the bottom, so
+  `pixel[z * w + x]` is north up, like `WorldData.Cell`. Make textures once and `Destroy` them in `Close`.
+  GUI and `Rect` have y from the top; the pointer has it from the bottom.
+- **A page:** implement `IStudioPage` (`Studio/StudioPages.cs`) in a file under `Features/Studio/` and set
+  `StudioPages.Map` (key M) or `.BrushMaker` (key B) in a `[RuntimeInitializeOnLoadMethod(BeforeSceneLoad)]`.
+  Button, key, Esc, pointer and the darkened world behind are done for you. Filling `Map` moves mute to N.
+- **What a page may use** of `studio`: `World`, `Brush` (the one `Painting`: `Begin`, `Extend`, `End`), then
+  `Painted(area)`; `Undo`, `Redo`; `Edited()` after names or season; `Replace(world)`; `Walker`, `Visiting` (change
+  nothing then).
+- **New world:** set `StudioPages.NewWorld` (a `Func<WorldData>`, null = cancel); one undo takes it back.
+- **Season:** shaders read `_Season` (`Air.hlsl`), 0 to 4: summer, autumn, winter, spring, blended. Nothing uses it yet.
+
 ## Check
 
     tools/check.sh            # compile all, run the tests that need no Unity (about 17 s)

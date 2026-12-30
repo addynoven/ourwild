@@ -142,6 +142,38 @@ test("a version 6 world from the game is taken, and its things are checked", asy
     assert.deepEqual(await error(await share(file)), [400, "broken"], name);
 });
 
+test("a version 7 world with season, names and code is taken, and they are checked", async () => {
+  // Written by VersionSevenTests.WriteTheServersSevenSample: winter, two names, a generator's code.
+  const bytes = readFileSync(join(root, "test/worlds/seven.wild"));
+  const unpacked = gunzipSync(bytes);
+  assert.equal(unpacked.readInt32LE(4), 7);
+  const made = await share(bytes);
+  assert.equal(made.status, 201);
+  const { id } = await made.json();
+  assert.equal((await (await call("GET", `/api/worlds/${id}`)).json()).version, 7);
+
+  // The file ends with season, count, two names (kind, x, z, text, own), the code and what was seen.
+  const code = unpacked.length - 288 - 4 - "isle-7F3A".length;
+  const count = code - (14 + "Stillwater".length) - (14 + "Old Landing".length) - 4;
+  assert.equal(unpacked.readInt32LE(count), 2, "two names");
+  const changed = (change) => {
+    const copy = Buffer.from(unpacked);
+    change(copy);
+    return gzipSync(copy);
+  };
+  const bad = {
+    "unknown season": changed((b) => b.writeUInt8(4, count - 1)),
+    "too many names": changed((b) => b.writeInt32LE(65, count)),
+    "unknown place": changed((b) => b.writeUInt8(12, count + 4)),
+    "name far away": changed((b) => b.writeFloatLE(1e6, count + 5)),
+    "name too long": changed((b) => b.writeInt32LE(97, count + 13)),
+    "code too long": changed((b) => b.writeInt32LE(193, code)),
+    "cut short": gzipSync(unpacked.subarray(0, unpacked.length - 1)),
+  };
+  for (const [name, file] of Object.entries(bad))
+    assert.deepEqual(await error(await share(file)), [400, "broken"], name);
+});
+
 test("names are cleaned to short plain text", async () => {
   const name = encodeURIComponent("  <b>Fern</b>\u0007\u202e \n  hollow " + "x".repeat(60));
   const { id } = await (await share(undefined, `name=${name}`)).json();

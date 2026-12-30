@@ -177,12 +177,17 @@ namespace Wildbrush.Sound
             windTone.cutoffFrequency = Mathf.Lerp(windTone.cutoffFrequency, 700f + 900f * lift + 2800f * gust, ease);
         }
 
+        /// <summary>The key that mutes; it moves off M when the game has another use for that.</summary>
+        public static Key MuteKey = Key.M;
+        /// <summary>True while words are being typed: the keys are not ours.</summary>
+        public static bool Typing;
+
         private void Keys()
         {
             Keyboard keys = Keyboard.current;
-            if (keys == null || !Remember) return;
+            if (keys == null || !Remember || Typing) return;
             bool changed = false;
-            if (keys.mKey.wasPressedThisFrame)
+            if (keys[MuteKey].wasPressedThisFrame)
             {
                 Muted = !Muted;
                 changed = true;

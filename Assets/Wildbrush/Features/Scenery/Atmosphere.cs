@@ -59,6 +59,12 @@ namespace Wildbrush.Scenery
             Shader.SetGlobalVector("_MoonDisc", new Vector4(moon.x, moon.y, moon.z, look[DayPalette.Night]));
         }
 
+        /// <summary>
+        /// The time of year for every shader: 0 summer, 1 autumn, 2 winter, 3 spring; in between, the one
+        /// blends into the next (3.5 is half way from spring to summer).
+        /// </summary>
+        public static void Season(float season) => Shader.SetGlobalFloat("_Season", Mathf.Repeat(season, 4f));
+
         /// <summary>0 by day to 1 in the night, at the last hour set.</summary>
         public static float Night => look[DayPalette.Night];
 

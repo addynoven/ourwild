@@ -13,6 +13,9 @@ float _Quality;
 float4 _SkyLo0, _SkyLo1, _SkyMi0, _SkyMi1, _SkyHi0, _SkyHi1, _Mist0, _Mist1, _Halo, _SunGlow, _LandTint, _LandLift;
 float4 _SunWay, _LightDir, _SunDisc, _MoonDisc;
 float _Night, _Lamplight, _Haze;
+// The time of year, 0 to 4: 0 summer (the look there always was), 1 autumn, 2 winter, 3 spring; the
+// fraction blends into the next, and past 3 back into summer. Set by Atmosphere.Season.
+float _Season;
 float4 _ShadeRect; // xy = corner, z = 1 / size
 TEXTURE2D(_ShadeMap);
 SAMPLER(sampler_ShadeMap);
