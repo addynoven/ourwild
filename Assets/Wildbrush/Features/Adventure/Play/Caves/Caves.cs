@@ -192,7 +192,8 @@ namespace Wildbrush.Adventure.Play
             spot.Done = () => Taken(spot);
             spot.Do = () =>
             {
-                if (Held != "pick") Play.Say("This needs a pick");
+                // The hands take the pick out by themselves, if there is one.
+                if (Held != "pick" && Play.Me.Bag.Count("pick") <= 0) Play.Say("This needs a pick");
                 else Hand("mine", spot);
             };
         }
