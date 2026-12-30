@@ -94,8 +94,8 @@ namespace Wildbrush.Tests
         [Test]
         public void ALetterAlwaysHasWords()
         {
-            Assert.AreEqual("Plan of a kitchen", Letter.Of("plan_kitchen").title);
-            Assert.IsNotEmpty(Letter.Of("nothing_known").words);
+            Assert.AreEqual("Plan of a kitchen", LetterWords.Of("plan_kitchen").title);
+            Assert.IsNotEmpty(LetterWords.Of("nothing_known").words);
         }
     }
 }

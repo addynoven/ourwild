@@ -17,7 +17,7 @@ namespace Wildbrush.Adventure.Play
         public LetterPage(AdventurePlay play, string id)
         {
             this.id = id;
-            (title, words) = Letter.Of(id);
+            (title, words) = LetterWords.Of(id);
         }
 
         public bool Typing => false;
