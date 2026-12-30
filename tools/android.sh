@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The Android app: Unity exports a Gradle project, safe-gradle builds it. Unity never runs Gradle here.
 #   tools/android.sh [apk|aab]     a test-signed APK (default) or a bundle
+# SKIP_EXPORT=1 in front builds the last export again, without Unity.
 # The bundle for Play is signed with the owner's upload key, which this script never makes or reads.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -9,7 +10,8 @@ unity=/storage/unity/editors/6000.7.1f1/Editor
 player="$unity/Data/PlaybackEngines/AndroidPlayer"
 project="$PWD/Builds/android"
 
-flock /tmp/unity-one.lock "$unity/Unity" -batchmode -quit -job-worker-count 4 -projectPath . -buildTarget Android \
+# SKIP_EXPORT=1 builds the project exported before (after a refusal for heat or memory).
+[ -n "${SKIP_EXPORT:-}" ] || flock /tmp/unity-one.lock "$unity/Unity" -batchmode -quit -job-worker-count 4 -projectPath . -buildTarget Android \
   -executeMethod Wildbrush.Editor.BuildAndroid.Export -androidFolder "$project" -logFile Logs/android-export.log < /dev/null
 
 # The export has no wrapper; safe-gradle wants one. This one starts the Gradle that came with Unity.
