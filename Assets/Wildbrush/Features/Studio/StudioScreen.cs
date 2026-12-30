@@ -281,7 +281,8 @@ namespace Wildbrush.Studio
             else if (Walker != null) Walk(keys, mouse);
             else Paint(keys, mouse);
 
-            AdventureTick(keys, mouse);
+            // The key or click that shut a page is not also the adventure's.
+            AdventureTick(paged ? null : keys, paged ? null : mouse);
             if (!changed.Empty && (!brush.Stroking || Time.time - lastRebuild >= RebuildEvery))
             {
                 View.Touch(changed);
