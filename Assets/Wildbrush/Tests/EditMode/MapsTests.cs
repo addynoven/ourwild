@@ -29,6 +29,10 @@ namespace Wildbrush.Tests
         [Test]
         public void EveryFurtherMapHasAllItNeedsWithinReach() => AllRight(21, 40);
 
+        /// <summary>After a change to the maker: maps it was not made with in mind.</summary>
+        [Test, Explicit]
+        public void FortyStrangeMapsHaveAllTheyNeed() => AllRight(1001, 1040);
+
         private static void AllRight(int first, int last)
         {
             var wrong = new List<string>();

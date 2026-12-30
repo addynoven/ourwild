@@ -13,7 +13,7 @@ namespace Wildbrush.World
             /// <summary>The least metres between the rims of two places.</summary>
             private const int Apart = 22;
             /// <summary>No place farther from the middle than this: beyond it the mountains rise.</summary>
-            private const int Reach = 610;
+            private const int Reach = 590;
             private const int Never = int.MaxValue;
             /// <summary>How high the meadow under the plan lies on the whole, in 256ths of a metre (WorldData.Base).</summary>
             private const int Meadow = 238;
@@ -43,13 +43,15 @@ namespace Wildbrush.World
                         int c = now[k], x = c % C, z = c / C;
                         left--;
                         if (walk[c] != at) continue;
+                        // Thickets and soft ground, so that no way is drawn with a ruler.
+                        int rough = Drift(Middle(x), Middle(z), 46, salt + 71) / 60;
                         for (int s = 0; s < 8; s++)
                         {
                             int nx = x + StepX[s], nz = z + StepZ[s], n = nz * C + nx, far = s < 4 ? 40 : 57;
                             if (nx < 2 || nz < 2 || nx >= C - 2 || nz >= C - 2 || shore[n] < 25) continue;
                             int rise = Math.Abs(h[n] - h[c]);
                             if (rise * 10 > far * Climb || Far(Middle(nx), Middle(nz), Mid, Mid) > 700) continue;
-                            int cost = at + far + rise / 6;
+                            int cost = at + far + rise / 6 + rough;
                             if (cost >= walk[n]) continue;
                             walk[n] = cost;
                             back[n] = c;
@@ -69,6 +71,20 @@ namespace Wildbrush.World
                     if (p.Type != PlaceType.Lake)
                         most = Math.Min(most, Far(x, z, (int)p.X + Mid, (int)p.Z + Mid));
                 return most;
+            }
+
+            /// <summary>Would the land made level here still have a gentle way in, from at least three of eight sides?</summary>
+            private bool Open(int x, int z, int radius)
+            {
+                int ways = 0, soft = radius * 7 / 4 + 6;
+                for (int turn = 0; turn < 16; turn += 2)
+                {
+                    Way(turn, out int wx, out int wz);
+                    int rim = At(x + wx * soft / 1024, z + wz * soft / 1024);
+                    // The land falls or rises to the level place within the soft ring round it.
+                    if (walk[rim] != Never && Math.Abs(h[rim] - h[At(x, z)]) < (soft - radius) * 80) ways++;
+                }
+                return ways >= 3;
             }
 
             private bool Room(int x, int z, int radius)
@@ -105,7 +121,9 @@ namespace Wildbrush.World
                     }
                     int c = At(x, z), home = Far(x, z, homeX, homeZ);
                     if (home < least || home > most || walk[c] == Never || shore[c] < (radius + 9) * 10) continue;
-                    if (Far(x, z, Mid, Mid) > Reach || !Room(x, z, radius)) continue;
+                    if (Far(x, z, Mid, Mid) > Reach || !Room(x, z, radius) || !Open(x, z, radius)) continue;
+                    // The foot of the mountains is the end of the world.
+                    if (h[c] > 46 * M) continue;
                     int slope = Slope(c);
                     if (slope > steepest * (3 + round) / 3) continue;
                     int score = like(x, z, c, slope);
@@ -331,7 +349,10 @@ namespace Wildbrush.World
                         sx += px;
                         sz += pz;
                     }
-                    path.Add((sx / (2 * soft + 1), sz / (2 * soft + 1)));
+                    // It wanders a little more, but ends where it should.
+                    int sway = Math.Min(8, Math.Min(k, steps.Count - 1 - k)) * 3;
+                    path.Add((sx / (2 * soft + 1) + (Noise(k, x, 9, salt + 72) - 2048) * sway / 2048,
+                        sz / (2 * soft + 1) + (Noise(k, z, 9, salt + 73) - 2048) * sway / 2048));
                 }
                 trails.Add(path);
             }

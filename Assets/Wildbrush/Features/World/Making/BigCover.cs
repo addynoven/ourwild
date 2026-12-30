@@ -297,7 +297,7 @@ namespace Wildbrush.World
                             if (was > 0) brushes[f].Set(x, z, (byte)Math.Min((int)was, 255 * keep >> 10));
                         }
                     // Here and there the grass has closed over it again.
-                    int worn = Smooth(13, 5, d) * (Smooth(900, 1700, Noise(x, z, 19, salt + 113)) * 40 >> 10) >> 10;
+                    int worn = Smooth(12, 3, d) * (Smooth(900, 1700, Noise(x, z, 19, salt + 113)) * 40 >> 10) >> 10;
                     if (worn >= 12 && ground[c] == 0) ground[c] = GroundPaint.Pack(GroundKind.Sand, worn);
                 }
             }
