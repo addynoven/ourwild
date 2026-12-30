@@ -23,6 +23,8 @@ namespace Wildbrush.Adventure.Play
         public bool GoodSpot;
         /// <summary>How many fish were let go so far: the lake remembers.</summary>
         public double LetGo;
+        /// <summary>A meal's kindness: Play.Kind("bite").</summary>
+        public float Calm;
     }
 
     /// <summary>One kind of fish: how heavy, how strong, and where and when it bites.</summary>
@@ -62,7 +64,7 @@ namespace Wildbrush.Adventure.Play
             {
                 Id = "fish_trout", Name = "trout", Least = .2, Usual = .8, Most = 6.5, Vigour = .65f, Big = 2.2,
                 Likes = c => c.Water == WaterKind.CaveLake ? 0 : (.15 + 1.5 * Bump(c.Hour, 6, 2.4) + .5 * Bump(c.Hour, 20, 1.6)) * Cold(c)
-                    * (c.Water == WaterKind.Stream ? 2.2 : c.Water == WaterKind.BigLake ? 1.1 : .5) * (Baited(c, Baits.Berry) ? 1.4 : 1) * (1 + .6 * c.Rain),
+                    * (c.Water == WaterKind.Stream ? 2.2 : c.Water == WaterKind.BigLake ? 1.1 : .5) * (Baited(c, Baits.Feather) ? 2.2 : Baited(c, Baits.Berry) ? 1.4 : 1) * (1 + .6 * c.Rain),
             },
             new FishKind
             {
@@ -73,14 +75,14 @@ namespace Wildbrush.Adventure.Play
             new FishKind
             {
                 Id = "fish_char", Name = "Arctic char", Least = .3, Usual = 1.1, Most = 8, Vigour = .75f, Big = 2.8,
-                Likes = c => c.Water == WaterKind.CaveLake ? 1.6 * (Baited(c, Baits.Mushroom) ? 1.5 : 1)
-                    : c.Water == WaterKind.Stream || c.Depth < .55f ? 0 : 1.1 * (c.Depth - .5) * Cold(c) * (c.Water == WaterKind.BigLake ? 1.4 : .4) * (Baited(c, Baits.Mushroom) ? 1.7 : 1),
+                Likes = c => c.Water == WaterKind.CaveLake ? 1.6 * Tempting(c)
+                    : c.Water == WaterKind.Stream || c.Depth < .55f ? 0 : 1.1 * (c.Depth - .5) * Cold(c) * (c.Water == WaterKind.BigLake ? 1.4 : .4) * Tempting(c),
             },
             new FishKind
             {
                 Id = "fish_eel", Name = "eel", Least = .2, Usual = .7, Most = 4.2, Vigour = .7f, Big = 1.8,
                 Likes = c => 1.3 * Night(c.Hour) * (c.Water == WaterKind.CaveLake ? .5 : c.Water == WaterKind.Stream ? .7 : 1)
-                    * (Baited(c, Baits.Mushroom) ? 1.7 : 1) * (1 + .5 * c.Rain) * (c.Season == Season.Winter ? .15 : 1),
+                    * (Baited(c, Baits.Glow) ? 2.6 : Baited(c, Baits.Mushroom) ? 1.7 : 1) * (1 + .5 * c.Rain) * (c.Season == Season.Winter ? .15 : 1),
             },
         };
 
@@ -93,6 +95,9 @@ namespace Wildbrush.Adventure.Play
         }
 
         private static bool Baited(in Cast c, string group) => Baits.Group(c.Bait) == group;
+
+        /// <summary>What a char thinks of the hook.</summary>
+        private static double Tempting(in Cast c) => Baited(c, Baits.Feather) ? 2.2 : Baited(c, Baits.Mushroom) ? 1.6 : 1;
 
         /// <summary>1 at this hour, falling off softly over so many hours, round midnight too.</summary>
         internal static double Bump(double hour, double at, double wide)
@@ -135,13 +140,13 @@ namespace Wildbrush.Adventure.Play
 
         /// <summary>
         /// Kilograms: most are near the usual, one in ten comes from a much wider spread, so that after a hundred
-        /// fish there is still a larger one to come. A minnow as bait and a good place help a little.
+        /// fish there is still a larger one to come. A minnow as bait, glowing bait by night and a good place help a little.
         /// </summary>
         public static double Weigh(FishKind kind, in Cast cast, Random random)
         {
             double wide = random.NextDouble() < RareShare ? RareSpread : Spread;
             double bell = Math.Sqrt(-2 * Math.Log(1 - random.NextDouble())) * Math.Cos(2 * Math.PI * random.NextDouble());
-            double more = (Baited(cast, Baits.Minnow) ? 1.15 : 1) * (cast.GoodSpot ? 1.1 : 1);
+            double more = (Baited(cast, Baits.Minnow) ? 1.15 : 1) * (cast.GoodSpot ? 1.1 : 1) * (Baited(cast, Baits.Glow) ? 1 + .35 * Night(cast.Hour) : 1);
             double kg = kind.Usual * more * Math.Exp(wide * bell);
             // Never exactly the same largest one twice.
             if (kg > kind.Most) kg = kind.Most * (.9 + .1 * random.NextDouble());
@@ -155,6 +160,7 @@ namespace Wildbrush.Adventure.Play
             if (cast.Bait != null) eager += .45;
             if (cast.GoodSpot) eager += .3;
             eager += .3 * (1 - Math.Exp(-cast.LetGo / 12));
+            eager *= 1 + cast.Calm;
             // Two dice: the middle is more likely than the ends.
             double chance = .4 + .6 * (random.NextDouble() + random.NextDouble());
             return Math.Max(ShortestWait, Math.Min(LongestWait, UsualWait * chance / eager * 1.25));
@@ -164,30 +170,45 @@ namespace Wildbrush.Adventure.Play
     /// <summary>What can go on the hook, by what it is to a fish.</summary>
     public static class Baits
     {
-        public const string Berry = "berries", Mushroom = "mushroom", Minnow = "minnow";
+        public const string Berry = "berries", Mushroom = "mushroom", Minnow = "minnow", Feather = "feather", Glow = "glow";
 
         /// <summary>The ids that work as bait, in the order they are offered.</summary>
         public static readonly IReadOnlyList<string> All = new[]
         {
-            "berry_red", "berry_blue", "mush_bolete", "mush_chanterelle", "mush_morel", "mush_ink", "fish_minnow"
+            "berry_red", "berry_blue", "mush_bolete", "mush_chanterelle", "mush_morel", "mush_ink", "fish_minnow", "feather", "mush_glow"
         };
 
         public static string Group(string item) =>
             item == null ? null
             : item == "fish_minnow" ? Minnow
+            : item == "feather" ? Feather
+            : item == "mush_glow" ? Glow
             : item.StartsWith("berry_", StringComparison.Ordinal) ? Berry
             : item.StartsWith("mush_", StringComparison.Ordinal) ? Mushroom
             : null;
 
-        /// <summary>The next bait in this bag after the one now on the hook; the bare hook comes last, then round again.</summary>
-        public static string Next(Bag bag, string now)
+        /// <summary>What has to be learned before this goes on a hook (a card of the cabin opens it), or null.</summary>
+        public static string Behind(string item)
+        {
+            string group = Group(item);
+            return group == Minnow || group == Feather || group == Glow ? "bait_" + group : null;
+        }
+
+        /// <summary>A fly is tied once and used again; all else is eaten.</summary>
+        public static bool Eaten(string item) => item != null && Group(item) != Feather;
+
+        public static bool Ready(AdventureState state, string item) =>
+            Group(item) != null && state.Me.Bag.Count(item) > 0 && (Behind(item) == null || state.Known.Contains(Behind(item)));
+
+        /// <summary>The next bait in the bag after the one now on the hook; the bare hook comes last, then round again.</summary>
+        public static string Next(AdventureState state, string now)
         {
             int from = -1;
             for (int i = 0; i < All.Count; i++)
                 if (All[i] == now)
                     from = i;
             for (int i = from + 1; i < All.Count; i++)
-                if (bag.Count(All[i]) > 0)
+                if (Ready(state, All[i]))
                     return All[i];
             return null;
         }

@@ -90,6 +90,7 @@ namespace Wildbrush.Tests
             Assert.Less(Mean(new Cast { Hour = 13f, Bait = "berry_red" }), plain);
             Assert.Less(Mean(new Cast { Hour = 13f, LetGo = 20 }), plain);
             Assert.Less(Mean(new Cast { Hour = 6f }), plain);
+            Assert.Less(Mean(new Cast { Hour = 13f, Calm = .25f }), plain);
         }
 
         private static Fight Fought(FishKind kind, double kg, int seed, float far, Func<Fight, bool> reel, Func<Fight, float> lean)
@@ -150,13 +151,20 @@ namespace Wildbrush.Tests
         [Test]
         public void TheHookGoesRoundTheBaitInTheBag()
         {
-            var bag = new Bag(12);
-            Assert.IsNull(Baits.Next(bag, null));
-            bag.Add("mush_bolete");
-            bag.Add("berry_red", 3);
-            Assert.AreEqual("berry_red", Baits.Next(bag, null));
-            Assert.AreEqual("mush_bolete", Baits.Next(bag, "berry_red"));
-            Assert.IsNull(Baits.Next(bag, "mush_bolete"));
+            var state = new AdventureState();
+            Assert.IsNull(Baits.Next(state, null));
+            state.Me.Bag.Add("mush_bolete");
+            state.Me.Bag.Add("berry_red", 3);
+            state.Me.Bag.Add("fish_minnow");
+            Assert.AreEqual("berry_red", Baits.Next(state, null));
+            Assert.AreEqual("mush_bolete", Baits.Next(state, "berry_red"));
+            Assert.IsNull(Baits.Next(state, "mush_bolete"));
+            // Minnows, flies and glowing bait are learned first.
+            state.Known.Add("bait_minnow");
+            Assert.AreEqual("fish_minnow", Baits.Next(state, "mush_bolete"));
+            foreach (string bait in Baits.All)
+                if (Baits.Behind(bait) != null)
+                    Assert.IsTrue(Perks.Words.ContainsKey(Baits.Behind(bait)), bait);
         }
     }
 }
