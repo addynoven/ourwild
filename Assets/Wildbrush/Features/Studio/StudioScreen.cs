@@ -272,6 +272,8 @@ namespace Wildbrush.Studio
                 Time_(keys);
             }
             GlideSeason();
+            // The panel closes on Escape and when the walker sets off; with fingers the buttons do it.
+            if (sky && (PageOpen || Moving || sleeping >= 0f || !Touching && keys != null && keys.escapeKey.wasPressedThisFrame)) sky = false;
             if (paged) { }
             else if (Moving) Travel(keys);
             else if (sleeping >= 0f) Sleep();
@@ -451,7 +453,7 @@ namespace Wildbrush.Studio
             if (Moving) return;
 
             // With fingers the page has the buttons, and every touch of the picture is the land's.
-            if (!Touching && (ButtonsTake(mouse, at) || SeasonTakes(at, mouse.leftButton.wasPressedThisFrame))) return;
+            if (!Touching && (SkyTakes(at, mouse.leftButton.wasPressedThisFrame) || ButtonsTake(mouse, at))) return;
             if (!Touching && PanelTakes(mouse, at)) return;
             Tool picked = default;
             bool onBar = !Touching && toolbar.Over(at, out picked);
@@ -688,7 +690,7 @@ namespace Wildbrush.Studio
             if (!Touching)
             {
                 DrawButtons();
-                DrawSeason();
+                DrawSkyButton();
                 if (Walker == null && !Moving) toolbar.Draw(Tool);
                 ShapingReadout();
             }
@@ -699,6 +701,7 @@ namespace Wildbrush.Studio
                 GUI.color = Color.white;
             }
             DrawDot();
+            DrawSky();
             if (Touching) return;
             DrawLessons();
             if (!Quiet && Time.unscaledTime < sayUntil)

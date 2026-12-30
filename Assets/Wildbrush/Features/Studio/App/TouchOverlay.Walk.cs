@@ -44,7 +44,9 @@ namespace Wildbrush.Studio
         {
             if (!taps.TryGetValue(id, out var from)) return;
             taps.Remove(id);
-            if (Coach.IsTap(Time.unscaledTime - from.time, Vector2.Distance(from.at, at)))
+            // On the Sky panel a slow press counts as well.
+            float held = state.mode == "sky" ? 0f : Time.unscaledTime - from.time;
+            if (Coach.IsTap(held, Vector2.Distance(from.at, at)))
                 Say("tap", pixel.x / Screen.width, pixel.y / Screen.height);
         }
 

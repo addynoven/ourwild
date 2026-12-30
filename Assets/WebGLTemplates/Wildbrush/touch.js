@@ -98,7 +98,9 @@
     undo: 'M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2',
     up: 'M12 20V5M5 12l7-7 7 7',
     down: 'M12 4v15M5 12l7 7 7-7',
-    close: 'M6 6l12 12M18 6L6 18'
+    close: 'M6 6l12 12M18 6L6 18',
+    sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M5 19l1.500-1.500M17.500 6.500L19 5',
+    moon: 'M15 4a8.500 8.500 0 105 13 7 7 0 01-5-13z'
   };
 
   root.wildtouch = function (stage, canvas, phone, ratio) {
@@ -171,7 +173,8 @@
       var open = !menu.hidden;
       closeSheets();
       if (open) show();
-      if (state.mode === 'paint') brush.down(e.pointerId, e.clientX, e.clientY, e.timeStamp);
+      if (state.mode === 'sky') taps.set(e.pointerId, { x: e.clientX, y: e.clientY, at: e.timeStamp });
+      else if (state.mode === 'paint') brush.down(e.pointerId, e.clientX, e.clientY, e.timeStamp);
       else if (state.mode === 'walk') {
         if (open) return;
         taps.set(e.pointerId, { x: e.clientX, y: e.clientY, at: e.timeStamp });
@@ -197,7 +200,8 @@
       if (e.pointerId === thumb) rest();
       var from = taps.get(e.pointerId);
       taps.delete(e.pointerId);
-      if (from && e.type !== 'pointercancel' && isTap(e.timeStamp - from.at, Math.hypot(e.clientX - from.x, e.clientY - from.y)))
+      // On the Sky panel a slow press counts as well.
+      if (from && e.type !== 'pointercancel' && isTap(state.mode === 'sky' ? 0 : e.timeStamp - from.at, Math.hypot(e.clientX - from.x, e.clientY - from.y)))
         say('tap ' + share(e).join(' '));
       if (e.pointerId === pointing) {
         pointing = null;
@@ -283,6 +287,11 @@
       menu.hidden = !menu.hidden;
     }, 'menu');
     var mapButton = tap('round small map', 'map', null, function () { say('map'); }, 'map');
+    var skyButton = tap('round small sky', 'sun', null, function () {
+      closeSheets();
+      say('sky');
+    }, 'sky');
+    safe.appendChild(skyButton);
     var closeButton = tap('round small close', 'close', null, function () { say('close'); }, 'close');
     var menu = make('div', 'sheet list');
     menu.hidden = true;
@@ -347,10 +356,6 @@
 
     function fillMenu() {
       menu.textContent = '';
-      var season = state.season || '';
-      if (!state.visiting) entry('Season: ' + season.toLowerCase(), function () { say('season'); });
-      entry('Time: move on', function () { say('time'); });
-      entry(state.stopped ? 'Time: let it run' : 'Time: stop it', function () { say('stop'); });
       entry(state.muted ? 'Sound on' : 'Sound off', function () { say('sound'); });
       entry('Photo', function () { act.photo(); });
       entry('Always show controls', function () { say('always'); }).classList.toggle('on', !!state.always);
@@ -411,7 +416,10 @@
       land.hidden = !state.fly;
       // Walking, the picture is left clear: unseen, the menu and the map let the finger through; jump still jumps.
       var seen = mode !== 'walk' || !!state.shown || !menu.hidden;
-      [menuButton, mapButton, land].forEach(function (b) { b.classList.toggle('unseen', !seen); });
+      skyButton.hidden = menuButton.hidden;
+      skyButton.classList.toggle('walk', mode === 'walk');
+      skyButton.querySelector('path').setAttribute('d', ICONS[state.night ? 'moon' : 'sun']);
+      [menuButton, mapButton, skyButton, land].forEach(function (b) { b.classList.toggle('unseen', !seen); });
       [jump, sink].forEach(function (b) { b.classList.toggle('faded', !seen); });
       base.classList.toggle('teach', !!state.moveHint);
       base.classList.toggle('always', !!state.always);

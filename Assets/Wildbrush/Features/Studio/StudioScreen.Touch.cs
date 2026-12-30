@@ -49,6 +49,8 @@ namespace Wildbrush.Studio
             public bool fly, visiting, muted, stopped;
             /// <summary>Walking: which words are still to be seen, whether menu, map and jump are, and the switch.</summary>
             public bool moveHint, lookHint, jumpHint, shown, always;
+            /// <summary>The Sky button wears the moon.</summary>
+            public bool night;
             public int tool;
             public float size;
             public TouchTool[] tools;
@@ -136,7 +138,10 @@ namespace Wildbrush.Studio
                     Orbit.Turn(new Vector2(n[3] / .25f, 0f));
                     break;
                 case "use": if (!busy) PressE(); break;
-                case "tap": Tapped(n[0], n[1]); break;
+                case "tap":
+                    if (sky) SkyTap(n[0] * Screen.width, n[1] * Screen.height);
+                    else Tapped(n[0], n[1]);
+                    break;
                 case "always":
                     Coach.Always = !Coach.Always;
                     KeepCoach();
@@ -154,16 +159,11 @@ namespace Wildbrush.Studio
                 case "paint": if (!busy && Walker != null && !Visiting) StepOut(); break;
                 case "map": if (!busy && StudioPages.Map != null) OpenPage(StudioPages.Map); break;
                 case "brushes": if (!busy && Walker == null && !Visiting && StudioPages.BrushMaker != null) OpenPage(StudioPages.BrushMaker); break;
-                case "close": ShutPage(); break;
-                case "season": if (!busy) NextSeason(); break;
-                case "time":
-                    clock.Next(World);
-                    saveAt = Time.unscaledTime + SaveAfter + DayClock.GlideSeconds;
+                case "close":
+                    if (sky) sky = false;
+                    else ShutPage();
                     break;
-                case "stop":
-                    World.Stopped = !World.Stopped;
-                    saveAt = Time.unscaledTime;
-                    break;
+                case "sky": ToggleSky(); break;
                 case "sound": sounds?.ToggleMute(); break;
             }
         }
@@ -231,7 +231,7 @@ namespace Wildbrush.Studio
             var typing = page as ITouchTyping;
             return new TouchState
             {
-                mode = PageOpen ? "page" : Moving || sleeping >= 0f ? "wait" : Walker != null ? "walk" : "paint",
+                mode = PageOpen ? "page" : Moving || sleeping >= 0f ? "wait" : sky ? "sky" : Walker != null ? "walk" : "paint",
                 use = Walker != null && use != null ? Deed() : "",
                 say = Time.unscaledTime < sayUntil ? said : "",
                 page = !PageOpen ? "" : pageFrom == StudioPages.Map ? "map" : "brush",
@@ -244,6 +244,7 @@ namespace Wildbrush.Studio
                 jumpHint = Walker != null && Coach.Hint(Lesson.Jump),
                 shown = Walker != null && Coach.Buttons,
                 always = Coach.Always,
+                night = DayClock.Beacon(World.Hour) > .5f,
                 visiting = Visiting,
                 muted = sounds != null && sounds.Muted,
                 stopped = World.Stopped,

@@ -109,7 +109,7 @@ namespace Wildbrush.Studio
             if (sharing.Back()) return;
             if (menu || more) menu = more = false;
             else if (asking) asking = false;
-            else if (state.mode == "page") studio.Touch("close");
+            else if (state.mode == "page" || state.mode == "sky") studio.Touch("close");
             else if (state.mode == "walk" && !state.visiting) studio.Touch("paint");
             else if (state.mode != "wait") asking = true;
         }
@@ -154,6 +154,12 @@ namespace Wildbrush.Studio
             if (menu || more || asking)
             {
                 menu = more = asking = false;
+                return;
+            }
+            // The Sky panel is the game's: it is told where the finger lifts.
+            if (state.mode == "sky")
+            {
+                Touched(id, at, pixel);
                 return;
             }
             if (state.mode == "walk")
@@ -294,6 +300,17 @@ namespace Wildbrush.Studio
                     list.Shut = map.Shut = !state.shown && !menu;
                 }
             }
+            if (state.mode == "walk" || state.mode == "paint")
+            {
+                // Beside undo while painting, beside the menu while walking.
+                Key skies = Add(new Rect(left + (state.mode == "paint" ? 146f : 80f), top + 10f, 56f, 56f), "", () => { menu = more = false; studio.Touch("sky"); },
+                    state.night ? "moon" : "sun", true);
+                if (state.mode == "walk")
+                {
+                    skies.Alpha = seen;
+                    skies.Shut = !state.shown && !menu;
+                }
+            }
             if (state.mode == "page")
             {
                 Add(new Rect(right - 70f, top + 10f, 56f, 56f), "", () => studio.Touch("close"), "close", true);
@@ -319,9 +336,6 @@ namespace Wildbrush.Studio
         {
             var list = new List<(string, Action, bool)>();
             void Entry(string what, Action run) => list.Add((what, () => { menu = false; run(); }, false));
-            if (!state.visiting) Entry("Season: " + state.season.ToLowerInvariant(), () => studio.Touch("season"));
-            Entry("Time: move on", () => studio.Touch("time"));
-            Entry(state.stopped ? "Time: let it run" : "Time: stop it", () => studio.Touch("stop"));
             Entry(state.muted ? "Sound on" : "Sound off", () => studio.Touch("sound"));
             Entry("Photo", sharing.Photo);
             if (state.visiting) sharing.VisitEntries(Entry);
@@ -519,6 +533,9 @@ namespace Wildbrush.Studio
                 case "undo": return new[] { L(9, 7, 4, 12, 9, 17), L(4, 12, 15, 12, 19, 14, 20, 17, 19, 20, 15, 22, 13, 22) };
                 case "up": return new[] { L(12, 20, 12, 5), L(5, 12, 12, 5, 19, 12) };
                 case "down": return new[] { L(12, 4, 12, 19), L(5, 12, 12, 19, 19, 12) };
+                case "sun": return new[] { L(12, 8, 15, 9, 16, 12, 15, 15, 12, 16, 9, 15, 8, 12, 9, 9, 12, 8), L(12, 2, 12, 4), L(12, 20, 12, 22), L(2, 12, 4, 12),
+                    L(20, 12, 22, 12), L(5, 5, 6.5f, 6.5f), L(17.5f, 17.5f, 19, 19), L(5, 19, 6.5f, 17.5f), L(17.5f, 6.5f, 19, 5) };
+                case "moon": return new[] { L(15, 4, 10, 5, 7, 9, 7, 15, 11, 19, 16, 20, 20, 17, 15, 17, 12, 14, 12, 8, 15, 4) };
                 case "close": return new[] { L(6, 6, 18, 18), L(18, 6, 6, 18) };
                 default: return new[] { L(6, 12, 6.1f, 12), L(12, 12, 12.1f, 12), L(18, 12, 18.1f, 12) };
             }

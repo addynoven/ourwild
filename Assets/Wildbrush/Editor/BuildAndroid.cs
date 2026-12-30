@@ -17,8 +17,8 @@ namespace Wildbrush.Editor
     public static class BuildAndroid
     {
         public const string Id = "com.addynoven.wildbrush";
-        /// <summary>A folder of tools/icon: the owner chooses.</summary>
-        public const string IconChoice = "lighthouse";
+        /// <summary>The folder of tools/icon the owner chose.</summary>
+        public const string IconChoice = "pine";
 
         public static void Export()
         {

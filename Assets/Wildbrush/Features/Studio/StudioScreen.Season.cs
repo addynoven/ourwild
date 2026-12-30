@@ -6,7 +6,7 @@ using Wildbrush.World;
 
 namespace Wildbrush.Studio
 {
-    /// <summary>The season: its button, its key (O), the slow change, and the tracks it takes.</summary>
+    /// <summary>The season: its key (O), the slow change, and the tracks it takes.</summary>
     public sealed partial class StudioScreen
     {
         private readonly SeasonGlide glide = new SeasonGlide();
@@ -28,8 +28,14 @@ namespace Wildbrush.Studio
 
         private void NextSeason()
         {
-            if (Visiting) return;
-            brush.Change((Season)(((int)World.Season + 1) % 4));
+            SetSeason((Season)(((int)World.Season + 1) % 4));
+        }
+
+        /// <summary>One step for undo, however far round the year it goes.</summary>
+        private void SetSeason(Season to)
+        {
+            if (Visiting || World.Season == to) return;
+            brush.Change(to);
             said = World.Season.ToString().ToLowerInvariant();
             sayUntil = Time.unscaledTime + 2.5f;
             Edited();
@@ -53,32 +59,11 @@ namespace Wildbrush.Studio
             prints.Draw();
         }
 
-        /// <summary>Where the season's face stands: under the row of word buttons, at the right.</summary>
+        /// <summary>Where the computer's Sky button stands: under the row of word buttons, at the right.</summary>
         private static Rect SeasonAt()
         {
             float side = Small * 4.2f;
             return new Rect(Screen.width - side - Small * .6f, Small * 5.8f, side, side);
-        }
-
-        private bool SeasonTakes(Vector2 pointer, bool pressed)
-        {
-            if (brush.Stroking || Visiting || Walker != null || Moving || Quiet || Shutter) return false;
-            if (!SeasonAt().Contains(new Vector2(pointer.x, Screen.height - pointer.y))) return false;
-            if (pressed) NextSeason();
-            return true;
-        }
-
-        private void DrawSeason()
-        {
-            if (Visiting || Walker != null || Moving || Quiet || Shutter) return;
-            int now = (int)World.Season;
-            if (seasonFaces[now] == null) seasonFaces[now] = Face(World.Season);
-            Rect at = SeasonAt();
-            GUI.color = new Color(.08f, .09f, .2f, .42f);
-            GUI.DrawTexture(at, Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            float pad = at.width * .08f;
-            GUI.DrawTexture(new Rect(at.x + pad, at.y + pad, at.width - 2 * pad, at.height - 2 * pad), seasonFaces[now]);
         }
 
         private static Texture2D Face(Season season)

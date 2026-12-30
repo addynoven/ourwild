@@ -57,6 +57,17 @@ namespace Wildbrush.World
             glided = 0f;
         }
 
+        /// <summary>Move softly forward to this hour.</summary>
+        public void GoTo(WorldData world, float hour)
+        {
+            from = world.Hour;
+            span = Wrap(hour - world.Hour);
+            glided = 0f;
+        }
+
+        /// <summary>The hour it is, or the one the clock is gliding to.</summary>
+        public float Aim(WorldData world) => Gliding ? Wrap(from + span) : world.Hour;
+
         public void Sleep(WorldData world)
         {
             glided = -1f;

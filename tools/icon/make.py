@@ -65,3 +65,8 @@ for row, (name, (back, fore, mono)) in enumerate(CHOICES.items()):
     cells.append(f'<text x="710" y="{128 + row * 220}" font-family="sans-serif" font-size="30" fill="#222">{"ABC"[row]}  {name}</text>')
 sheet = f'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="680"><rect width="900" height="680" fill="#f4efe6"/>{"".join(cells)}</svg>'
 subprocess.run(['rsvg-convert', '-o', os.path.join(HERE, 'choices.png')], input=sheet.encode(), check=True)
+
+# The store's icon: the chosen drawing, square and full (Play rounds it), as much of it as a phone shows.
+back, fore, _ = CHOICES['pine']
+store = f'<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="18 18 72 72">{back}{fore}</svg>'
+subprocess.run(['rsvg-convert', '-o', os.path.join(HERE, 'store-512.png')], input=store.encode(), check=True)
