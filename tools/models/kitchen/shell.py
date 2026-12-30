@@ -48,7 +48,7 @@ def build_shell(lod=0):
     lining(m, back, IX0, IX1, [WINDOW], bev if fine else 0, ROW if fine else 9)
     for P in (left, right):
         vertical_boards(m, P, -6.93, -3.03, top, [SIDE_DOOR], TIMBER, step, bev, fine)
-        lining(m, P, IZ0, -3.03, [SIDE_DOOR], bev if fine else 0, ROW if fine else 9)
+        lining(m, P, IZ0 - 0.04, -3.03, [SIDE_DOOR], bev if fine else 0, ROW if fine else 9)
         frame(m, P, SIDE_DOOR, WALL_EDGE, t=0.06, depth=(0.0, 0.225), sill=False)
     for x in (-3.93, 0.93):  # back corner posts
         m.box(x - 0.07, x + 0.07, F - 0.18, CEIL, -6.98, -6.84, FRAME, bev)

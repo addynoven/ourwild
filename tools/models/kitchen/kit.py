@@ -96,12 +96,18 @@ def plates(m, x, y, z, count, fine, col=CREAM, r=0.11):
 
 
 def plate_up(m, x, y, z, r, col, fine):
-    """A plate leaning upright on a shelf, facing +x or -x."""
+    """A plate standing on a shelf of the right wall, its painted face towards -x."""
     n = 10 if fine else 6
-    for k, (rr, d, c) in enumerate(((r, 0.0, col), (r * 0.62, 0.014, BLUE))):
-        pts = [(x + d, y + r + rr * math.sin(6.283 * i / n), z + rr * math.cos(6.283 * i / n)) for i in range(n)]
-        m.face(pts, c, "Solid", (x + d - 1, y, z))
-        m.face([(p[0] - 0.01, p[1], p[2]) for p in pts], c, "Solid", (x + d + 1, y, z))
+
+    def ring(rr, d):
+        return [(x + d, y + r + rr * math.sin(6.283 * i / n), z + rr * math.cos(6.283 * i / n)) for i in range(n)]
+    back_, rim, mid = ring(r * 0.55, 0.018), ring(r, -0.006), ring(r * 0.6, 0.006)
+    for i in range(n):
+        j = (i + 1) % n
+        m.face([rim[i], rim[j], mid[j], mid[i]], col, "Solid", (x + 1, y + r, z))
+        m.face([rim[i], rim[j], back_[j], back_[i]], col, "Solid", (x, y + r, z))
+    m.face(mid, BLUE, "Solid", (x + 1, y + r, z))
+    m.face(back_, col, "Solid", (x - 1, y + r, z))
 
 
 def mug(m, x, y, z, col, fine):
@@ -212,12 +218,16 @@ def leaves_pot(m, x, y, z, r, fine, col=GREEN, reach=0.13, pot_col=CLAY):
 
 
 def sack(m, x, y, z, r, h, fine):
-    n = sides(fine, 8)
+    n = sides(fine, 9)
     cloth = shade((0.36, 0.25, 0.12), 0.12)
-    m.lathe((x, y, z), [(r * 0.85, 0.0), (r, h * 0.25), (r * 0.86, h * 0.65), (r * 0.36, h * 0.82), (r * 0.56, h)], cloth, n,
-            cap_top=(0.12, 0.08, 0.035), wob=0.11)
+    m.lathe((x, y, z), [(r * 0.9, 0.0), (r * 1.2, h * 0.18), (r * 1.02, h * 0.5), (r * 0.6, h * 0.72), (r * 0.24, h * 0.8)], cloth, n, wob=0.14)
+    neck = y + h * 0.8
     if fine:
-        m.lathe((x, y + h * 0.80, z), [(r * 0.41, 0.0), (r * 0.41, 0.03)], RUST, n)
+        m.lathe((x, neck - 0.012, z), [(r * 0.3, 0.0), (r * 0.3, 0.028)], RUST, n)
+    for i in range(7 if fine else 3):  # the cloth above the string
+        a = i * 6.283 / (7 if fine else 3)
+        tip = (x + r * 0.66 * math.cos(a), neck + h * rng.uniform(0.11, 0.22), z + r * 0.66 * math.sin(a))
+        m.leaf((x, neck, z), tip, r * 0.62, shade(cloth, 0.3))
 
 
 def basket(m, x, y, z, r, fine, fill=STRAW):

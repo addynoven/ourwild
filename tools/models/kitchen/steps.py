@@ -49,6 +49,19 @@ def stove_fire(m, x0, x1, y0, y1, z, fine):
         m.box(a, b, c, d, z - 0.012, z + 0.024, IRON, bv(fine, 0.008))
 
 
+def split_log(m, x, y, z0, z1, r, fine):
+    n = 6 if fine else 4
+    a0 = rng.uniform(0, 1)
+    rim = [(x + r * math.cos(a0 + 6.283 * k / n) * rng.uniform(0.8, 1.1), y + r * math.sin(a0 + 6.283 * k / n) * rng.uniform(0.8, 1.1)) for k in range(n)]
+    mid = (x, y, (z0 + z1) / 2)
+    bark = shade((0.085, 0.048, 0.028), 0.3)
+    for k in range(n):
+        p, q = rim[k], rim[(k + 1) % n]
+        m.face([(p[0], p[1], z0), (p[0], p[1], z1), (q[0], q[1], z1), (q[0], q[1], z0)], shade(bark, 0.25), "Solid", mid)
+    for z in (z0, z1):
+        m.face([(p[0], p[1], z) for p in rim], shade((0.52, 0.31, 0.13), 0.18), "Solid", mid)
+
+
 def pipe(m, x, z, y0, fine, r=0.075):
     n = sides(fine, 9)
     m.lathe((x, y0, z), [(r, 0.0), (r, CEIL - y0)], IRON, n)
@@ -90,17 +103,13 @@ def old_stove(m, fine):
     block("stove", m.end())
     kettle(m, -3.10, F + 0.82, -6.30, (0.05, 0.10, 0.16), fine)
     lamp("stove_fire", -3.27, F + 0.48, -5.98, (-3.0, F + 0.48, -6.05))
-    # a few split logs beside it
+    # split logs beside it, their pale ends to the room
     m.begin()
-    for i in range(7 if fine else 3):
-        row, k = (0, i) if i < 4 else (1, i - 4)
-        z = -5.99 + 0.0
-        x = -3.72 + 0.0
-        yy = F + 0.065 + row * 0.10
-        zz = -5.95 + k * 0.12 + row * 0.06
-        m.obox((x + 0.16, yy, zz), (0.34 + rng.uniform(-0.04, 0.03), 0.095, 0.10), shade((0.11, 0.06, 0.032), 0.3), rng.uniform(-0.1, 0.1), bv(fine, 0.022))
-        if fine:
-            m.box(x + 0.325, x + 0.34, yy - 0.033, yy + 0.033, zz - 0.035, zz + 0.035, shade((0.52, 0.31, 0.13), 0.2), 0.006)
+    for row, count in enumerate((4, 3, 2)):
+        for i in range(count):
+            x = -3.69 + i * 0.125 + row * 0.062
+            y = F + 0.062 + row * 0.105
+            split_log(m, x, y, -5.99 + rng.uniform(-0.02, 0.02), -5.63 + rng.uniform(-0.03, 0.03), rng.uniform(0.058, 0.072), fine)
     block("logs", m.end())
 
 
@@ -335,8 +344,8 @@ def step1(m, fine):
     bowl(m, 0.18, F + 0.72, -3.86, 0.10, CLAY, fine)
     candle(m, 0.0, F + 0.72, -3.98, 0.12, fine)
     lamp("table_candle", 0.0, F + 0.95, -3.98, (0.0, F + 0.75, -3.98))
-    pendant(m, -1.45, -5.55, 2.16, 0.13, (0.05, 0.09, 0.09), fine)
-    lamp("kitchen_lamp", -1.45, 2.11, -5.55, (-1.0, 1.9, -3.1))
+    pendant(m, -1.45, -5.55, 2.36, 0.13, (0.05, 0.09, 0.09), fine)
+    lamp("kitchen_lamp", -1.45, 2.31, -5.55, (-1.0, 1.9, -3.1))
 
 
 # ---------------------------------------------------------------- step 2: well made
@@ -357,11 +366,11 @@ def step2(m, fine):
     for z, r, col in ((-5.93, 0.14, COPPER), (-5.67, 0.11, IRON)):
         pan(m, IX0 + 0.02, 2.19, z, r, col, fine, "x")
     # herbs drying from a pole under the beam
-    for x in (-2.30, -1.20):
-        m.box(x - 0.006, x + 0.006, 2.52, CEIL - 0.11, -5.956, -5.944, STRAW, 0)
-    m.beam((-2.36, 2.52, -5.95), (-1.14, 2.52, -5.95), 0.03, 0.03, WOOD_D, bv(fine, 0.006))
-    for x in (-2.20, -1.98, -1.75, -1.52, -1.30):
-        herbs(m, x, 2.51, -5.95, fine)
+    for x in (-2.30, -1.68):
+        m.box(x - 0.006, x + 0.006, 2.52, CEIL, -6.456, -6.444, STRAW, 0)
+    m.beam((-2.36, 2.52, -6.45), (-1.62, 2.52, -6.45), 0.03, 0.03, WOOD_D, bv(fine, 0.006))
+    for x in (-2.26, -2.08, -1.90, -1.72):
+        herbs(m, x, 2.51, -6.45, fine)
     # wall shelves with stores on the left
     m.begin()
     for yy in (1.72, 2.16):
@@ -403,8 +412,8 @@ def step2(m, fine):
         m.lathe(tip, [(0.006, -0.012), (0.035, 0.008), (0.008, 0.02)], ORANGE if i % 2 else CREAM, 6)
     pendant(m, cx, cz, 2.02, 0.22, (0.52, 0.15, 0.022), fine)
     lamp("table_lamp", cx, 1.97, cz, (-1.0, 1.9, -3.1))
-    pendant(m, -0.45, -5.55, 2.22, 0.13, BLUE, fine)
-    lamp("kitchen_lamp", -0.45, 2.17, -5.55, (-1.0, 1.9, -3.1))
+    pendant(m, -0.45, -5.55, 2.36, 0.13, BLUE, fine)
+    lamp("kitchen_lamp", -0.45, 2.31, -5.55, (-1.0, 1.9, -3.1))
 
 
 def cupboards_side(m, fine):
@@ -446,11 +455,11 @@ def step3(m, fine):
     for z, r in ((-5.94, 0.125), (-5.68, 0.095)):
         pan(m, IX0 + 0.02, 1.95, z, r, COPPER, fine, "x")
     for x in (-2.30, -0.30):
-        m.box(x - 0.006, x + 0.006, 2.52, CEIL - 0.11, -5.956, -5.944, STRAW, 0)
-    m.beam((-2.36, 2.52, -5.95), (-0.24, 2.52, -5.95), 0.035, 0.035, WOOD_D, bv(fine, 0.006))
-    for i, x in enumerate((-2.20, -1.98, -1.74, -1.02, -0.78, -0.52)):
-        herbs(m, x, 2.51, -5.95, fine)
-    onions(m, -0.34, 2.51, -5.95, fine)
+        m.box(x - 0.006, x + 0.006, 2.52, CEIL, -6.456, -6.444, STRAW, 0)
+    m.beam((-2.36, 2.52, -6.45), (-0.24, 2.52, -6.45), 0.035, 0.035, WOOD_D, bv(fine, 0.006))
+    for i, x in enumerate((-2.27, -2.10, -1.94, -1.79, -0.66, -0.50)):
+        herbs(m, x, 2.51, -6.45, fine)
+    onions(m, -0.34, 2.51, -6.45, fine)
     # full larder on the left: cupboard, three shelves, sacks
     m.begin()
     for z in (-4.45, -3.11):
@@ -530,7 +539,7 @@ def step3(m, fine):
     loaf(m, cx + 0.0, ty, cz - 0.11, 1.57, fine, 0.2)
     pot(m, cx + 0.0, ty, cz + 0.17, 0.085, COPPER, fine)
     # three pendant lamps
-    for name, x, z, rim, r in (("table_lamp", cx, cz, 2.06, 0.23), ("kitchen_lamp", -1.70, -5.55, 2.20, 0.16), ("sink_lamp", -0.55, -5.55, 2.20, 0.16)):
+    for name, x, z, rim, r in (("table_lamp", cx, cz, 2.06, 0.23), ("kitchen_lamp", -1.70, -5.55, 2.36, 0.16), ("sink_lamp", -0.55, -5.55, 2.36, 0.16)):
         pendant(m, x, z, rim, r, COPPER, fine)
         lamp(name, x, round(rim - 0.05, 3), z, (-1.0, 1.9, -3.1))
     # a woven rug between the doors

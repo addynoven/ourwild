@@ -281,8 +281,8 @@ def lights(plan, step, dusk=1.0):
         if l["step"] == step:
             n = l["name"]
             power = 14 if n == "stove_fire" else 4 if n.startswith(("candle", "table_candle")) else 24
-            light("POINT", (l["x"], l["y"] - 0.04, l["z"]), power, warm, 0.06)
-    light("POINT", (-1.4, 2.35, -4.4), 22, (1.0, 0.68, 0.42), 0.7)
+            light("POINT", (l["x"], l["y"] - 0.04, l["z"]), power, warm, 0.06).data.use_shadow = n == "stove_fire"
+    light("POINT", (-1.4, 2.35, -4.4), 22, (1.0, 0.68, 0.42), 0.7).data.use_shadow = False
 
 
 def shot(name, eye, look, lens):
@@ -315,23 +315,23 @@ def render(plan):
     sc = bpy.context.scene
     engines = [e.identifier for e in type(sc.render).bl_rna.properties["engine"].enum_items]
     sc.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
-    sc.eevee.taa_render_samples = 32
+    sc.eevee.taa_render_samples = 12
     sc.render.resolution_x, sc.render.resolution_y = 1280, 720
     sc.view_settings.view_transform = "Standard"
-    sky((0.012, 0.030, 0.095), (0.30, 0.22, 0.26))
-    for step in (1, 2, 3):
-        compose(step)
-        lights(plan, step)
-        sky((0.035, 0.075, 0.19), (0.42, 0.30, 0.30))
-        shot("in-%d" % step, (-1.75, 2.50, -3.08), (-1.15, 1.35, -5.7), 15.5)
-        shot("table-%d" % step, (-2.9, 2.35, -5.3), (0.3, 1.15, -3.8), 19)
-        if step > 1:
-            shot("store-%d" % step, (0.65, 2.25, -5.2), (-3.4, 1.4, -4.3), 19)
     compose(3)
     lights(plan, 3, 1.4)
     sky((0.012, 0.030, 0.095), (0.34, 0.24, 0.27))
     shot("near", (-6.8, 2.4, -11.8), (-1.2, 1.8, -5.0), 36)
     shot("15m", (9.5, 4.2, -15.0), (-0.6, 1.9, -3.0), 42)
+    for step, name, eye, look, lens in ((3, "in-3", (-1.75, 2.50, -3.08), (-1.15, 1.35, -5.7), 15.5),
+                                        (1, "store-1", (0.65, 2.25, -5.2), (-3.4, 1.2, -4.2), 17),
+                                        (3, "store-3", (0.65, 2.25, -5.2), (-3.4, 1.4, -4.3), 19),
+                                        (2, "in-2", (-1.75, 2.50, -3.08), (-1.15, 1.35, -5.7), 15.5)):
+        compose(step)
+        lights(plan, step)
+        sky((0.035, 0.075, 0.19), (0.42, 0.30, 0.30))
+        shot(name, eye, look, lens)
+    compose(3)
     black = flat("black", (0.002, 0.003, 0.006))
     for o in bpy.data.objects:
         if o.type == "MESH" and o.name in ("house", "deck", "shell", "step", "plugl", "plugr"):
