@@ -38,7 +38,7 @@ What is `internal` in Studio, Land, Scenery, Explore, Wildlife, Sound and World 
 |---|---|---|---|
 | `pickup` | 1.4 | 0.6 | anything small; also for an unknown word |
 | `chop`, `mine` | 3.6 | each stroke | takes axe or pick and keeps it; one stands still; two strokes when `strong` |
-| `castrod`, `reelrod` | 1.5, 0.8 | 0.7, 0.4 | with the rod; reeling again at once goes on without a seam |
+| `castrod`, `reelrod` | 1.4, 0.8 | 0.75, 0.4 | with the rod; reeling again at once goes on without a seam |
 | `warmhands`, `readmap` | 4 | 0.5, 0.3 | walking away or a tool's digit ends them |
 | `opendoor`, `knock` | 1.4, 1.5 | 0.6; three times | nobody knocks yet |
 | `drink`, `eat` | 2.5, 2.2 | at the mouth | `with: "berry_pie"` shows that meal; without it a mug, or an empty hand |

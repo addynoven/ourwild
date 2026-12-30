@@ -60,8 +60,7 @@ namespace Wildbrush.Adventure.Play
             Add(new Deed { Id = "pickup", Actions = new[] { "PickUp" }, From = .1f, End = 2.25f, Speed = 1.55f, Hits = new[] { 1.02f }, Meets = Grab, Aims = 30f, Bend = .24f });
             Add(new Deed { Id = "chop", Actions = new[] { "Chop" }, End = 3f * Swing, Speed = 1.35f, Hits = Three(Bites, Swing), Stroke = Swing, Tool = "axe", Keeps = true, Loops = true, Roots = true, Noise = "chop", Loud = .8f, Nod = 1.5f, Meets = Edge, Aims = 16f });
             Add(new Deed { Id = "mine", Actions = new[] { "Mine", "Chop" }, End = 3f * Heave, Speed = 1.15f, Hits = Three(Rings, Heave), Stroke = Heave, Tool = "pick", Keeps = true, Loops = true, Roots = true, Noise = "mine", Loud = .8f, Nod = 1.9f, Meets = Point, Aims = 16f });
-            // The rod is drawn back already when it is asked for: only the last of that is shown.
-            Add(new Deed { Id = "castrod", Actions = new[] { "CastRod" }, From = .5f, End = 2.2f, Speed = 1.1f, Hits = new[] { 1.24f }, Tool = "rod", Keeps = true, Nod = .5f });
+            Add(new Deed { Id = "castrod", Actions = new[] { "CastRod" }, From = .15f, End = 2.2f, Speed = 1.45f, Hits = new[] { 1.24f }, Tool = "rod", Keeps = true, Nod = .5f });
             Add(new Deed { Id = "reelrod", Actions = new[] { "ReelRod" }, End = .8f, Hits = new[] { .4f }, Tool = "rod", Keeps = true, Loops = true });
             Add(new Deed { Id = "warmhands", Actions = new[] { "WarmHands" }, End = 4f, Hits = new[] { .5f }, Leaves = true, Stays = true, Loops = true, Meets = new Vector3(0f, -.165f, .43f), Aims = 18f, Bend = .1f });
             Add(new Deed { Id = "opendoor", Actions = new[] { "OpenDoor" }, From = .1f, End = 1.9f, Speed = 1.3f, Hits = new[] { .85f }, Meets = Knob, Aims = 28f });
