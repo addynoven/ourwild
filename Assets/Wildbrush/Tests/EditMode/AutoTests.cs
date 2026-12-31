@@ -5,6 +5,7 @@ using NUnit.Framework;
 using UnityEngine;
 using Wildbrush.Adventure;
 using Wildbrush.Adventure.Play;
+using Wildbrush.World;
 
 namespace Wildbrush.Tests
 {
@@ -142,6 +143,32 @@ namespace Wildbrush.Tests
             Assert.That(cave.FloorAt(feet.x, feet.z), Is.EqualTo(feet.y).Within(.01f), "on its floor");
             Assert.That(cave.CeilingAt(feet.x, feet.z), Is.GreaterThan(feet.y + 1.9f), "upright");
             Assert.That(end.y, Is.InRange(feet.y - 4f, feet.y + 4f));
+        }
+
+        /// <summary>Map 77 has an islet before the cabin: it was taken for the shore, and nobody came home from it.</summary>
+        [TestCase(77)]
+        [TestCase(11)]
+        public void TheShoreIsOneThatOneWalksToAndBack(int seed)
+        {
+            WorldData world = AdventureMaker.Whole(seed);
+            Assert.IsTrue(Spots.First(world, PlaceType.Cabin, out MapPlace cabin));
+            float Toil(float x, float z)
+            {
+                float low = world.Height(x, z);
+                if (low < WorldData.WaterLevel - .35f || world.CliffAt(x, z) > .25f) return float.PositiveInfinity;
+                float across = world.Height(x + 1.5f, z) - world.Height(x - 1.5f, z), along = world.Height(x, z + 1.5f) - world.Height(x, z - 1.5f);
+                float steep = Mathf.Sqrt(across * across + along * along) / 3f;
+                return steep > 1.1f ? float.PositiveInfinity : 1f + steep * 1.5f;
+            }
+            var home = new Vector2(cabin.X, cabin.Z);
+            Assert.IsTrue(AutoRules.Shore(home, WorldData.WaterLevel, world.Height, Toil, out Vector2 bank, out Vector2 over), "a shore");
+            List<Vector2> way = AutoRules.Route(home, bank, Toil), back = AutoRules.Route(bank, home, Toil);
+            TestContext.WriteLine($"map {seed}: {(bank - home).magnitude:F0} m from the cabin, {AutoRules.Length(way):F0} m on foot, water {world.Height(over.x, over.y) - WorldData.WaterLevel:F1} m");
+            Assert.That((way[way.Count - 1] - bank).magnitude, Is.LessThan(3.1f), "there");
+            Assert.That((back[back.Count - 1] - home).magnitude, Is.LessThan(3.1f), "and back");
+            Assert.That(AutoRules.Length(way), Is.LessThan(120f), "in the time the self-player has");
+            Assert.That(world.Height(bank.x, bank.y), Is.GreaterThan(WorldData.WaterLevel), "dry");
+            Assert.That(world.Height(over.x, over.y), Is.LessThan(WorldData.WaterLevel - .6f), "deep enough for a fish");
         }
 
         [Test]
