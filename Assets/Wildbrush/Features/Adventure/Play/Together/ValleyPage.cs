@@ -146,16 +146,21 @@ namespace Wildbrush.Adventure.Play
             };
             rows.Clear();
             rows.AddRange(ValleyPageRules.Rows(view, data, finger));
-            sheet = Paper.Middle(ValleyPageRules.Wide, ValleyPageRules.Tall(rows));
+            // On a phone the sheet is set in the safe area, out of the notch and the rounded corners, as the buttons are.
+            Rect room = StudioScreen.Touching
+                ? new Rect(Screen.safeArea.x, Screen.height - Screen.safeArea.yMax, Screen.safeArea.width, Screen.safeArea.height)
+                : new Rect(0f, 0f, Screen.width, Screen.height);
+            float wide = ValleyPageRules.Wide * u, high = ValleyPageRules.Tall(rows) * u;
+            sheet = new Rect(room.center.x - wide / 2f, room.center.y - high / 2f, wide, high);
             // On the title beside its words, where there is room for both.
-            if (!inAdventure && Screen.width > Screen.height * 1.2f) sheet.x = Screen.width * .955f - sheet.width;
+            if (!inAdventure && room.width > room.height * 1.2f) sheet.x = room.xMax - room.width * .045f - wide;
             boxes.Clear();
             float y = 16f;
             foreach (ValleyRow row in rows)
             {
                 boxes.Add(new Rect(sheet.x + (ValleyPageRules.Wide - ValleyPageRules.Inner) / 2f * u, sheet.y + y * u,
                     ValleyPageRules.Inner * u, row.High * u));
-                y += row.High + 4f;
+                y += row.High + ValleyPageRules.Gap;
             }
         }
 
@@ -240,6 +245,10 @@ namespace Wildbrush.Adventure.Play
                     break;
                 case ValleyButton.Copy:
                     GUIUtility.systemCopyBuffer = ValleyPageRules.Invitation(Valley.Code);
+                    // On a phone the share sheet is offered as well, so the code goes to any app at once.
+#if !UNITY_WEBGL || UNITY_EDITOR
+                    if (StudioScreen.Touching) Phone.Share(ValleyPageRules.Sharing(Valley.Code));
+#endif
                     copied = true;
                     break;
                 case ValleyButton.Leave:
