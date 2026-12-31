@@ -12,6 +12,15 @@ namespace Wildbrush.World
         /// <summary>Where the world that was replaced is kept, beside the player's own.</summary>
         public static string Aside(string own) => Path.ChangeExtension(own, ".before.wild");
 
+        /// <summary>
+        /// Before another game takes this file: the one in it is kept beside it, until the next time. Not as ".old",
+        /// which every save uses for a moment and then deletes.
+        /// </summary>
+        public static void KeepAside(string own)
+        {
+            if (File.Exists(own)) File.Copy(own, Aside(own), true);
+        }
+
         /// <summary>Is anything painted or built?</summary>
         public static bool HasPainting(WorldData world)
         {

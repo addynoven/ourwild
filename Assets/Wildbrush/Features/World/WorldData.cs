@@ -166,6 +166,35 @@ namespace Wildbrush.World
             Shape(size);
         }
 
+        /// <summary>
+        /// For writing the world down while the game goes on: the same land, maps and paint, which stay as they are
+        /// for as long as nobody draws, and copies of all that changes while one walks.
+        /// </summary>
+        public WorldData Beside() => new WorldData(this);
+
+        private WorldData(WorldData walked)
+        {
+            Seed = walked.Seed;
+            Size = walked.Size;
+            Half = walked.Half;
+            WalkRadius = walked.WalkRadius;
+            Coast = walked.Coast;
+            Land = walked.Land;
+            for (int i = 0; i < Layers; i++) Maps[i] = walked.Maps[i];
+            Painted.AddRange(walked.Painted);
+            Cabins.AddRange(walked.Cabins);
+            Things.AddRange(walked.Things);
+            Names.AddRange(walked.Names);
+            Spots.AddRange(walked.Spots);
+            foreach (KeyValuePair<string, byte[]> block in walked.Blocks) Blocks[block.Key] = block.Value;
+            MadeFrom = walked.MadeFrom;
+            Season = walked.Season;
+            Seen = (byte[])walked.Seen.Clone();
+            Left = walked.Left;
+            Hour = walked.Hour;
+            Stopped = walked.Stopped;
+        }
+
         /// <summary>Empty maps of this size.</summary>
         private void Shape(int size)
         {

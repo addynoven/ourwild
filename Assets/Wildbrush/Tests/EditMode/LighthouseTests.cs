@@ -60,6 +60,7 @@ namespace Wildbrush.Tests
         {
             for (int i = 0; i < 200; i++)
             {
+                InTheWallOnlyByTheOpenDoor();
                 Vector3 to = World(x, 0, z) - walker.Position;
                 to.y = 0;
                 if (to.magnitude < .12f) return true;
@@ -67,6 +68,14 @@ namespace Wildbrush.Tests
                 Step(new Controls { Look = new Vector2(turn / .12f, 0), Stick = new Vector2(0, 1) });
             }
             return false;
+        }
+
+        private void InTheWallOnlyByTheOpenDoor()
+        {
+            Vector3 p = Local;
+            float out_ = new Vector2(p.x, p.z).magnitude;
+            if (p.y < Plan.Ground - .2f || p.y > Plan.Ground + .3f || out_ <= Plan.In || out_ >= Plan.Out(p.y)) return;
+            Assert.That(p.z < 0f && Mathf.Abs(p.x) < Plan.DoorHalf && state.Door.Passable, Is.True, $"in the wall at {p}");
         }
 
         private bool WalkTo(float angle, float out_)
@@ -120,7 +129,9 @@ namespace Wildbrush.Tests
             {
                 Set(a, .8f, Plan.Ground);
                 WalkTo(a, 6f);
-                Assert.That(new Vector2(Local.x, Local.z).magnitude, Is.LessThan(Plan.In), $"out through the wall at {a}");
+                // At 345 one walks at the wall a step beside the door: it opens, and one is led through (Explorer.Lead).
+                if (a < 330)
+                    Assert.That(new Vector2(Local.x, Local.z).magnitude, Is.LessThan(Plan.In), $"out through the wall at {a}");
                 Set(a, 4.6f, 0);
                 WalkTo(a, .5f);
                 if (a > 30 && a < 330)

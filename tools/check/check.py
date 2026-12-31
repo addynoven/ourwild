@@ -173,7 +173,7 @@ def run_tests(done, refs, nunit, work):
         print(result.stdout + result.stderr)
         return 1
     shutil.copy(nunit, work)
-    # Unity's own Mono, not .NET: it rounds floats as the editor does, so the frozen worlds match.
+    # Unity's own Mono, not .NET. It rounds almost as the editor does: the frozen worlds have prints for both.
     mono = DATA + "/MonoBleedingEdge"
     profile = mono + "/lib/mono/unityjit-linux"
     env = dict(os.environ, MONO_PATH=profile + ":" + profile + "/Facades", MONO_GC_PARAMS="nursery-size=16m")

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Wildbrush.Explore;
@@ -221,8 +222,13 @@ namespace Wildbrush.Studio
             return new WorldData(UnityEngine.Random.Range(1, 100000));
         }
 
+        /// <summary>The thread that is writing the world, or the last one that did.</summary>
+        private Task writing = Task.CompletedTask;
+
         private void Save()
         {
+            // One at a time: this is the last word, and whoever reads the file next finds a whole one.
+            writing.Wait();
             saveAt = -1f;
             if (Visiting || Frozen) return;
             try
@@ -236,6 +242,34 @@ namespace Wildbrush.Studio
             {
                 Debug.LogWarning("Could not save the world: " + e.Message);
             }
+        }
+
+        /// <summary>
+        /// The same without a halt, for the big world of an adventure: packing its maps takes a sixth of a second, every
+        /// ten seconds and after everything one picks up. Nobody draws there, so a thread can do it while one walks on.
+        /// </summary>
+        private void SaveBeside()
+        {
+            if (!writing.IsCompleted) return; // still due: right after this one
+            saveAt = -1f;
+            if (Visiting || Frozen) return;
+            long from = Cost.Start();
+            Adventure.Keep();
+            WorldData now = World.Beside();
+            string path = savePath;
+            writing = Task.Run(() =>
+            {
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    WorldStore.Save(now, path);
+                }
+                catch (Exception e) // nobody else would hear of it
+                {
+                    Debug.LogWarning("Could not save the world: " + e);
+                }
+            });
+            Cost.Stop("saving, what the frame waits for", from);
         }
 
         private void OnApplicationQuit()
@@ -336,7 +370,12 @@ namespace Wildbrush.Studio
                 Vector3? call = sea.Tick(World, focus, boat, Herd.Hour, step, Scenery.Quality.Step);
                 if (call.HasValue) sounds.Gull(call.Value, focus, Walker.Yaw);
             }
-            if (saveAt >= 0f && Time.unscaledTime >= saveAt && !brush.Stroking) Save();
+            if (saveAt >= 0f && Time.unscaledTime >= saveAt && !brush.Stroking)
+            {
+                // A browser has no threads.
+                if (Adventure != null && !WebPage.InBrowser) SaveBeside();
+                else Save();
+            }
             TellPage();
         }
 
