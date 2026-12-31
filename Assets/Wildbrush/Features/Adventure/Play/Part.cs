@@ -65,6 +65,31 @@ namespace Wildbrush.Adventure.Play
         /// places 26, deeds like fishing 50, days 60, story 70, sounds 80, screens 90.</param>
         public static void Add(string name, int order, Func<Part> make) => all[(order, name)] = make;
 
+        /// <summary>
+        /// The part with what was saved of it. One whose block is broken or from another time begins anew: without
+        /// the cabin or the hands nobody could play on.
+        /// </summary>
+        internal static Part Read(Part part, byte[] block)
+        {
+            try
+            {
+                part.Read(new BinaryReader(new MemoryStream(block)));
+                return part;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"adventure part {part.Name} begins anew, what was kept of it cannot be read: {e.Message}");
+                foreach (KeyValuePair<(int, string name), Func<Part>> pair in all)
+                    if (pair.Key.name == part.Name)
+                    {
+                        Part fresh = pair.Value();
+                        fresh.Name = part.Name;
+                        return fresh;
+                    }
+                return part;
+            }
+        }
+
         internal static List<Part> Make()
         {
             var made = new List<Part>();

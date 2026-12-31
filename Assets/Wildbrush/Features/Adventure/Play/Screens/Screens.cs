@@ -76,7 +76,8 @@ namespace Wildbrush.Adventure.Play.PaperPages
                     case "cook": words = "cook"; act = openStove; break;
                     case "craft": words = "make something"; act = openBench; break;
                     case "store": words = "open the store"; act = openStore; break;
-                    case "read": words = "draw at the desk"; act = openDesk; break;
+                    // The nook in the main house is a desk only for whoever has learned to draw.
+                    case "read" when Play.State.Learned(Book.Brings(Station.Desk)): words = "draw at the desk"; act = openDesk; break;
                     default: continue;
                 }
                 float turn = one.Yaw * Mathf.Deg2Rad;
@@ -98,6 +99,8 @@ namespace Wildbrush.Adventure.Play.PaperPages
         {
             offer = default;
             if (stationDo == null) return false;
+            // Before an armchair E sits down first, and in it one draws.
+            if (stationBehind > 0f && !Play.Walker.Seated && Play.Walker.BuildingHint != null) return false;
             float far = Play.Aim(stationAt, Reach);
             if (float.IsInfinity(far)) return false;
             offer = new Offer { At = stationAt, Words = stationWords, Do = stationDo, Far = far + stationBehind };

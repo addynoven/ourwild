@@ -416,7 +416,8 @@ namespace Wildbrush.Adventure.Play.Wild
                 Play.Studio.GoToSleep();
                 return true;
             }
-            // Awake again: parts stand still while one sleeps, so this is the first moment of the morning.
+            if (Play.Studio.Asleep) return true;
+            // Awake again: this is the first moment of the morning.
             fetched = carried = false;
             dark = 0f;
             sleptAt = -1f;
