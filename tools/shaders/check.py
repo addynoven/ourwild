@@ -3,15 +3,15 @@
 
     python3 tools/shaders/check.py                         every shader under Assets/Wildbrush
     python3 tools/shaders/check.py Model.shader Sky.shader  only these (a name or a path)
-    python3 tools/shaders/check.py -I DIR -I DIR2           the folders whose Packages/ holds the URP and Core
-                                                            shader libraries; the first one that has a file wins
-                                                            (or set WB_SHADER_INCLUDE, separated by ':')
+
+The engine's own shader files do not compile with glslang, so stand-in/ holds what our shaders use of them,
+written by ourselves. A shader that uses something new of the engine fails until it is added there. Another
+folder in front of it: -I DIR, or WB_SHADER_INCLUDE. Not seen here: faults of Unity's own compiler.
 
 Each HLSLPROGRAM of each shader is compiled as a vertex and a fragment stage, and again with
 instancing on where the program has multi_compile_instancing. It needs glslangValidator on the PATH;
 without it the check stops with "glslangValidator missing". Exit code 0: all compile. 1: some
 shader fails (its errors are printed). 2: the check itself could not run (no glslang, no such shader).
-Without -I, every shader that includes a Packages/ file fails, as it should: the libraries are missing.
 """
 import argparse
 import os
@@ -100,6 +100,7 @@ def main():
         sys.exit(2)
     env_inc = os.environ.get('WB_SHADER_INCLUDE', '')
     includes = [str(pathlib.Path(p).resolve()) for p in args.includes + [p for p in env_inc.split(os.pathsep) if p]]
+    includes.append(str(pathlib.Path(__file__).resolve().parent / 'stand-in'))
 
     shaders = [find_shader(a) for a in args.shaders] if args.shaders else sorted(SHADERS.rglob('*.shader'))
     if not shaders:
