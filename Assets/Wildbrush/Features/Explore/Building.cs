@@ -161,6 +161,10 @@ namespace Wildbrush.Explore
         /// <summary>What E would do in a building here, or null.</summary>
         public string BuildingHint => BuildingDeed(out string hint, out _) ? hint : null;
 
+        /// <summary>Where the head rests of one lying in bed (under the eye), and which way the feet point.</summary>
+        public Vector3 Pillow => seatEye + Vector3.down * .28f;
+        public float PillowYaw => seatYaw;
+
         /// <summary>Settle into a seat at this eye point, facing this way; <paramref name="bed"/>: E then sleeps.</summary>
         public void SitAt(Vector3 eye, float yaw, float pitch, bool bed)
         {
