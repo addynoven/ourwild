@@ -21,9 +21,10 @@ namespace Wildbrush.Adventure.Play
         public Season Season = Season.Autumn;
         public bool Typing;
         private bool country;
-        /// <summary>The 4 km country was chosen. A phone is offered the valley alone.</summary>
-        public bool Huge => country && !Compact;
-        private Rect SizeWord(Rect at, bool big) => big ? Box(at, 170f, 462f, 230f, 34f) : Box(at, 40f, 462f, 120f, 34f);
+        /// <summary>The 4 km country was chosen. A phone is offered the valley alone, and so is a shared valley:
+        /// the server does not read a huge world.</summary>
+        public bool Huge => country && !Compact && !ForValley;
+        private Rect SizeWord(Rect at, bool big) => big ? Box(at, 170f, 386f, 230f, 34f) : Box(at, 40f, 386f, 120f, 34f);
         /// <summary>On the sheet of a new valley: no words about who plays.</summary>
         public bool ForValley;
         public string Said = "";
@@ -40,7 +41,7 @@ namespace Wildbrush.Adventure.Play
         private Rect CodeLine(Rect at) => Compact ? Box(at, 20f, 76f, 260f, 44f) : Box(at, 60f, 96f, 300f, 40f);
         private Rect People(Rect at) => Compact ? Box(at, 310f, 76f, 280f, 110f) : Box(at, 0f, 178f, Wide, 106f);
         private Rect SeasonWord(Rect at, int i) => Compact ? Box(at, 10f + i * 70f, 160f, 70f, 46f) : Box(at, 30f + i * 92f, 348f, 92f, 34f);
-        public Rect SetOut(Rect at) => Compact ? Box(at, 330f, 218f, 250f, 52f) : Box(at, 60f, 400f, 300f, 56f);
+        public Rect SetOut(Rect at) => Compact ? Box(at, 330f, 218f, 250f, 52f) : Box(at, 60f, 428f, 300f, 56f);
         /// <summary>On the title under fingers, where no key closes the sheet.</summary>
         public static Rect Back(Rect at) => Box(at, 20f, 218f, 140f, 52f);
 
@@ -49,7 +50,7 @@ namespace Wildbrush.Adventure.Play
         {
             Typing = CodeLine(at).Contains(point);
             if (!ForValley) (people ??= new PersonRow()).Click(People(at), point);
-            if (!Compact)
+            if (!Compact && !ForValley)
             {
                 if (SizeWord(at, false).Contains(point)) Choose(false);
                 if (SizeWord(at, true).Contains(point)) Choose(true);
@@ -106,6 +107,7 @@ namespace Wildbrush.Adventure.Play
             for (int i = 0; i < seasons.Length; i++)
                 Paper.Word(SeasonWord(at, i), seasons[i].ToString().ToLowerInvariant(), 24f, seasons[i] == Season);
             Paper.Word(SetOut(at), "Set out", 34f, sure);
+            if (ForValley) return;
             Paper.Word(SizeWord(at, false), "Valley", 24f, !country);
             Paper.Word(SizeWord(at, true), "Big country \u00b7 4 km", 24f, country);
         }

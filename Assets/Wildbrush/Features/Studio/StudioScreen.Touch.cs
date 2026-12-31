@@ -392,7 +392,7 @@ namespace Wildbrush.Studio
         /// <summary>The hint's words without its key: what the use button says.</summary>
         private string Words(string from)
         {
-            if (Walker.Rowing > 0) return "Get out";
+            if (Walker.Rowing > 0 && (Adventure?.Hint == null || from != Adventure.Hint)) return "Get out";
             string words = from.StartsWith("E  ") ? from.Substring(3) : from.StartsWith("hold E  ") ? from.Substring(8) : from;
             return words.Length == 0 ? words : char.ToUpperInvariant(words[0]) + words.Substring(1);
         }

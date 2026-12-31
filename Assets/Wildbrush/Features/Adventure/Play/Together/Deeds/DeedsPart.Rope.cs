@@ -18,6 +18,15 @@ namespace Wildbrush.Adventure.Play
         private Vector3 from, to;
         private float climbed;
 
+        /// <summary>Is there a friend to hold it?</summary>
+        internal bool Friends => room != null && room.HereCount > 1;
+        /// <summary>One holds it, its end at <paramref name="end"/>, as at any steep place (the story's cave).</summary>
+        internal void HoldRope(Vector3 end) => Hold(SharedDeed.Rope, 0, end);
+        internal bool RopeHeld(Vector3 end) =>
+            mine.Doing == SharedDeed.Rope && Vector3.Distance(new Vector3(mine.X, mine.Y, mine.Z), end) < 1f
+            || HeldRope(out _, out Vector3 low) && Vector3.Distance(low, end) < 1f;
+        internal Transform RopeShape(string name) => Shape(name, .035f, 0x9a7b4a);
+
         private void BeginRope()
         {
             ropeShown = Shape("Rope", .035f, 0x9a7b4a);
@@ -70,7 +79,8 @@ namespace Wildbrush.Adventure.Play
         {
             if (!OnFoot) return false;
             bool tied = TiedRope(out Vector3 top, out Vector3 bottom);
-            if (HeldRope(out Vector3 heldTop, out Vector3 heldBottom))
+            // Not one that ends under the ground: climbing it would leave one on top of the hill.
+            if (HeldRope(out Vector3 heldTop, out Vector3 heldBottom) && heldBottom.y > Play.World.Height(heldBottom.x, heldBottom.z) - 1.5f)
             {
                 if (Vector3.Distance(Feet, heldTop) < RopeEnd) return Climb(heldTop, heldBottom, "climb down");
                 if (Vector3.Distance(Feet, heldBottom) < RopeEnd) return Climb(heldBottom, heldTop, "climb up");

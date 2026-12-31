@@ -755,7 +755,7 @@ namespace Wildbrush.Studio
         {
             if (Walker == null) return;
             // In bed E sleeps, as the line says, whatever else is within reach.
-            if (Adventure != null && Walker.Rowing == 0 && !Walker.Abed && Adventure.Press()) return;
+            if (Adventure != null && !Walker.Abed && Adventure.Press()) return;
             if (Walker.Rowing > 0)
             {
                 if (!Walker.Disembark()) Say("row to the shore or the pier to get out", 2.5f);
@@ -801,7 +801,7 @@ namespace Wildbrush.Studio
                 }
             }
             bool there = spot.HasValue || abed || boat || deed != null;
-            string offered = Walker != null && !Moving && !abed && Walker.Rowing == 0 ? Adventure?.Hint : null;
+            string offered = Walker != null && !Moving && !abed ? Adventure?.Hint : null;
             if (offered != null)
             {
                 hint = offered;

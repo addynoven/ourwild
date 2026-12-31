@@ -28,6 +28,9 @@ namespace Wildbrush.Adventure.Play
 
         protected WayChapter(int number) : base(number) { }
 
+        /// <summary>Where its lamp hangs.</summary>
+        public virtual Vector3 Lamp => Goal;
+
         /// <summary>Where the lamp is on this map. False: not on this one.</summary>
         protected abstract bool Find(out Vector3 goal);
         /// <summary>May she be heard yet, the day aside?</summary>
@@ -96,7 +99,7 @@ namespace Wildbrush.Adventure.Play
             {
                 Radio.Lift += Lift(feet);
                 Say("lit");
-                Burn();
+                if (Radio.Guttering != Number) Burn();
                 return;
             }
             if (!Has("answered"))
@@ -203,10 +206,10 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>A deed at this spot, if it is aimed at and better than what is offered.</summary>
-        protected void Better(ref Offer offer, Vector3 at, string words, System.Action done, float within = 2.5f)
+        protected void Better(ref Offer offer, Vector3 at, string words, System.Action done, float within = 2.5f, bool afloat = false)
         {
             float far = Play.Aim(at, within);
-            if (!float.IsInfinity(far) && (offer.Do == null || far < offer.Far)) offer = Radio.Deed(at, words, far, done);
+            if (!float.IsInfinity(far) && (offer.Do == null || far < offer.Far)) offer = Radio.Deed(at, words, far, done, afloat);
         }
 
         /// <summary>Show this in the hand, or nothing when it is still what one holds.</summary>
