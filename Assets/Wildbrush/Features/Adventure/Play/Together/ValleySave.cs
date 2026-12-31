@@ -167,10 +167,17 @@ namespace Wildbrush.Adventure.Play
                     using (var file = File.Create(fresh))
                     {
                         file.Write(bytes, 0, bytes.Length);
+#if UNITY_WEBGL && !UNITY_EDITOR
+                    }
+                    // The browser's file system has neither a flush to the disk nor File.Replace.
+                    if (File.Exists(path)) File.Delete(path);
+                    File.Move(fresh, path);
+#else
                         file.Flush(true);
                     }
                     if (File.Exists(path)) File.Replace(fresh, path, null);
                     else File.Move(fresh, path);
+#endif
                     return true;
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
