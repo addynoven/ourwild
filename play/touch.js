@@ -79,7 +79,23 @@
   // The left lower part of the screen, where a thumb becomes the stick.
   function forStick(x, y, wide, high) { return x < wide * .45 && y > high * .35; }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { painter: painter, stick: stick, isTap: isTap, forStick: forStick };
+  // What the adventure's buttons show and send (docs/adventure-touch.md). Without a page: touch.test.mjs.
+  function adventureButtons(state) {
+    var extras = [], tools = state.thumbs || [];
+    if (state.fishing) extras.push(['Stop', 'press Escape'], ['Put back', 'press F']);
+    else if (state.rod) extras.push(['Bait', 'press B']);
+    if (state.seeds) extras.push(['Other seed', 'wheel']);
+    var held = tools.filter(function (t) { return t.held; })[0];
+    return {
+      use: state.act || (state.fishing ? 'Draw in' : ''),
+      extras: extras,
+      tools: tools.map(function (t) { return { name: t.name, held: t.held, say: 'press ' + t.key }; }),
+      held: tools.length ? (held ? held.name : 'Tools') : '',
+      books: [['Bag', 'press I'], ['Map', 'map'], ['Book', 'press L'], ['Plans', 'press U']]
+    };
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { painter: painter, stick: stick, isTap: isTap, forStick: forStick, adventureButtons: adventureButtons };
   if (!root.document) return;
 
   // ---- the page ----
@@ -144,8 +160,10 @@
         if (e.pointerId !== held) return;
         held = null;
         b.classList.remove('held');
-        if (up) up(e, e.type === 'pointercancel');
+        if (up) up(e, e.type !== 'pointerup');
       };
+      // A button that is taken away under the finger lets go as well.
+      b.addEventListener('lostpointercapture', lift);
       b.addEventListener('pointerup', lift);
       b.addEventListener('pointercancel', lift);
       return b;
@@ -254,9 +272,74 @@
     var jump = button('round jump', 'up', null, function () { say('jump 1'); }, function () { say('jump 0'); }, 'jump');
     var sink = button('round sink', 'down', null, function () { say('sink 1'); }, function () { say('sink 0'); }, 'fly down');
     var land = tap('pill land', null, 'Land', function () { say('land'); });
-    var use = tap('round use', null, '', function () { say('use'); }, 'use');
+    // In an adventure the button is E itself, held as long as the finger is: warm hands, reel, draw a cast.
+    var holdingE = false;
+    function letGoE() {
+      if (!holdingE) return;
+      holdingE = false;
+      say('key E 0');
+    }
+    var use = button('round use', null, '', function () {
+      if (!state.adventure) return;
+      holdingE = true;
+      say('key E 1');
+    }, function (e, cancelled) {
+      if (holdingE) letGoE();
+      else if (!cancelled && !state.adventure) say('use');
+    }, 'use');
     var moveWord = make('p', 'word move', 'Move'), lookWord = make('p', 'word look', 'Drag to look'), jumpWord = make('p', 'word jumping', 'Jump');
     var walking = group('walking', [base, use, jump, sink, land, moveWord, lookWord, jumpWord]);
+
+    // The adventure's own.
+    var creeping = false;
+    function creep(on) {
+      if (on === creeping) return;
+      creeping = on;
+      say('key C ' + (on ? 1 : 0));
+      say('sink ' + (on ? 1 : 0)); // half as fast is the walker's own business
+      creepButton.classList.toggle('on', on);
+    }
+    var creepButton = tap('pill creep', null, 'Creep', function () { creep(!creeping); });
+    var toolButton = tap('pill held-tool', null, 'Tools', function () {
+      bookSheet.hidden = true;
+      strip.hidden = !strip.hidden;
+    }, 'tools');
+    var bookButton = tap('round small books', 'more', null, function () {
+      strip.hidden = true;
+      bookSheet.hidden = !bookSheet.hidden;
+    }, 'bag, map, book and plans');
+    var extraRow = make('div', 'extras'), strip = make('div', 'sheet strip'), bookSheet = make('div', 'sheet books-list');
+    strip.hidden = bookSheet.hidden = true;
+    [creepButton, toolButton, bookButton, extraRow, strip, bookSheet].forEach(function (part) { walking.appendChild(part); });
+    var drawnExtras = '', drawnTools = '';
+    // Rebuilt only when it changes, so that a button is not taken from under a finger.
+    function fill(box, list, act) {
+      box.textContent = '';
+      list.forEach(function (one) { box.appendChild(act(one)); });
+    }
+    function showAdventure(buttons) {
+      var extras = JSON.stringify(buttons.extras), tools = JSON.stringify(buttons.tools);
+      if (extras !== drawnExtras) {
+        drawnExtras = extras;
+        fill(extraRow, buttons.extras, function (one) { return tap('pill', null, one[0], function () { say(one[1]); }); });
+      }
+      if (tools !== drawnTools) {
+        drawnTools = tools;
+        fill(strip, buttons.tools, function (tool) {
+          return tap('item' + (tool.held ? ' on' : ''), null, tool.name, function () {
+            strip.hidden = true;
+            say(tool.say);
+          });
+        });
+      }
+      toolButton.lastChild.textContent = buttons.held;
+      if (!bookSheet.childNodes.length) fill(bookSheet, buttons.books, function (one) {
+        return tap('item', null, one[0], function () {
+          bookSheet.hidden = true;
+          say(one[1]);
+        });
+      });
+    }
 
     // Painting.
     var undo = tap('round small undo', 'undo', null, function () { say('undo'); }, 'undo');
@@ -343,6 +426,7 @@
     function closeSheets() {
       menu.hidden = true;
       more.hidden = true;
+      strip.hidden = bookSheet.hidden = true;
     }
 
     function entry(words, run) {
@@ -359,9 +443,11 @@
       entry(state.muted ? 'Sound on' : 'Sound off', function () { say('sound'); });
       entry('Photo', function () { act.photo(); });
       entry('Always show controls', function () { say('always'); }).classList.toggle('on', !!state.always);
-      if (!state.visiting) entry('Share', function () { act.share(); });
+      if (state.adventure) entry('Adventure menu', function () { say('press Escape'); });
+      else if (!state.visiting) entry('Share', function () { act.share(); });
       else entry('Make it mine', function () { act.mine(); });
-      if (state.mode === 'walk' && !state.visiting) entry('Back to painting', function () { say('paint'); });
+      if (state.mode === 'walk' && !state.visiting && !state.adventure) entry('Back to painting', function () { say('paint'); });
+      if (state.mode === 'paint' && state.mayAdventure) entry('Adventure', function () { say('adventure'); });
       if (state.mode === 'paint' && !state.visiting) entry('Brush maker', function () { say('brushes'); });
       if (stage.requestFullscreen) entry(document.fullscreenElement ? 'Leave full screen' : 'Full screen', function () { act.full(); });
     }
@@ -399,6 +485,8 @@
         // What was held in one mode is let go in the next.
         closeSheets();
         if (thumb !== null) rest();
+        letGoE();
+        creep(false);
         looking = null;
         drawnMode = mode;
         if (writing && mode !== 'page') writing.shut();
@@ -413,16 +501,26 @@
       write.style.top = state.line ? 'calc(' + state.line * 100 + 'vh - 22px)' : '';
       write.lastChild.textContent = state.line ? state.value || state.field + '…'
         : state.field + (state.value ? ': ' + state.value : '…');
-      use.hidden = !state.use;
-      use.lastChild.textContent = state.use || '';
+      var buttons = state.adventure ? adventureButtons(state) : null;
+      var words = buttons ? buttons.use : state.use || '';
+      use.hidden = !words && !holdingE;
+      if (words) use.lastChild.textContent = words;
+      if (buttons) showAdventure(buttons);
+      creepButton.hidden = bookButton.hidden = extraRow.hidden = !buttons;
+      toolButton.hidden = !buttons || !buttons.held;
+      if (!buttons) strip.hidden = bookSheet.hidden = true;
       sink.hidden = !state.fly;
       land.hidden = !state.fly;
       // Walking, the picture is left clear: unseen, the menu and the map let the finger through; jump still jumps.
       var seen = mode !== 'walk' || !!state.shown || !menu.hidden;
-      skyButton.hidden = menuButton.hidden;
+      skyButton.hidden = menuButton.hidden || !!state.adventure; // no setting of time or season there
       skyButton.classList.toggle('walk', mode === 'walk');
       skyButton.querySelector('path').setAttribute('d', ICONS[state.night ? 'moon' : 'sun']);
+      if (buttons) mapButton.hidden = true; // the map is in the list with the bag and the book
       [menuButton, mapButton, skyButton, land].forEach(function (b) { b.classList.toggle('unseen', !seen); });
+      bookButton.classList.toggle('unseen', !seen && bookSheet.hidden);
+      toolButton.classList.toggle('unseen', !seen && strip.hidden);
+      creepButton.classList.toggle('unseen', !seen && !creeping);
       [jump, sink].forEach(function (b) { b.classList.toggle('faded', !seen); });
       base.classList.toggle('teach', !!state.moveHint);
       base.classList.toggle('always', !!state.always);

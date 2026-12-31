@@ -60,6 +60,15 @@
 .touch .writing { position: absolute; left: 0; right: 0; top: 0; display: flex; gap: 8px; padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left)); background: #2b1a26 }
 .touch .writing input { flex: 1; min-width: 0; font: 18px system-ui, sans-serif; color: #f6ecd6; background: #4a3044; border: 0; border-radius: 10px; padding: 10px 12px }
 .touch .writing .pill { position: static }
+/* The adventure's own buttons, where the app has them (TouchMath). */
+.touch .pill.creep { right: 208px; bottom: 26px }
+.touch .pill.creep.on { color: #f7cf8b }
+.touch .pill.held-tool { right: 18px; bottom: 116px; padding: 0 12px }
+.touch .books { right: 14px; top: 10px }
+.touch .extras { position: absolute; right: 112px; bottom: 122px; display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 2px }
+.touch .extras .pill { position: static }
+.touch .strip { right: 110px; bottom: 112px; max-width: calc(100% - 124px); grid-auto-flow: column; grid-auto-columns: minmax(72px, auto) }
+.touch .books-list { right: 14px; top: 74px; grid-template-columns: minmax(120px, 1fr) }
 /* The start on a phone */
 #turn { z-index: 5 }
 #step { z-index: 4; cursor: pointer; background: rgba(43, 26, 38, .55); text-shadow: 0 1px 6px #000; font-size: 28px }
