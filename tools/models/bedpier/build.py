@@ -335,6 +335,50 @@ def render():
     silhouette("bed-silhouette", (-11.0, 3.0, -14.0), (0.0, 2.8, -3.0), 40)
 
 
+def gaps():
+    """Pictures from the middle of the room against magenta: wherever it shows, the shell is open.
+    Panes are painted green so that only real gaps count. `cabin_now.py` is the cabin's current shell.py, copied
+    here for this run."""
+    import cabin_now
+
+    def paint(name, col=None):
+        m = bpy.data.materials.new(name)
+        m.use_nodes = True
+        nt = m.node_tree
+        nt.nodes.clear()
+        out = nt.nodes.new("ShaderNodeOutputMaterial")
+        e = nt.nodes.new("ShaderNodeEmission")
+        if col:
+            e.inputs["Color"].default_value = (*col, 1)
+        else:
+            a = nt.nodes.new("ShaderNodeAttribute")
+            a.attribute_name = "Col"
+            nt.links.new(a.outputs["Color"], e.inputs["Color"])
+        nt.links.new(e.outputs[0], out.inputs[0])
+        return m
+
+    sc = bpy.context.scene
+    engines = [e.identifier for e in type(sc.render).bl_rna.properties["engine"].enum_items]
+    sc.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
+    sc.eevee.taa_render_samples = 8
+    sc.render.resolution_x, sc.render.resolution_y = 1280, 720
+    sc.view_settings.view_transform = "Standard"
+    scene([(bedroom.build_shell, "shell"), (cabin_now.build_shell, "cabinshell")])
+    colour, pane = paint("colour"), paint("pane", (0.0, 0.5, 0.1))
+    for o in bpy.data.objects:
+        for i, m in enumerate(o.data.materials):
+            o.data.materials[i] = pane if m.name.startswith("Glass") else colour
+    sky((1.0, 0.0, 1.0), (1.0, 0.0, 1.0))
+    eye = (0.0, 4.45, -4.6)
+    for name, look in (("back-left", (-2.83, 4.0, -6.83)), ("back-right", (2.83, 4.0, -6.83)),
+                       ("front-left", (-2.83, 4.0, -3.03)), ("front-right", (2.83, 4.0, -3.03)), ("up", (0.0, 6.0, -4.55))):
+        shot("gap-" + name, eye, look, 13)
+    shot("gap-door", (0.0, 4.5, -3.2), (0.0, 3.6, -6.0), 14)
+
+
 export()
 check()
-render()
+if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "cabin_now.py")):
+    gaps()
+else:
+    render()
