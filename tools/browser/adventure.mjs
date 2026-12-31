@@ -22,7 +22,7 @@ export function spots(wide, high) {
   const at = (x, y) => ({ x: left + x * paper, y: top + y * paper });
   // The first word: "Go on" when an adventure is kept, else "New adventure".
   const first = { x: wide * 0.075 + 190 * unit, y: high * 0.46 + 27 * unit };
-  return { goOn: first, newAdventure: first, code: at(60 + 150, 96 + 20), setOut: at(60 + 150, 400 + 28) };
+  return { goOn: first, newAdventure: first, code: at(60 + 150, 96 + 20), country: at(323, 396), setOut: at(60 + 150, 400 + 28) };
 }
 
 let failed = 0;
@@ -140,6 +140,7 @@ async function run(chrome, url, out) {
   await picture(page, '00-title');
   await click(page, spot.newAdventure);
   await picture(page, '01-new-adventure');
+  if (process.env.BIG) await click(page, spot.country); // BIG=1: the 4 km country
   await click(page, spot.code);
   await page.keyboard.type('77', { delay: 150 });
   await press(page, 'Enter');
