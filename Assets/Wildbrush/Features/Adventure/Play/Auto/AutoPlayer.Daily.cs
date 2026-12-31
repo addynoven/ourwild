@@ -61,10 +61,19 @@ namespace Wildbrush.Adventure.Play
             dice = new System.Random(unchecked(Crew.Seed * 31 + 7));
             dayHour = World.Hour;
             yield return Wait(2f);
+            Bare(true);
             yield return Photographs();
+            Bare(false);
             yield return Film();
             Hour(dayHour);
             Crew.Wrap();
+        }
+
+        /// <summary>No arms and legs of one's own: in a picture, and in a view from high up.</summary>
+        private static void Bare(bool hidden)
+        {
+            WalkerBody body = Play.Root.GetComponentInChildren<WalkerBody>(true);
+            if (body != null) body.gameObject.SetActive(!hidden);
         }
 
         // ---- pictures ----
@@ -277,7 +286,8 @@ namespace Wildbrush.Adventure.Play
                 {
                     // Walls of cabins and other buildings: the walker knows them.
                     Walker.Put(from - Vector3.up * Explorer.EyeHeight, look, down, false);
-                    if (subject.Anywhere && Walker.Ahead(8f) < 8f) continue;
+                    float room = subject.Anywhere ? 8f : 3f;
+                    if (Walker.Ahead(room) < room) continue;
                 }
                 good++;
                 if (faults >= least) continue;
@@ -335,6 +345,7 @@ namespace Wildbrush.Adventure.Play
         private IEnumerator InFilm(string what, float limit, IEnumerator body)
         {
             Debug.Log("daily: " + what);
+            Bare(false);
             yield return Free();
             var trial = new Trial(body, limit);
             float until = Real + 150f;
@@ -727,6 +738,7 @@ namespace Wildbrush.Adventure.Play
                 AutoRules.LookAt(eye, at, out float yaw, out float pitch);
                 Walker.Put(eye - Vector3.up * Explorer.EyeHeight, yaw, pitch, true);
             }
+            Bare(true);
             Aim(0f);
             yield return Settle(2f);
             Crew.Roll("a wide view");
