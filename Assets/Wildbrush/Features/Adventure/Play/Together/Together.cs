@@ -40,6 +40,48 @@ namespace Wildbrush.Adventure.Play
         public static TogetherSession Session { get; private set; }
         public static IReadOnlyList<Friend> Friends => Session?.Friends ?? none;
 
+        // ---- what the page keeps ----
+
+        private const string NamePref = "together.name", CodePref = "together.code", ServerPref = "together.server";
+        private static string server;
+        private static TogetherPageWire line;
+
+        public static string PlayerName
+        {
+            get => PlayerPrefs.GetString(NamePref, "");
+            set => Keep(NamePref, TogetherPageRules.Name(value));
+        }
+
+        /// <summary>The code joined last.</summary>
+        public static string LastCode
+        {
+            get => PlayerPrefs.GetString(CodePref, "");
+            set => Keep(CodePref, TogetherPageRules.Code(value));
+        }
+
+        /// <summary>The play server: <c>-server</c> for this run, else the one set on the page, else this machine.</summary>
+        public static string Server
+        {
+            get => server ??= TogetherPageRules.Argument(Environment.GetCommandLineArgs()) ?? PlayerPrefs.GetString(ServerPref, TogetherPageRules.Home);
+            set
+            {
+                if (!TogetherPageRules.Address(value) || value.Trim() == Server) return;
+                server = value.Trim();
+                Keep(ServerPref, server);
+            }
+        }
+
+        private static void Keep(string pref, string value)
+        {
+            PlayerPrefs.SetString(pref, value);
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>The line to the server could not be had and is tried again.</summary>
+        public static bool Offline => Session != null && line != null && line.Offline;
+        /// <summary>How much of the friend's valley has come, 0 to 1.</summary>
+        public static float Share => line?.Share ?? 0f;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Register() => Parts.Add("together", 15, () => new Together());
 
@@ -50,6 +92,11 @@ namespace Wildbrush.Adventure.Play
         public bool MaySleep() => bound == null || bound.Phase != TogetherPhase.Playing || bound.HereCount < 2 || bound.AllAsleep;
 
 #if SOCKETS
+        /// <summary>This build can play together (a browser cannot yet).</summary>
+        public static bool Possible => true;
+        /// <summary>The friend's valley is about to be begun: whoever holds the screen steps aside.</summary>
+        internal static Action Arriving;
+        private static bool visiting;
         private static StudioScreen joinStudio;
         private static Kit joinKit;
         private static TogetherSession loading;
@@ -63,7 +110,7 @@ namespace Wildbrush.Adventure.Play
             Together part = play?.Get<Together>();
             if (part == null) return false;
             Leave();
-            Session = TogetherSession.Start(new SocketWire(), address, Named(name), Key(), play.State, part.bags, part.Pack);
+            Session = TogetherSession.Start(line = new TogetherPageWire(new SocketWire()), address, Named(name), Key(), play.State, part.bags, part.Pack);
             Session.Hour = play.Hour;
             part.Bind(Session);
             Pumping();
@@ -76,13 +123,14 @@ namespace Wildbrush.Adventure.Play
             Leave();
             joinStudio = studio;
             joinKit = kit;
-            Session = TogetherSession.Join(new SocketWire(), address, code, Named(name), Key());
+            Session = TogetherSession.Join(line = new TogetherPageWire(new SocketWire()), address, code, Named(name), Key());
             Pumping();
         }
 
         /// <summary>Leave the room. The host closes it; a guest's place is free at once.</summary>
         public static void Leave()
         {
+            visiting = false;
             Session?.Leave();
             Session = null;
         }
@@ -119,6 +167,9 @@ namespace Wildbrush.Adventure.Play
             if (session == null) return;
             session.Update(step);
             if (!session.IsHost && session.World != null && loading == null) Load(session);
+            // The room is over while we are in the friend's valley: back to the start page, with a word why.
+            else if (visiting && session == Session && session.Phase == TogetherPhase.Over)
+                TogetherPage.ToStart(joinStudio, TogetherPageRules.Why(session.Why));
         }
 
         /// <summary>A guest's valley goes into a file of its own, never over an adventure that is one's own.</summary>
@@ -129,14 +180,17 @@ namespace Wildbrush.Adventure.Play
             {
                 string path = Path.Combine(Application.temporaryCachePath, "together-guest.wild");
                 File.WriteAllBytes(path, session.World);
+                Arriving?.Invoke();
+                Arriving = null;
                 AdventurePlay.Continue(joinStudio, joinKit, path);
                 // Nobody took it (the part is left out): do not load it again in every frame.
-                if (session.World != null) Leave();
+                if (session.World != null) TogetherPage.ToStart(joinStudio, "The valley could not be opened.");
+                else visiting = true;
             }
             catch (Exception e)
             {
                 Debug.LogWarning("could not go into the friend's valley: " + e.Message);
-                Leave();
+                TogetherPage.ToStart(joinStudio, "The valley could not be opened.");
             }
             finally { loading = null; }
         }
@@ -161,6 +215,10 @@ namespace Wildbrush.Adventure.Play
             });
         }
 #else
+        public static bool Possible => false;
+        internal static Action Arriving;
+        public static bool Host(string address, string name) => false;
+        public static void Join(StudioScreen studio, Kit kit, string address, string code, string name) { }
         public static void Leave() { }
 #endif
 

@@ -4,12 +4,17 @@ using Wildbrush.Studio;
 
 namespace Wildbrush.Adventure.Play
 {
-    /// <summary>Esc in an adventure: a small sheet with Go on, Sound, Mouse speed, Full screen, To the title, Leave.</summary>
-    internal sealed class MenuPage : IStudioPage
+    /// <summary>Esc in an adventure: a small sheet with Go on, Play together, Sound, Mouse speed, Full screen, To the title, Leave.</summary>
+    internal sealed class MenuPage : IStudioPage, ITouchTyping
     {
         private const float Wide = 420f, High = 480f, Slowest = .4f, Fastest = 2.4f, Notch = .2f;
         private const string SpeedKey = "look.speed";
-        private const int Rows = 6;
+        private const int Friends = 1, Sound = 2, SpeedRow = 3, Full = 4, Title = 5;
+        private static int Rows => Together.Possible ? 7 : 6;
+        /// <summary>What the row is: without playing together its row is left out.</summary>
+        private static int What(int row) => Together.Possible || row < Friends ? row : row + 1;
+        /// <summary>The sheet "Play together", while it is open over the menu.</summary>
+        private TogetherPage friends;
 
         private StudioScreen studio;
         private int at;
@@ -27,7 +32,11 @@ namespace Wildbrush.Adventure.Play
             };
         }
 
-        public bool Typing => false;
+        public bool Typing => friends?.Typing ?? false;
+        string ITouchTyping.Field => friends?.Field;
+        string ITouchTyping.FieldValue => friends?.FieldValue ?? "";
+        float ITouchTyping.FieldLine => friends?.FieldLine ?? 0f;
+        void ITouchTyping.Typed(string words) => friends?.Typed(words);
 
         public void Open(StudioScreen screen)
         {
@@ -35,11 +44,11 @@ namespace Wildbrush.Adventure.Play
             opened = Time.unscaledTime;
         }
 
-        public void Close() { }
+        public void Close() => friends?.Back();
 
         /// <summary>Under a finger each row is at least 44 points, and the sheet grows with them.</summary>
         private static float Pitch => StudioScreen.Touching ? Mathf.Max(66f, TouchMath.Finger / Paper.Unit + 14f) : 66f;
-        private static float Tall => High + (Pitch - 66f) * Rows;
+        private static float Tall => High + (Rows - 6) * 66f + (Pitch - 66f) * Rows;
 
         private static Rect Row(Rect sheet, int i)
         {
@@ -49,13 +58,14 @@ namespace Wildbrush.Adventure.Play
 
         private string Text(int row)
         {
-            switch (row)
+            switch (What(row))
             {
                 case 0: return "Go on";
-                case 1: return "Sound: " + (studio.Muted ? "off" : "on");
-                case 2: return "Mouse speed  <  " + Mathf.RoundToInt(StudioScreen.LookSpeed * 100f) + " %  >";
-                case 3: return "Full screen: " + (Screen.fullScreen ? "on" : "off");
-                case 4: return "To the title";
+                case Friends: return "Play together";
+                case Sound: return "Sound: " + (studio.Muted ? "off" : "on");
+                case SpeedRow: return "Mouse speed  <  " + Mathf.RoundToInt(StudioScreen.LookSpeed * 100f) + " %  >";
+                case Full: return "Full screen: " + (Screen.fullScreen ? "on" : "off");
+                case Title: return "To the title";
                 default: return "Leave";
             }
         }
@@ -70,13 +80,14 @@ namespace Wildbrush.Adventure.Play
         /// <summary>False closes the page.</summary>
         private bool Take(int row, float side)
         {
-            switch (row)
+            switch (What(row))
             {
                 case 0: return false;
-                case 1: studio.ToggleMute(); break;
-                case 2: Speed(side * Notch); break;
-                case 3: Screen.fullScreen = !Screen.fullScreen; break;
-                case 4:
+                case Friends: friends = new TogetherPage(studio, StartPage.KitOf(studio), true); break;
+                case Sound: studio.ToggleMute(); break;
+                case SpeedRow: Speed(side * Notch); break;
+                case Full: Screen.fullScreen = !Screen.fullScreen; break;
+                case Title:
                     // Leaving the adventure saves it, and shuts this page.
                     StudioScreen screen = studio;
                     screen.EndAdventure();
@@ -92,6 +103,12 @@ namespace Wildbrush.Adventure.Play
 
         public bool Tick(Keyboard keys, Mouse mouse)
         {
+            if (friends != null)
+            {
+                // Its "Back" leads to the menu again.
+                if (!friends.Tick(keys, mouse)) friends = null;
+                return true;
+            }
             if (mouse != null)
             {
                 Vector2 p = mouse.position.ReadValue();
@@ -108,14 +125,19 @@ namespace Wildbrush.Adventure.Play
             if (keys == null) return true;
             if (keys.downArrowKey.wasPressedThisFrame || keys.sKey.wasPressedThisFrame) at = (at + 1) % Rows;
             if (keys.upArrowKey.wasPressedThisFrame || keys.wKey.wasPressedThisFrame) at = (at + Rows - 1) % Rows;
-            if (at == 2 && (keys.leftArrowKey.wasPressedThisFrame || keys.aKey.wasPressedThisFrame)) Speed(-Notch);
-            if (at == 2 && (keys.rightArrowKey.wasPressedThisFrame || keys.dKey.wasPressedThisFrame)) Speed(Notch);
+            if (What(at) == SpeedRow && (keys.leftArrowKey.wasPressedThisFrame || keys.aKey.wasPressedThisFrame)) Speed(-Notch);
+            if (What(at) == SpeedRow && (keys.rightArrowKey.wasPressedThisFrame || keys.dKey.wasPressedThisFrame)) Speed(Notch);
             if (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame) return Take(at, 1f);
             return true;
         }
 
         public void Draw()
         {
+            if (friends != null)
+            {
+                friends.Draw();
+                return;
+            }
             Ui.Alpha = Ui.Come(Time.unscaledTime - opened, .18f);
             Rect sheet = Paper.Middle(Wide, Tall);
             Paper.Lay(sheet);
