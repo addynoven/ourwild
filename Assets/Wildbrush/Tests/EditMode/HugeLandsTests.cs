@@ -31,11 +31,41 @@ namespace Wildbrush.Tests
             MapPlace cabin = Of(PlaceType.Cabin), start = Of(PlaceType.Start);
             Of(PlaceType.Lighthouse);
             Assert.That(world.Things.Count(t => t.Kind == ThingKind.Boat), Is.GreaterThanOrEqualTo(1));
-            foreach (Thing boat in world.Things)
+            // The sights are things too (the valley's giant tree, the river's bridge): only boats must be afloat.
+            foreach (Thing boat in world.Things.Where(t => t.Kind == ThingKind.Boat))
                 Assert.That(world.Height(boat.X, boat.Z), Is.LessThan(WorldData.WaterLevel), "afloat");
             Assert.That(world.Height(start.X, start.Z), Is.GreaterThan(WorldData.WaterLevel));
             Assert.That(world.Height(cabin.X, cabin.Z), Is.GreaterThan(WorldData.WaterLevel - 1f));
             Assert.AreEqual(kind == LandKind.Coast || kind == LandKind.Islands, world.Chunks.Plan.Sea);
+        }
+
+        [Test]
+        public void ThirtySeedsOfEachLandStandDryWithABoatAfloat([Values] LandKind kind)
+        {
+            var wrong = new List<string>();
+            float furthest = 0f;
+            for (int seed = 1, tried = 0; tried < 30; seed++)
+            {
+                if (BigMaker.LandOf(seed) != kind) continue;
+                tried++;
+                WorldData world = BigMaker.SetOut(seed);
+                MapPlace cabin = world.Spots.Single(p => p.Type == PlaceType.Cabin);
+                foreach (MapPlace p in world.Spots)
+                    if ((p.Type == PlaceType.Cabin || p.Type == PlaceType.Lighthouse || p.Type == PlaceType.Start) &&
+                        world.Height(p.X, p.Z) <= WorldData.WaterLevel)
+                        wrong.Add($"seed {seed}: {p.Type} at {world.Height(p.X, p.Z):0.00}");
+                float nearest = float.MaxValue;
+                foreach (Thing boat in world.Things.Where(t => t.Kind == ThingKind.Boat))
+                {
+                    if (!Things.Floats(world, boat.X, boat.Z, boat.Yaw)) wrong.Add($"seed {seed}: a boat aground at {world.Height(boat.X, boat.Z):0.00}");
+                    nearest = Math.Min(nearest, (float)Math.Sqrt((boat.X - cabin.X) * (boat.X - cabin.X) + (boat.Z - cabin.Z) * (boat.Z - cabin.Z)));
+                }
+                // In the mountains and on a dry home the cabin stands high, a walk above its water, as on the 1.5 km map.
+                if (nearest > 300f) wrong.Add($"seed {seed}: no boat by the cabin, the nearest {nearest:0} m off");
+                else furthest = Math.Max(furthest, nearest);
+            }
+            TestContext.WriteLine($"{kind}: the furthest cabin boat is {furthest:0} m off");
+            Assert.IsEmpty(wrong, string.Join("\n", wrong));
         }
 
         /// <summary>

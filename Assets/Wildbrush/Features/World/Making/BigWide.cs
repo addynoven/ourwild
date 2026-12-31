@@ -327,6 +327,12 @@ namespace Wildbrush.World
                 return Mix(land, pad.Level - meadow, share);
             }
 
+            /// <summary>
+            /// By the sea, as low as <see cref="Lay"/> lets the heights go: they are laid on the game's beach, and
+            /// below this they dig pools behind it, where a cabin would stand in water.
+            /// </summary>
+            private int Lowest(int e) => Salt && e < 130 ? M / 20 - Math.Max(0, e) * M * 85 / 10000 : int.MinValue;
+
             private static short Marked(int land) => (short)Shaping.Mark(land + 8 >> 4);
 
             private static byte Wetness(int e) => (byte)(e < 25 ? Math.Min(255, (25 - e) * 255 / 35) : 0);
@@ -339,6 +345,7 @@ namespace Wildbrush.World
                 int x0 = cx * size, z0 = cz * size + from, x1 = x0 + size, z1 = cz * size + to;
                 byte[] wet = into.Maps[(int)Layer.Water], sea = into.Maps[(int)Layer.Sea], bared = into.Maps[(int)Layer.Ground];
                 var land = new int[size];
+                var lowest = new int[size];
                 // The plan's squares about this chunk, smoothed along z once a row, as <see cref="Lay"/> does.
                 int left = Clamp((x0 - Off) / Side - 3), right = Clamp((x1 - Off) / Side + 3);
                 var columns = new int[Fields][];
@@ -362,6 +369,7 @@ namespace Wildbrush.World
                         }
                         land[x - x0] = Here(Height);
                         int e = Here(Lake);
+                        lowest[x - x0] = Lowest(e);
                         if (e < 25) (Salt ? sea : wet)[i] = Wetness(e);
                         int bare = Here(Bare);
                         if (bare >= 14) bared[i] = GroundPaint.Pack(GroundKind.Rock, bare);
@@ -378,7 +386,7 @@ namespace Wildbrush.World
                         for (int x = Math.Max(x0, pad.X + Off - pad.Soft); x < Math.Min(x1, pad.X + Off + pad.Soft + 1); x++)
                             land[x - x0] = Levelled(land[x - x0], x, z, pad);
                     }
-                    for (int x = 0; x < size; x++) into.Land[row + x] = Marked(land[x]);
+                    for (int x = 0; x < size; x++) into.Land[row + x] = Marked(Dooryard(Math.Max(land[x], lowest[x]), x0 + x - Off, z - Off));
                 }
 
                 Streams(wet, cx, cz, z0, z1);
@@ -465,7 +473,7 @@ namespace Wildbrush.World
                 foreach (Pad pad in pads)
                     if (Math.Abs(z - Off - pad.Z) <= pad.Soft && Math.Abs(x - Off - pad.X) <= pad.Soft)
                         land = Levelled(land, x, z, pad);
-                return Marked(land);
+                return Marked(Dooryard(Math.Max(land, Lowest(Value(Lake, x, z, Share(x, z)))), x - Off, z - Off));
             }
 
             public byte FarMap(Layer layer, int x, int z)
