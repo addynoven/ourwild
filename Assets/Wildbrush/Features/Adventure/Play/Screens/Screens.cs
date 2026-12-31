@@ -32,10 +32,10 @@ namespace Wildbrush.Adventure.Play.PaperPages
         private static void Join()
         {
             Parts.Add("screens", 90, () => new Screens());
-            Pages.Add("bag", Key.I, (play, about) => new Satchel(play, Leaf.Bag));
+            Pages.Add("bag", Key.I, (play, about) => new Satchel(play, Leaf.Bag), true);
             Pages.Add("craft", Key.None, (play, about) => new Satchel(play, Leaf.Make, about is Station at ? at : Station.Hands));
             Pages.Add("store", Key.None, (play, about) => new Satchel(play, Leaf.Store));
-            Pages.Add("build", Key.U, (play, about) => new Satchel(play, Leaf.Build));
+            Pages.Add("build", Key.U, (play, about) => new Satchel(play, Leaf.Build), true);
         }
 
         internal Work Work => work ??= new Work(Play);
