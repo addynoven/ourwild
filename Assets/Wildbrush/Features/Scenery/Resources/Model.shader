@@ -139,25 +139,26 @@ Shader "Wildbrush/Model"
         }
 
         // The models' leaves through the year. As modelled, birch and larch are golden: that is their autumn.
-        // In winter they stand bare, the evergreens keep their needles under snow. a: under .5 is cut away.
-        float3 TreeSeason(float3 c, inout float a, float2 uv, V i)
+        // In winter they stand bare, one clump falling after the other; the evergreens keep their needles under snow.
+        // On the far picture the trunk is there too, and is no leaf.
+        float LeafShare(float3 c) { return _Unlit > .5 ? smoothstep(.05, .14, c.g - c.b) : 1.; }
+
+        float Stays(float2 uv, float3 ground, float leaf)
         {
-            float3 s = SeasonAt(i.ground.xy);
-            float own = i.ground.z, light = SeasonTone(c);
-            if (_Tree > 1.5)
-            {
-                if (_Unlit < .5 || s.x + s.y + s.z <= 0.) return c;
-                float over = SAMPLE_TEXTURE2D(_Picture, sampler_Picture, uv + float2(0., .006)).a * SAMPLE_TEXTURE2D(_Picture, sampler_Picture, uv + float2(0., .014)).a;
-                return SeasonPine(c, uv, over, own, float3(i.ground.x, 0., i.ground.y), 0.);
-            }
-            // On the far picture the trunk is there too, and is no leaf.
-            float leaf = _Unlit > .5 ? smoothstep(.05, .14, c.g - c.b) : 1.;
+            float winter = SeasonAt(ground.xy).y;
+            return ns(uv * 40. + ground.z * 31.) + .02 - winter * leaf * 1.02;
+        }
+
+        float3 TreeSeason(float3 c, float2 uv, float3 ground, float leaf)
+        {
+            float3 s = SeasonAt(ground.xy);
+            float light = SeasonTone(c);
             float3 green = lerp(float3(.30, .46, .26), float3(.62, .74, .32), smoothstep(.15, .6, light)) * (.30 + light * 1.25);
             float3 fresh = lerp(float3(.42, .60, .36), float3(.78, .86, .42), smoothstep(.15, .6, light)) * (.34 + light * 1.25);
-            float3 turned = lerp(lerp(green, fresh, s.z), SeasonAutumnLeaf(own, light * 1.1), saturate(s.x + s.y));
-            // They fall one clump after the other while the winter comes.
-            a *= step(s.y * leaf * 1.02, ns(uv * 40. + own * 31.) + .02);
-            return lerp(c, turned, leaf);
+            float3 turned = lerp(lerp(green, fresh, s.z), SeasonAutumnLeaf(ground.z, light * 1.1), saturate(s.x + s.y));
+            float over = SAMPLE_TEXTURE2D_LOD(_Picture, sampler_Picture, uv + float2(0., .006), 0).a * SAMPLE_TEXTURE2D_LOD(_Picture, sampler_Picture, uv + float2(0., .014), 0).a;
+            float3 pine = _Unlit > .5 ? SeasonPine(c, uv, over, ground.z, float3(ground.x, 0., ground.y), 0.) : c;
+            return _Tree > 1.5 ? pine : lerp(c, turned, leaf);
         }
 
         // Alpha of the leaf picture, held up in the small mips so that a far crown stays as dense as a near one.
@@ -197,9 +198,9 @@ Shader "Wildbrush/Model"
                     c *= tint;
                     if (_Tree > .5)
                     {
-                        float stays = 1.;
-                        c = TreeSeason(c, stays, i.uv, i);
-                        clip(stays - .5);
+                        float share = LeafShare(c);
+                        if (_Tree < 1.5) clip(Stays(i.uv, i.ground, share));
+                        c = TreeSeason(c, i.uv, i.ground, share);
                     }
                 }
                 if (_Floor > 2.5)
@@ -294,9 +295,7 @@ Shader "Wildbrush/Model"
                 if (_Kind > .5 && _Kind < 1.5)
                 {
                     clip(LeafAlpha(i.uv, tint) - .5);
-                    float stays = 1.;
-                    if (_Tree > .5 && _Tree < 1.5) TreeSeason(i.color.rgb * tint, stays, i.uv, i);
-                    clip(stays - .5);
+                    if (_Tree > .5 && _Tree < 1.5) clip(Stays(i.uv, i.ground, LeafShare(i.color.rgb * tint)));
                 }
                 clip(2.5 - _Kind);
                 return 0;
