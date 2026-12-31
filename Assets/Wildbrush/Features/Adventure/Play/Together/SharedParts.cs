@@ -17,6 +17,7 @@ namespace Wildbrush.Adventure.Play
             new SharedThings(session, play.Get<Gathering>()?.Shares, play.Get<Craft>()?.Shares);
             play.Get<AnimalsPart>()?.Join(session);
             (play.Get<Fishing>() as IJoinsRoom)?.Join(session);
+            (play.Get<CarPart>() as IJoinsRoom)?.Join(session);
         }
     }
 }
