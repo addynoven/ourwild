@@ -1,12 +1,17 @@
+using System.Collections.Generic;
+using System.Diagnostics;
 using UnityEngine;
+using Debug = UnityEngine.Debug;
 
 namespace Wildbrush.Studio
 {
     public sealed partial class StudioScreen
     {
         /// <summary>Milliseconds of each frame for building, so that the bar moves; and seconds after which the rest is built at once.</summary>
-        private const double SettleSlice = 40;
-        private const float SettleLongest = 20f, SettleStuck = 2f;
+        private const double SettleSlice = 16;
+        private const float SettleLongest = 60f, SettleStuck = 2f;
+        /// <summary>Milliseconds of a frame after which no further step of entering a world is begun.</summary>
+        private const double EnterSliceTime = 12;
 
         /// <summary>
         /// Set by who sets out by a word on the screen: the land is then built over several frames under a bar
@@ -14,18 +19,62 @@ namespace Wildbrush.Studio
         /// </summary>
         public bool Gently { get; set; }
 
-        /// <summary>The land round the walker is being built; nobody walks yet.</summary>
+        /// <summary>A world is being entered, or the land round the walker built; nobody walks yet.</summary>
         public bool Settling { get; private set; }
+
+        /// <summary>What is left of entering a world, a step at a time; null when in it.</summary>
+        private IEnumerator<float> entering;
+        /// <summary>The share of the bar that entering took.</summary>
+        private float barFrom;
+        private double slowest;
 
         private float sliceFrom, arrived, moved;
         private int sliceAll, lastLeft;
+
+        /// <summary>The first step is taken at once: it takes the world before off the view.</summary>
+        private void BeginEntering(IEnumerable<float> steps)
+        {
+            entering = steps.GetEnumerator();
+            entering.MoveNext();
+            Settling = true;
+            arrived = 0f;
+            slowest = 0;
+        }
+
+        private void StopEntering()
+        {
+            entering?.Dispose();
+            entering = null;
+            Settling = false;
+        }
+
+        private void EnterSlice()
+        {
+            // Looked at from where one will stand, under the bar: what comes into view is compiled by the way.
+            if (Walker != null) view.transform.SetPositionAndRotation(Walker.Eye, Quaternion.Euler(Walker.Pitch, Walker.Yaw, 0));
+            var clock = Stopwatch.StartNew();
+            do
+            {
+                double before = clock.Elapsed.TotalMilliseconds;
+                bool more = entering.MoveNext();
+                slowest = System.Math.Max(slowest, clock.Elapsed.TotalMilliseconds - before);
+                if (!more)
+                {
+                    StopEntering();
+                    Debug.Log($"START: world entered, its longest step {slowest:F0} ms");
+                    if (Walker != null) BeginSettling();
+                    return;
+                }
+                arrived = Mathf.Max(arrived, entering.Current * (Walker != null ? .6f : 1f));
+            } while (clock.Elapsed.TotalMilliseconds < EnterSliceTime);
+        }
 
         private void BeginSettling()
         {
             Settling = true;
             sliceFrom = moved = Time.unscaledTime;
             lastLeft = -1;
-            arrived = 0f;
+            barFrom = arrived;
             sliceAll = 0;
         }
 
@@ -35,7 +84,7 @@ namespace Wildbrush.Studio
             int left = View.Left;
             sliceAll = Mathf.Max(sliceAll, left);
             // Never backwards, also when more is found to do.
-            if (sliceAll > 0) arrived = Mathf.Max(arrived, 1f - (float)left / sliceAll);
+            if (sliceAll > 0) arrived = Mathf.Max(arrived, barFrom + (1f - barFrom) * (1f - (float)left / sliceAll));
             if (left != lastLeft)
             {
                 lastLeft = left;

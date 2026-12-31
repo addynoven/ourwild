@@ -18,6 +18,8 @@ namespace Wildbrush.Adventure.Play
     public sealed partial class AdventurePlay : IAdventure
     {
         private readonly List<Part> parts;
+        /// <summary>How many of them have begun.</summary>
+        private int begun;
         private readonly List<Happening> waiting = new List<Happening>();
         private readonly List<Happening> afar = new List<Happening>();
         private readonly List<(string page, Key key)> pageKeys = new List<(string, Key)>();
@@ -179,6 +181,12 @@ namespace Wildbrush.Adventure.Play
 
         void IAdventure.Begin(StudioScreen studio)
         {
+            foreach (float _ in ((IAdventure)this).Beginning(studio)) { }
+        }
+
+        /// <summary>One part a step.</summary>
+        IEnumerable<float> IAdventure.Beginning(StudioScreen studio)
+        {
             Studio = studio;
             Current = this;
             Root = new GameObject("Adventure").transform;
@@ -188,7 +196,11 @@ namespace Wildbrush.Adventure.Play
                 if (World.Blocks.TryGetValue("part." + parts[i].Name, out byte[] block)) parts[i] = Parts.Read(parts[i], block);
                 Part part = parts[i];
                 part.Play = this;
+                var clock = System.Diagnostics.Stopwatch.StartNew();
                 Safe(part, part.Begin, "Begin");
+                begun = i + 1;
+                if (clock.ElapsedMilliseconds > 25) Debug.Log($"START: part {part.Name} took {clock.ElapsedMilliseconds} ms to begin");
+                yield return (i + 1f) / (parts.Count + 1);
             }
             Goals.Begin(State, World);
             ForestPath way = ForestPath.Of(World);
@@ -365,8 +377,10 @@ namespace Wildbrush.Adventure.Play
         {
             // A part that failed and was left out ends too: what it hung on the engine (a call before every
             // picture, a hole in the ground, a sound) would else stay for the next world.
-            foreach (Part part in parts)
+            // Left while still beginning: what never began has nothing to take down.
+            for (int i = 0; i < begun; i++)
             {
+                Part part = parts[i];
                 try { part.End(); }
                 catch (Exception e)
                 {
