@@ -1,0 +1,19 @@
+{
+  "name": "wildbrush-valley",
+  "private": true,
+  "type": "module",
+  "description": "The shared valley: passes messages on, says who leads, keeps the saves.",
+  "scripts": {
+    "dev": "wrangler dev --local --ip 127.0.0.1 --port 8788",
+    "build": "tsc",
+    "pretest": "tsc",
+    "test": "node --test test/*.test.mjs",
+    "times": "node test/times.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261225.1",
+    "typescript": "~5.9.3",
+    "wrangler": "^4.177.0",
+    "ws": "^8.23.4"
+  }
+}
