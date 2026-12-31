@@ -6,12 +6,11 @@ using Wildbrush.Adventure.Play;
 namespace Wildbrush.Tests
 {
     /// <summary>
-    /// Faults the players made of code came upon, shown without a server. Marked Explicit while they are not mended:
-    /// tools/check.sh --only AFriendWhoLeftWhileTheHostWasAwayIsForgotten
+    /// Faults the players made of code came upon, shown without a server. The one marked Explicit is a known limit.
     /// </summary>
     public sealed class TogetherRealFaults
     {
-        [Test, Explicit("fault: TogetherSession keeps who left while its line was down")]
+        [Test]
         public void AFriendWhoLeftWhileTheHostWasAwayIsForgotten()
         {
             var table = new Table();
@@ -61,7 +60,7 @@ namespace Wildbrush.Tests
             public void Dispose() => inner.Dispose();
         }
 
-        [Test, Explicit("fault: news read after the line broke overwrites what was just done")]
+        [Test]
         public void WhatAGuestDidJustBeforeTheLineBrokeIsKept()
         {
             var table = new Table();
@@ -90,7 +89,7 @@ namespace Wildbrush.Tests
             Assert.That(ben.State.Number("did.saw"), Is.EqualTo(1), "and his deed is still there");
         }
 
-        [Test, Explicit("fault: a wish carries how many play now, not how many the card was paid for")]
+        [Test]
         public void ACardPaidTwiceComesBackInFullWhenSomebodyJustLeft()
         {
             var table = new Table();
@@ -187,7 +186,7 @@ namespace Wildbrush.Tests
             public void Dispose() => Inner.Dispose();
         }
 
-        [Test, Explicit("fault: a guest who asked twice takes the first answer, the host counts from the second")]
+        [Test]
         public void AGuestWhoAskedTwiceMissesNothing()
         {
             var table = new Table();
