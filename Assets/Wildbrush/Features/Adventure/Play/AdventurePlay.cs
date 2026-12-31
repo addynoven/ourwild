@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Wildbrush.Explore;
@@ -71,9 +72,32 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>Go on where it was left. Throws what WorldStore.Load throws for a broken file.</summary>
+        private static (string path, DateTime written, Task<WorldData> task) early;
+
+        /// <summary>
+        /// Begin to read a kept world on a thread of its own, so that <see cref="Continue"/> need not stand still for
+        /// it: a large world takes some 50 to 80 ms. A browser has no threads, and reads when asked.
+        /// </summary>
+        public static void ReadAhead(string path)
+        {
+#if !(UNITY_WEBGL && !UNITY_EDITOR)
+            early = (path, File.GetLastWriteTimeUtc(path), Task.Run(() => WorldStore.Load(path)));
+#endif
+        }
+
+        /// <summary>The world read ahead, if it is of this file as it still stands, and only once; else read now.</summary>
+        private static WorldData Taken(string path)
+        {
+            (string read, DateTime written, Task<WorldData> task) = early;
+            early = default;
+            return task != null && read == path && written == File.GetLastWriteTimeUtc(path)
+                ? task.GetAwaiter().GetResult()
+                : WorldStore.Load(path);
+        }
+
         public static AdventurePlay Continue(StudioScreen studio, Kit kit, string path)
         {
-            WorldData world = WorldStore.Load(path) ?? throw new FileNotFoundException(path);
+            WorldData world = Taken(path) ?? throw new FileNotFoundException(path);
             AdventureState state = world.Blocks.TryGetValue(AdventureState.Block, out byte[] block) ? AdventureState.Read(block) : new AdventureState();
             return Start(studio, kit, world, state, path);
         }
