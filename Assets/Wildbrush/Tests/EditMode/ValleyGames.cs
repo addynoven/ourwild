@@ -176,7 +176,12 @@ namespace Wildbrush.Tests
             // As a game that was already being played: bound at once.
             first.Join();
             Run(1f);
-            for (int i = 1; i < 4; i++) Enter(Players[i]);
+            // One after the other: the slots go by who is heard first, and here each is its player's number.
+            for (int i = 1; i < 4; i++)
+            {
+                Enter(Players[i]);
+                for (int n = 0; Real != null && n < 200 && !Players[i].Playing; n++) Run(Step);
+            }
             Run(3f);
             Settle();
         }
@@ -221,7 +226,7 @@ namespace Wildbrush.Tests
             }
         }
 
-        public Game Leader => Players.FirstOrDefault(p => p.Playing && p.Session.IsHost && (Real == null ? Table.LeadOf(Code) == p.Slot : p.Session.Lead == p.Slot));
+        public Game Leader => Players.FirstOrDefault(p => p.Playing && p.Session.IsHost && (Real == null ? Table.LeadOf(Code) == p.Slot : p.Session.Lead == p.Session.Slot));
 
         private bool Alike() => Players.All(p => p.Playing && p.Session.Open == 0) && Players.Count(p => p.Session.IsHost) == 1
             && Players.All(p => Text(TogetherShared.Of(p.State)) == Text(TogetherShared.Of(Players[0].State))
