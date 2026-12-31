@@ -513,7 +513,7 @@
       land.hidden = !state.fly;
       // Walking, the picture is left clear: unseen, the menu and the map let the finger through; jump still jumps.
       var seen = mode !== 'walk' || !!state.shown || !menu.hidden;
-      skyButton.hidden = menuButton.hidden;
+      skyButton.hidden = menuButton.hidden || !!state.adventure; // no setting of time or season there
       skyButton.classList.toggle('walk', mode === 'walk');
       skyButton.querySelector('path').setAttribute('d', ICONS[state.night ? 'moon' : 'sun']);
       if (buttons) mapButton.hidden = true; // the map is in the list with the bag and the book

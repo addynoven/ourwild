@@ -266,6 +266,41 @@ namespace Wildbrush.Tests
             foreach (int seed in new[] { 3, 77 }) Assert.IsEmpty(AdventureMaker.Whole(seed).Cabins);
         }
 
+        [Test]
+        public void NothingOfThePaintersPowersInAStoryAndAllOfItOutside()
+        {
+            var stays = new[] { Power.Walk, Power.Jump, Power.Use, Power.ReadMap, Power.NamePlaces, Power.Photo, Power.Sound, Power.Sketchbook };
+            foreach (Power power in (Power[])Enum.GetValues(typeof(Power)))
+            {
+                Assert.AreEqual(Array.IndexOf(stays, power) >= 0, Powers.Allowed(power, true), "in a story: " + power);
+                Assert.IsTrue(Powers.Allowed(power, false), "the painter's own: " + power);
+            }
+            string story = Powers.WalkingHelp(true, null, "M map  ·  ", "N", "  ·  P photo");
+            foreach (string word in new[] { "flies", "high", "Tab", "T time", "season", "keeps" })
+                StringAssert.DoesNotContain(word, story);
+            foreach (string word in new[] { "jump", "M map", "mute", "P photo" }) StringAssert.Contains(word, story);
+            string own = Powers.WalkingHelp(false, null, "M map  ·  ", "N", "");
+            foreach (string word in new[] { "flies", "high", "Tab paints", "T time", "O season" }) StringAssert.Contains(word, own);
+
+            // The walker itself: F, a second Space, Shift+Space and a flight kept from before.
+            foreach (float rate in Rates)
+            {
+                float dt = 1f / rate;
+                Explorer walker = Walker(0f, 2.9f, -1.4f);
+                walker.Put(At(0f, 2.9f, -1.4f), house.Yaw, 0f, true);
+                Stands(walker, dt, 1f);
+                Assert.IsFalse(walker.Flying);
+                Assert.AreEqual(2.9f, Height(walker), .01f, Where(walker));
+                for (float t = 0f; t < 2f; t += dt)
+                {
+                    bool press = t % .4f < dt;
+                    walker.Step(new Controls { Fly = press, Space = t % .4f < .2f, SpacePressed = press, Shift = true }, dt);
+                    Assert.IsFalse(walker.Flying);
+                    Assert.Less(Height(walker), 2.9f + .9f, "a high jump");
+                }
+            }
+        }
+
         /// <summary>
         /// Every stage, from places all over the house, walking, running and jumping every way: nobody is ever
         /// inside something, under a floor, high in the air or lifted up without a stair.

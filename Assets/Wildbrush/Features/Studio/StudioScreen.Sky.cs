@@ -15,7 +15,7 @@ namespace Wildbrush.Studio
 
         private void ToggleSky()
         {
-            if (PageOpen || Moving || sleeping >= 0f) return;
+            if (PageOpen || Moving || sleeping >= 0f || !May(Wildbrush.Explore.Power.Time)) return;
             sky = !sky;
             if (!sky) return;
             brush.End();

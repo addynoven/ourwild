@@ -20,6 +20,7 @@ namespace Wildbrush.Studio
         /// <summary>The app: walk in someone else's world without restarting. Theirs is never saved.</summary>
         public void BeginVisit(WorldData theirs)
         {
+            if (!May(Power.ReplaceWorld)) return;
             if (!Visiting) PageHidden(); // the player's own is kept first
             ShutPage();
             Visiting = false;
@@ -100,7 +101,7 @@ namespace Wildbrush.Studio
         /// <summary>The visited world is now the player's own.</summary>
         public void KeepVisit()
         {
-            if (!Visiting) return;
+            if (!Visiting || !May(Power.KeepWorld)) return;
             Keeping.Adopt(Seen(), savePath);
             Visiting = false;
         }
@@ -108,7 +109,7 @@ namespace Wildbrush.Studio
         /// <summary>The world kept aside and the present one change places.</summary>
         public void BringOldBack()
         {
-            if (Visiting) return;
+            if (Visiting || !May(Power.ReplaceWorld)) return;
             PageHidden();
             if (Keeping.BringBack(savePath)) Swap(LoadOrNew());
         }
@@ -119,7 +120,7 @@ namespace Wildbrush.Studio
         /// <summary>A world file the player chose takes the own one's place; that one is kept aside.</summary>
         public bool OpenFile(string path)
         {
-            if (Visiting || WorldFile.Check(path) != WorldFile.Verdict.Ok) return false;
+            if (Visiting || !May(Power.ReplaceWorld) || WorldFile.Check(path) != WorldFile.Verdict.Ok) return false;
             PageHidden();
             Keeping.Adopt(WorldStore.Load(path), savePath);
             Swap(LoadOrNew());

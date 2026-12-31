@@ -121,7 +121,7 @@ namespace Wildbrush.Studio
         /// <summary>The clock runs while painting and walking; T moves it on, holding T stops it.</summary>
         private void Time_(Keyboard keys)
         {
-            if (keys != null)
+            if (keys != null && May(Power.Time))
             {
                 if (keys.tKey.wasPressedThisFrame) timeHeld = 0f;
                 if (timeHeld >= 0f && keys.tKey.isPressed && (timeHeld += Time.unscaledDeltaTime) >= HoldToStop)
@@ -637,7 +637,7 @@ namespace Wildbrush.Studio
         public void StepIn(bool atRing = false)
         {
             // An adventure's walker stays: a new one would know neither the cabin's floors nor the story's rules.
-            if (Adventure != null) return;
+            if (!May(Power.MapTravel)) return;
             brush.End();
             Walker = !atRing && World.Left.HasValue
                 ? new Explorer(World, World.Left.Value, life)
@@ -651,7 +651,7 @@ namespace Wildbrush.Studio
 
         public void StepOut()
         {
-            if (Walker == null || Adventure != null) return;
+            if (Walker == null || !May(Power.Paint)) return;
             World.Left = Walker.Leaving;
             saveAt = Time.unscaledTime;
             Orbit.Place(Walker.Yaw, 34f, 80f, Walker.Position);
@@ -846,7 +846,7 @@ namespace Wildbrush.Studio
             if (!HelpShown || Quiet) return;
             int size = Mathf.Max(11, Screen.height / 76);
             string line = Walker != null
-                ? (Adventure != null ? "WASD move, Shift run  ·  Space jump  ·  E uses  ·  " : "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  ") + (Adventure != null ? "" : Visiting ? VisitHelp : "Tab paints  ·  ") + "T time (hold stops)  ·  O season  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide"
+                ? Powers.WalkingHelp(!May(Power.Paint), Visiting ? VisitHelp : null, MapHelp, MuteName, PhotoHelp)
                 : "drag paints  ·  [ ] size  ·  , . strength  ·  ; ' cliff height  ·  V kind  ·  right-drag turns  ·  wheel zooms  ·  Q turns a thing  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  "
                     + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  O season  ·  " + MapHelp + (StudioPages.Cards != null && !Visiting ? "G cards  ·  " : "") + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide";
             // A narrow window takes more lines: they grow away from the edge.

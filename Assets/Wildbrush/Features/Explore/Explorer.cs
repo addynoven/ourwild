@@ -206,6 +206,7 @@ namespace Wildbrush.Explore
             if (Enclosed && !pilot.Flying) pressed = fly = false;
             if (Earthbound)
             {
+                pilot.Flying = false; // also one saved or set down in the air comes down
                 fly = false;
                 if (!grounded) pressed = false;
             }

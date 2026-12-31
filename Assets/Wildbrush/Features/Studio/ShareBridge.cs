@@ -77,7 +77,7 @@ namespace Wildbrush.Studio
         /// <summary>From the page: the world as it should open for a friend.</summary>
         public void Gather()
         {
-            if (studio == null) return;
+            if (studio == null || !studio.May(Explore.Power.ShareWorld)) return;
             WorldStore.Save(studio.Seen(), Passing);
             WebPage.World(File.ReadAllBytes(Passing));
         }
@@ -88,7 +88,7 @@ namespace Wildbrush.Studio
         /// <summary>From the page: this visited world becomes the player's own.</summary>
         public void Adopt()
         {
-            if (studio == null || !studio.Visiting) return;
+            if (studio == null || !studio.Visiting || !studio.May(Explore.Power.KeepWorld)) return;
             Keeping.Adopt(studio.Seen(), own);
             WebPage.Kept();
         }
@@ -96,7 +96,7 @@ namespace Wildbrush.Studio
         /// <summary>From the page: the kept world comes back, and this one is kept instead.</summary>
         public void Restore()
         {
-            if (studio == null || studio.Visiting) return;
+            if (studio == null || studio.Visiting || !studio.May(Explore.Power.ReplaceWorld)) return;
             studio.PageHidden(); // save what is on screen first
             studio.Frozen = true;
             if (Keeping.BringBack(own)) WebPage.Kept();
@@ -106,13 +106,13 @@ namespace Wildbrush.Studio
         /// <summary>From the page: a file the player chose, as base64. It is checked at once, and not replaced yet.</summary>
         public void Offer(string file)
         {
-            if (studio != null && !studio.Visiting) WorldFile.Offer(file);
+            if (studio != null && !studio.Visiting && studio.May(Explore.Power.ReplaceWorld)) WorldFile.Offer(file);
         }
 
         /// <summary>From the page: the checked file becomes the player's own, and the world it replaces is kept aside.</summary>
         public void Replace()
         {
-            if (studio == null || studio.Visiting || !WorldFile.Waiting) return;
+            if (studio == null || studio.Visiting || !WorldFile.Waiting || !studio.May(Explore.Power.ReplaceWorld)) return;
             studio.PageHidden(); // save what is on screen first, then nothing is saved over the file
             studio.Frozen = true;
             if (WorldFile.Keep(own)) WebPage.Kept();
