@@ -47,7 +47,11 @@ namespace Wildbrush.Adventure.Play
         public static void ToStart(StudioScreen studio, string why)
         {
             Together.Leave();
+            // Quiet: the friend's valley leaves no picture beside one's own adventures.
+            bool quiet = studio.Quiet;
+            studio.Quiet = true;
             studio.EndAdventure();
+            studio.Quiet = quiet;
             TitleScreen.Open(studio).Say(why);
         }
 
