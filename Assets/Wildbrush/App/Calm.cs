@@ -4,6 +4,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 using UnityEngine.InputSystem.Utilities;
 using Wildbrush.Adventure.Play;
+using Wildbrush.Scenery;
 using Wildbrush.Studio;
 
 namespace Wildbrush.App
@@ -58,8 +59,16 @@ namespace Wildbrush.App
             if (focused && !wasFocused) lastTouched = now;
             wasFocused = focused;
 
+            if (studio == null && now >= nextFind)
+            {
+                studio = FindAnyObjectByType<StudioScreen>();
+                nextFind = now + FindEvery;
+            }
+            bool loading = TitleScreen.Up && !ShaderWarm.Done || studio != null && studio.Settling;
+
             int wanted;
-            if (!focused)
+            if (loading) wanted = normalFps;
+            else if (!focused)
             {
                 // Friends' messages are sent in Update, so stay at 30 while in a valley.
                 // Valley.Session is internal to Wildbrush.Adventure.Play; Phase covers active sessions.
@@ -69,11 +78,6 @@ namespace Wildbrush.App
             else
             {
                 if (Touched()) lastTouched = now;
-                if (studio == null && now >= nextFind)
-                {
-                    studio = FindAnyObjectByType<StudioScreen>();
-                    nextFind = now + FindEvery;
-                }
                 bool page = TitleScreen.Up || studio != null && studio.PageOpen;
                 bool walking = studio != null && studio.Walker != null && !page;
                 wanted = !walking && page && now - lastTouched >= IdleSeconds ? CalmFps : normalFps;
