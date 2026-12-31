@@ -77,7 +77,8 @@ namespace Wildbrush.Adventure.Play
             float unit = Mathf.Max(1f, Screen.height / 720f);
             if (StudioScreen.Touching)
             {
-                var at = new Rect(Screen.width - 190f * unit, Screen.height * .42f, 170f * unit, 52f * unit);
+                // Right of the words and above the thumb buttons, inside a notch.
+                var at = new Rect(Screen.safeArea.xMax - 190f * unit, Screen.height * .29f, 170f * unit, 52f * unit);
                 if (Ui.Button(at, words, 17f * unit)) Press();
             }
             else Ui.Label(new Rect(0f, Screen.height - 46f * unit, Screen.width, 24f * unit), "G  " + words, 15f * unit, new Color(1f, 1f, 1f, .75f));
