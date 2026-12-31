@@ -44,6 +44,19 @@ namespace Wildbrush.Adventure.Play
         public static float Top(float roomY, float roomHigh, int words, float pitch, float under) =>
             Math.Min(roomY + roomHigh * .37f, roomY + roomHigh - words * pitch - under - roomHigh * .02f);
 
+        /// <summary>
+        /// The hour the title shows for the clock's: the same, but the flat light of midday leans to the softer one
+        /// of late afternoon, coming and going over an hour.
+        /// </summary>
+        public static float SoftLight(float hour)
+        {
+            float lean = Math.Max(0f, Math.Min(1f, Math.Min(hour - 10f, 16f - hour)));
+            return hour + (16f - hour) * lean;
+        }
+
+        /// <summary>The still pictures of a browser and a phone, taking turns; those not there are passed over.</summary>
+        public static readonly string[] Pictures = { "First", "Second", "Third", "Fourth" };
+
         /// <summary>"Day 3, 1 h 20" or "Day 1, 12 min".</summary>
         public static string Kept(int day, double seconds)
         {

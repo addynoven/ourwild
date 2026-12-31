@@ -119,7 +119,9 @@ namespace Wildbrush.Land
         {
             var oars = (Oars)shown.Parts;
             float seed = shown.At * 2.1f, now = moment.Now;
-            shown.Root.transform.SetPositionAndRotation(
+            float land = ThingsView.BoatHeight?.Invoke(shown.At, thing) ?? float.NaN;
+            if (!float.IsNaN(land)) shown.Root.transform.SetPositionAndRotation(new Vector3(thing.X, land, thing.Z), Quaternion.Euler(0f, thing.Yaw, 0f));
+            else shown.Root.transform.SetPositionAndRotation(
                 new Vector3(thing.X, WorldData.WaterLevel + .07f + Mathf.Sin(now * 1.3f + seed) * .03f
                     + SeaSurface.Height(moment.Coast, thing.X, thing.Z, now), thing.Z),
                 Quaternion.Euler(Mathf.Sin(now * .9f + seed) * .9f, thing.Yaw, Mathf.Sin(now * 1.1f + seed * 3f) * 1.6f));

@@ -115,7 +115,7 @@ namespace Wildbrush.Adventure.Play
         }
 
         private static int Within(int n, int low, int high) => Math.Max(low, Math.Min(high, n));
-        private static bool Sane(float x) => Math.Abs(x) <= WorldData.BigSize;
+        private static bool Sane(float x) => Math.Abs(x) <= WorldData.HugeSize;
 
         public byte[] Write()
         {

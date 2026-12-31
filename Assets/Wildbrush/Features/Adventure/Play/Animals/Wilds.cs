@@ -47,9 +47,11 @@ namespace Wildbrush.Adventure.Play.Wild
             this.world = world;
             Friends = friends;
             random = new System.Random(seed);
-            Footing = new Footing(world);
+            // A huge world is searched from afar, so that looking for homes lays none of it.
+            Footing = new Footing(world.Afar());
             MakeHomes();
             MakeDens();
+            if (world.Huge) Footing = new Footing(world);
         }
 
         public bool Dark => Hour < 5.5f || Hour >= 20.5f;
@@ -89,6 +91,7 @@ namespace Wildbrush.Adventure.Play.Wild
                 }
             // Between them the most open spot of every hundred metres, so that no wood is empty.
             const float cell = 104f;
+            WorldData land = world.Afar();
             int half = Mathf.FloorToInt((world.WalkRadius - 20f) / cell);
             for (int gz = -half; gz <= half; gz++)
             for (int gx = -half; gx <= half; gx++)
@@ -100,7 +103,7 @@ namespace Wildbrush.Adventure.Play.Wild
                 {
                     var at = new Vector2((gx + (float)own.NextDouble() - .5f) * cell, (gz + (float)own.NextDouble() - .5f) * cell);
                     if (least <= .05f) continue;
-                    float cover = world.Cover(at.x, at.y);
+                    float cover = land.Cover(at.x, at.y);
                     if (cover >= least || !Footing.Open(at.x, at.y, .5f, false, 12f)) continue;
                     least = cover;
                     best = at;
