@@ -44,26 +44,50 @@ namespace Wildbrush.Adventure.Play
         {
             float a = (place.Yaw + aside) * Mathf.Deg2Rad;
             float x = place.X + Mathf.Sin(a) * far, z = place.Z + Mathf.Cos(a) * far;
-            Vector3 at = OpenStand(x, z, Mathf.Atan2(place.X - x, place.Z - z) * Mathf.Rad2Deg, Mathf.Min(9f, far * .7f));
+            Vector3 at = OpenStand(x, z, Mathf.Atan2(place.X - x, place.Z - z) * Mathf.Rad2Deg, Mathf.Min(9f, far * .7f), new Vector2(place.X, place.Z));
             yield return Shot(name, at, Mathf.Atan2(place.X - at.x, place.Z - at.z) * Mathf.Rad2Deg, pitch);
+        }
+
+        /// <summary>Land, cliffs, rocks, boulders, what stands at the places, and buildings.</summary>
+        private Hard Rocks()
+        {
+            const float Room = .25f;
+            var walls = new CliffWalls(World);
+            var stones = new Boulders(World);
+            var scenes = Standpoint.Scenes(World);
+            return (x, y, z) =>
+                Standpoint.InLand(World, walls, x, y, z, Room) || stones.Covers(x, z, Room) || Standpoint.InScene(World, scenes, x, y, z, Room);
         }
 
         /// <summary>
         /// The dry stand nearest to this spot that has no trunk within a step and none in the way for so many
-        /// metres: a picture from inside a pine shows nothing.
+        /// metres, and no rock or wall at the eye or right before it: a picture from inside a pine or a boulder
+        /// shows nothing. <paramref name="at"/> is what the picture will look at, when that is one point.
         /// </summary>
-        private static Vector3 OpenStand(float x, float z, float yaw, float open)
+        private Vector3 OpenStand(float x, float z, float yaw, float open, Vector2? at = null)
         {
-            const float Reach = 7f;
+            const float Reach = 20f;
+            const int Spots = 800;
+            Hard rocks = Rocks();
             var trees = new List<Plant>();
             float around = Reach + open + 1f, a = yaw * Mathf.Deg2Rad, sin = Mathf.Sin(a), cos = Mathf.Cos(a);
             Scatter.Trees(World, x - around, z - around, around * 2f, trees);
-            for (int i = 0; i < 100; i++)
+            for (int i = 0; i < Spots; i++)
             {
                 // Sunflower steps: every spot around once, the near ones first.
-                float r = Reach * Mathf.Sqrt(i / 100f), turn = i * 2.39996f;
+                float r = Reach * Mathf.Sqrt(i / (float)Spots), turn = i * 2.39996f;
                 float px = x + Mathf.Cos(turn) * r, pz = z + Mathf.Sin(turn) * r;
                 if (World.Height(px, pz) < Water + .15f) continue;
+                // Far out, trees beyond those looked up cannot be told.
+                if (r > 7f) Scatter.Trees(World, px - open - 1f, pz - open - 1f, open * 2f + 2f, trees = new List<Plant>());
+                float look = yaw;
+                if (at.HasValue)
+                {
+                    look = Mathf.Atan2(at.Value.x - px, at.Value.y - pz) * Mathf.Rad2Deg;
+                    a = look * Mathf.Deg2Rad;
+                    sin = Mathf.Sin(a);
+                    cos = Mathf.Cos(a);
+                }
                 bool free = true;
                 foreach (Plant tree in trees)
                 {
@@ -72,8 +96,12 @@ namespace Wildbrush.Adventure.Play
                     free = false;
                     break;
                 }
-                if (free) return Ground(px, pz);
+                if (!free || !Standpoint.Clear(px, World.Height(px, pz) + Explorer.EyeHeight, pz, look, rocks)) continue;
+                // Walls of cabins and other buildings: the walker knows them.
+                Walker.Put(Ground(px, pz), look, 0f, false);
+                if (Walker.Ahead(Standpoint.Ahead) >= Standpoint.Ahead) return Ground(px, pz);
             }
+            Report.Note($"no open stand near {x:F0} {z:F0}");
             return Ground(x, z);
         }
 

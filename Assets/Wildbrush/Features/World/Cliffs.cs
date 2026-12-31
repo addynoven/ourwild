@@ -36,7 +36,7 @@ namespace Wildbrush.World
     }
 
     /// <summary>
-    /// Rock that dresses steep ground: a few tall buttresses per wall, fallen blocks at their feet, half-buried
+    /// Rock that dresses steep ground: a few broad, flat-topped buttresses per wall, fallen blocks at their feet, half-buried
     /// boulders where the steep patch is too small for a wall, and grass over the brow. Only the shape of the
     /// final ground decides, and only the ground nearby: the same land gives the same rocks, and an edit
     /// changes nothing far from it.
@@ -46,7 +46,7 @@ namespace Wildbrush.World
         /// <summary>Metres; each cell offers at most one buttress.</summary>
         public const float Cell = 6f;
         private const int Tries = 16;
-        private const float Reach = 10f, Drop = 1.7f, Slim = 2f, Sunk = -2f, Turf = .15f;
+        private const float Reach = 10f, Drop = 1.7f, Slim = 1.6f, Thinnest = 2.8f, Sunk = -2f, Turf = .15f;
         private static int Across(WorldData world) => (int)(world.Size / Cell);
 
         private sealed class Offer
@@ -151,7 +151,13 @@ namespace Wildbrush.World
         }
 
         /// <summary>How far the front of a buttress of width 1 stands before its axis, across <paramref name="u"/> and up <paramref name="t"/>.</summary>
-        private static float Front(float u, float t) => .27f - .28f * Math.Abs(u) - .1f * t;
+        private static float Front(float u, float t) => .21f - .09f * Math.Abs(u) - .1f * t;
+
+        /// <summary>A wall is a few broad faces among middling ones, and some narrow ones: its width before the land has its say.</summary>
+        private static float Usual(float chance, float drop) =>
+            chance < .3f ? 10f + chance / .3f * 2f
+            : chance < .75f ? Math.Max(5.5f + (chance - .3f) / .45f * 2f, Math.Min(.6f * drop, 12f))
+            : 3.2f + (chance - .75f) / .25f * 1.2f;
 
         private static readonly float[] Lines = { -.42f, -.25f, -.08f, .08f, .25f, .42f }, Marks = { .15f, .3f, .45f, .6f, .7f, .8f, .88f, .95f };
 
@@ -256,9 +262,9 @@ namespace Wildbrush.World
                     continue;
                 }
                 // As wide as the wall allows: both shoulders need a crest of similar height with most of the drop below it.
-                float usual = 6.2f + 3.2f * Chance(i, j, 53, seed);
-                float widest = Math.Min(Math.Max(usual, Math.Min(.6f * drop, 12f)), 1.9f * drop);
-                for (float w = widest; w > 1f; w *= .84f)
+                float widest = Math.Min(Usual(Chance(i, j, 53, seed), drop), 1.9f * drop);
+                // Nothing thinner than this: it would stand as a post on its own. A small patch gets a boulder instead.
+                for (float w = widest; w > Thinnest; w *= .84f)
                 {
                     float a = wall.At(-.4f * w, -back), b = wall.At(.4f * w, -back), low = crest - .3f * drop, least = .5f * drop;
                     if (a < low || b < low || a - wall.At(-.4f * w, run * .8f) < least || b - wall.At(.4f * w, run * .8f) < least) continue;
@@ -515,8 +521,9 @@ namespace Wildbrush.World
                 if (t > .92f || t < -.6f) return;
                 float sin = (float)Math.Sin(c.Yaw), cos = (float)Math.Cos(c.Yaw);
                 float u = dx * cos - dz * sin, v = dx * sin + dz * cos;
-                if (Math.Abs(u) > .46f * c.Wide + radius) return;
                 t = Math.Max(0f, t);
+                // As wide as the shape: the foot wider than the head (RockShapes.HalfWide).
+                if (Math.Abs(u) > (.52f - .09f * t) * c.Wide + radius) return;
                 float face = Front(Math.Max(-.5f, Math.Min(.5f, u / c.Wide)), t) * c.Wide - c.Run * t + radius;
                 if (v >= face || v < face - .5f * c.Wide - radius) return;
                 x += (face - v) * sin;
