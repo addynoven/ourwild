@@ -302,6 +302,7 @@ namespace Wildbrush.Studio
             View.Things(low ? Walker.Rowing : 0, low ? Walker.Stroke : 0f, low ? Walker.Pull : 0f);
             Ripples();
             Hint(Time.unscaledDeltaTime);
+            sounds.OwnOwls = Adventure != null;
             sounds.Tick(Time.deltaTime, focus, low ? Walker.Yaw : Orbit.Yaw, Walker, life, Atmosphere.Night);
             Tracks();
             creatures.Show(low);
@@ -744,7 +745,7 @@ namespace Wildbrush.Studio
             string line = Walker != null
                 ? (Adventure != null ? "WASD move, Shift run  ·  Space jump  ·  E uses  ·  " : "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  ") + (Adventure != null ? "" : Visiting ? VisitHelp : "Tab paints  ·  ") + "T time (hold stops)  ·  O season  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide"
                 : "drag paints  ·  [ ] size  ·  , . strength  ·  ; ' cliff height  ·  V kind  ·  right-drag turns  ·  wheel zooms  ·  Q turns a thing  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  "
-                    + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  O season  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide";
+                    + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  O season  ·  " + MapHelp + (StudioPages.Cards != null && !Visiting ? "G cards  ·  " : "") + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide";
             // A narrow window takes more lines: they grow away from the edge.
             float tall = size * 4f;
             bool low = Walker != null;

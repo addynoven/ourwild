@@ -17,7 +17,8 @@ namespace Wildbrush.Adventure.Play
     }
 
     /// <summary>
-    /// What the one who lived here left behind: fifteen letters in their order, and a note with each plan.
+    /// What the one who lived here left behind: fifteen letters in their order, a note with each plan,
+    /// and ten slips of paper in ruins and camps.
     /// One voice. The map is different every time, so no letter names a direction.
     /// </summary>
     public static class Letters
@@ -29,6 +30,12 @@ namespace Wildbrush.Adventure.Play
         public static IReadOnlyList<Letter> All => all;
 
         public static string Numbered(int number) => "letter_" + number.ToString("00");
+
+        /// <summary>
+        /// The text of a letter that lay in a ruin or a camp. Those are numbered "letter_01" and on as well, on the map
+        /// and in saves, but they must not tell what the letters of the days tell.
+        /// </summary>
+        public static string Found(string id) => id != null && id.StartsWith("letter_", StringComparison.Ordinal) ? "note_" + id.Substring(7) : id;
 
         /// <summary>Never throws: an id nobody wrote is a note the weather got to.</summary>
         public static Letter Of(string id)
@@ -163,6 +170,48 @@ namespace Wildbrush.Adventure.Play
                 "A round pane in the roof and a tube with two good lenses, ground from crystal on long evenings. " +
                 "Blue flowers in a jar, because the drawing looked bare without them. " +
                 "Lie on the floor first and check the view. I found the bright one that does not twinkle and said good evening.");
+
+            // Found in ruins and camps: slips of paper, not part of the row.
+
+            Add("note_01", "Left under a stone",
+                "If you found this you also look under stones. Good. I have turned over most of them by now and can report beetles, one coin, and a great deal of underneath. " +
+                "I leave a note now and then, so that the next one who looks is not disappointed.");
+
+            Add("note_02", "A list",
+                "Things to bring next time: a second pair of socks. A spoon. Less soup. The small knife, not the good one. Something to sit on. " +
+                "I wrote the same list last spring and left it on the table then too. The stump here is a fine seat once you stop expecting a chair.");
+
+            Add("note_03", "Rain, second day",
+                "It has rained since yesterday and I have run out of things to think about the weather. The roof leaks in three places and I own two cups. I moved the third place to my hat. " +
+                "When it stops there will be mushrooms, and I shall pretend that I planned to wait.");
+
+            Add("note_04", "About the path",
+                "I marked the way with little piles of stones. Somebody has been knocking them over, and I suspect the deer, who know the way already. So I have stopped. " +
+                "You get lost here very slowly, and in good company. Sooner or later there is water, and along the water there is home.");
+
+            Add("note_05", "To whoever built this",
+                "I ate my bread against your wall today. It is a good wall. It has kept the wind off for longer than anybody remembers your name, which I think you would have liked. " +
+                "I put back the one stone that had come loose. It is the one that does not quite match.");
+
+            Add("note_06", "On being quiet",
+                "I sat so still this evening that a small bird took me for furniture. It stayed a while, said what it thought of me, and left. My foot had gone to sleep long before. " +
+                "I would do it again tomorrow, but with a cushion, and facing the other way, because of the sun.");
+
+            Add("note_07", "Owed",
+                "Borrowed from this place: one rope, one tin lid, half a candle. I looked for somebody to ask and there was only an owl, who raised the matter several times. " +
+                "I have left a jar of honey in exchange. If the jar is empty, that was the bear, and I owe you for the jar too.");
+
+            Add("note_08", "Night, no moon",
+                "My lantern went out on the way back and I stood about feeling sorry for myself. Then my eyes got used to it. There is far more light in the dark than they tell you. " +
+                "I walked home without the lantern and only met one tree. We were both polite about it.");
+
+            Add("note_09", "A good day",
+                "Nothing happened today. I mended a strap, watched a cloud get caught on the hill and work itself loose, and had an apple. I am writing it down because nobody ever does. " +
+                "The days when something happens look after themselves. This one seemed worth keeping, so here it is.");
+
+            Add("note_10", "For the next cold morning",
+                "There was ice in the kettle and I had words with it. Then the sun came over the trees and every twig had a light on it, and I forgot what I had been complaining about. " +
+                "Put your gloves inside your shirt at night. It is the only clever thing I know.");
         }
     }
 }

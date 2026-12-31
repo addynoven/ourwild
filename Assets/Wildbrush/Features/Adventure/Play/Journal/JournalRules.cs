@@ -163,7 +163,7 @@ namespace Wildbrush.Adventure.Play
                 string name = plan?.Name, words = plan?.Words;
                 if (plan == null && Items.Known(item))
                 {
-                    name = item == "letter" ? LetterWords.Of(id).title : Items.Of(item).Name;
+                    name = item == "letter" ? LetterWords.Of(Letters.Found(id)).title : Items.Of(item).Name;
                     words = Items.Of(item).Words;
                 }
                 Sketch sketch = Make(state, Chapter.Finds, id, name ?? Plain(id), words ?? "Kept, and drawn before it could be forgotten.");

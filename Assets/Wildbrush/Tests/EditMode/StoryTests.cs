@@ -12,7 +12,7 @@ namespace Wildbrush.Tests
         [Test]
         public void EveryLetterIsThereAndShort()
         {
-            Assert.AreEqual(24, Letters.All.Count);
+            Assert.AreEqual(34, Letters.All.Count);
             int names = 0;
             foreach (Letter letter in Letters.All)
             {
@@ -26,6 +26,21 @@ namespace Wildbrush.Tests
             foreach (string room in new[] { "kitchen", "workshop", "reading", "pier", "greenhouse", "bedroom", "forge", "glasshouse", "stars" })
                 Assert.AreNotEqual("A faded note", Letters.Of("plan_" + room).Title, room);
             Assert.AreEqual("A faded note", Letters.Of("letter_99").Title);
+        }
+
+        [Test]
+        public void AFoundLetterNeverRepeatsALetterOfTheDays()
+        {
+            var days = new HashSet<string>();
+            for (int i = 1; i <= Letters.Last; i++) days.Add(Letters.Of(Letters.Numbered(i)).Text);
+            // As many as a map can hold.
+            for (int i = 1; i <= 10; i++)
+            {
+                Letter found = Letters.Of(Letters.Found(Letters.Numbered(i)));
+                Assert.AreNotEqual("A faded note", found.Title, found.Id);
+                Assert.IsTrue(days.Add(found.Text), found.Id);
+            }
+            Assert.AreEqual("plan_kitchen", Letters.Found("plan_kitchen"));
         }
 
         [Test]

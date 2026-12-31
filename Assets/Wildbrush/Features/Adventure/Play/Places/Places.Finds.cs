@@ -174,11 +174,7 @@ namespace Wildbrush.Adventure.Play
                     }
                     else Play.Say("I know this one by heart", 3f);
                     break;
-                case "letter":
-                    // Read here, it does not wait on the table at home as well.
-                    Play.State.Known.Add(id);
-                    Read(id);
-                    break;
+                case "letter": Read(Letters.Found(id)); break;
                 case "photo": Play.Say(Photos[(one.What.Number - 1) % Photos.Length], 4f); break;
                 case "carving": Play.Say(Carvings[(one.What.Number - 1) % Carvings.Length], 4f); break;
                 case "old_key": Play.Say(Keys[(one.What.Number - 1) % Keys.Length], 4f); break;

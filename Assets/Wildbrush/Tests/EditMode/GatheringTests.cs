@@ -49,6 +49,24 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void AnAnimalTakesOneOfWhatWasPutDownAndTheLastOneLeavesNothing()
+        {
+            var here = new UnityEngine.Vector3(10f, 2f, 10f);
+            var drops = new List<Dropped>
+            {
+                new Dropped { Item = "berry_red", Count = 2, At = here },
+                new Dropped { Item = "fish_perch", Count = 1, At = here },
+                new Dropped { Item = "berry_red", Count = 1, At = here + new UnityEngine.Vector3(3f, 0f, 0f) }
+            };
+            Assert.AreEqual(1, Dropped.TakeOne(drops, "berry_red", here).Count);
+            Assert.AreEqual(3, drops.Count, "the rest of the heap lies on");
+            Assert.AreEqual(0, Dropped.TakeOne(drops, "berry_red", here).Count);
+            Assert.AreEqual(2, drops.Count);
+            Assert.IsNull(Dropped.TakeOne(drops, "berry_red", here), "three metres off is another heap");
+            Assert.AreEqual(2, drops.Count);
+        }
+
+        [Test]
         public void TheSameSeedHasTheSameThings()
         {
             WorldData world = Map(77, out MapPlace cabin);

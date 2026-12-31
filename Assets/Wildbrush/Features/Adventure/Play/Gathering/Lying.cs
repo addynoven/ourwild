@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using Wildbrush.Scenery;
 
@@ -10,6 +11,29 @@ namespace Wildbrush.Adventure.Play
         public int Count;
         public Vector3 At;
         public float Yaw;
+
+        /// <summary>The nearest of this kind, or null.</summary>
+        public static Dropped Nearest(List<Dropped> drops, string item, Vector3 from, float within)
+        {
+            Dropped best = null;
+            foreach (Dropped drop in drops)
+            {
+                if (drop.Item != item) continue;
+                float far = new Vector2(drop.At.x - from.x, drop.At.z - from.z).magnitude;
+                if (far >= within) continue;
+                within = far;
+                best = drop;
+            }
+            return best;
+        }
+
+        /// <summary>One less of what lies here; with the last one the heap is gone. Null: nothing of the kind lies here.</summary>
+        public static Dropped TakeOne(List<Dropped> drops, string item, Vector3 at)
+        {
+            Dropped drop = Nearest(drops, item, at, .5f);
+            if (drop != null && --drop.Count <= 0) drops.Remove(drop);
+            return drop;
+        }
     }
 
     /// <summary>How a picked or used up thing leaves.</summary>

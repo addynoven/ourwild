@@ -15,10 +15,11 @@ namespace Wildbrush.Adventure.Play
     {
         public delegate IStudioPage Maker(AdventurePlay play, object about);
 
-        internal static readonly SortedDictionary<string, (Key key, Maker make)> All =
-            new SortedDictionary<string, (Key, Maker)>(StringComparer.Ordinal);
+        internal static readonly SortedDictionary<string, (Key key, Maker make, bool turns)> All =
+            new SortedDictionary<string, (Key, Maker, bool)>(StringComparer.Ordinal);
 
         /// <param name="key">Opens it at any time on foot; Key.None: only from the game itself.</param>
-        public static void Add(string name, Key key, Maker make) => All[name] = (key, make);
+        /// <param name="turns">The page minds its key itself: it closes on it, or turns to that leaf when another is open.</param>
+        public static void Add(string name, Key key, Maker make, bool turns = false) => All[name] = (key, make, turns);
     }
 }

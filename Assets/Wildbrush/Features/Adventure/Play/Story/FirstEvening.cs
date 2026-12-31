@@ -45,7 +45,7 @@ namespace Wildbrush.Adventure.Play
             Add("cook", "Fresh fish and a warm fire go well together.", f => f.Fish && f.FireLit, f => f.Meal);
             Add("stars", "Look up. There are more stars than you expected.", f => f.Day == 1 && f.Night, f => false);
             Add("bed", "The bed is made. Morning can wait, or come now.", f => f.Day == 1 && f.Night && (f.Meal || f.Minutes > 12f), f => f.Day > 1);
-            Add("plan", "Someone camped here before. Something small catches the light nearby.", f => f.Day > 1, f => f.PlanKnown || f.Kitchen);
+            Add("plan", "Something small catches the light, out on the deck.", f => f.Day > 1, f => f.PlanKnown || f.Kitchen);
             Add("kitchen", "Wood, stone and a little clay, and the kitchen can begin. U shows the plan.", f => f.PlanKnown, f => f.Kitchen);
         }
 

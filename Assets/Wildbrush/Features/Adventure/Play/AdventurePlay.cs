@@ -56,7 +56,7 @@ namespace Wildbrush.Adventure.Play
             State = state;
             parts = Parts.Make();
             foreach (Part part in parts) part.Play = this;
-            foreach (KeyValuePair<string, (Key key, Pages.Maker make)> page in Pages.All)
+            foreach (KeyValuePair<string, (Key key, Pages.Maker make, bool turns)> page in Pages.All)
                 if (page.Value.key != Key.None)
                     pageKeys.Add((page.Key, page.Value.key));
         }
@@ -101,8 +101,8 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Open one of <see cref="Pages"/>. <paramref name="about"/>: a <see cref="Station"/> for "craft", an id for others.</summary>
         public bool Open(string page, object about = null)
         {
-            if (Studio.PageOpen || Studio.Asleep || !Pages.All.TryGetValue(page, out (Key key, Pages.Maker make) one)) return false;
-            Studio.Show(() => one.make(this, about), one.key);
+            if (Studio.PageOpen || Studio.Asleep || !Pages.All.TryGetValue(page, out (Key key, Pages.Maker make, bool turns) one)) return false;
+            Studio.Show(() => one.make(this, about), one.turns ? Key.None : one.key);
             Tell("opened", page);
             return true;
         }

@@ -4,7 +4,7 @@ using Wildbrush.Studio;
 
 namespace Wildbrush.Adventure.Play
 {
-    /// <summary>A letter or a plan, held up to read. A click, Enter or Esc puts it away.</summary>
+    /// <summary>A letter or a plan, held up to read. A click, E, Enter or Esc puts it away.</summary>
     internal sealed class LetterPage : IStudioPage
     {
         private const float Wide = 540f, High = 640f;
@@ -32,9 +32,9 @@ namespace Wildbrush.Adventure.Play
 
         public bool Tick(Keyboard keys, Mouse mouse)
         {
-            // Not at once: the click that picked it up must not put it away again.
+            // Not at once: the click or key that picked it up must not put it away again.
             if (Time.unscaledTime - opened < .4f) return true;
-            return !(mouse != null && mouse.leftButton.wasPressedThisFrame || keys != null && keys.enterKey.wasPressedThisFrame);
+            return !(mouse != null && mouse.leftButton.wasPressedThisFrame || keys != null && (keys.enterKey.wasPressedThisFrame || keys.eKey.wasPressedThisFrame));
         }
 
         public void Draw()
@@ -49,7 +49,7 @@ namespace Wildbrush.Adventure.Play
             Paper.Write(new Rect(sheet.x + 50f * u, sheet.y + 40f * u, sheet.width - 100f * u, 80f * u), title, 34f, Paper.Ink);
             Paper.Write(new Rect(sheet.x + 60f * u, sheet.y + 140f * u, sheet.width - 120f * u, 330f * u), words, 28f, Paper.Ink, TextAnchor.UpperLeft);
             if (drawing != null) Paper.Draw(new Rect(sheet.center.x - 65f * u, sheet.yMax - 190f * u, 130f * u, 130f * u), drawing);
-            Paper.Write(new Rect(sheet.x, sheet.yMax - 50f * u, sheet.width, 30f * u), "click to put it away", 18f, Paper.Pencil);
+            Paper.Write(new Rect(sheet.x, sheet.yMax - 50f * u, sheet.width, 30f * u), "click or E to put it away", 18f, Paper.Pencil);
             Ui.Alpha = 1f;
         }
     }
