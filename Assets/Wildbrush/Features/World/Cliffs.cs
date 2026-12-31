@@ -124,12 +124,10 @@ namespace Wildbrush.World
             {
                 int x0 = Math.Max(0, (int)(cx + world.Half) - 15), x1 = Math.Min(world.Size - 1, (int)(cx + world.Half) + 15);
                 int z0 = Math.Max(0, (int)(cz + world.Half) - 15), z1 = Math.Min(world.Size - 1, (int)(cz + world.Half) + 15);
-                byte[] water = world.Maps[(int)Layer.Water], cliff = world.Maps[(int)Layer.Cliff];
                 for (int z = z0; z <= z1; z++)
                 for (int x = x0; x <= x1; x++)
                 {
-                    int c = world.Cell(x, z);
-                    ulong v = (ushort)world.Land[c] | (ulong)water[c] << 16 | (ulong)cliff[c] << 24;
+                    ulong v = (ushort)world.LandCell(x, z) | (ulong)world.MapCell(Layer.Water, x, z) << 16 | (ulong)world.MapCell(Layer.Cliff, x, z) << 24;
                     h = (h ^ v) * 1099511628211UL;
                 }
                 for (int z = -4; z <= 4; z++)

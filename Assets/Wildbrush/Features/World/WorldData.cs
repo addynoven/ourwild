@@ -99,6 +99,13 @@ namespace Wildbrush.World
     {
         /// <summary>The two sizes a world comes in, in one metre cells each way.</summary>
         public const int SmallSize = 384, BigSize = 1536;
+        /// <summary>Kept in chunks (<see cref="Chunks"/>), not in the arrays. A huge world is big in all else.</summary>
+        public const int HugeSize = 4096;
+        /// <summary>The chunks of a huge world; null for the other sizes, whose <see cref="Land"/> and <see cref="Maps"/> are whole.</summary>
+        public ChunkMap Chunks { get; private set; }
+        public bool Huge => Chunks != null;
+        /// <summary>A huge world as it is seen from afar: cells come from the plan and nothing is laid.</summary>
+        private bool afar;
         /// <summary>Between the walking ground and the edge of the grid, in metres.</summary>
         public const float WalkMargin = 27f;
         /// <summary>Cells each way.</summary>
@@ -164,12 +171,31 @@ namespace Wildbrush.World
         /// </summary>
         public byte[] Seen { get; private set; }
 
-        public WorldData(int seed, int size = SmallSize)
+        /// <param name="maker">Which maker lays a huge world, see <see cref="WorldPlans"/>.</param>
+        public WorldData(int seed, int size = SmallSize, int maker = WorldPlans.Blank)
         {
             Seed = seed;
             Coast = new Coast(this);
-            Shape(size);
+            Shape(size, maker);
         }
+
+        /// <summary>
+        /// For the far land and the paper map of a huge world: the same world, read from the plan and from the
+        /// changed chunks only. Things built or felled later are not in it, so ask again. Other sizes: this.
+        /// </summary>
+        public WorldData Afar()
+        {
+            if (!Huge) return this;
+            var far = new WorldData(this) { afar = true };
+            far.Felled.UnionWith(Felled);
+            return far;
+        }
+
+        /// <summary>One cell of the land, counted from the corner, inside the world.</summary>
+        public short LandCell(int x, int z) => Chunks == null ? Land[Cell(x, z)] : afar ? Chunks.FarLand(x, z) : Chunks.Land(x, z);
+
+        public byte MapCell(Layer layer, int x, int z) =>
+            Chunks == null ? Maps[(int)layer][Cell(x, z)] : afar ? Chunks.FarMap(layer, x, z) : Chunks.Map(layer, x, z);
 
         /// <summary>
         /// For writing the world down while the game goes on: the same land, maps and paint, which stay as they are
@@ -185,6 +211,7 @@ namespace Wildbrush.World
             WalkRadius = walked.WalkRadius;
             Coast = walked.Coast;
             Land = walked.Land;
+            Chunks = walked.Chunks;
             for (int i = 0; i < Layers; i++) Maps[i] = walked.Maps[i];
             Painted.AddRange(walked.Painted);
             Cabins.AddRange(walked.Cabins);
@@ -201,14 +228,17 @@ namespace Wildbrush.World
         }
 
         /// <summary>Empty maps of this size.</summary>
-        private void Shape(int size)
+        private void Shape(int size, int maker)
         {
-            if (size != SmallSize && size != BigSize) throw new ArgumentOutOfRangeException(nameof(size));
+            if (size != SmallSize && size != BigSize && size != HugeSize) throw new ArgumentOutOfRangeException(nameof(size));
             Size = size;
             Half = size / 2f;
             WalkRadius = Half - WalkMargin;
-            Land = new short[size * size];
-            for (int i = 0; i < Layers; i++) Maps[i] = new byte[size * size];
+            Chunks = size == HugeSize ? new ChunkMap(size, maker, () => Seed) : null;
+            // Empty for a huge world: whoever indexes them then fails at once, and reads LandCell and MapCell.
+            int cells = Chunks == null ? size * size : 0;
+            Land = new short[cells];
+            for (int i = 0; i < Layers; i++) Maps[i] = new byte[cells];
             Seen = new byte[SeenSize * SeenSize / 8];
         }
 
@@ -247,7 +277,7 @@ namespace Wildbrush.World
             int ix = (int)Math.Floor(gx), iz = (int)Math.Floor(gz);
             float fx = gx - ix, fz = gz - iz;
             byte[] map = Maps[(int)layer];
-            float At(int a, int b) => a < 0 || b < 0 || a >= Size || b >= Size ? 0f : map[Cell(a, b)];
+            float At(int a, int b) => a < 0 || b < 0 || a >= Size || b >= Size ? 0f : Chunks == null ? map[Cell(a, b)] : MapCell(layer, a, b);
             float near = At(ix, iz) + (At(ix + 1, iz) - At(ix, iz)) * fx;
             float far = At(ix, iz + 1) + (At(ix + 1, iz + 1) - At(ix, iz + 1)) * fx;
             return near + (far - near) * fz;
@@ -259,7 +289,7 @@ namespace Wildbrush.World
             float gx = x + Half - .5f, gz = z + Half - .5f;
             int ix = (int)Math.Floor(gx), iz = (int)Math.Floor(gz);
             float fx = gx - ix, fz = gz - iz;
-            float At(int a, int b) => a < 0 || b < 0 || a >= Size || b >= Size ? 0f : Land[Cell(a, b)];
+            float At(int a, int b) => a < 0 || b < 0 || a >= Size || b >= Size ? 0f : Chunks == null ? Land[Cell(a, b)] : LandCell(a, b);
             float near = At(ix, iz) + (At(ix + 1, iz) - At(ix, iz)) * fx;
             float far = At(ix, iz + 1) + (At(ix + 1, iz + 1) - At(ix, iz + 1)) * fx;
             return (near + (far - near) * fz) * LandStep;
@@ -271,7 +301,12 @@ namespace Wildbrush.World
             float gx = x + Half - .5f, gz = z + Half - .5f;
             int ix = (int)Math.Floor(gx), iz = (int)Math.Floor(gz);
             float fx = gx - ix, fz = gz - iz;
-            float At(int a, int b) => a < 0 || b < 0 || a >= Size || b >= Size || (Land[Cell(a, b)] & 3) == 0 ? 0f : Land[Cell(a, b)];
+            float At(int a, int b)
+            {
+                if (a < 0 || b < 0 || a >= Size || b >= Size) return 0f;
+                short v = Chunks == null ? Land[Cell(a, b)] : LandCell(a, b);
+                return (v & 3) == 0 ? 0f : v;
+            }
             float near = At(ix, iz) + (At(ix + 1, iz) - At(ix, iz)) * fx;
             float far = At(ix, iz + 1) + (At(ix + 1, iz + 1) - At(ix, iz + 1)) * fx;
             return (near + (far - near) * fz) * LandStep;
@@ -281,7 +316,7 @@ namespace Wildbrush.World
         public byte GroundCell(float x, float z)
         {
             int ix = (int)Math.Floor(x + Half), iz = (int)Math.Floor(z + Half);
-            return ix < 0 || iz < 0 || ix >= Size || iz >= Size ? (byte)0 : Maps[(int)Layer.Ground][Cell(ix, iz)];
+            return ix < 0 || iz < 0 || ix >= Size || iz >= Size ? (byte)0 : MapCell(Layer.Ground, ix, iz);
         }
 
         public PaintLayer Find(string id)
@@ -337,6 +372,7 @@ namespace Wildbrush.World
             Spots.Clear();
             Blocks.Clear();
             MadeFrom = "";
+            if (Huge) Chunks = new ChunkMap(Size, WorldPlans.Blank, () => Seed);
             Coast.Dirty();
             CliffChanged();
         }
@@ -370,6 +406,7 @@ namespace Wildbrush.World
                 if (!cliffStale) return anyCliff;
                 cliffStale = false;
                 anyCliff = false;
+                if (Huge) return anyCliff = Chunks.AnyCliff();
                 foreach (byte v in Maps[(int)Layer.Cliff])
                     if (v > 0)
                         return anyCliff = true;
@@ -436,7 +473,7 @@ namespace Wildbrush.World
 
         public WorldData Clone()
         {
-            var copy = new WorldData(Seed, Size) { Hour = Hour, Stopped = Stopped };
+            var copy = new WorldData(Seed, Size, Chunks?.Maker ?? WorldPlans.Blank) { Hour = Hour, Stopped = Stopped };
             copy.CopyFrom(this);
             return copy;
         }
@@ -446,7 +483,12 @@ namespace Wildbrush.World
         {
             if (other == this) return;
             Seed = other.Seed;
-            if (Size != other.Size) Shape(other.Size);
+            if (other.Huge)
+            {
+                Shape(other.Size, other.Chunks.Maker);
+                Chunks.TakeChanged(other.Chunks);
+            }
+            else if (Size != other.Size) Shape(other.Size, WorldPlans.Blank);
             for (int i = 0; i < Layers; i++) Array.Copy(other.Maps[i], Maps[i], Maps[i].Length);
             Array.Copy(other.Land, Land, Land.Length);
             Painted.Clear();
@@ -483,6 +525,7 @@ namespace Wildbrush.World
             for (int i = 0; i < Things.Count; i++)
                 if (!Things[i].Equals(other.Things[i]))
                     return false;
+            if (Huge && !Chunks.Same(other.Chunks)) return false;
             if (!((ReadOnlySpan<short>)Land).SequenceEqual(other.Land)) return false;
             for (int i = 0; i < Layers; i++)
                 if (!((ReadOnlySpan<byte>)Maps[i]).SequenceEqual(other.Maps[i]))

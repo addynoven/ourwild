@@ -24,7 +24,7 @@ namespace Wildbrush.World
         /// <summary>Is anything painted or built?</summary>
         public static bool HasPainting(WorldData world)
         {
-            if (world.Cabins.Count > 0 || world.Things.Count > 0) return true;
+            if (world.Cabins.Count > 0 || world.Things.Count > 0 || world.Huge) return true;
             foreach (short v in world.Land)
                 if (v != 0)
                     return true;

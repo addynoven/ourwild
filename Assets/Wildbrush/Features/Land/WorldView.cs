@@ -118,6 +118,7 @@ namespace Wildbrush.Land
         {
             if (streaming != null || world != null && patches.Length != next.Size / Chunk * (next.Size / Chunk)) Drop();
             world = next;
+            distant = next.Afar();
             Resize();
             forest.Load(world);
             birches.Clear();
@@ -146,7 +147,8 @@ namespace Wildbrush.Land
             }
             Frame();
             // 225 to 318 m in the small world, a little before its last land (Outer). Fixed at that, a large one was white from there on.
-            Shader.SetGlobalVector("_LandEnd", new Vector4(world.WalkRadius + 60f, world.WalkRadius + 153f));
+            float haze = world.Huge ? WorldData.BigSize / 2f - WorldData.WalkMargin : world.WalkRadius;
+            Shader.SetGlobalVector("_LandEnd", new Vector4(haze + 60f, haze + 153f));
             Shader.SetGlobalVector("_ShadeRect", new Vector4(-world.Half, -world.Half, 1f / world.Size, 0));
             Aim(windowX, windowZ);
             Shade(new Area { MinX = -world.Half, MinZ = -world.Half, MaxX = world.Half, MaxZ = world.Half });
@@ -571,7 +573,7 @@ namespace Wildbrush.Land
             foreach (var s in strips)
             {
                 var mesh = new Mesh();
-                Meshes.Terrain(mesh, world, s.x, s.z, s.w, s.d, world.Big ? 24f : 6f);
+                Meshes.Terrain(mesh, distant, s.x, s.z, s.w, s.d, world.Big ? 24f : 6f);
                 frame.Add(Kit.Show(root, "Beyond", mesh, kit.Ground));
             }
 
@@ -579,6 +581,8 @@ namespace Wildbrush.Land
             const int tile = 96;
             // 288 in a small world.
             int reach = Mathf.CeilToInt((world.Half + 96f) / tile) * tile;
+            // The rim of a huge world is kilometres off, far past the haze: no woods are made for it yet.
+            if (world.Huge) reach = -tile;
             for (int x = -reach; x < reach; x += tile)
             for (int z = -reach; z < reach; z += tile)
             {
@@ -675,7 +679,9 @@ namespace Wildbrush.Land
             Ground(woods, GroundLook.Woods, x0 - 4, z0 - 4, x1 + 4, z1 + 4);
             Ground(golden, GroundLook.Meadow, x0, z0, x1, z1);
             Ground(stony, GroundLook.Stones, x0, z0, x1, z1);
+            // The shade reaches half a kilometre: of a huge world it asks from afar, so that nothing is laid for it.
             byte[] water = world.Maps[(int)Layer.Water];
+            WorldData seen = world.Huge ? distant : null;
             for (int z = z0; z <= z1; z++)
             for (int x = x0; x <= x1; x++)
             {
@@ -687,7 +693,10 @@ namespace Wildbrush.Land
                 int wet = 0;
                 for (int j = -3; j <= 3; j += 3)
                 for (int i = -3; i <= 3; i += 3)
-                    wet += water[world.Cell(Mathf.Clamp(x + i, 0, last), Mathf.Clamp(z + j, 0, last))];
+                {
+                    int wx = Mathf.Clamp(x + i, 0, last), wz = Mathf.Clamp(z + j, 0, last);
+                    wet += seen == null ? water[world.Cell(wx, wz)] : seen.MapCell(Layer.Water, wx, wz);
+                }
                 shadePixels[(z - windowZ) * windowSize + x - windowX] = new Color32((byte)(sum / 25), golden[c], stony[c], (byte)(wet / 9));
             }
             shade.SetPixels32(shadePixels);

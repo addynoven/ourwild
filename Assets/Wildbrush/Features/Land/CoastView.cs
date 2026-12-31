@@ -44,11 +44,19 @@ namespace Wildbrush.Land
         public void Load(WorldData next)
         {
             world = next;
-            if (N != next.Size) Resize(next.Size);
+            // A huge world has no pictures of sea, cliffs or painted ground yet: they would be 4096 cells each way.
+            int size = next.Huge ? 1 : next.Size;
+            if (N != size) Resize(size);
             ripples.Show(next);
             spray.Show(next);
             version = -1;
             cliffs = false;
+            if (next.Huge)
+            {
+                Shader.SetGlobalFloat("_HasSea", 0f);
+                Shader.SetGlobalFloat("_HasCliff", 0f);
+                return;
+            }
             for (int i = 0; i < pixels.Length; i++)
             {
                 pixels[i] = default;
@@ -82,6 +90,8 @@ namespace Wildbrush.Land
         /// </summary>
         public bool Touch(Area area, out Area moved)
         {
+            moved = new Area();
+            if (world.Huge) return false;
             int Index(float v) => Mathf.Clamp(Mathf.FloorToInt(v + world.Half), 0, N - 1);
             bool dry = Cliffs(Index(area.MinX - 6), Index(area.MinZ - 6), Index(area.MaxX + 6), Index(area.MaxZ + 6));
             bool horizon = Shore(out moved, out bool shore);

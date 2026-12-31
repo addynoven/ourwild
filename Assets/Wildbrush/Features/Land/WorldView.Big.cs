@@ -43,14 +43,14 @@ namespace Wildbrush.Land
         {
             streaming = new Streaming(world.Size);
             tiles = new Tile[streaming.Blocks * streaming.Blocks];
-            for (int i = 0; i < tiles.Length; i++)
-            {
-                Tile tile = tiles[i] = new Tile { Root = new GameObject("Far " + i), Ground = new Mesh(), Trees = new Mesh() };
-                tile.Root.transform.SetParent(root, false);
-                Kit.Show(tile.Root.transform, "Ground", tile.Ground, kit.Ground);
-                tile.Flat = Kit.Show(tile.Root.transform, "Trees", tile.Trees, kit.Tree);
-                TileGround(i);
-            }
+            standsAt = new Vector2Int(int.MinValue, 0);
+            // The far tiles of a huge world are made as one comes near them (FarStands).
+            if (!world.Huge)
+                for (int i = 0; i < tiles.Length; i++)
+                {
+                    tiles[i] = NewTile(i);
+                    TileGround(i);
+                }
             lastFocus = Vector3.zero;
             speed = Vector2.zero;
         }
@@ -60,6 +60,7 @@ namespace Wildbrush.Land
         {
             foreach (Tile tile in tiles)
             {
+                if (tile == null) continue;
                 Object.Destroy(tile.Ground);
                 Object.Destroy(tile.Trees);
                 Object.Destroy(tile.Root);
@@ -94,14 +95,14 @@ namespace Wildbrush.Land
         private void TileGround(int block)
         {
             Tile tile = tiles[block];
-            Meshes.Terrain(tile.Ground, world, streaming.BlockX(block), streaming.BlockZ(block), Streaming.Block, Streaming.Block, CoarseStep, Skirt);
+            Meshes.Terrain(tile.Ground, distant, streaming.BlockX(block), streaming.BlockZ(block), Streaming.Block, Streaming.Block, CoarseStep, Skirt);
             tile.GroundStale = false;
         }
 
         private void TileTrees(int block)
         {
             plants.Clear();
-            Scatter.Trees(world, streaming.BlockX(block), streaming.BlockZ(block), Streaming.Block, plants);
+            Scatter.Trees(distant, streaming.BlockX(block), streaming.BlockZ(block), Streaming.Block, plants);
             int kept = 0;
             for (int i = 0; i < plants.Count; i += FlatKept)
             {
@@ -119,7 +120,11 @@ namespace Wildbrush.Land
 
         private void TouchBig(Area area, float spill)
         {
-            Mark(area, spill, Streaming.Block, streaming.Blocks, b => tiles[b].TreesStale = tiles[b].GroundStale = true);
+            distant = world.Afar();
+            Mark(area, spill, Streaming.Block, streaming.Blocks, b =>
+            {
+                if (tiles[b] != null) tiles[b].TreesStale = tiles[b].GroundStale = true;
+            });
             Mark(area, spill, Chunk, Chunks, i =>
             {
                 if (patches[i] != null) patches[i].Stale = true;
@@ -165,6 +170,12 @@ namespace Wildbrush.Land
                 tiles[block].Root.SetActive(true);
                 LandCost.Stop("land: release", left);
             }
+            elapsed ??= () => clock.Elapsed.TotalMilliseconds;
+            if (world.Huge)
+            {
+                FarStands(focus);
+                LayAhead(focus, all);
+            }
             foreach (int block in opened)
                 for (int n = 0; n < Streaming.PatchesInBlock; n++)
                 {
@@ -173,7 +184,6 @@ namespace Wildbrush.Land
                     patches[i].Stale = true;
                 }
             step ??= Step;
-            elapsed ??= () => clock.Elapsed.TotalMilliseconds;
             Streaming.Spend(all ? double.MaxValue : FrameBudget, elapsed, step);
             // A coarse tile goes only once all that replaces it stands.
             foreach (int block in streaming.Open)
@@ -209,9 +219,9 @@ namespace Wildbrush.Land
                 BuildPiece(best);
                 return true;
             }
-            for (int b = 0; b < tiles.Length; b++)
+            int b = StaleTile();
+            if (b >= 0)
             {
-                if (!tiles[b].Root.activeSelf || !(tiles[b].GroundStale || tiles[b].TreesStale)) continue;
                 long from = LandCost.Start();
                 if (tiles[b].GroundStale) TileGround(b);
                 else TileTrees(b);

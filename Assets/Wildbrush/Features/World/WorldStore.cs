@@ -17,6 +17,8 @@ namespace Wildbrush.World
         // refused as a newer one. It is also for small worlds with places or blocks (a maker's cards). A world that
         // needs nothing new is still written as 7, for older games.
         private const int Version = 7, BigVersion = 9;
+        // 10 is a huge world: the number of its maker and only the chunks that were changed, then as 9.
+        private const int HugeVersion = 10;
         private const int MostThings = Things.Most;
         private const int LongestRecipe = BrushFile.LongestText * 4; // bytes
         private const int MostCabins = 4096;
@@ -48,11 +50,13 @@ namespace Wildbrush.World
             using (var to = new BinaryWriter(zip))
             {
                 to.Write(Magic);
-                int version = world.Big || world.Blocks.Count > 0 || world.Spots.Count > 0 ? BigVersion : Version;
+                int version = world.Huge ? HugeVersion : world.Big || world.Blocks.Count > 0 || world.Spots.Count > 0 ? BigVersion : Version;
                 to.Write(version);
                 to.Write(world.Size);
                 to.Write(world.Seed);
-                if (version == BigVersion)
+                if (version == HugeVersion)
+                    foreach (bool _ in WriteChunks(to, world.Chunks)) yield return true;
+                else if (version == BigVersion)
                     foreach (bool _ in WriteTiledMaps(to, world)) yield return true;
                 else WriteWholeMaps(to, world);
                 foreach (bool _ in WritePainted(to, world, version)) yield return true;
@@ -89,7 +93,7 @@ namespace Wildbrush.World
                 }
                 to.Write(world.Left.HasValue ? world.Left.Value.Boat : 0);
                 WriteAbout(to, world);
-                if (version == BigVersion) WriteGame(to, world);
+                if (version >= BigVersion) WriteGame(to, world);
             }
             // Only a whole file replaces the old one.
             // Not File.Replace: the browser's file system does not have it.
@@ -114,6 +118,40 @@ namespace Wildbrush.World
             }
             to.Write(land);
             foreach (byte[] map in world.Maps) to.Write(map);
+        }
+
+        /// <summary>The maker, how many chunks were changed, then each: its number, rising, its land and its maps.</summary>
+        private static IEnumerable<bool> WriteChunks(BinaryWriter to, ChunkMap chunks)
+        {
+            to.Write(chunks.Maker);
+            List<int> changed = chunks.Changed();
+            to.Write(changed.Count);
+            var land = new byte[LandChunk.Cells * 2];
+            foreach (int i in changed)
+            {
+                LandChunk chunk = chunks.At(i);
+                to.Write((ushort)i);
+                Buffer.BlockCopy(chunk.Land, 0, land, 0, land.Length);
+                to.Write(land);
+                foreach (byte[] map in chunk.Maps) to.Write(map);
+                yield return true;
+            }
+        }
+
+        private static void ReadChunks(BinaryReader from, ChunkMap chunks, string path)
+        {
+            int all = chunks.Across * chunks.Across, count = from.ReadInt32();
+            if (count < 0 || count > all) throw new InvalidDataException("Bad chunk count: " + path);
+            for (int n = 0, last = -1; n < count; n++)
+            {
+                int i = from.ReadUInt16();
+                if (i <= last || i >= all) throw new InvalidDataException("Bad chunk: " + path);
+                last = i;
+                var chunk = new LandChunk();
+                Buffer.BlockCopy(Bytes(from, LandChunk.Cells * 2, path), 0, chunk.Land, 0, LandChunk.Cells * 2);
+                foreach (byte[] map in chunk.Maps) Bytes(from, LandChunk.Cells, path).CopyTo(map, 0);
+                chunks.Put(i, chunk);
+            }
         }
 
         /// <summary>The land, then each map: how many tiles are not empty, then each with its number, rising.</summary>
@@ -182,7 +220,11 @@ namespace Wildbrush.World
             {
                 if (from.ReadInt32() != Magic) return false;
                 int version = from.ReadInt32();
-                return version > Version && version != BigVersion;
+                if (version != HugeVersion) return version > Version && version != BigVersion;
+                // A huge world of a maker this game does not have is a later game's too.
+                from.ReadInt32();
+                from.ReadInt32();
+                return !WorldPlans.Knows(from.ReadInt32());
             }
         }
 
@@ -197,12 +239,17 @@ namespace Wildbrush.World
                 try
                 {
                     int magic = from.ReadInt32(), version = from.ReadInt32();
-                    bool known = version >= 1 && version <= Version || version == BigVersion;
+                    bool known = version >= 1 && version <= Version || version == BigVersion || version == HugeVersion;
                     int size = magic == Magic && known ? from.ReadInt32() : 0;
-                    if (size != WorldData.SmallSize && !(version == BigVersion && size == WorldData.BigSize))
-                        throw new InvalidDataException("Not a world of this version: " + path);
-                    var world = new WorldData(from.ReadInt32(), size);
-                    if (version == BigVersion) ReadTiledMaps(from, world, path);
+                    bool fits = version == HugeVersion ? size == WorldData.HugeSize
+                        : size == WorldData.SmallSize || version == BigVersion && size == WorldData.BigSize;
+                    if (!fits) throw new InvalidDataException("Not a world of this version: " + path);
+                    int seed = from.ReadInt32();
+                    int maker = version == HugeVersion ? from.ReadInt32() : WorldPlans.Blank;
+                    if (!WorldPlans.Knows(maker)) throw new InvalidDataException("Unknown maker: " + path);
+                    var world = new WorldData(seed, size, maker);
+                    if (version == HugeVersion) ReadChunks(from, world.Chunks, path);
+                    else if (version == BigVersion) ReadTiledMaps(from, world, path);
                     else ReadMaps(from, world, version, path);
                     if (version >= 4) ReadPainted(from, world, version, path);
                     else
@@ -227,7 +274,7 @@ namespace Wildbrush.World
                     }
                     if (version >= 5) ReadThings(from, world, version, path);
                     if (version >= 7) ReadAbout(from, world, path);
-                    if (version == BigVersion) ReadGame(from, world, path);
+                    if (version >= BigVersion) ReadGame(from, world, path);
                     return world;
                 }
                 // Mono reports a broken or cut off stream as a plain IOException.
@@ -447,7 +494,7 @@ namespace Wildbrush.World
                 to.Write(tiles.Count);
                 foreach (int i in tiles)
                 {
-                    if (version == BigVersion) to.Write((ushort)i);
+                    if (version >= BigVersion) to.Write((ushort)i);
                     else to.Write((byte)i);
                     to.Write(layer.Tiles[i]);
                     yield return true;
@@ -468,7 +515,7 @@ namespace Wildbrush.World
                 if (tiles < 0 || tiles > layer.Tiles.Length) throw new InvalidDataException("Bad tile count: " + path);
                 for (int i = 0; i < tiles; i++)
                 {
-                    int at = version == BigVersion ? from.ReadUInt16() : from.ReadByte();
+                    int at = version >= BigVersion ? from.ReadUInt16() : from.ReadByte();
                     if (at >= layer.Tiles.Length) throw new InvalidDataException("Bad tile: " + path);
                     layer.Tiles[at] = Bytes(from, PaintLayer.TileCells, path);
                 }
