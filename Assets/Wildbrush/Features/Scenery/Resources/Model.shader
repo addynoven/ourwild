@@ -8,7 +8,7 @@ Shader "Wildbrush/Model"
         _Kind ("0 solid, 1 leaf, 2 glow, 3 glass", Float) = 0
         _Hand ("The player's own: over every wall", Float) = 0
         _Unlit ("Its light is painted in (far pictures)", Float) = 0
-        _Tree ("1 sheds its leaves, 2 evergreen or bush", Float) = 0
+        _Tree ("1 sheds its leaves, 2 evergreen or bush, 3 flower or fern", Float) = 0
         _Src ("Source blend", Float) = 1
         _Dst ("Target blend", Float) = 0
         _Write ("Writes depth", Float) = 1
@@ -82,7 +82,7 @@ Shader "Wildbrush/Model"
                     else o.w.y = lerp(o.w.y, foot.y, winter * .4);
                 }
                 // Ferns and flowers: few are left in the snow.
-                else if (_Floor > 1.5 && _Floor < 2.5 && SeasonAny()
+                else if (_Tree > 2.5 && SeasonAny()
                     && frac(sin(dot(foot.xz, float2(39.346, 11.135))) * 24634.6345) < SeasonAt(foot.xz).y * .88) o.w = foot - float3(0., .1, 0.);
                 // The season of the whole crown is that at its foot; and one number of its own.
                 if (_Tree > .5) o.ground = float3(foot.xz, frac(sin(dot(foot.xz, float2(12.9898, 78.233))) * 43758.5453));
@@ -228,7 +228,7 @@ Shader "Wildbrush/Model"
                 if (_Kind > 1.5 && _Kind < 2.5) return float4(HazedBy(c * 1.35, i.w, i.haze), 1);
                 float3 n = normalize(i.n), view = normalize(_WorldSpaceCameraPos - i.w);
                 if (dot(n, view) < 0) n = -n;
-                if (_Tree > 1.5 && _Kind > .5)
+                if (_Tree > 1.5 && _Tree < 2.5 && _Kind > .5)
                 {
                     // Snow on what looks up, in lumps.
                     float snow = SeasonAt(i.ground.xy).y * smoothstep(.42, .72, n.y * .62 + ns(i.w.xz * 2.6 + i.w.y * 1.7) * .62);

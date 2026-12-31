@@ -127,13 +127,14 @@ namespace Wildbrush.Scenery
         {
             var said = ModelNames.Materials(mesh.name, mesh.subMeshCount);
             var found = new Material[said.Count];
-            for (int i = 0; i < found.Length; i++) found[i] = Material(said[i].material, Picture(said[i].material, said[i].picture, ModelNames.Lod(mesh.name)), near, said[i].material == "Leaf" ? Sheds(mesh.name) : 0);
+            for (int i = 0; i < found.Length; i++) found[i] = Material(said[i].material, Picture(said[i].material, said[i].picture, ModelNames.Lod(mesh.name)), near, Yearly(said[i].material, mesh.name));
             return found;
         }
 
-        /// <summary>How its leaves go through the year (Model.shader, _Tree): 1 they fall, 2 they stay, 0 not a plant of the woods.</summary>
-        private static int Sheds(string mesh) =>
-            mesh.StartsWith("Birch", StringComparison.Ordinal) || mesh.StartsWith("Larch", StringComparison.Ordinal) ? 1
+        /// <summary>How its leaves go through the year (Model.shader, _Tree): 1 they fall, 2 they stay, 3 a flower or fern that few winters leave, 0 none of these.</summary>
+        private static int Yearly(string material, string mesh) =>
+            mesh.StartsWith("Flower", StringComparison.Ordinal) || mesh.StartsWith("Fern", StringComparison.Ordinal) ? 3
+            : material != "Leaf" ? 0 : mesh.StartsWith("Birch", StringComparison.Ordinal) || mesh.StartsWith("Larch", StringComparison.Ordinal) ? 1
             : mesh.StartsWith("Pine", StringComparison.Ordinal) || mesh.StartsWith("Bush", StringComparison.Ordinal) ? 2 : 0;
 
         /// <summary>The leaf picture the file names; else the parts' own: "...Leaves", and "...Far" for the flat far levels.</summary>
