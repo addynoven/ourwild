@@ -362,6 +362,17 @@ namespace Wildbrush.Adventure.Play
                             into.Add(one);
         }
 
+        /// <summary>The nearest dead tree that still stands, of the land now laid out.</summary>
+        public Lying StandingDead(Vector3 from)
+        {
+            Lying best = null;
+            foreach (Patch patch in order)
+                foreach (Lying one in patch.All)
+                    if (one.By == GrownBy.Axe && one.Half <= 0f && !one.Empty && one.Shown && (best == null || (one.At - from).sqrMagnitude < (best.At - from).sqrMagnitude))
+                        best = one;
+            return best;
+        }
+
         /// <summary>Berries and mushrooms within this far.</summary>
         public void Eatable(Vector3 feet, float within, List<Lying> into)
         {

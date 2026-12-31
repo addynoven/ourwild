@@ -273,6 +273,9 @@ namespace Wildbrush.Adventure.Play
             return drop != null;
         }
 
+        /// <summary>For the test player's film.</summary>
+        internal Lying StandingDead(Vector3 from) => view?.StandingDead(from);
+
         // ---- playing together ----
 
         private GatherShares shares;
