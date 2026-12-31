@@ -70,7 +70,7 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   // The picture behind the loading and then the title: title-1.jpg on, with the hour each one shows (the game keeps
   // the same list); only that one is fetched.
   (function () {
-    var hours = [17.5, 17.5, 17.5, 17.5], now = new Date(), hour = now.getHours() + now.getMinutes() / 60, last = 0;
+    var hours = [6, 8, 12, 15.5, 17.5, 19, 20.5, 23], now = new Date(), hour = now.getHours() + now.getMinutes() / 60, last = 0;
     try { last = Number(localStorage.getItem('wildbrush.title')) || 0; } catch (e) {}
     // One near the clock, midnight being no edge; not the last one while another is about as near.
     var off = hours.map(function (at) {

@@ -55,7 +55,7 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>The hour each still picture shows, <c>title-1</c> on. The web page keeps the same list.</summary>
-        public static readonly float[] PictureHours = { 17.5f, 17.5f, 17.5f, 17.5f };
+        public static readonly float[] PictureHours = { 6f, 8f, 12f, 15.5f, 17.5f, 19f, 20.5f, 23f };
 
         /// <summary>Hours by which pictures may be farther from the clock than the nearest and still be about as near.</summary>
         private const float AboutAsNear = 1.5f;
