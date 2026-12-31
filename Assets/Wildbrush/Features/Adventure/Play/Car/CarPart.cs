@@ -374,8 +374,8 @@ namespace Wildbrush.Adventure.Play
             int sits = theirs[slot].Seat;
             Vector3 seat = view.Seats[sits];
             Transform root = view.Root;
-            // Feet flat on the floor, a little ahead of the knees' fall.
-            var feet = new Vector3(seat.x, CarView.FloorTop + .08f, seat.z + .48f);
+            // Ankles so high that the boots stand on the floor (tools/models/hands/driving.py).
+            var feet = new Vector3(seat.x, CarView.FloorTop + .16f, seat.z + .52f);
             sitter = new Sitter
             {
                 Cushion = root.TransformPoint(seat), Turn = root.rotation, Drives = sits == 0,

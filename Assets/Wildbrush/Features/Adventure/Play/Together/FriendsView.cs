@@ -187,7 +187,8 @@ namespace Wildbrush.Adventure.Play
                 one.Light = asleep ? light : one.Person.Lantern();
                 // It hangs by its top from where it is held.
                 Hang(one.Lantern, one.LanternBox, one.Light - Vector3.up * (one.LanternBox.extents.y * size), hung, size * .8f);
-                if (one.Lantern != null && one.Person.Hidden) one.Lantern.gameObject.SetActive(false);
+                // In the car it only shines: the model would hang in the wheel.
+                if (one.Lantern != null && (one.Person.Hidden || one.InCar)) one.Lantern.gameObject.SetActive(false);
                 if (one.Tool != null)
                 {
                     one.Tool.gameObject.SetActive(!asleep && !one.Person.Hidden && !one.Person.Stows(one.Held));
