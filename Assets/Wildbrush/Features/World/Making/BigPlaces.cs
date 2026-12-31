@@ -229,6 +229,8 @@ namespace Wildbrush.World
                 foreach (int piece in Growing(PlaceType.BerryPatch, dice.Between(3, 6), 10, 14)) yield return piece;
                 foreach (int piece in Growing(PlaceType.MushroomWood, dice.Between(3, 6), 14, 20)) yield return piece;
 
+                // Last, so that all other places lie where they lay.
+                Mill();
                 OnTheMeadow(home);
                 yield return 9;
             }
