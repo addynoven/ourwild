@@ -53,7 +53,9 @@ namespace Wildbrush.World
             public IEnumerable<int> Cover()
             {
                 Turn();
+                yield return 0;
                 Ways();
+                yield return 0;
                 for (int z = 1, i; z < C - 1; z++)
                 {
                     for (int x = 1; x < C - 1; x++)
@@ -65,7 +67,7 @@ namespace Wildbrush.World
                 }
                 foreach (MapPlace p in spots) Around(p);
                 yield return 0;
-                View();
+                foreach (int piece in View()) yield return piece;
             }
 
             private void Grow(int i, int x, int z)
@@ -145,16 +147,19 @@ namespace Wildbrush.World
             }
 
             /// <summary>What must be seen is seen: the yard is open to the lake, and every ruin, camp and tower stands in a gap.</summary>
-            private void View()
+            private IEnumerable<int> View()
             {
                 Yard(95, 30, out int yardX, out int yardZ);
                 Clear(yardX / 10, yardZ / 10, 17, 25, true);
                 // From the first view to the water nothing stands before the cabin; the trees beside one stay and frame it.
                 for (int s = 0; s < 60; s += 5)
                     Clear(startX + (homeX - startX) * s / 60, startZ + (homeZ - startZ) * s / 60, s > 0 && s < 12 ? 9 : 6, 14, true);
+                yield return 0;
+                int seen = 0;
                 foreach (MapPlace p in spots)
                 {
                     if (!Faces(p.Type)) continue;
+                    if (++seen % 4 == 0) yield return seen;
                     int x = (int)p.X + Mid, z = (int)p.Z + Mid, r = (int)p.Radius, far = r + 40;
                     Front(p, out int fx, out int fz);
                     for (int s = r; s < r + 22; s += 6) Clear(x + fx * s / 1024, z + fz * s / 1024, 5, 11);
@@ -187,7 +192,7 @@ namespace Wildbrush.World
             /// Where one stands at first: on the shore, with the lit front of the cabin across the water. Of many spots
             /// near the planned one the first from which nothing that grows and no hump of land hides it.
             /// </summary>
-            private void FirstLook(WorldData world)
+            private IEnumerable<int> FirstLook(WorldData world)
             {
                 const float room = 52f, eye = 1.65f;
                 float homeAtX = homeX - Mid, homeAtZ = homeZ - Mid, midX = startX - Mid, midZ = startZ - Mid;
@@ -195,15 +200,18 @@ namespace Wildbrush.World
                 var rocks = new List<Rock>();
                 Scatter.Plants(world, midX - room / 2, midZ - room / 2, room, plants);
                 plants.RemoveAll(plant => plant.Kind != PlantKind.Bush && plant.Height < .8f);
+                yield return 0;
                 Scatter.Trees(world, midX - room / 2, midZ - room / 2, room, plants);
+                yield return 0;
                 Scatter.Rocks(world, midX - room / 2, midZ - room / 2, room, rocks);
                 rocks.RemoveAll(rock => rock.Sy < .4f);
                 float floor = world.Height(homeAtX, homeAtZ);
 
                 int best = int.MinValue, atX = startX * 10, atZ = startZ * 10;
-                for (int dz = -12; dz <= 12; dz += 2)
-                for (int dx = -12; dx <= 12; dx += 2)
+                for (int spot = 0; spot < 13 * 13; spot++)
                 {
+                    if (spot % 13 == 0) yield return spot;
+                    int dz = spot / 13 * 2 - 12, dx = spot % 13 * 2 - 12;
                     float x = midX + dx, z = midZ + dz, tox = homeAtX - x, toz = homeAtZ - z, far = (float)Math.Sqrt(tox * tox + toz * toz);
                     if (far < 52f || far > 83f || walk[At(startX + dx, startZ + dz)] == Never) continue;
                     tox /= far;
@@ -350,7 +358,8 @@ namespace Wildbrush.World
                     }
                 }
                 world.Coast.Dirty();
-                FirstLook(world);
+                yield return 0;
+                foreach (int piece in FirstLook(world)) yield return piece;
                 yield return 0;
                 for (int t = 0; t < trails.Count; t++)
                 {
