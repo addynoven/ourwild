@@ -171,8 +171,8 @@ namespace Wildbrush.Tests
                 if (own > 0) hours++;
             }
             TestContext.WriteLine($"bear sightings in 20 hours: {sightings}, hours with one: {hours}, closest: {closest:0} m, first: {firstNear:0} to {firstFar:0}");
-            System.IO.File.WriteAllText("/storage/programs/games/bear-sightings-" + (typeof(Den).GetField("Spot") == null ? "before" : "after") + ".txt", $"sightings {sightings}, hours {hours}, closest {closest:0}, first {firstNear:0}..{firstFar:0} mean {firstSum / Mathf.Max(1, hours):0}\n");
             Assert.That(hours, Is.GreaterThanOrEqualTo(17));
+            Assert.That(firstNear, Is.GreaterThan(30f), "the first sighting of an hour is from a safe way off");
         }
 
         [Test]
