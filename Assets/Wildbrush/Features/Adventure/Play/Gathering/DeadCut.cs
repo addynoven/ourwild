@@ -50,11 +50,12 @@ namespace Wildbrush.Adventure.Play
 
         private static Mesh Make(float depth, float side)
         {
-            float half = .05f + .13f * depth, wide = (24f + 26f * depth) * Mathf.Deg2Rad;
+            float half = .06f + .13f * depth, wide = (12f + 22f * depth) * Mathf.Deg2Rad;
             // Lips at the bark's ridges, the back of the wedge as deep as it goes without hiding in the trunk.
             float lip = .012f + .014f * depth, back = .004f;
             Color light = Colour(.86f, .66f, .42f), shade = Colour(.62f, .43f, .25f);
             var points = new Vector3[Across * 12];
+            var normals = new Vector3[Across * 12];
             var colours = new Color[points.Length];
             var indices = new int[points.Length];
             int n = 0;
@@ -65,28 +66,29 @@ namespace Wildbrush.Adventure.Play
                 float ra = BarkAt(side + a * Mathf.Rad2Deg), rb = BarkAt(side + b * Mathf.Rad2Deg);
                 Vector3 ma = Round(a, ra + back, 0f), mb = Round(b, rb + back, 0f);
                 // The floor of the cut, seen from above, and its roof.
-                Quad(Round(a, ra + lip, -ha), ma, mb, Round(b, rb + lip, -hb), light);
-                Quad(ma, Round(a, ra + lip, ha), Round(b, rb + lip, hb), mb, shade);
+                Quad(Round(a, ra + lip, -ha), ma, mb, Round(b, rb + lip, -hb), light, 1f);
+                Quad(ma, Round(a, ra + lip, ha), Round(b, rb + lip, hb), mb, shade, -1f);
             }
 
-            var mesh = new Mesh { name = "Cut", vertices = points, colors = colours, uv = new Vector2[points.Length], triangles = indices };
-            mesh.RecalculateNormals();
+            var mesh = new Mesh { name = "Cut", vertices = points, normals = normals, colors = colours, uv = new Vector2[points.Length], triangles = indices };
             mesh.RecalculateBounds();
             return mesh;
 
-            void Quad(Vector3 p, Vector3 q, Vector3 r, Vector3 s, Color colour)
+            void Quad(Vector3 p, Vector3 q, Vector3 r, Vector3 s, Color colour, float up)
             {
                 // Clockwise as seen from outside, which is the face Unity shows.
-                Corner(p, colour);
-                Corner(r, colour);
-                Corner(q, colour);
-                Corner(p, colour);
-                Corner(s, colour);
-                Corner(r, colour);
+                Corner(p, colour, up);
+                Corner(r, colour, up);
+                Corner(q, colour, up);
+                Corner(p, colour, up);
+                Corner(s, colour, up);
+                Corner(r, colour, up);
             }
 
-            void Corner(Vector3 p, Color colour)
+            void Corner(Vector3 p, Color colour, float up)
             {
+                // Lit as one smooth wedge: with the bark's own ridges in it, it came out striped.
+                normals[n] = new Vector3(p.x, 0f, p.z).normalized * .7f + Vector3.up * (.7f * up);
                 points[n] = p;
                 colours[n] = colour;
                 indices[n] = n;
