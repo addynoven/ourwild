@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
@@ -32,6 +33,7 @@ namespace Wildbrush.Adventure.Play
         private readonly Renderer[] renderers;
         private readonly GameObject shade;
         private readonly Mesh shadeMesh;
+        private readonly List<Mesh> dyedMeshes = new List<Mesh>();
         private readonly Vector3[] corners = new Vector3[4];
         private readonly int person;
         private readonly float size;
@@ -100,7 +102,14 @@ namespace Wildbrush.Adventure.Play
                 var materials = new Material[skin.sharedMesh.subMeshCount];
                 for (int i = 0; i < materials.Length; i++) materials[i] = Models.Material("Solid");
                 skin.sharedMaterials = materials;
-                if (jacket != null) skin.sharedMesh = Dyed(skin.sharedMesh, jacket);
+                if (jacket != null)
+                {
+                    Mesh original = skin.sharedMesh;
+                    Mesh dyed = Dyed(original, jacket);
+                    // Only our own copy may be destroyed; never the original from Resources.
+                    if (dyed != original) dyedMeshes.Add(dyed);
+                    skin.sharedMesh = dyed;
+                }
                 if (renderer.name.EndsWith("LOD1", StringComparison.Ordinal)) far = renderer;
                 else near = renderer;
             }
@@ -336,6 +345,9 @@ namespace Wildbrush.Adventure.Play
             if (root != null) UnityEngine.Object.Destroy(root);
             if (shade != null) UnityEngine.Object.Destroy(shade);
             UnityEngine.Object.Destroy(shadeMesh);
+            foreach (Mesh mesh in dyedMeshes)
+                if (mesh != null) UnityEngine.Object.Destroy(mesh);
+            dyedMeshes.Clear();
         }
     }
 }
