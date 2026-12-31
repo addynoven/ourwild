@@ -31,7 +31,9 @@ def hang(flex, elbow, out=6.0, shoulder=SHOULDER, shape="hang"):
     upper = (math.sin(o), -math.cos(a) * math.cos(o), math.sin(a) * math.cos(o))
     fore = (math.sin(o) * 0.3, -math.cos(c), math.sin(c))
     at = tuple(shoulder[i] + ARM[0] * upper[i] + ARM[1] * fore[i] for i in range(3))
-    return hand(at, fore, (1.0, 0.0, 0.0), shape, pole=(0.3, -0.1, -1.0))
+    # a resting palm faces a little backward too, so from above one sees the hand's back and not spread fingers
+    back = (0.87, 0.0, 0.5) if shape == "hang" else (1.0, 0.0, 0.0)
+    return hand(at, fore, back, shape, pole=(0.3, -0.1, -1.0))
 
 
 REST = None  # hang(3, 20), once the arm's length is known
