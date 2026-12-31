@@ -105,7 +105,7 @@ namespace Wildbrush.Adventure.Play
         private IEnumerator Reach(Vector3 at, params string[] words)
         {
             used = false;
-            if (World.Height(at.x, at.z) < Water - 1f && at.y > Water - .5f)
+            if (World.Height(at.x, at.z) < Water - .4f && at.y > Water - .5f)
             {
                 yield return Alongside(at);
                 if (Walker.Rowing > 0) yield return Use(at, words);
@@ -118,7 +118,7 @@ namespace Wildbrush.Adventure.Play
                     Walker.Put(new Vector3(at.x + Mathf.Sin(a) * far, at.y + .1f, at.z + Mathf.Cos(a) * far), i * 45f + 180f, 10f, false);
                     yield return Wait(.7f);
                     // Fallen through or out of it: not a place to stand.
-                    if (Mathf.Abs(Walker.Position.y - at.y) > 2.4f) continue;
+                    if (Mathf.Abs(Walker.Position.y - at.y) > 3.2f) continue;
                     yield return FaceAt(at);
                     yield return Wait(.15f);
                     if (!Says(words)) continue;
