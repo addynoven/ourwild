@@ -42,12 +42,44 @@ namespace Wildbrush.Tests
                 List<Vector3> trodden = Tread(house, 2.9f, 2f, .6f, (x, z) => Math.Abs(x) > 11f || z < -14f || z > 22f ? float.NaN : 0f, .1f);
                 bool Near(Vector3 at, float within) => trodden.Exists(p => Math.Abs(p.y - at.y) < .5f && (p.x - at.x) * (p.x - at.x) + (p.z - at.z) * (p.z - at.z) < within * within);
                 foreach ((string room, PlanPlace one) in house.Each(p => p.Stations))
-                    if (!Near(one.At, .7f)) wrong.Add($"{more[0]}: {room} {one.Name} ({one.Kind}) at {one.At.x} {one.At.y} {one.At.z}");
+                {
+                    // A page is offered for what stands before the station (Screens.Look), from 1.9 metres.
+                    bool page = one.Kind == "store" || one.Kind == "cook" || one.Kind == "craft" || one.Kind == "read";
+                    double turn = one.Yaw * Math.PI / 180.0;
+                    Vector3 thing = one.At + (page ? .7f : 0f) * new Vector3((float)Math.Sin(turn), 0f, (float)Math.Cos(turn));
+                    if (!Near(thing, page ? 1.7f : .7f)) wrong.Add($"{more[0]}: {room} {one.Name} ({one.Kind}) at {one.At.x} {one.At.y} {one.At.z}");
+                }
                 // A seat is a little over the floor, and one sits down from a metre away.
                 foreach ((string room, PlanPlace one) in house.Each(p => p.Sit))
                     if (!Near(one.At - Vector3.up * .45f, 1.1f)) wrong.Add($"{more[0]}: {room} seat {one.Name} at {one.At.x} {one.At.y} {one.At.z}");
             }
             Assert.IsEmpty(wrong, string.Join("\n", wrong));
+        }
+
+        /// <summary>From the end of the first pier a cast falls into water deep enough for the fish of the deep (Fishes).</summary>
+        [Test]
+        public void ThePierReachesDeepWater()
+        {
+            foreach (int seed in new[] { 3, 77, 4021, 90125, 11 })
+            {
+                WorldData world = AdventureMaker.Whole(seed);
+                Assert.IsTrue(Spots.First(world, PlaceType.Cabin, out MapPlace cabin));
+                var house = new CabinHouse(new Vector3(cabin.X, world.Height(cabin.X, cabin.Z), cabin.Z), cabin.Yaw);
+                bool Wet(float x, float z) => world.Height(x, z) < WorldData.WaterLevel - .12f;
+                float deepest = 0f;
+                for (float far = 2.5f; far <= 14f; far += 1.5f)
+                {
+                    Vector3 at = house.Out(new Vector3(0f, 0f, 13f + far));
+                    if (!Wet(at.x, at.z)) continue;
+                    // As Waters.Read has it.
+                    WaterShape.Measure(Wet, at.x, at.z, out float shore);
+                    deepest = Math.Max(deepest, Math.Max((WorldData.WaterLevel - world.Height(at.x, at.z)) / 3f, (shore - 2f) / 22f));
+                }
+                Vector3 end = house.Out(new Vector3(0f, .56f, 13f));
+                Assert.Less(world.Height(end.x, end.z), WorldData.WaterLevel, "the pier of map " + seed + " ends on land");
+                Assert.Greater(end.y, WorldData.WaterLevel, "the pier of map " + seed + " lies under water");
+                Assert.Greater(deepest, .55f, "shallow before the pier of map " + seed);
+            }
         }
 
         /// <summary>The beds of the main house, four with four players: one stands beside each.</summary>
