@@ -183,7 +183,7 @@ namespace Wildbrush.Adventure.Play
 
         private string Words(Lying one)
         {
-            if (one.Living) return one.Felled ? "chop the trunk" : "fell the tree";
+            if (one.Living) return one.Felled || one.Lies ? "chop the trunk" : "fell the tree";
             if (one.By == GrownBy.Axe) return Has("axe") ? "chop dead wood" : "look at the dead wood";
             if (one.By == GrownBy.Pick) return Has("pick") ? "break stone" : "look at the boulder";
             return PickWords(one.Item, one.Count, one.Drop != null);

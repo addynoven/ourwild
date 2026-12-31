@@ -85,6 +85,7 @@ namespace Wildbrush.Land
         {
             floor.Grass = new Instances(floor.Cell) { Fade = ForestRules.FloorFade, Detail = .65f };
             trees.Shown.Finest = ForestRules.TreeFine;
+            trees.Shown.LeftOut = ForestRules.Shaking;
         }
 
         /// <summary>
