@@ -5,23 +5,47 @@ using System.IO;
 namespace Wildbrush.Adventure.Play
 {
     /// <summary>
-    /// How far one sees in the dark. The world's own fog does it (Air.hlsl: 1 - exp(-((d - start) * density)^1.15)),
-    /// with a fog that has no colour left: so the dark has a soft edge and nothing pops.
+    /// The light in a cave, the same sums as Cave.hlsl. Nothing of the frame is darkened: each point under the hill
+    /// loses the day by how far in it lies and keeps a cool dimness that is never black. The lantern, crystals,
+    /// glow caps and the water add their own light to that, and a dark blue haze takes what is far.
     /// </summary>
     public static class CaveLight
     {
-        /// <summary>Bare eyes: about two metres. The lantern: a circle of nine.</summary>
-        public const float BareStart = 1f, BareDensity = 1.04f, LanternStart = 4f, LanternDensity = .41f, LanternReach = 9f;
+        /// <summary>
+        /// Daylight falls off over ten metres from the threshold. The lantern is seen to about nine: its light ends
+        /// softly at twelve.
+        /// </summary>
+        public const float Fall = 10f, LanternReach = 9f, LanternThrow = 12f, LanternStrength = 1.3f;
+        /// <summary>
+        /// What stays of a thing's day brightness where no daylight comes (a little less at the far end), the
+        /// brightness of the cave's air and how thick it is a metre.
+        /// </summary>
+        public const float Gloom = .2f, FarGloom = .65f, FarAfter = 40f, Air = .035f, AirThick = .028f;
 
-        /// <param name="lantern">0 without, 1 with the lantern in the hand.</param>
-        public static float Start(float lantern) => BareStart + (LanternStart - BareStart) * Clamp(lantern);
-        public static float Density(float lantern) => BareDensity + (LanternDensity - BareDensity) * Clamp(lantern);
+        /// <summary>How much of the day is gone this many metres into the hill, 0 to 1.</summary>
+        public static float Gone(float into) => Shade(into / Fall);
 
-        /// <summary>How much of a thing this far away is left to see, 1 all of it to 0 nothing.</summary>
-        public static float Seen(float metres, float lantern)
+        /// <summary>The dimness that stays this far in.</summary>
+        public static float Dim(float into) => Gloom * (1f + (FarGloom - 1f) * Clamp(into / FarAfter));
+
+        /// <summary>What the lantern adds on a wall this far from it (Light.hlsl: SpotGlow, then SoftLight).</summary>
+        public static float Lantern(float metres)
         {
-            float through = Math.Max(metres - Start(lantern), 0f) * Density(lantern);
-            return (float)Math.Exp(-Math.Pow(through, 1.15));
+            float fall = Clamp(1f - metres / LanternThrow), most = LanternStrength * fall * fall;
+            return 1.33f * (1f - (float)Math.Exp(-most / 1.33f));
+        }
+
+        /// <summary>How much of a thing this far away is left in the cave's air, 1 all of it.</summary>
+        public static float Seen(float metres) => (float)Math.Exp(-Math.Max(metres, 0f) * AirThick);
+
+        /// <summary>
+        /// How bright a wall is, 1 as by day: <paramref name="into"/> metres into the hill and
+        /// <paramref name="away"/> metres from the walker, who holds the lantern (1) or not (0).
+        /// </summary>
+        public static float Bright(float into, float away, float lantern)
+        {
+            float seen = Seen(away), own = (Dim(into) + Lantern(away) * Clamp(lantern)) * seen + Air * (1f - seen);
+            return Mix(1f, own, Gone(into));
         }
 
         /// <summary>The way in is soft at both ends: 0 at the threshold, 1 where daylight is gone.</summary>

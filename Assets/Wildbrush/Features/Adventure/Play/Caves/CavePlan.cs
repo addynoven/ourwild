@@ -150,6 +150,32 @@ namespace Wildbrush.Adventure.Play
             }
         }
 
+        /// <summary>The highest ceiling over the threshold: above it is the hill and the day.</summary>
+        public float Highest
+        {
+            get
+            {
+                float highest = 0f;
+                foreach (float c in Ceiling)
+                    if (c > highest)
+                        highest = c;
+                return highest;
+            }
+        }
+
+        /// <summary>
+        /// Where its rock lies, for the light (Cave.hlsl): the middle and half of its width, how far into the hill
+        /// it ends, and its highest ceiling, each with a little room.
+        /// </summary>
+        public void Box(out float middle, out float half, out float ends, out float top)
+        {
+            float x0 = Math.Min(HoleX0, X0), x1 = Math.Max(HoleX1, X0 + (Nx - 1) * Step);
+            middle = (x0 + x1) * .5f;
+            half = (x1 - x0) * .5f + 2f;
+            ends = -Math.Min(HoleZ0, Z0) + 2f;
+            top = Highest + 1.5f;
+        }
+
         private static int Clamp(int value, int low, int high) => value < low ? low : value > high ? high : value;
     }
 }

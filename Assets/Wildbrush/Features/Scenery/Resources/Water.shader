@@ -13,6 +13,7 @@ Shader "Wildbrush/Water"
             #pragma fragment Frag
             #pragma multi_compile _ WILDBRUSH_PHONE
             #include "Air.hlsl"
+            #include "Cave.hlsl"
             // Depth, the bottom, the sky on it, foam and ripples.
             #include "Sea/Foam.hlsl"
 
@@ -146,6 +147,7 @@ Shader "Wildbrush/Water"
                 if (sea > 0.) c = lerp(c, Foreground(c, i.w), sea * smoothstep(7., 0., Shore(i.w.xz)));
                 float3 done = Fogged(c, i.w);
                 done = SeaShine(done, i.w, v, d, above, sea, Shore(i.w.xz));
+                done = CavedWater(done, i.w);
                 return float4(done, 1);
             }
             ENDHLSL

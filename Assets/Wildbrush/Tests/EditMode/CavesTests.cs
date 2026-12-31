@@ -230,12 +230,50 @@ namespace Wildbrush.Tests
             Assert.AreEqual(0f, cave.Depth(cave.Out(new Vector3(0f, 0f, -17f)) + Vector3.up * 3f), "on the hill above it is day");
             Assert.AreEqual(0f, CaveLight.Shade(0f));
             Assert.AreEqual(1f, CaveLight.Shade(1f));
-            Assert.Greater(CaveLight.Seen(2f, 0f), .3f);
-            Assert.Less(CaveLight.Seen(4f, 0f), .05f);
-            Assert.Greater(CaveLight.Seen(5f, 1f), .65f);
-            Assert.Greater(CaveLight.Seen(CaveLight.LanternReach, 1f), .05f);
-            Assert.Less(CaveLight.Seen(CaveLight.LanternReach, 1f), .2f, "the circle ends softly at nine metres");
-            Assert.Less(CaveLight.Seen(12f, 1f), .03f);
+        }
+
+        [Test]
+        public void ACaveIsNeverBlackAndTheLanternLightsNineMetres()
+        {
+            // Bare eyes: day at the threshold, then a dimness that stays, a little less at the far end.
+            Assert.AreEqual(1f, CaveLight.Bright(0f, 3f, 0f), 1e-4f);
+            float last = 1f;
+            foreach (float into in new[] { 2f, 5f, 10f, 20f, 40f })
+            {
+                float bright = CaveLight.Bright(into, 3f, 0f);
+                Assert.Less(bright, last, $"darker further in, at {into} m");
+                Assert.Greater(bright, .07f, $"never black, at {into} m");
+                last = bright;
+            }
+            Assert.That(CaveLight.Bright(20f, 3f, 0f), Is.InRange(.12f, .2f));
+            Assert.Greater(CaveLight.Bright(80f, 15f, 0f), .05f, "the far wall of a hall is still a shape");
+            // The lantern: the rock round the walker in its light, less with every metre, nothing at once.
+            Assert.Greater(CaveLight.Bright(20f, 2f, 1f), .6f);
+            Assert.Greater(CaveLight.Bright(20f, 5f, 1f), 3f * CaveLight.Bright(20f, 5f, 0f));
+            Assert.Greater(CaveLight.Bright(20f, CaveLight.LanternReach, 1f), 1.4f * CaveLight.Bright(20f, CaveLight.LanternReach, 0f), "still seen at nine metres");
+            Assert.AreEqual(0f, CaveLight.Lantern(CaveLight.LanternThrow), 1e-5f);
+            for (float away = 0f; away < CaveLight.LanternThrow; away += .5f)
+            {
+                float step = CaveLight.Lantern(away) - CaveLight.Lantern(away + .5f);
+                Assert.Greater(step, 0f, $"at {away} m");
+                Assert.Less(step, .09f, $"no hard edge at {away} m");
+            }
+            Assert.LessOrEqual(CaveLight.Lantern(0f), 1.33f, "nothing burns out");
+        }
+
+        [Test]
+        public void TheLightKnowsWhereTheRockIs()
+        {
+            CavePlan plan = Cave(40f).Plan;
+            plan.Box(out float middle, out float half, out float ends, out float top);
+            Assert.Greater(top, plan.Highest);
+            for (int i = 0; i < plan.Nx * plan.Nz; i++)
+            {
+                if (float.IsNaN(plan.Floor[i])) continue;
+                float x = plan.X0 + i % plan.Nx * plan.Step, z = plan.Z0 + i / plan.Nx * plan.Step;
+                Assert.Less(Mathf.Abs(x - middle), half - 1f, $"floor at {x} {z}");
+                Assert.Less(-z, ends - 1f, $"floor at {x} {z}");
+            }
         }
 
         [Test]

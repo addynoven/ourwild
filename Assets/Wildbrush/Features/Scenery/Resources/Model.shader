@@ -17,6 +17,7 @@ Shader "Wildbrush/Model"
         Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" }
         HLSLINCLUDE
         #include "Air.hlsl"
+        #include "Cave.hlsl"
         #define BOW_START .16 // RodBow.Handle
 
         TEXTURE2D(_Picture);
@@ -178,6 +179,8 @@ Shader "Wildbrush/Model"
                 // Ferns and flowers of the floor rise out of the ground's own colour and keep theirs above the foot.
                 if (_Floor > 1.5) done = lerp(Foreground(i.ground, i.w), done, smoothstep(0., .45, i.color.a));
                 done = _Hand < .5 ? FoggedBy(done, i.w, i.haze) : lerp(Lit(done), done, room.x);
+                // Under a hill the day goes out by how far in the point lies; lamps stay (Cave.hlsl).
+                done = _Hand < .5 ? Caved(done, c, n, lamps, i.w) : CavedHand(done, c, n, lamps);
                 if (_Kind > 2.5)
                 {
                     // Glass: from outside in the evening and at night the lamps of the room glow through it.
