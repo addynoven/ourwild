@@ -585,7 +585,12 @@ namespace Wildbrush.Adventure.Play
             Leave(() => StartPage.Begin(studio, land, season));
         }
 
-        private void GoOn() => Leave(() => AdventurePlay.Continue(studio, StartPage.KitOf(studio), StartPage.Kept));
+        private void GoOn()
+        {
+            // Read while the dark comes down, not in one halt once it is there.
+            AdventurePlay.ReadAhead(StartPage.Kept);
+            Leave(() => AdventurePlay.Continue(studio, StartPage.KitOf(studio), StartPage.Kept));
+        }
 
         /// <summary>Into the dark, and there the land behind is exchanged for what comes (null: the studio).</summary>
         private void Leave(Action then)

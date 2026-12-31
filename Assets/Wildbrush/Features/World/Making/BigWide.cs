@@ -120,10 +120,12 @@ namespace Wildbrush.World
                 // A world of its own to look about in: what is laid for it here is let go again.
                 ground = new WorldData(seed, WorldData.HugeSize, WorldPlans.Lands);
                 ground.Chunks.Use(this);
-                // FirstLook is not run here: it never was, and every kept 4 km land is laid without it.
+                at = .85f;
+                foreach (int _ in FirstLook(ground)) yield return at += (.97f - at) * .1f;
                 trodden = true;
                 ground.Chunks.Trim(-10000f, -10000f);
                 yield return .98f;
+                Sights(ground);
                 Boats(ground);
                 boats = new List<Thing>(ground.Things);
                 ground.Things.Clear();

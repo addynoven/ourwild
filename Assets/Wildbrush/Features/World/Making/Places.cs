@@ -32,11 +32,12 @@ namespace Wildbrush.World
                 return high - low;
             }
 
-            public void Places()
+            public IEnumerable<bool> Places()
             {
                 var wet = new bool[Cells];
                 for (int i = 0; i < Cells; i++) wet[i] = Wet(i);
                 toWater = Distance(wet);
+                yield return true;
 
                 bool anySea = false;
                 for (int i = 0; i < Cells && !anySea; i++)
@@ -47,7 +48,9 @@ namespace Wildbrush.World
                 lighthouse = code.Lighthouse == Choice.Yes || code.Lighthouse == Choice.Auto && anySea;
                 if (lighthouse) FindShore(anySea);
                 SeaCliffs();
+                yield return true;
                 FindHome();
+                yield return true;
                 if (!lighthouse) RaiseHill();
 
                 if (code.Cabin != CabinCount.None) AddCabin(homeX, homeZ);
@@ -74,8 +77,10 @@ namespace Wildbrush.World
                     found = Clear(startX, startZ);
                 }
                 if (lighthouse) Level(markX, markZ, 5, 10);
+                yield return true;
                 OpenView();
                 Moor();
+                yield return true;
                 Finds();
             }
 

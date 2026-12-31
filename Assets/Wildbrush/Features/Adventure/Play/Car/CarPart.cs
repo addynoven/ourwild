@@ -9,8 +9,16 @@ namespace Wildbrush.Adventure.Play
     /// <summary>Where a friend sits, for the one who draws friends.</summary>
     internal interface ISeats
     {
-        /// <summary>The top of the friend's cushion and how the car stands; false when not in the car.</summary>
-        bool Seat(int slot, out Vector3 cushion, out Quaternion turn);
+        /// <summary>Where the friend sits; false when not in the car.</summary>
+        bool Seat(int slot, out Sitter sitter);
+    }
+
+    /// <summary>One in a seat: the top of the cushion, how the car stands, and in world places what the feet and hands meet.</summary>
+    public struct Sitter
+    {
+        public Vector3 Cushion, FootL, FootR, HandL, HandR;
+        public Quaternion Turn;
+        public bool Drives;
     }
 
     /// <summary>
@@ -18,7 +26,7 @@ namespace Wildbrush.Adventure.Play
     /// up to three ride along. Where it is and how far it is mended are numbers of the state, so they are saved
     /// and shared as all numbers are.
     /// </summary>
-    public sealed class CarPart : Part, IJoinsRoom, ISeats
+    public sealed class CarPart : Part, IJoinsRoom, ISeats, IWheel
     {
         private const string Mended = "car.mended", AtX = "car.x", AtZ = "car.z", AtYaw = "car.yaw", Loaded = "car.logs";
         private const string Wood = "wood";
@@ -46,6 +54,8 @@ namespace Wildbrush.Adventure.Play
 
         private int Step => (int)Play.State.Number(Mended);
         private bool Runs => Step >= CarRepair.Steps;
+        public bool Aboard => seat >= 0;
+        public bool Pushes { get; private set; }
         private int Logs => Mathf.Clamp((int)Play.State.Number(Loaded), 0, CarView.Logs);
         private bool Follows => Play.Get<Together>()?.Follows ?? false;
 
@@ -117,7 +127,9 @@ namespace Wildbrush.Adventure.Play
             view.Load(Logs);
             if (seat >= 0) Ride();
             else KeepOut();
-            if (seat < 0 && Runs && Play.Keys != null && Play.Keys.fKey.wasPressedThisFrame && driver == null && Near() < Reach) Push();
+            // Asked before the push: the hands come after and must get the same answer.
+            Pushes = seat < 0 && Runs && driver == null && Near() < Reach && !(Play.Get<ILine>()?.Holds ?? false);
+            if (Pushes && Play.Keys != null && Play.Keys.fKey.wasPressedThisFrame) Push();
 
             if ((keepIn -= step) <= 0f)
             {
@@ -403,14 +415,34 @@ namespace Wildbrush.Adventure.Play
             return -1;
         }
 
-        bool ISeats.Seat(int slot, out Vector3 cushion, out Quaternion turn)
+        bool ISeats.Seat(int slot, out Sitter sitter)
         {
-            cushion = default;
-            turn = default;
+            sitter = default;
             if (view == null || slot < 0 || slot > 3 || Here(slot) == null || theirs[slot].Seat >= 4) return false;
-            cushion = view.Root.TransformPoint(view.Seats[theirs[slot].Seat]);
-            turn = view.Root.rotation;
+            int sits = theirs[slot].Seat;
+            Vector3 seat = view.Seats[sits];
+            Transform root = view.Root;
+            // Ankles so high that the boots stand on the floor (tools/models/hands/driving.py).
+            var feet = new Vector3(seat.x, CarView.FloorTop + .16f, seat.z + .52f);
+            sitter = new Sitter
+            {
+                Cushion = root.TransformPoint(seat), Turn = root.rotation, Drives = sits == 0,
+                FootL = root.TransformPoint(feet + Vector3.left * .11f), FootR = root.TransformPoint(feet + Vector3.right * .11f),
+            };
+            if (!sitter.Drives) return true;
+            float turned = theirs[slot].Steer / CarRules.MostSteer * CarView.WheelTurn;
+            // The wrist is a little on the near side of the rim.
+            var wrist = new Vector3(0f, -.01f, -.07f);
+            sitter.HandL = root.TransformPoint(CarView.OnRim(-70f + turned) + wrist);
+            sitter.HandR = root.TransformPoint(CarView.OnRim(70f + turned) + wrist);
             return true;
+        }
+
+        bool IWheel.Holding(out float turn, out Quaternion stands)
+        {
+            turn = car.Steer / CarRules.MostSteer;
+            stands = view != null ? view.Root.rotation : Quaternion.identity;
+            return view != null && seat == 0;
         }
 
         private void Stepped(float step)

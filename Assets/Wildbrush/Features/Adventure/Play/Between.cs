@@ -15,6 +15,17 @@ namespace Wildbrush.Adventure.Play
         void Pass(float hours, int dawns);
     }
 
+    /// <summary>Somebody who has one's hands on a wheel (the old car).</summary>
+    public interface IWheel
+    {
+        /// <summary>True while driving: how far the wheel is turned, -1 full left to 1 full right, and how the car stands.</summary>
+        bool Holding(out float turn, out Quaternion car);
+        /// <summary>Sits in the car, at the wheel or not.</summary>
+        bool Aboard { get; }
+        /// <summary>F pushes the car from where one stands: it is not the lantern's then.</summary>
+        bool Pushes { get; }
+    }
+
     /// <summary>The player's own hands (order 10).</summary>
     public interface IHands
     {

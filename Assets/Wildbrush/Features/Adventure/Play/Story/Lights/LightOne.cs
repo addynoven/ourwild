@@ -19,6 +19,8 @@ namespace Wildbrush.Adventure.Play
 
         public LightOne() : base(1) { }
 
+        public override Vector3 Lamp => lamp;
+
         /// <summary>What the light is called when she speaks of it: not every plan has a tower.</summary>
         private string Name => tower ? "lighthouse" : "old lamp";
 

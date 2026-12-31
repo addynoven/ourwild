@@ -15,6 +15,8 @@ namespace Wildbrush.Adventure.Play
         public Action Do;
         /// <summary>How well it is aimed at, less is better: use <see cref="AdventurePlay.Aim"/>.</summary>
         public float Far;
+        /// <summary>Done from the seat of a boat. Every other offer waits till one is out: E stays "get out".</summary>
+        public bool Afloat;
     }
 
     /// <summary>

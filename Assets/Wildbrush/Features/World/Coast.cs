@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Wildbrush.Core;
 
 namespace Wildbrush.World
@@ -112,6 +113,17 @@ namespace Wildbrush.World
 
         private void Update()
         {
+            foreach (bool _ in Updating()) { }
+        }
+
+        /// <summary>
+        /// The same a piece at a time, for the making of a small world, whose shore nobody else asks for until
+        /// the last piece is done. Nothing to do when it is up to date.
+        /// </summary>
+        internal IEnumerable<bool> Working() => !world.Huge && Stale ? Updating() : System.Linq.Enumerable.Empty<bool>();
+
+        private IEnumerable<bool> Updating()
+        {
             dirty = false;
             since.Restart();
             byte[] sea = world.Maps[(int)Layer.Sea];
@@ -124,11 +136,11 @@ namespace Wildbrush.World
                 }
             if (!painted)
             {
-                if (!any) return;
+                if (!any) yield break;
                 any = false;
                 Array.Clear(Horizon, 0, Horizon.Length);
                 Version++;
-                return;
+                yield break;
             }
             if (distance == null || distance.Length != N * N)
             {
@@ -137,36 +149,23 @@ namespace Wildbrush.World
                 onLand = new float[N * N];
                 wobbleX = new float[N * N];
                 wobbleZ = new float[N * N];
-                for (int z = 0; z < N; z++)
-                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z += Band)
                 {
-                    // A coast wanders; a straight drag must not leave a ruled edge.
-                    float wx = (x + .5f) * Step - world.Half, wz = (z + .5f) * Step - world.Half;
-                    wobbleX[z * N + x] = (Noise.Value(wx * .11f + 3f, wz * .11f) - .5f) * 6f + (Noise.Value(wx * .37f, wz * .37f) - .5f) * 1.6f;
-                    wobbleZ[z * N + x] = (Noise.Value(wz * .11f + 40f, wx * .11f) - .5f) * 6f + (Noise.Value(wz * .37f + 9f, wx * .37f) - .5f) * 1.6f;
+                    Wander(z, Math.Min(N, z + Band));
+                    yield return true;
                 }
             }
             any = true;
             float rim = Rim;
-            for (int z = 0, i = 0; z < N; z++)
-            for (int x = 0; x < N; x++, i++)
+            for (int z = 0; z < N; z += Band)
             {
-                float wx = (x + .5f) * Step - world.Half, wz = (z + .5f) * Step - world.Half;
-                float r = wx * wx + wz * wz, ragged = 1f;
-                if (r > rim * rim)
-                {
-                    // Beyond the rim: what the rim has, unwandering, so that no dry specks lie out at sea.
-                    float pull = rim / (float)Math.Sqrt(r);
-                    wx *= pull;
-                    wz *= pull;
-                    ragged = 0f;
-                }
-                bool wet = world.Sample(Layer.Sea, wx + wobbleX[i] * ragged, wz + wobbleZ[i] * ragged) >= 100f;
-                inSea[i] = wet ? Far : 0f;
-                onLand[i] = wet ? 0f : Far;
+                Mark(z, Math.Min(N, z + Band), rim);
+                yield return true;
             }
             Sweep(inSea, N, Step);
+            yield return true;
             Sweep(onLand, N, Step);
+            yield return true;
             for (int i = 0; i < distance.Length; i++)
                 distance[i] = inSea[i] > 0f ? inSea[i] - .5f : .5f - onLand[i];
             Soften();
@@ -187,6 +186,42 @@ namespace Wildbrush.World
                 Horizon[a] = sum / ((spread + 1) * (spread + 1));
             }
             Version++;
+        }
+
+        /// <summary>Rows of the field between two pauses.</summary>
+        private const int Band = 24;
+
+        private void Wander(int from, int to)
+        {
+            for (int z = from; z < to; z++)
+            for (int x = 0; x < N; x++)
+            {
+                // A coast wanders; a straight drag must not leave a ruled edge.
+                float wx = (x + .5f) * Step - world.Half, wz = (z + .5f) * Step - world.Half;
+                wobbleX[z * N + x] = (Noise.Value(wx * .11f + 3f, wz * .11f) - .5f) * 6f + (Noise.Value(wx * .37f, wz * .37f) - .5f) * 1.6f;
+                wobbleZ[z * N + x] = (Noise.Value(wz * .11f + 40f, wx * .11f) - .5f) * 6f + (Noise.Value(wz * .37f + 9f, wx * .37f) - .5f) * 1.6f;
+            }
+        }
+
+        private void Mark(int from, int to, float rim)
+        {
+            for (int z = from, i = from * N; z < to; z++)
+            for (int x = 0; x < N; x++, i++)
+            {
+                float wx = (x + .5f) * Step - world.Half, wz = (z + .5f) * Step - world.Half;
+                float r = wx * wx + wz * wz, ragged = 1f;
+                if (r > rim * rim)
+                {
+                    // Beyond the rim: what the rim has, unwandering, so that no dry specks lie out at sea.
+                    float pull = rim / (float)Math.Sqrt(r);
+                    wx *= pull;
+                    wz *= pull;
+                    ragged = 0f;
+                }
+                bool wet = world.Sample(Layer.Sea, wx + wobbleX[i] * ragged, wz + wobbleZ[i] * ragged) >= 100f;
+                inSea[i] = wet ? Far : 0f;
+                onLand[i] = wet ? 0f : Far;
+            }
         }
 
         /// <summary>Spread the zeros outwards: each cell takes its nearest neighbour's distance and a step.</summary>

@@ -29,6 +29,17 @@ namespace Wildbrush.Adventure.Play
         /// <summary>What the lit lamps take away here, below 0: it holds whenever one is on no way.</summary>
         internal float Lift { get; set; }
 
+        /// <summary>The long night is on: set each frame by the last chapter.</summary>
+        internal bool Storm { get; set; }
+
+        /// <summary>The lamp that gutters in the long night, by its chapter; 0 for none.</summary>
+        internal int Guttering { get; set; }
+
+        /// <summary>Where the lamp of a chapter hangs.</summary>
+        internal Vector3 LampOf(int number) => ((WayChapter)chapters[number - 1]).Lamp;
+
+        internal void Sound(AudioClip clip, float loud) => ear.PlayOneShot(clip, loud);
+
         /// <summary>Is she still talking?</summary>
         internal bool Talking => line != null || words.Count > 0;
 
@@ -96,12 +107,13 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>A deed of the hands, when there are hands.</summary>
-        internal Offer Deed(Vector3 at, string what, float far, System.Action done) => new Offer
+        internal Offer Deed(Vector3 at, string what, float far, System.Action done, bool afloat = false) => new Offer
         {
-            At = at, Words = what, Far = far,
+            At = at, Words = what, Far = far, Afloat = afloat,
             Do = () =>
             {
-                IHands hands = Play.Get<IHands>();
+                // In a boat the hands are at the oars.
+                IHands hands = afloat ? null : Play.Get<IHands>();
                 if (hands == null) done();
                 else hands.Do("pickup", at, done);
             }

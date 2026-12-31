@@ -28,10 +28,9 @@ namespace Wildbrush.Adventure.Play
             public float Yaw, Level, Walked, Moving, Far;
             public TogetherFlags Flags;
             public string Deed = "";
-            /// <summary>In the old car: the top of the cushion and how the car stands.</summary>
+            /// <summary>In the old car, and where.</summary>
             public bool InCar;
-            public Vector3 Cushion;
-            public Quaternion Lean;
+            public Sitter Sits;
             public bool Seen;
         }
 
@@ -99,10 +98,10 @@ namespace Wildbrush.Adventure.Play
             Become(one, friend);
             var at = new Vector3(friend.X, friend.Y, friend.Z);
             one.InCar = false;
-            if (Play.Get<ISeats>() is ISeats seats && seats.Seat(friend.Slot, out one.Cushion, out one.Lean))
+            if (Play.Get<ISeats>() is ISeats seats && seats.Seat(friend.Slot, out one.Sits))
             {
                 one.InCar = true;
-                at = one.Cushion - Vector3.up * .45f;
+                at = one.Sits.Cushion - Vector3.up * .45f;
             }
             // Coming anew, or gone through a door or to bed: no walking there.
             float walked = one.InCar || one.Level <= 0f || (at - one.At).sqrMagnitude > 25f ? 0f : new Vector2(at.x - one.At.x, at.z - one.At.z).magnitude;
@@ -112,7 +111,7 @@ namespace Wildbrush.Adventure.Play
             one.Yaw = friend.Yaw;
             one.Pitch = friend.Pitch;
             one.Flags = one.InCar ? friend.Flags & ~TogetherFlags.Boat | TogetherFlags.Sitting : friend.Flags;
-            if (one.InCar) one.Yaw = one.Lean.eulerAngles.y;
+            if (one.InCar) one.Yaw = one.Sits.Turn.eulerAngles.y;
             one.Name = friend.Name;
             one.Deed = friend.Deed;
             // Nothing in the hand in the car: an axe would stick through the roof.
@@ -184,12 +183,13 @@ namespace Wildbrush.Adventure.Play
             {
                 one.Person.Show(true);
                 one.Person.Place(one.At, one.Yaw, one.Pitch, one.Flags, one.Deed, one.Held, eye, step, ground);
-                if (one.InCar) one.Person.Seat(one.Cushion, one.Lean, eye);
-                DeedsPart.Arm(one.Person, Array.IndexOf(all, one));
+                if (one.InCar) one.Person.Seat(one.Sits, eye);
+                else DeedsPart.Arm(one.Person, Array.IndexOf(all, one));
                 one.Light = asleep ? light : one.Person.Lantern();
                 // It hangs by its top from where it is held.
                 Hang(one.Lantern, one.LanternBox, one.Light - Vector3.up * (one.LanternBox.extents.y * size), hung, size * .8f);
-                if (one.Lantern != null && one.Person.Hidden) one.Lantern.gameObject.SetActive(false);
+                // In the car it only shines: the model would hang in the wheel.
+                if (one.Lantern != null && (one.Person.Hidden || one.InCar)) one.Lantern.gameObject.SetActive(false);
                 if (one.Tool != null)
                 {
                     one.Tool.gameObject.SetActive(!asleep && !one.Person.Hidden && !one.Person.Stows(one.Held));

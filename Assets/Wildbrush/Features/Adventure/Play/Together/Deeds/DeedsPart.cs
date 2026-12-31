@@ -32,7 +32,8 @@ namespace Wildbrush.Adventure.Play
 
         private bool Follows => Play.Get<Together>()?.Follows ?? false;
         private Vector3 Feet => Play.Walker.Position;
-        private bool OnFoot => Play.Walker.Rowing == 0 && !Play.Walker.Indoors && !Play.Walker.Flying;
+        private bool InCar => Play.Get<IWheel>()?.Aboard ?? false;
+        private bool OnFoot => Play.Walker.Rowing == 0 && !Play.Walker.Indoors && !Play.Walker.Flying && !InCar;
 
         public override void Begin()
         {
@@ -76,7 +77,8 @@ namespace Wildbrush.Adventure.Play
             float unit = Mathf.Max(1f, Screen.height / 720f);
             if (StudioScreen.Touching)
             {
-                var at = new Rect(Screen.width - 190f * unit, Screen.height * .42f, 170f * unit, 52f * unit);
+                // Right of the words and above the thumb buttons, inside a notch.
+                var at = new Rect(Screen.safeArea.xMax - 190f * unit, Screen.height * .29f, 170f * unit, 52f * unit);
                 if (Ui.Button(at, words, 17f * unit)) Press();
             }
             else Ui.Label(new Rect(0f, Screen.height - 46f * unit, Screen.width, 24f * unit), "G  " + words, 15f * unit, new Color(1f, 1f, 1f, .75f));
@@ -93,7 +95,7 @@ namespace Wildbrush.Adventure.Play
         {
             words = null;
             act = null;
-            if (climbing || Play.Walker.Rowing > 0 || Play.Walker.Flying) return;
+            if (climbing || Play.Walker.Rowing > 0 || Play.Walker.Flying || InCar) return;
             if (mine.Doing == SharedDeed.Boat) Offer("put the boat down", LetGo);
             else if (mine.Doing == SharedDeed.Log) Offer(LogWords(), LayOrDrop);
             else if (mine.Doing == SharedDeed.Rope) Offer("let go of the rope", LetGo);

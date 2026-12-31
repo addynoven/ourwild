@@ -41,7 +41,15 @@ namespace Wildbrush.Adventure.Play
         public virtual void End() { }
     }
 
-    /// <summary>The chapters in their order. Two to five: a class each and a line here.</summary>
+    /// <summary>
+    /// "The five lights", in their order, a class each. A chapter comes up the day after the one before it, by the
+    /// radio in the cabin, and waits till one answers. See docs/adventure-lights.md.
+    /// 1 <see cref="LightOne"/>: the lighthouse. Oil, lens, light. Fog thinner everywhere.
+    /// 2 <see cref="LightTwo"/>: the Ferry Light in the water. Chain on the landing, lit from the boat.
+    /// 3 <see cref="LightThree"/>: the cave (or a ruin). Rope, two mirrors, a wick lit holding the lantern.
+    /// 4 <see cref="LightFour"/>: the sunken village, at low water. The lamp under the bell.
+    /// 5 <see cref="LightFive"/>: the long night. Trim the four in turn, light one's own; Ida comes home.
+    /// </summary>
     internal static class Chapters
     {
         public static readonly IReadOnlyList<Func<LightChapter>> All = new Func<LightChapter>[]
@@ -49,7 +57,8 @@ namespace Wildbrush.Adventure.Play
             () => new LightOne(),
             () => new LightTwo(),
             () => new LightThree(),
-            // 4 and 5 follow.
+            () => new LightFour(),
+            () => new LightFive(),
         };
     }
 }

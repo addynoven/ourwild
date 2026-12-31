@@ -122,6 +122,24 @@ namespace Wildbrush.Adventure.Play
                     Seats.Add(new SceneSeat { X = .2f, Y = .36f, Z = 0f, Yaw = 0f, Piece = -1 });
                     AddNook(-.9f, -1.1f);
                     break;
+                case 6:
+                    // A mill by the river: the house, the walls of its race back to the water, its two stones.
+                    Plan = "PlanRuinHouse";
+                    Set("RuinHouse", 0f, 0f, 0f, level: true);
+                    KeepBox(4.6f, 3.8f);
+                    for (int i = 0; i < 2; i++)
+                    {
+                        float x = i == 0 ? 5.6f : 7.6f;
+                        Set("RuinWall", x, -3f, 90f, .6f, room: false);
+                        Wall(x, -3f, .25f, 2.6f, 1.1f);
+                        Keep(x, -3f, 1.6f);
+                    }
+                    Set("RockSlab", -3.4f, 4.6f, Roll(0f, 360f), .8f);
+                    Set("RockSlab", -4.6f, 3.4f, Roll(0f, 360f), .65f);
+                    Set("LogLying", 6.6f, 6.4f, Roll(80f, 100f), .7f);
+                    Set("Crate", -3.2f, 1.9f, Roll(0f, 360f), .95f);
+                    AddNook(-2.6f, 2.6f);
+                    break;
                 default:
                     Set("Well", 0f, 0f, 0f, level: true);
                     Solids.Add(new SceneSolid { Round = 1f, High = 1f, Piece = -1 });
@@ -129,7 +147,7 @@ namespace Wildbrush.Adventure.Play
                     AddNook(1.25f, .5f);
                     break;
             }
-            float ring = Math.Min(Edge - 1f, Place.Look == 0 ? 10.5f : Place.Look == 5 ? 5f : 8f);
+            float ring = Math.Min(Edge - 1f, Place.Look == 0 || Place.Look == 6 ? 10.5f : Place.Look == 5 ? 5f : 8f);
             if (Place.Look != 4) ViewSeat();
             // Two of these, never the same twice, on the two sides.
             int first = Below(5), second = (first + 1 + Below(4)) % 5;

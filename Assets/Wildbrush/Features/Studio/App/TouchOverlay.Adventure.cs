@@ -64,15 +64,17 @@ namespace Wildbrush.Studio
                 draw.Round = true;
             }
 
+            // The tool strip and the book list open where the small words and the held tool stand.
             int extra = 0;
-            if (AdventureThumbs.Line)
+            if (strip || books) { }
+            else if (AdventureThumbs.Line)
             {
                 Add(TouchMath.Extra(safe, extra++), "Stop", () => studio.KeyTap(InputKey.Escape));
                 Add(TouchMath.Extra(safe, extra++), "Put back", () => studio.KeyTap(InputKey.F));
             }
             else if (AdventureThumbs.Boat == "Draw in") Add(TouchMath.Extra(safe, extra++), "Stop", () => studio.KeyTap(InputKey.Escape));
             else if (AdventureThumbs.Rod) Add(TouchMath.Extra(safe, extra++), "Bait", () => studio.KeyTap(InputKey.B));
-            if (state.seeds) Add(TouchMath.Extra(safe, extra), "Other seed", studio.WheelNotch);
+            if (state.seeds && !strip && !books) Add(TouchMath.Extra(safe, extra), "Other seed", studio.WheelNotch);
 
             // In a boat with the rod, its button stands where Creep does; there is nothing to creep in.
             if (AdventureThumbs.Boat != null)
@@ -86,7 +88,7 @@ namespace Wildbrush.Studio
                 creep.Gold = creeping;
             }
 
-            if (AdventureThumbs.Tools.Count > 0)
+            if (AdventureThumbs.Tools.Count > 0 && !books)
             {
                 Key held = Round(TouchMath.Held(safe), AdventureThumbs.Held != null ? "" : "Tools", () => { strip = !strip; books = false; });
                 Quiet(held, strip);

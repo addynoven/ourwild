@@ -9,6 +9,13 @@ namespace Wildbrush.Adventure.Play
     {
         private const float WheelRadius = .4f, HoodUp = 52f, DoorWide = 62f, DoorTime = 1.3f;
         public const int Logs = 6;
+        /// <summary>The steering wheel at full lock, and its rim (tools/models/car): as the arms' action has it (tools/models/hands).</summary>
+        public const float WheelTurn = 50f, Rim = .19f, FloorTop = .65f;
+        private static readonly Vector3 Hub = new Vector3(-.36f, 1.19f, .40f);
+
+        /// <summary>The rim at so many degrees clockwise from the top, as the driver sees it; in the car's own metres.</summary>
+        public static Vector3 OnRim(float clock) =>
+            Hub + (Vector3.right * Mathf.Sin(clock * Mathf.Deg2Rad) + new Vector3(0f, .866f, .5f) * Mathf.Cos(clock * Mathf.Deg2Rad)) * Rim;
         public readonly Transform Root;
         /// <summary>In the car's own metres: where one sits, and the lamps.</summary>
         public readonly Vector3[] Seats =
@@ -153,7 +160,7 @@ namespace Wildbrush.Adventure.Play
             foreach (Turning wheel in wheels)
                 wheel.Part.localRotation = Quaternion.AngleAxis(wheel.Front ? car.Steer : 0f, wheel.Up) * Quaternion.AngleAxis(spin, wheel.Right) * wheel.Rest;
             // About the column, its own Z, on top of its rest.
-            if (steering.Part != null) steering.Part.localRotation = steering.Rest * Quaternion.AngleAxis(-car.Steer * 4f, Vector3.forward);
+            if (steering.Part != null) steering.Part.localRotation = steering.Rest * Quaternion.AngleAxis(-car.Steer / CarRules.MostSteer * WheelTurn, Vector3.forward);
         }
 
         private void StandIn()
