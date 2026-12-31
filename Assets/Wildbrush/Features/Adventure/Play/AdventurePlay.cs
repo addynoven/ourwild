@@ -340,7 +340,7 @@ namespace Wildbrush.Adventure.Play
             for (int i = 0; i < parts.Count; i++)
             {
                 Part part = parts[i];
-                if (part.Off) continue;
+                if (part.Off || Speaks != null && part != Speaks) continue;
                 long from = Cost.Start();
                 try { part.Draw(); }
                 catch (Exception e) { Failed(part, "Draw", e); }

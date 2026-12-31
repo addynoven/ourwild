@@ -99,10 +99,18 @@ namespace Wildbrush.Land
             {
                 Plant p = grass[i];
                 float keep = ForestRules.Carpet(ForestRules.Wood(world, p.X, p.Z), path.Distance(p.X, p.Z));
-                if (ForestRules.Unit(p.Id, 8) >= keep || ForestRules.Roofed(houses, p.X, p.Z)) continue;
+                if (ForestRules.Unit(p.Id, 8) >= keep || ForestRules.Roofed(houses, p.X, p.Z) || Bare(p.X, p.Z)) continue;
                 grass[kept++] = p;
             }
             grass.RemoveRange(kept, grass.Count - kept);
+        }
+
+        private bool Bare(float x, float z)
+        {
+            foreach ((float X, float Z) spot in world.Trodden)
+                if ((x - spot.X) * (x - spot.X) + (z - spot.Z) * (z - spot.Z) < .8f)
+                    return true;
+            return false;
         }
 
         private int felledSeen;

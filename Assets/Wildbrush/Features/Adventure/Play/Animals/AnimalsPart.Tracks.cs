@@ -57,6 +57,7 @@ namespace Wildbrush.Adventure.Play.Wild
             foreach (Mesh mesh in traceMeshes) Object.Destroy(mesh);
             traceMeshes.Clear();
             traces.Clear();
+            Play.World.Trodden.Clear();
         }
 
         /// <summary>A flat patch on the ground, its rim a little uneven.</summary>
@@ -98,6 +99,7 @@ namespace Wildbrush.Adventure.Play.Wild
             {
                 Vector2 at = from + way * (i * .8f) + right * (i % 2 == 0 ? .22f : -.22f);
                 if (Play.World.Height(at.x, at.y) < WorldData.WaterLevel + .05f) continue;
+                Play.World.Trodden.Add((at.x, at.y));
                 Patch(at, way, .12f, .10f, mud, .035f);
                 for (int toe = -2; toe <= 2; toe++)
                 {
@@ -107,6 +109,9 @@ namespace Wildbrush.Adventure.Play.Wild
                 }
             }
             Done("BearTracks", from + way * 6f);
+            // Grass that stood here already is laid again without these spots.
+            Vector2 mid = from + way * 6f;
+            Play.Studio.View?.Touch(Area.Around(mid.x, mid.y, 8f));
         }
 
         /// <summary>A trodden round of dark earth with dry grass dragged into a ring.</summary>

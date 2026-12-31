@@ -71,6 +71,8 @@ namespace Wildbrush.Studio
         public void ToggleMute() => sounds?.ToggleMute();
         /// <summary>No words on screen (the film).</summary>
         public bool Quiet { get; set; }
+        /// <summary>For the picture tour: of all words only the adventure's own drawing.</summary>
+        internal bool OnlyAdventure;
 
         public static StudioScreen Open(Kit kit, Camera camera, string savePath, bool rememberVolume = true,
             WorldData visiting = null)
@@ -848,9 +850,9 @@ namespace Wildbrush.Studio
             if (Touching) return;
             DrawLessons();
             float big = Mathf.Max(16, Screen.height / 40), little = Mathf.Max(11, Screen.height / 80);
-            if (!Quiet && Time.unscaledTime < sayUntil)
+            if (!Quiet && !OnlyAdventure && Time.unscaledTime < sayUntil)
                 Ui.Name(new Rect(0, Screen.height * .12f, Screen.width, big * 2f), said, big, new Color(Ui.Cream.r, Ui.Cream.g, Ui.Cream.b, Mathf.Clamp01(sayUntil - Time.unscaledTime)));
-            if (hintShown > 0f && !Quiet && hint != null)
+            if (hintShown > 0f && !Quiet && !OnlyAdventure && hint != null)
             {
                 // "E  open the door": the deed is its name, the key stands small under it.
                 bool keyed = hint.StartsWith("E  ", System.StringComparison.Ordinal);

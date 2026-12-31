@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
+using Wildbrush.Core;
 using Wildbrush.Scenery;
 using Wildbrush.Studio;
 using Wildbrush.World;
@@ -77,6 +78,9 @@ namespace Wildbrush.Adventure.Play
             yield return Scene("radio-line-on-screen", coast, Season.Autumn, 17.5f, () =>
             {
                 Cabin();
+                play.Speaks = Radio;
+                studio.OnlyAdventure = true;
+                Radio.Hush();
                 Radio.Say("Is somebody in my cabin?");
             });
 
@@ -112,6 +116,9 @@ namespace Wildbrush.Adventure.Play
             }
             // What the last scene did every frame ends with its adventure.
             every = null;
+            // No words over a picture, but where they are the picture.
+            studio.Quiet = name != "radio-line-on-screen" && name != "4km-paper-map";
+            studio.OnlyAdventure = false;
             // A scene with flags of its own starts from a new adventure.
             if (!Try(name, () => Open(number, season, hour, flags.Length > 0, huge))) yield break;
             yield return Stands();
@@ -203,10 +210,71 @@ namespace Wildbrush.Adventure.Play
         /// <summary>The eye at <paramref name="from"/>, looking at <paramref name="at"/>.</summary>
         private void Look(Vector3 from, Vector3 at)
         {
+            // Under the ground (a cave) it stays where it was put.
+            if (from.y >= World.Height(from.x, from.z)) from = Clear(from, at);
             Vector3 way = at - from;
             float yaw = Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg;
             float pitch = -Mathf.Atan2(way.y, new Vector2(way.x, way.z).magnitude) * Mathf.Rad2Deg;
             play.Walker.Put(from - Vector3.up * 1.65f, yaw, pitch, true);
+        }
+
+        /// <summary>
+        /// The nearest place round the target, at about this distance, with no branches within four metres of
+        /// the eye and nothing before the target; failing that the one with the least in the way.
+        /// </summary>
+        private Vector3 Clear(Vector3 from, Vector3 at)
+        {
+            var out_ = new Vector2(from.x - at.x, from.z - at.z);
+            float far = out_.magnitude, first = Mathf.Atan2(out_.x, out_.y);
+            float up = from.y - Mathf.Max(World.Height(from.x, from.z), WorldData.WaterLevel);
+            float half = Mathf.Min(far * 1.25f + 10f, 90f);
+            var trees = new List<Plant>();
+            Scatter.Trees(World, at.x - half, at.z - half, half * 2f, trees);
+            Vector3 best = from;
+            int fewest = int.MaxValue;
+            // Round first, then nearer and farther, then higher: over the woods if there is no way through.
+            foreach (float rise in new[] { 0f, 3f, 8f, 16f })
+            foreach (float share in new[] { 1f, .75f, 1.25f })
+            for (int i = 0; i < 24; i++)
+            {
+                float a = first + (i + 1) / 2 * (i % 2 == 0 ? 1f : -1f) * Mathf.PI / 12f;
+                Vector3 eye = i == 0 && rise == 0f && share == 1f ? from
+                    : Ground(at.x + Mathf.Sin(a) * far * share, at.z + Mathf.Cos(a) * far * share, up + rise);
+                int hidden = Hidden(eye, at, trees, 2.5f, fewest);
+                if (hidden >= fewest) continue;
+                fewest = hidden;
+                best = eye;
+                if (hidden == 0) return best;
+            }
+            return best;
+        }
+
+        /// <summary>How much is in the way: branches by the eye, trunks and crowns and land before the target.
+        /// Trees within <paramref name="own"/> metres of the target are the target. Counts no further than
+        /// <paramref name="enough"/>.</summary>
+        private int Hidden(Vector3 eye, Vector3 at, List<Plant> trees, float own, int enough)
+        {
+            int count = 0;
+            var line = new Vector2(at.x - eye.x, at.z - eye.z);
+            float length = Mathf.Max(line.sqrMagnitude, .01f);
+            foreach (Plant tree in trees)
+            {
+                if (count >= enough) return count;
+                var off = new Vector2(tree.X - eye.x, tree.Z - eye.z);
+                float crown = Mathf.Max(tree.Width * .4f, .3f + tree.Height * .012f), top = tree.Y + tree.Height;
+                if (eye.y < top && off.magnitude - crown < 4f) count++;
+                float t = Vector2.Dot(off, line) / length;
+                if (t <= 0f || t >= 1f || (off - line).magnitude < own) continue;
+                if ((off - line * t).magnitude >= crown) continue;
+                float high = Mathf.Lerp(eye.y, at.y, t);
+                if (high < top && high > tree.Y) count++;
+            }
+            for (int i = 1; i < 16; i++)
+            {
+                Vector3 p = Vector3.Lerp(eye, at, i / 18f);
+                if (World.Height(p.x, p.z) > p.y) count++;
+            }
+            return count;
         }
 
         private Vector3 Ground(float x, float z, float up) =>
