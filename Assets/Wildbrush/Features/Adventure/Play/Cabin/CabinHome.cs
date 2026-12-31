@@ -354,11 +354,15 @@ namespace Wildbrush.Adventure.Play
         public override void Heard(in Happening what)
         {
             if (!there) return;
-            // Nobody fed it through the night: the morning finds it cold.
             if (what.What == "morning")
             {
-                fire.Out();
-                // A real bed: the mornings begin lighter.
+                // Nobody fed it through the night: the morning finds it cold. Before open eyes it burns down.
+                if (Play.Studio.Asleep) fire.Out();
+                else fire.Low();
+            }
+            // A real bed: the mornings begin lighter.
+            if (what.What == "slept")
+            {
                 if (lay && Play.State.Known.Contains("rested")) CabinBeds.Rested(Play.State, Play.Hour);
                 lay = false;
             }

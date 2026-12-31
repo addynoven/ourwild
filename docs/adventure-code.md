@@ -48,7 +48,8 @@ What is `internal` in Studio, Land, Scenery, Explore, Wildlife, Sound and World 
 | `built` | card id | Cabin, after State.Build |
 | `found` | place type (`Cave`, `Ruin` ...) or find id, the first time | Places, Caves, Journal |
 | `entered` `left` | `cabin`, `cave` | Cabin, Caves |
-| `morning` | amount = day | host |
+| `morning` | amount = day; at 6:00, also for whoever sat up | host |
+| `slept` | amount = day; a night in a bed is over | host |
 | `met` | animal, the first time that day | Animals |
 | `fed` | animal | Animals |
 | `tool` | tool id now in the hand | Hands |
