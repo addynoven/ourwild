@@ -78,10 +78,23 @@ Things being made at a station (the pot, the workbench) are not shared.
 Only the host's `Wilds` thinks; its animals mind the nearest player. Per animal 15 bytes: id, kind, mood, pose, how far down, place (2.5 cm), yaw, speed. Then the food left for them and what was just heard or seen (with whose walker it was about: a growl or the walk home reaches only that one). Guests glide between. The fox's friendship is in `State.Numbers` and shared already. With four players and 200 animals a guest gets under 20 KB a second.
 
 ## 4. How a friend looks
-A whole person, the hiker (docs/credits/people.md), with a warm lantern light, the tool in the hand and the name
-above. The seat gives the colours, so all see the same: red and ginger, mustard and dark brown, teal and blond,
-plum and black.
+A whole person, one of four (docs/credits/people.md), with a warm lantern light, the tool in the hand and the name
+above:
 
+| number | who | at a glance |
+|---|---|---|
+| 0 | the hiker (man) | red jacket, ginger hair, backpack |
+| 1 | the fisherman (man) | yellow rain jacket, grey cap, white beard |
+| 2 | the jungle explorer (woman) | hat, red braid, field shirt |
+| 3 | the pilot (woman) | blond bob, teal jacket with a fur collar |
+
+- **Who one is.** `FriendsView.PersonOf` is the one place that says it. Until the choice is sent along it is the seat.
+  Once it is, that line takes the player's `Person`.
+- **Two of the same person** in one valley: the later one has the seat's colour on the jacket or shirt (blue, green,
+  plum, orange), so all see the same.
+- A person's model is loaded only when somebody is that person.
+- Each stands at their own height, with a soft shade on the ground under them.
+- A body whose head or chest is within 0.6 m of the eye is not drawn (two on one spot), nor its tool and lantern.
 - **Movements** (made by `tools/models/people/build.py`, Humanoid in Unity): stand, walk, run, sit (also in the
   boat), chop (also mining; the blow falls when the doer's does), pick up (also stoking, watering, petting), warm
   hands, fish. Eating, drinking, knocking, doors and the map have no movement of their own yet: hands held out.
@@ -93,7 +106,7 @@ plum and black.
 
 ### A person of your own (only in builds you make yourself)
 
-The first friend (first seat) can be a person of your own. It is never put into the repository.
+A person of your own takes the hiker's place (number 0). It is never put into the repository.
 
 1. Get a model of a person with a skeleton (FBX) that you may use.
 2. In Unity, in the Project window, make the folder `Assets/Wildbrush/OwnPeople/Resources`.
