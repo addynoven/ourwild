@@ -27,6 +27,11 @@ and the owl in `Features/Studio/StudioSounds.cs`. The steps on snow (`snow01.ogg
 synthesis (`tools/sound/snow_steps.py`). The mixer in `Features/Sound` is shared with our
 town game and copied from it.
 
+## Music in the video
+
+The 30-second video on the page uses a part of Sunset Plains by Yoiyami (MrAmogus on OpenGameArt), CC0:
+https://opengameart.org/content/sunset-plains
+
 ## Code
 
 The sea follows ideas from Shadeland (MIT, Copyright (c) 2026 Shikhar), https://github.com/xikhar/shadeland: the distance field to the shore,
