@@ -1395,6 +1395,7 @@ namespace Wildbrush.Adventure.Play
             }
             else if (kind == TogetherKind.Ready)
             {
+                if (IsHost && member.Syncing) return;
                 member.Ready = true;
                 // It has the world now, or again: the parts send it all they share.
                 if (IsHost && Phase == TogetherPhase.Playing) Arrived?.Invoke(from);

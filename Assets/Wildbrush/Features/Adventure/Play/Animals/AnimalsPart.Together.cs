@@ -143,6 +143,7 @@ namespace Wildbrush.Adventure.Play.Wild
             if (payload[0] != SharedKind.Animals) return;
             if (!mirrored)
             {
+                shared = new SharedAnimals();
                 wilds.Clear();
                 mirrored = true;
             }

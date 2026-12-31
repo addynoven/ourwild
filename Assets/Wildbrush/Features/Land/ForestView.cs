@@ -114,6 +114,9 @@ namespace Wildbrush.Land
         private void Anew(Vector3 focus)
         {
             felledSeen = world.FelledTurn;
+            Area area = world.FelledArea;
+            // Many trees changed across the map (load, morning, end): let the frame budget rebuild them.
+            if (area.Empty || area.MaxX - area.MinX > 64f || area.MaxZ - area.MinZ > 64f) return;
             if (making != null) GiveUp();
             Anew(trees, focus, 2f * WoodStep);
             Anew(mid, focus, 4f);

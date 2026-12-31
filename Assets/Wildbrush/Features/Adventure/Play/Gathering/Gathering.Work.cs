@@ -160,6 +160,9 @@ namespace Wildbrush.Adventure.Play
             bool Blocked(float x, float z)
             {
                 if (Play.World.Underwater(x, z) || (cabin && (x - home.X) * (x - home.X) + (z - home.Z) * (z - home.Z) < house * house)) return true;
+                foreach (Thing thing in Play.World.Things)
+                    if (thing.Kind == ThingKind.Pier && Things.OnDeck(thing, x, z))
+                        return true;
                 foreach (Plant tree in living)
                     if ((tree.X - x) * (tree.X - x) + (tree.Z - z) * (tree.Z - z) < .8f)
                         return true;

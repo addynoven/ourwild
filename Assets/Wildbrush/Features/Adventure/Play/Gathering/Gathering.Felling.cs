@@ -10,6 +10,7 @@ namespace Wildbrush.Adventure.Play
     public sealed partial class Gathering
     {
         private readonly Dictionary<long, Vector2> stood = new Dictionary<long, Vector2>();
+        private readonly Dictionary<int, long> ids = new Dictionary<int, long>();
 
         /// <summary>Tell the world which trees are down now.</summary>
         private void Refell()
@@ -21,9 +22,13 @@ namespace Wildbrush.Adventure.Play
                 if (!Growth.IsTree(key)) return;
                 int used = picks.Used(key, Play.State.Day);
                 if (!DeadTree.Felled(used) && !DeadTree.IsGone(used)) return;
-                if (!growth.TreeOf(key, out Plant tree)) return;
-                down.Add(tree.Id);
-                stood[tree.Id] = new Vector2(tree.X, tree.Z);
+                if (!ids.TryGetValue(key, out long id))
+                {
+                    if (!growth.TreeOf(key, out Plant tree)) return;
+                    ids[key] = id = tree.Id;
+                    stood[id] = new Vector2(tree.X, tree.Z);
+                }
+                down.Add(id);
             });
             Fell(down);
         }

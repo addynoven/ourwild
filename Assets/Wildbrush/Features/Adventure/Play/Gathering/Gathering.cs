@@ -160,7 +160,7 @@ namespace Wildbrush.Adventure.Play
         public override bool Offers(out Offer offer)
         {
             offer = default;
-            if (work != null || looked == null || looked.Empty || !looked.Shown) return false;
+            if (work != null || looked == null || looked.Empty || looked.Falling || !looked.Shown) return false;
             Lying one = looked;
             Vector3 at = one.Point(Play.Walker.Position);
             float far = Play.Aim(at, one.By == GrownBy.Hand ? 2.6f : 3f);
@@ -206,7 +206,7 @@ namespace Wildbrush.Adventure.Play
 
         private void Press(Lying one)
         {
-            if (one.Empty || work != null) return;
+            if (one.Empty || one.Falling || work != null) return;
             if (one.By != GrownBy.Hand)
             {
                 Begin(one);
@@ -305,8 +305,12 @@ namespace Wildbrush.Adventure.Play
             Picked = key =>
             {
                 Lying one = view?.Took(key);
-                if (Growth.IsTree(key)) Refell();
-                if (one == null || !one.Empty) return;
+                if (Growth.IsTree(key))
+                {
+                    int used = picks.Used(key, Play.State.Day);
+                    if (DeadTree.Felled(used) || DeadTree.IsGone(used)) Refell();
+                }
+                if (one == null || (!one.Empty && !one.Falling)) return;
                 if (looked == one) looked = null;
                 solids.Near.Remove(one);
             },

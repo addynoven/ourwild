@@ -13,7 +13,7 @@ namespace Wildbrush.Adventure.Play
     {
         private const byte All = 255;
         private const int Seats = 4, LargestStraight = 16 * 1024, LongestSignal = 8000, MostEarly = 64;
-        private const double TryFor = 10, Beat = .15, StillBeat = .4, Crossing = .6, Never = -1000;
+        private const double TryFor = 10, Beat = .15, StillBeat = .4, Crossing = .6, DeadAfter = 4, ServerFresh = 1, Never = -1000;
         private static readonly double[] Waits = { 5, 20, 60 };
 
         /// <summary>One friend who is in.</summary>
@@ -25,7 +25,7 @@ namespace Wildbrush.Adventure.Play
             public bool Told;
             /// <summary>The other side's description has been given to the peer; the line has been open.</summary>
             public bool Described, Opened;
-            public double Since, Due = -1, HereAt = Never, AnimalsAt = Never;
+            public double Since, Due = -1, HereAt = Never, AnimalsAt = Never, HeardAt = Never, ServerHereAt = Never, DeadSince = -1;
             public ushort Sent;
             /// <summary>Candidates that came before their description.</summary>
             public readonly List<string> Early = new List<string>();
@@ -167,6 +167,7 @@ namespace Wildbrush.Adventure.Play
                     if (bytes != null) return true;
                 }
             }
+            WatchDead(now());
             bytes = null;
             return false;
         }
@@ -180,8 +181,10 @@ namespace Wildbrush.Adventure.Play
             byte kind = frame[2];
             if (!Loose(kind) || kind == SharedKind.Animals && seat != lead) return null;
             link.Got = number;
-            if (kind == SharedKind.Animals) link.AnimalsAt = now();
-            else link.HereAt = now();
+            link.DeadSince = -1;
+            link.HeardAt = now();
+            if (kind == SharedKind.Animals) link.AnimalsAt = link.HeardAt;
+            else link.HereAt = link.HeardAt;
             var whole = new byte[frame.Length - 1];
             whole[0] = (byte)seat;
             Array.Copy(frame, 2, whole, 1, frame.Length - 2);
@@ -196,7 +199,9 @@ namespace Wildbrush.Adventure.Play
         {
             if (frame == null || frame.Length < 2 || frame[0] >= Seats || !Loose(frame[1])) return false;
             Link link = links[frame[0]];
-            return link != null && link.Open && now() - (frame[1] == SharedKind.Animals ? link.AnimalsAt : link.HereAt) < Crossing;
+            if (link == null || !link.Open) return false;
+            if (frame[1] == (byte)TogetherKind.Here) link.ServerHereAt = now();
+            return frame.Length + 1 <= LargestStraight && now() - (frame[1] == SharedKind.Animals ? link.AnimalsAt : link.HereAt) < Crossing;
         }
 
         /// <summary>The server's words on their way through; false for one that is kept here.</summary>
@@ -260,7 +265,8 @@ namespace Wildbrush.Adventure.Play
             link.Described = link.Opened = link.Told = false;
             link.CandidatesOut = link.CandidatesIn = 0;
             Say(seat, offers ? "a try begins, this side offers" : "a try begins, this side answers");
-            link.HereAt = link.AnimalsAt = Never;
+            link.HereAt = link.AnimalsAt = link.HeardAt = link.ServerHereAt = Never;
+            link.DeadSince = -1;
             link.Peer?.Start(offers, Direct.Stun);
         }
 
@@ -334,7 +340,13 @@ namespace Wildbrush.Adventure.Play
                 PeerState state = link.Peer.State;
                 if (state == PeerState.Open)
                 {
-                    if (!link.Opened) Say(seat, "open after " + Seconds(time - link.Since));
+                    if (!link.Opened)
+                    {
+                        Say(seat, "open after " + Seconds(time - link.Since));
+                        link.HeardAt = time;
+                        link.ServerHereAt = Never;
+                        link.DeadSince = -1;
+                    }
                     link.Opened = true;
                     link.Tries = 0;
                     open++;
@@ -359,6 +371,31 @@ namespace Wildbrush.Adventure.Play
                     }
             }
             Direct.Lines = open;
+        }
+
+        /// <summary>Throws away an open line that brings nothing while the server keeps bringing Here from the same friend.</summary>
+        private void WatchDead(double time)
+        {
+            for (int seat = 0; seat < Seats; seat++)
+            {
+                Link link = links[seat];
+                if (link == null || !link.Open || !link.Opened) continue;
+                if (link.ServerHereAt <= link.HeardAt || time - link.ServerHereAt > ServerFresh)
+                {
+                    link.DeadSince = -1;
+                    continue;
+                }
+                if (link.DeadSince < 0)
+                {
+                    link.DeadSince = time;
+                    continue;
+                }
+                if (time - link.DeadSince < DeadAfter) continue;
+                Say(seat, "thrown away, silent while the server brings it after " + Seconds(time - link.Since));
+                link.Peer.Dispose();
+                link.Peer = null;
+                link.Due = me < seat && link.Tries < Waits.Length ? time + Waits[link.Tries++] : -1;
+            }
         }
     }
 }

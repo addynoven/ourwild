@@ -588,8 +588,8 @@ namespace Wildbrush.Adventure.Play
             Lying best = null;
             far = float.PositiveInfinity;
             Vector2Int own = Instances.CellOf(feet.x, feet.z);
-            for (int z = -1; z <= 1; z++)
-            for (int x = -1; x <= 1; x++)
+            for (int z = -2; z <= 2; z++)
+            for (int x = -2; x <= 2; x++)
             {
                 if (!patches.TryGetValue(new Vector2Int(own.x + x, own.y + z), out Patch patch)) continue;
                 foreach (Lying one in patch.All)
@@ -631,8 +631,8 @@ namespace Wildbrush.Adventure.Play
         {
             into.Clear();
             Vector2Int own = Instances.CellOf(feet.x, feet.z);
-            for (int z = -1; z <= 1; z++)
-            for (int x = -1; x <= 1; x++)
+            for (int z = -2; z <= 2; z++)
+            for (int x = -2; x <= 2; x++)
                 if (patches.TryGetValue(new Vector2Int(own.x + x, own.y + z), out Patch patch))
                     foreach (Lying one in patch.All)
                         // The walker knows the standing trunks of the woods already.
@@ -766,6 +766,7 @@ namespace Wildbrush.Adventure.Play
         {
             if (used <= 0 || used == one.Used) return null;
             one.Used = used;
+            one.Hits = 0;
             if (DeadTree.IsGone(used))
             {
                 if (one.Felled) Clear(one);
@@ -776,7 +777,7 @@ namespace Wildbrush.Adventure.Play
                 }
             }
             else if (!one.Felled && DeadTree.Felled(used)) Fall(one, false);
-            else
+            else if (!one.Falling)
             {
                 Notch(one);
                 Shake(one);
