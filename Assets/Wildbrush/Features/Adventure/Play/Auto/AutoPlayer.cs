@@ -136,7 +136,7 @@ namespace Wildbrush.Adventure.Play
         private IEnumerator Attempt(IEnumerator body, float limit)
         {
             var trial = new Trial(body, limit);
-            while (trial.Next(Now)) yield return trial.Current;
+            while (trial.Next(Awake)) yield return trial.Current;
             if (trial.Thrown != null) Debug.LogException(trial.Thrown);
             lastOk = trial.Ok;
             why = trial.Why;
@@ -155,7 +155,7 @@ namespace Wildbrush.Adventure.Play
             Debug.Log("auto step " + name);
             sampling = true;
             var trial = new Trial(body, Mathf.Min(limit, left));
-            while (trial.Next(Now)) yield return trial.Current;
+            while (trial.Next(Awake)) yield return trial.Current;
             sampling = false;
             if (trial.Thrown != null) Debug.LogException(trial.Thrown);
             Report.Steps.Add(new AutoReport.Step { Name = name, Ok = trial.Ok, Note = trial.Why, Seconds = trial.Seconds });
@@ -294,6 +294,7 @@ namespace Wildbrush.Adventure.Play
                 Walker.Rooted = rooted;
                 yield return null;
                 looked += Now - began;
+                thought += Now - began;
                 began = Now;
             }
             searching = false;
@@ -302,6 +303,9 @@ namespace Wildbrush.Adventure.Play
         // How often a way was looked for since the last GoTo began, and for how many seconds.
         private int tries;
         private float looked, held;
+        /// <summary>All seconds spent looking for ways: a player sees the way at once, so no time limit counts them.</summary>
+        private float thought;
+        private float Awake => Now - thought;
 
         private IEnumerator Follow(List<Vector3> way)
         {
