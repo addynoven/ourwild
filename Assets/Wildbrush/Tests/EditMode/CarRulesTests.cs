@@ -71,5 +71,16 @@ namespace Wildbrush.Tests
             // One gap in the ring, behind it.
             Assert.IsTrue(Leaves(new Land { Stone = (x, z) => x * x + z * z > 9f && x * x + z * z < 64f && !(z < 0f && Math.Abs(x) < 1.5f) }));
         }
+
+        [Test]
+        public void ItSlidesOffATrunkAndGoesOn()
+        {
+            foreach (float off in new[] { 0f, .5f, -.8f })
+            {
+                float at = off;
+                var land = new Land { Stone = (x, z) => (x - at) * (x - at) + (z - 15f) * (z - 15f) < 1.4f };
+                Assert.Greater(Drive(land, default, 1f, 0f, 14f).Z, 20f, "a trunk " + off + " beside the middle");
+            }
+        }
     }
 }

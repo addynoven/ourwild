@@ -93,6 +93,7 @@ namespace Wildbrush.Adventure.Play
             if (now > was || Slope(land, x, z, yaw) * Math.Sign(car.Speed) > Steepest
                 || lean > Steepest && lean > Lean(land, car.X, car.Z, car.Yaw))
             {
+                if (now > was && gas != 0f && Glance(land, ref car, was, dt)) return car;
                 car.Speed = 0f;
                 return car;
             }
@@ -100,6 +101,29 @@ namespace Wildbrush.Adventure.Play
             car.Z = z;
             car.Yaw = yaw;
             return car;
+        }
+
+        /// <summary>Off a trunk to the side where there is room, slowly, the way the wheel is turned first.</summary>
+        private static bool Glance(ICarLand land, ref CarState car, int was, float dt)
+        {
+            int way = Math.Sign(car.Speed), first = car.Steer < 0f ? -1 : 1;
+            Way(car.Yaw, out float ax, out float az);
+            float lean = Lean(land, car.X, car.Z, car.Yaw);
+            for (int i = 0; i < 2; i++)
+            {
+                int side = i == 0 ? first : -first;
+                float yaw = car.Yaw + side * way * 40f * dt, aside = side * 1.4f * dt, ahead = way * .5f * dt;
+                float x = car.X + az * aside + ax * ahead, z = car.Z - ax * aside + az * ahead;
+                if (Blocked(land, x, z, yaw) > was) continue;
+                float leans = Lean(land, x, z, yaw);
+                if (leans > Steepest && leans > lean) continue;
+                car.X = x;
+                car.Z = z;
+                car.Yaw = yaw;
+                car.Speed = way * Math.Min(Math.Abs(car.Speed), 1.5f);
+                return true;
+            }
+            return false;
         }
 
         /// <summary>The nearest free place for a car that is pushed, at least a step away. False if none within 14 m.</summary>
