@@ -4,6 +4,7 @@ using UnityEngine;
 using Wildbrush.Explore;
 using Wildbrush.Scenery;
 using Wildbrush.Studio;
+using Wildbrush.World;
 
 namespace Wildbrush.Adventure.Play
 {
@@ -87,7 +88,7 @@ namespace Wildbrush.Adventure.Play
             stoodAt = Walker.Position;
             rowing = 0;
             atHole = true;
-            target = new Vector3(hole.X, Explorer.IceTop + .02f, hole.Z);
+            target = new Vector3(hole.X, WorldData.WaterLevel + .03f, hole.Z);
             level = target.y;
             Become(Now.Casting);
             Walker.Rooted = true;
@@ -106,7 +107,7 @@ namespace Wildbrush.Adventure.Play
         {
             if (holeMeshes[stage] == null) holeMeshes[stage] = HoleMesh(stage);
             GameObject go = Kit.Show(Play.Root, "Ice hole", holeMeshes[stage], Models.Material("Solid"));
-            go.transform.position = new Vector3(at.x, Explorer.IceTop, at.z);
+            go.transform.position = new Vector3(at.x, WorldData.WaterLevel, at.z);
             return go;
         }
 
