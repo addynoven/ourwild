@@ -70,7 +70,7 @@ namespace Wildbrush.Adventure.Play
             Add(new Deed { Id = "opendoor", Actions = new[] { "OpenDoor" }, From = .1f, End = 1.9f, Speed = 1.3f, Hits = new[] { .85f }, Meets = Knob, Aims = 28f });
             // The sip out of the five seconds in which a mug is held.
             Add(new Deed { Id = "drink", Actions = new[] { "HoldMug" }, From = 1.8f, End = 4.3f, Hits = new[] { 2.9f }, Tool = "mug" });
-            Add(new Deed { Id = "eat", Actions = new[] { "Eat", "HoldMug" }, End = 2f, Speed = .9f, Hits = new[] { .7f } });
+            Add(new Deed { Id = "eat", Actions = new[] { "Eat", "HoldMug" }, End = 3.6f, Hits = new[] { 1.2f } });
             Add(new Deed { Id = "pet", Actions = new[] { "Pet", "PickUp" }, End = 2f, Hits = new[] { .5f }, Stays = true, Loops = true, Roots = true, Meets = Fur, Aims = 30f, Bend = .24f });
             Add(new Deed { Id = "knock", Actions = new[] { "Knock", "OpenDoor" }, End = 1.45f, Hits = new[] { .45f, .69f, .93f }, Meets = new Vector3(.10f, -.12f, .45f), Aims = 28f });
             Add(new Deed { Id = "readmap", Actions = new[] { "HoldMap", "ReadMap" }, End = 4f, Hits = new[] { .3f }, Tool = "map", Leaves = true, Stays = true, Loops = true, Meets = Sheet });

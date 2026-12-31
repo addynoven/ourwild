@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using UnityEngine;
 using Wildbrush.Adventure;
 using Wildbrush.Adventure.Play;
 using Sums = Wildbrush.Adventure.Play.FriendsPersonSums;
@@ -38,6 +39,16 @@ namespace Wildbrush.Tests
             Assert.AreEqual(Sums.Chop, chop.Move);
             Assert.AreEqual(1.35f, chop.Rate);
             Assert.IsTrue(chop.Loops);
+        }
+
+        [Test]
+        public void AFriendsFistStaysOutOfTheirFace()
+        {
+            var head = new Vector3(1f, 1.6f, 2f);
+            Vector3 clear = head + new Vector3(0f, -.1f, .3f);
+            Assert.AreEqual(clear, Sums.KeptOff(clear, head, .15f, Vector3.forward));
+            Assert.AreEqual(.15f, Vector3.Distance(head, Sums.KeptOff(head + new Vector3(0f, -.02f, .04f), head, .15f, Vector3.forward)), 1e-4f);
+            Assert.AreEqual(head + Vector3.forward * .15f, Sums.KeptOff(head, head, .15f, Vector3.forward));
         }
 
         [Test]
