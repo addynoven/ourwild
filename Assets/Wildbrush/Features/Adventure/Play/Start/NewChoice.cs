@@ -1,0 +1,158 @@
+using System.Collections.Generic;
+using UnityEngine;
+using Wildbrush.Studio;
+using Wildbrush.World;
+
+namespace Wildbrush.Adventure.Play
+{
+    /// <summary>
+    /// The choosing of a new adventure: map code, players, season, "Set out". It stands on whatever sheet it is
+    /// given, on the Adventure page and on the title.
+    /// </summary>
+    internal sealed class NewChoice
+    {
+        public const float Wide = 420f, High = 500f;
+        private static readonly Season[] seasons = { Season.Spring, Season.Summer, Season.Autumn, Season.Winter };
+
+        public Season Season = Season.Autumn;
+        public bool Typing;
+        public string Said = "";
+        private string typed = "";
+        private bool sure;
+
+        private static Rect Box(Rect at, float x, float y, float w, float h)
+        {
+            float u = Paper.Unit;
+            return new Rect(at.x + x * u, at.y + y * u, w * u, h * u);
+        }
+
+        private static Rect CodeLine(Rect at) => Box(at, 60f, 120f, 300f, 40f);
+        private static Rect SeasonWord(Rect at, int i) => Box(at, 30f + i * 92f, 320f, 92f, 34f);
+        private static Rect SetOut(Rect at) => Box(at, 60f, 400f, 300f, 60f);
+
+        /// <summary>A click on the sheet at <paramref name="at"/>. True when it was on "Set out".</summary>
+        public bool Click(Rect at, Vector2 point)
+        {
+            Typing = CodeLine(at).Contains(point);
+            for (int i = 0; i < seasons.Length; i++)
+                if (SeasonWord(at, i).Contains(point))
+                    Season = seasons[i];
+            return SetOut(at).Contains(point);
+        }
+
+        /// <summary>
+        /// "Set out" was pressed: the map's number and code, or false with a word about why not yet.
+        /// <paramref name="kept"/>: there is an adventure this one would take the place of.
+        /// </summary>
+        public bool Ready(bool kept, out int number, out string code)
+        {
+            Typing = false;
+            if (!StartRules.Read(typed, Random.Range(1, int.MaxValue), out number, out code))
+            {
+                Said = "That is not a map's code. Leave it empty for a surprise.";
+                return false;
+            }
+            // There is one adventure: a new one is only begun when it is meant.
+            if (kept && !sure)
+            {
+                sure = true;
+                Said = "This takes the place of the last adventure. Press once more.";
+                return false;
+            }
+            Said = "";
+            return true;
+        }
+
+        public void Draw(Rect at)
+        {
+            float u = Paper.Unit;
+            Paper.Write(Box(at, 0f, 0f, Wide, 60f), "New adventure", 40f, Paper.Ink, TextAnchor.MiddleCenter, true);
+            Paper.Write(Box(at, 30f, 80f, 360f, 30f), "map code, empty for a surprise", 20f, Paper.Pencil);
+            Rect line = CodeLine(at);
+            Ui.Fill(new Rect(line.x, line.yMax, line.width, 2f * u), Typing ? Paper.Rust : Paper.Fold);
+            Code(line, u);
+            Paper.Write(Box(at, 30f, 190f, 360f, 34f), "1 player", 26f, Paper.Ink);
+            Paper.Write(Box(at, 30f, 222f, 360f, 30f), "2 to 4: later, together over the net", 20f, Paper.Pencil);
+            Paper.Write(Box(at, 30f, 285f, 360f, 30f), "season", 20f, Paper.Pencil);
+            for (int i = 0; i < seasons.Length; i++)
+                Paper.Word(SeasonWord(at, i), seasons[i].ToString().ToLowerInvariant(), 24f, seasons[i] == Season);
+            Paper.Word(SetOut(at), "Set out", 34f, sure);
+        }
+
+        /// <summary>The line the code is written on.</summary>
+        private void Code(Rect line, float u)
+        {
+            if (!Typing)
+            {
+                Paper.Write(line, typed, 28f, Paper.Ink);
+                return;
+            }
+            var field = new GUIStyle
+            {
+                font = Resources.Load<Font>("Fonts/PatrickHand-Regular"), fontSize = Mathf.RoundToInt(28f * u),
+                alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip
+            };
+            field.normal.textColor = field.focused.textColor = field.hover.textColor = field.active.textColor = Paper.Ink;
+            Color caret = GUI.skin.settings.cursorColor;
+            GUI.skin.settings.cursorColor = Paper.Ink;
+            GUI.SetNextControlName("adventure-code");
+            string next = GUI.TextField(line, typed, 40, field);
+            GUI.FocusControl("adventure-code");
+            GUI.skin.settings.cursorColor = caret;
+            if (next == typed) return;
+            typed = next;
+            sure = false;
+            Said = "";
+        }
+    }
+
+    /// <summary>An adventure's land being made, one step a frame, while a line of ink draws itself.</summary>
+    internal sealed class LandMaking
+    {
+        private const float Drawn = .55f;
+
+        public readonly WorldData World;
+        public readonly string Code;
+        private IEnumerator<float> steps;
+        private float share, inked;
+
+        public LandMaking(int number, string code)
+        {
+            Code = code;
+            World = new WorldData(AdventureMaker.Fold(number), WorldData.BigSize);
+            steps = AdventureMaker.Make(number, 1, World).GetEnumerator();
+        }
+
+        /// <summary>One step. True when the land is made and the line is drawn.</summary>
+        public bool Step(float seconds)
+        {
+            if (share < 1f && steps.MoveNext()) share = Mathf.Max(share, steps.Current);
+            else share = 1f;
+            inked = Mathf.MoveTowards(inked, share, seconds * Drawn);
+            return share >= 1f && inked >= 1f;
+        }
+
+        public void Stop()
+        {
+            steps?.Dispose();
+            steps = null;
+        }
+
+        /// <summary>The words of what is being made and the line of ink, across this rect.</summary>
+        public void Draw(Rect at)
+        {
+            float u = Paper.Unit;
+            Paper.Write(new Rect(at.x, at.center.y - 110f * u, at.width, 60f * u), StartRules.Making(inked), 34f, Paper.Ink);
+            const int dabs = 420;
+            float from = at.x + 40f * u, long_ = at.width - 80f * u;
+            for (int i = 0; i <= dabs * inked; i++)
+            {
+                float t = i / (float)dabs;
+                float y = at.center.y + (Mathf.Sin(t * 17f) * 16f * Mathf.Sin(t * 5f + 1f) + Mathf.Sin(t * 61f) * 2f) * u;
+                float thick = (3.5f + Mathf.Sin(t * 43f)) * u;
+                Ui.Panel(new Rect(from + t * long_, y, thick, thick), Paper.Ink, thick * .5f);
+            }
+            Paper.Write(new Rect(at.x, at.center.y + 70f * u, at.width, 34f * u), Code, 24f, Paper.Pencil);
+        }
+    }
+}

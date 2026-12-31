@@ -98,6 +98,20 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void TheTitleSaysWhatThereIsToDo()
+        {
+            Assert.AreEqual(TitleWord.NewAdventure, TitleRules.Words(false)[0]);
+            Assert.AreEqual(3, TitleRules.Words(false).Count);
+            Assert.AreEqual(TitleWord.GoOn, TitleRules.Words(true)[0]);
+            Assert.AreEqual(4, TitleRules.Words(true).Count);
+            Assert.AreEqual("Day 3, 1 h 20", TitleRules.Kept(3, 4800));
+            Assert.AreEqual("Day 1, 12 min", TitleRules.Kept(1, 730));
+            Assert.AreEqual(TitleRules.FirstHour, TitleRules.Hour(0f), 1e-4);
+            Assert.AreEqual(TitleRules.LastHour, TitleRules.Hour(9999f), 1e-4);
+            Assert.AreEqual(2.5f, TitleRules.Glide(20f) - TitleRules.Glide(0f), 1e-4);
+        }
+
+        [Test]
         public void TheCompassKnowsItsWay()
         {
             Assert.AreEqual(0f, JournalRules.Bearing(0f, 0f, 0f, 10f), 1e-4);

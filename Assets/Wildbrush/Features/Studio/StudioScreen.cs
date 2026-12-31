@@ -64,6 +64,10 @@ namespace Wildbrush.Studio
         private string hint;
         private float hintShown;
         private float turn, nextRing, nextDuck;
+        /// <summary>How far the mouse turns the walker, 1 as made.</summary>
+        public static float LookSpeed = 1f;
+        public bool Muted => sounds != null && sounds.Muted;
+        public void ToggleMute() => sounds?.ToggleMute();
         /// <summary>No words on screen (the film).</summary>
         public bool Quiet { get; set; }
 
@@ -612,7 +616,12 @@ namespace Wildbrush.Studio
             }
             if (Drive.HasValue) Walker.Step(Drive.Value, Time.deltaTime);
             else if (Touching) FingerWalk();
-            else Walker.Tick(keys, mouse, Time.deltaTime);
+            else
+            {
+                // The player's own mouse speed: this frame's movement is made larger or smaller before it is read.
+                if (mouse != null && LookSpeed != 1f) UnityEngine.InputSystem.LowLevel.InputState.Change(mouse.delta, mouse.delta.ReadValue() * LookSpeed);
+                Walker.Tick(keys, mouse, Time.deltaTime);
+            }
             if (keys != null && keys.eKey.wasPressedThisFrame) PressE();
             view.transform.SetPositionAndRotation(Walker.Eye, Quaternion.Euler(Walker.Pitch, Walker.Yaw, 0));
             view.fieldOfView = WalkField * Walker.Zoom;
