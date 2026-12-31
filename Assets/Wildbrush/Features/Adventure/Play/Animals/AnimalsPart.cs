@@ -61,6 +61,7 @@ namespace Wildbrush.Adventure.Play.Wild
             foreach (Species species in Enum.GetValues(typeof(Species)))
                 if (Models.Get(Nature.Of(species).Model) == null)
                     wilds.Without.Add(species);
+            wilds.SeenBear = Play.State.Find("bear") != null;
             voices = new AnimalVoices(Play.Random);
             was = Play.Walker.Position;
         }
@@ -148,6 +149,7 @@ namespace Wildbrush.Adventure.Play.Wild
             News();
             Show(step);
             Meet(step);
+            Signs(step);
             Ripples(step);
             Feed();
             wordsIn -= step;
@@ -198,6 +200,7 @@ namespace Wildbrush.Adventure.Play.Wild
                         Tell(fox ? FoxWords() : "The bear is content and goes its way");
                         break;
                     case "sat" when fox: Tell(friends.Close ? "Its fur is warm" : "You sit still together for a while"); break;
+                    case "rumble": Tell($"Something big growls, far off to the {Way(at)}", 4f); break;
                     case "growl": Hint("Step back, slowly"); break;
                     case "came": Hint(FoodFor(true) != null ? "Leave it something to eat, or step back slowly" : "Stop. Then step back, slowly"); break;
                     case "yip" when wilds.Leads.HasValue && who.For < 1f: Hint("The fox wants to show you something"); break;
@@ -272,6 +275,73 @@ namespace Wildbrush.Adventure.Play.Wild
                 looked[kind] = 0f;
                 met |= 1 << kind;
                 Play.Tell("met", b.Nature.Id, 1f, b.At);
+                if (b.Species == Species.Bear) ItsDen(b.At);
+            }
+        }
+
+        // ---- signs of the bear ----
+
+        private float signsIn = 5f;
+        private int signDay, signed;
+
+        /// <summary>Which way from here, in words: north is +z.</summary>
+        private string Way(Vector3 to)
+        {
+            Vector3 way = to - Play.Walker.Position;
+            string[] names = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" };
+            return names[Mathf.RoundToInt(Mathf.Repeat(Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, 360f) / 45f) % 8];
+        }
+
+        private Vector3 OnGround(Vector2 at) => new Vector3(at.x, Play.World.Height(at.x, at.y), at.y);
+
+        /// <summary>A bear seen for the first time: where it lives goes into the book and onto the map.</summary>
+        private void ItsDen(Vector3 bear)
+        {
+            if (Play.State.Find(nameof(PlaceType.BearDen)) != null) return;
+            Den near = null;
+            foreach (Den den in wilds.AllDens)
+                if (near == null || (OnGround(den.Home) - bear).sqrMagnitude < (OnGround(near.Home) - bear).sqrMagnitude)
+                    near = den;
+            if (near == null) return;
+            Vector3 home = OnGround(near.Home);
+            Play.Tell("found", nameof(PlaceType.BearDen), 1f, home);
+            Tell($"A bear. Its den lies to the {Way(home)}: it is in the sketchbook now", 5f);
+        }
+
+        /// <summary>
+        /// Scratched bark near a den, paw prints where it goes its round: once a day each. Read from the map
+        /// alone, so friends find the same.
+        /// </summary>
+        private void Signs(float step)
+        {
+            if ((signsIn -= step) > 0f) return;
+            signsIn = 1f;
+            if (wilds.Walker.Away || wilds.Without.Contains(Species.Bear) || BearNear(out _)) return;
+            if (signDay != Play.State.Day)
+            {
+                signDay = Play.State.Day;
+                signed = 0;
+            }
+            var me = new Vector2(Play.Walker.Position.x, Play.Walker.Position.z);
+            for (int i = 0; i < wilds.AllDens.Count; i++)
+            {
+                Den den = wilds.AllDens[i];
+                if ((den.Home - me).magnitude < 45f)
+                {
+                    if ((signed & 1 << i * 2) != 0) continue;
+                    signed |= 1 << i * 2;
+                    Tell("Bark scratched off, higher than your head. A bear lives near", 4.5f);
+                    return;
+                }
+                if ((signed & 2 << i * 2) != 0) continue;
+                // Its round: everywhere but the den itself.
+                for (int k = 1; k < den.Round.Count; k++)
+                {
+                    if ((den.Round[k] - me).magnitude >= 30f) continue;
+                    signed |= 2 << i * 2;
+                    Tell($"Big paw prints in the mud. They lead off to the {Way(OnGround(den.Home))}", 4.5f);
+                    return;
+                }
             }
         }
 

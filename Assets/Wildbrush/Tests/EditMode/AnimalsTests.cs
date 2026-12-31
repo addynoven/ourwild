@@ -110,6 +110,71 @@ namespace Wildbrush.Tests
             Assert.That(herd.All(b => b.Far > 30f), string.Join(" ", herd.Select(b => b.Far)));
         }
 
+        /// <summary>
+        /// Twenty hours of play on twenty maps: a first hour, within 150 m of the cabin, looking where one goes and
+        /// round now and then. A sighting is a bear within 90 m before one's eyes.
+        /// </summary>
+        [Test]
+        public void ABearIsSeenInAnHourOfPlay()
+        {
+            const float dt = .1f;
+            int sightings = 0, hours = 0;
+            float closest = 999f, firstNear = 999f, firstFar = 0f, firstSum = 0f;
+            for (int seed = 1; seed <= 20; seed++)
+            {
+                WorldData world = Wildbrush.Adventure.AdventureMaker.Whole(seed * 911);
+                var wilds = new Wilds(world, new Friendship(new Dictionary<string, double>()), seed);
+                var dice = new System.Random(seed);
+                Spots.First(world, PlaceType.Cabin, out MapPlace cabin);
+                var home = new Vector2(cabin.X, cabin.Z);
+                Vector2 at = home, goal = home;
+                float unseen = 999f, pause = 0f, yaw = 0f;
+                int own = 0;
+                for (float t = 0f; t < 3600f; t += dt)
+                {
+                    // A day of 40 minutes: 28 light from 6 to 20 o'clock, then 12 dark.
+                    float day = (t + 120f) % 2400f;
+                    wilds.Hour = day < 1680f ? 6f + day / 120f : (20f + (day - 1680f) / 72f) % 24f;
+                    if ((pause -= dt) <= 0f && (goal - at).magnitude < 2f)
+                    {
+                        pause = 4f + (float)dice.NextDouble() * 12f;
+                        float angle = (float)dice.NextDouble() * 6.283f, far = 20f + (float)dice.NextDouble() * 130f;
+                        goal = home + new Vector2(Mathf.Sin(angle), Mathf.Cos(angle)) * far;
+                    }
+                    float speed = 0f;
+                    if (pause <= 0f || (goal - at).magnitude >= 2f && pause < 4f)
+                    {
+                        Vector2 way = (goal - at).normalized;
+                        yaw = Mathf.Atan2(way.x, way.y) * Mathf.Rad2Deg;
+                        speed = 2.2f;
+                        at += way * speed * dt;
+                    }
+                    else yaw += 12f * dt;
+                    wilds.Tick(dt, new Walker { At = new Vector3(at.x, world.Height(at.x, at.y), at.y), Yaw = yaw, Speed = speed });
+                    wilds.News.Clear();
+                    unseen += dt;
+                    foreach (Beast b in wilds.Beasts)
+                    {
+                        if (b.Species != Species.Bear || b.Mood == Mood.Sleep || b.Far > 90f) continue;
+                        if (Mathf.Abs(Mathf.DeltaAngle(yaw, Mathf.Atan2(b.At.x - at.x, b.At.z - at.y) * Mathf.Rad2Deg)) > 45f) continue;
+                        if (own == 0)
+                        {
+                            firstNear = Mathf.Min(firstNear, b.Far);
+                            firstFar = Mathf.Max(firstFar, b.Far);
+                            firstSum += b.Far;
+                        }
+                        if (unseen > 60f) { sightings++; own++; }
+                        unseen = 0f;
+                        closest = Mathf.Min(closest, b.Far);
+                    }
+                }
+                if (own > 0) hours++;
+            }
+            TestContext.WriteLine($"bear sightings in 20 hours: {sightings}, hours with one: {hours}, closest: {closest:0} m, first: {firstNear:0} to {firstFar:0}");
+            Assert.That(hours, Is.GreaterThanOrEqualTo(17));
+            Assert.That(firstNear, Is.GreaterThan(30f), "the first sighting of an hour is from a safe way off");
+        }
+
         [Test]
         public void AFrameWithoutTimeLeavesTheBearItsSenses()
         {

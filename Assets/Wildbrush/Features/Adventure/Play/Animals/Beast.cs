@@ -34,7 +34,7 @@ namespace Wildbrush.Adventure.Play.Wild
             new Nature { Id = "deer", Model = "Deer", Walk = .9f, Trot = 2.6f, Run = 6.5f, Hurry = 6.5f, See = 38f, Shy = 13f, Safe = 52f, Girth = .45f, Turn = 75f, Meet = 40f },
             new Nature { Id = "rabbit", Model = "Rabbit", Walk = .22f, Run = 2.2f, Hurry = 3.9f, See = 15f, Shy = 5f, Safe = 20f, Girth = .15f, Turn = 160f, Meet = 14f },
             new Nature { Id = "fox", Model = "Fox", Walk = .55f, Trot = 1.5f, Run = 3.6f, Hurry = 5.2f, See = 30f, Shy = 6f, Safe = 45f, Girth = .22f, Turn = 130f, Meet = 26f },
-            new Nature { Id = "bear", Model = "Bear", Walk = .9f, Run = 7f, Hurry = 6f, See = 40f, Shy = 18f, Safe = 45f, Girth = .75f, Turn = 60f, Meet = 45f },
+            new Nature { Id = "bear", Model = "Bear", Walk = .9f, Run = 7f, Hurry = 6f, See = 40f, Shy = 18f, Safe = 45f, Girth = .75f, Turn = 60f, Meet = 70f },
             new Nature { Id = "duck", Model = "Duck", Walk = .35f, Run = .9f, Hurry = .9f, See = 20f, Shy = 4.5f, Safe = 30f, Girth = .2f, Turn = 80f, Meet = 25f },
             new Nature { Id = "owl", Model = "Owl", Walk = .3f, Run = .6f, Hurry = .6f, See = 18f, Shy = 6f, Safe = 25f, Girth = .15f, Turn = 60f, Meet = 18f },
             new Nature { Id = "songbird", Model = "Songbird", Walk = .3f, Run = .6f, Hurry = .6f, See = 11f, Shy = 5f, Safe = 20f, Girth = .06f, Turn = 200f, Meet = 10f }
