@@ -283,6 +283,8 @@ namespace Wildbrush.Adventure.Play
                     day.a = .09f;
                     Quad(cave.Building.Out(new Vector3(0f, lies + 1.3f, -2.5f)), 2.2f, 0f, 2f, day, at, uv, offset, colour, corners);
                 }
+                foreach (CaveDress one in cave.Building.Plan.Dress(cave.Index))
+                    things.Add(Models.Get(one.Model), cave.Building.Out(one.At), cave.Building.Yaw + one.Yaw, one.Size, 90f);
                 foreach (Spot spot in cave.Spots)
                 {
                     if (spot.Model == null || !There(spot)) continue;

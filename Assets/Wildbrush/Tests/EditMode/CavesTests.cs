@@ -262,6 +262,47 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void StalagmitesStandAtTheWallsAndNeverInTheWay()
+        {
+            CavePlan plan = MadeUp();
+            plan.Spots.Add(new PlanPlace { Kind = "crystal", At = new Vector3(0f, plan.FloorNear(0f, -12f), -12f) });
+            int stood = 0;
+            for (int seed = 0; seed < 20; seed++)
+            {
+                List<CaveDress> dress = plan.Dress(seed);
+                Assert.LessOrEqual(dress.Count, CavePlan.MostDress);
+                stood += dress.Count;
+                List<CaveDress> again = plan.Dress(seed);
+                Assert.AreEqual(dress.Count, again.Count);
+                for (int i = 0; i < dress.Count; i++)
+                {
+                    CaveDress one = dress[i];
+                    Assert.AreEqual(one.At, again[i].At, "the same for the same seed");
+                    Assert.IsFalse(float.IsNaN(plan.FloorNear(one.At.x, one.At.z, .1f)), $"seed {seed}: on the floor");
+                    Assert.LessOrEqual(one.At.z, -CavePlan.DressAfter, "the threshold stays free");
+                    Assert.Greater(new Vector2(one.At.x, one.At.z + 12f).magnitude, CavePlan.DressApart - 1e-3f, "not on a place of the plan");
+                    for (int j = 0; j < i; j++)
+                        Assert.Greater(new Vector2(one.At.x - dress[j].At.x, one.At.z - dress[j].At.z).magnitude, CavePlan.DressApart - 1e-3f);
+                    if (one.Model != "CaveStalactite")
+                    {
+                        Assert.AreEqual(plan.FloorNear(one.At.x, one.At.z, .1f), one.At.y, 1e-4f, "its foot on the floor");
+                        // Rock within half a metre on one side, floor a metre and a half away on another.
+                        bool wall = false, open = false;
+                        for (int a = 0; a < 8; a++)
+                        {
+                            float dx = Mathf.Round(Mathf.Cos(a * Mathf.PI / 4f)), dz = Mathf.Round(Mathf.Sin(a * Mathf.PI / 4f));
+                            wall |= float.IsNaN(plan.FloorAt(one.At.x + dx * .55f, one.At.z + dz * .55f));
+                            open |= !float.IsNaN(plan.FloorAt(one.At.x + dx * 1.5f, one.At.z + dz * 1.5f));
+                        }
+                        Assert.IsTrue(wall && open, $"seed {seed}: {one.Model} at {one.At} stands in the way");
+                    }
+                    else Assert.GreaterOrEqual(plan.CeilingNear(one.At.x, one.At.z, .1f) - plan.FloorNear(one.At.x, one.At.z, .1f), CavePlan.HangsOver - 1e-3f);
+                }
+            }
+            Assert.Greater(stood, 20 * 4, "a cave is not bare");
+        }
+
+        [Test]
         public void TheLightKnowsWhereTheRockIs()
         {
             CavePlan plan = Cave(40f).Plan;
