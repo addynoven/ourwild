@@ -12,7 +12,7 @@ namespace Wildbrush.Adventure.Play
         private readonly Picks picks;
         private readonly List<Dropped> drops;
         private readonly Func<int> today;
-        /// <summary>The host's: heaps that are gone, so that asking twice does not bring one back.</summary>
+        /// <summary>Heaps that are gone, so that asking twice does not bring one back.</summary>
         private readonly HashSet<int> gone = new HashSet<int>();
         /// <summary>For the picture; any may be null.</summary>
         public Action<int> Picked;
@@ -49,6 +49,8 @@ namespace Wildbrush.Adventure.Play
             Dropped drop = Find(thing.Number);
             if (!(now is SharedMark heap))
             {
+                // Remembered by all: whoever leads next must not let an old asking bring it back.
+                gone.Add(thing.Number);
                 if (drop == null) return;
                 drops.Remove(drop);
                 drop.Count = 0;

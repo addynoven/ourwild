@@ -27,6 +27,8 @@ namespace Wildbrush.Adventure
     public sealed class AdventureState
     {
         public const string Block = "adventure";
+        /// <summary>In <see cref="Numbers"/>: the mornings that passed with nobody in a shared valley. They were not slept.</summary>
+        public const string DaysAway = "away.days";
         private const int Version = 1, MostPlayers = 4;
         public const int TowerParts = 3, FirstSeeds = 4;
 

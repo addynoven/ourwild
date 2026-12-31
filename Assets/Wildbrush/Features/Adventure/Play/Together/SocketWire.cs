@@ -66,6 +66,17 @@ namespace Wildbrush.Adventure.Play
             return true;
         }
 
+        /// <summary>For tests: the line is cut as a lost one is. Nothing more goes out and nothing is said.</summary>
+        internal void Cut()
+        {
+            Line old = line;
+            if (old == null) return;
+            old.State = WireState.Lost;
+            old.Stop.Cancel();
+            try { old.Socket.Abort(); }
+            catch (Exception) { }
+        }
+
         /// <summary>Says goodbye behind our back and returns at once.</summary>
         public void Dispose()
         {

@@ -68,18 +68,19 @@ namespace Wildbrush.Tests
             }
         }
 
-        private Table table;
+        private ValleyHall hall;
+        private Table table => hall.Table;
         private readonly List<Game> games = new List<Game>();
         private int steps;
 
         [SetUp]
         public void Open()
         {
-            table = new Table();
+            hall = new ValleyHall();
             games.Clear();
             var state = AdventureState.Begin("x");
             var host = new Game { Wire = new Counting(table.Wire()) };
-            host.Session = TogetherSession.Start(host.Wire, "", "Ana", Key('a'), state, new TogetherBags(), () => Task.FromResult(state.Write()));
+            host.Session = hall.First(host.Wire, state);
             games.Add(host);
             host.Share();
             Run(1f);
@@ -101,10 +102,10 @@ namespace Wildbrush.Tests
         private Game Guest(string name, char key)
         {
             var game = new Game { Wire = new Counting(table.Wire()) };
-            game.Session = TogetherSession.Join(game.Wire, "", games[0].Session.Code, name, Key(key));
+            game.Session = hall.Come(game.Wire, name, key);
             games.Add(game);
             Run(2f);
-            game.Session.Bind(AdventureState.Read(game.Session.World));
+            game.Session.Bind(game.Session.World.Save.State());
             game.Share();
             Run(1f);
             return game;

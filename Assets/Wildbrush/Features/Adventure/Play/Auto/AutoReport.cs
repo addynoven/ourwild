@@ -52,7 +52,7 @@ namespace Wildbrush.Adventure.Play
             }
         }
 
-        public int ExitCode => errors.Count == 0 ? 0 : 1;
+        public int ExitCode => errors.Count == 0 && Steps.TrueForAll(step => step.Ok) ? 0 : 1;
 
         public void Note(string words)
         {

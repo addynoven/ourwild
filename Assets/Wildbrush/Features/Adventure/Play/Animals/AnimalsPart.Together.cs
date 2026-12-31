@@ -30,6 +30,18 @@ namespace Wildbrush.Adventure.Play.Wild
             mirrored = lowTold = false;
             session.Stepped += Stepped;
             session.Part += Received;
+            session.Moved += Moved;
+        }
+
+        /// <summary>The lead moved: the animals are this game's to think about now, or no longer.</summary>
+        private void Moved()
+        {
+            sendIn = 0f;
+            lowTold = false;
+            outgoing.Clear();
+            if (wilds == null || Follows || !mirrored) return;
+            mirrored = false;
+            wilds.TakeOver(Me(0f));
         }
 
         /// <summary>The room is over: the animals are one's own again.</summary>
@@ -38,6 +50,7 @@ namespace Wildbrush.Adventure.Play.Wild
             if (room == null || room.Phase != TogetherPhase.Over) return;
             room.Stepped -= Stepped;
             room.Part -= Received;
+            room.Moved -= Moved;
             room = null;
             wilds.Others.Clear();
             if (mirrored) wilds.Clear();
