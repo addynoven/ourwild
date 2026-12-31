@@ -47,3 +47,7 @@ Thumbs.db
 /AgentScripts/
 /.vscode/
 /Films/
+
+# A person of one's own for the first friend (docs/adventure-together.md)
+/Assets/Wildbrush/OwnPeople/
+/Assets/Wildbrush/OwnPeople.meta

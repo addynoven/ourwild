@@ -78,7 +78,31 @@ Things being made at a station (the pot, the workbench) are not shared.
 Only the host's `Wilds` thinks; its animals mind the nearest player. Per animal 15 bytes: id, kind, mood, pose, how far down, place (2.5 cm), yaw, speed. Then the food left for them and what was just heard or seen (with whose walker it was about: a growl or the walk home reaches only that one). Guests glide between. The fox's friendship is in `State.Numbers` and shared already. With four players and 200 animals a guest gets under 20 KB a second.
 
 ## 4. How a friend looks
-A warm lantern light that walks along, with the name above it and the tool it holds. No face, no body.
+A whole person, the hiker (docs/credits/people.md), with a warm lantern light, the tool in the hand and the name
+above. The seat gives the colours, so all see the same: red and ginger, mustard and dark brown, teal and blond,
+plum and black.
+
+- **Movements** (made by `tools/models/people/build.py`, Humanoid in Unity): stand, walk, run, sit (also in the
+  boat), chop (also mining; the blow falls when the doer's does), pick up (also stoking, watering, petting), warm
+  hands, fish. Eating, drinking, knocking, doors and the map have no movement of their own yet: hands held out.
+  Sleeping is the standing pose laid flat.
+- The gait follows the real speed, the feet stand on the slope, the head follows where the friend looks.
+- Past 18 m the coarse body (2,000 triangles, not about 9,000).
+- A model that cannot be loaded: the lantern, the tool beside it and the name, as before.
+- Code: `FriendsView`, `FriendsPerson` (the body), `FriendsPersonSums` (tested), `Editor/PeopleImport`.
+
+### A person of your own (only in builds you make yourself)
+
+The first friend (first seat) can be a person of your own. It is never put into the repository.
+
+1. Get a model of a person with a skeleton (FBX) that you may use.
+2. In Unity, in the Project window, make the folder `Assets/Wildbrush/OwnPeople/Resources`.
+3. Drag the FBX into that folder. Click it, and in the Inspector open **Rig**, set **Animation Type** to
+   **Humanoid**, press **Apply**. A tick beside **Configure** means Unity understood the skeleton.
+4. Drag the model from the Project window into the Hierarchy, then drag it from the Hierarchy back into the folder.
+   Choose **Original Prefab**. Delete it from the Hierarchy.
+5. Name the prefab `OwnPerson`, exactly so.
+6. Build as usual. To go back, delete the prefab.
 
 ## 5. The wire
 ```csharp

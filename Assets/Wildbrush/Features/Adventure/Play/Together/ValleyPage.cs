@@ -131,6 +131,8 @@ namespace Wildbrush.Adventure.Play
             rows.Clear();
             rows.AddRange(ValleyPageRules.Rows(view, data, finger));
             sheet = Paper.Middle(ValleyPageRules.Wide, ValleyPageRules.Tall(rows));
+            // On the title beside its words, where there is room for both.
+            if (!inAdventure && Screen.width > Screen.height * 1.2f) sheet.x = Screen.width * .955f - sheet.width;
             boxes.Clear();
             float y = 16f;
             foreach (ValleyRow row in rows)
@@ -382,7 +384,7 @@ namespace Wildbrush.Adventure.Play
                     case ValleyRowKind.Words: Paper.Write(box, row.Text, 22f, Paper.Ink); break;
                     case ValleyRowKind.Small: Paper.Write(box, row.Text, 17f, Paper.Pencil); break;
                     case ValleyRowKind.BigCode: Paper.Write(box, row.Text, 58f, Paper.Ink, TextAnchor.MiddleCenter, true); break;
-                    case ValleyRowKind.Button: Paper.Word(box, row.Text, 30f, press++ == at); break;
+                    case ValleyRowKind.Button: Paper.Word(box, row.Text, 30f, press++ == at && view != ValleyView.Land); break;
                     case ValleyRowKind.Entry: Entry(box, row.Index, press++ == at, u); break;
                     case ValleyRowKind.CodeLine: CodeLine(box, u); break;
                     case ValleyRowKind.NameLine: name = Line(box, row.Kind, name, 28f, u, TogetherPageRules.Typed); break;
