@@ -97,6 +97,7 @@ namespace Wildbrush.World
                 FirstLook(ground);
                 trodden = true;
                 ground.Chunks.Trim(-10000f, -10000f);
+                Sights(ground);
                 Boats(ground);
                 boats = new List<Thing>(ground.Things);
                 ground.Things.Clear();

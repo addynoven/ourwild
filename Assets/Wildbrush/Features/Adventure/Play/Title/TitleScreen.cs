@@ -482,7 +482,12 @@ namespace Wildbrush.Adventure.Play
             {
                 case TitleWord.GoOn:
                     choice = null;
-                    if (last == null) Leave(() => AdventurePlay.Continue(studio, StartPage.KitOf(studio), StartPage.Kept));
+                    if (last == null)
+                    {
+                        // Read while the dark comes down, not in one halt once it is there.
+                        AdventurePlay.ReadAhead(StartPage.Kept);
+                        Leave(() => AdventurePlay.Continue(studio, StartPage.KitOf(studio), StartPage.Kept));
+                    }
                     else
                     {
                         OpenFriends();
