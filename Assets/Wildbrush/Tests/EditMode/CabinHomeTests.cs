@@ -171,6 +171,11 @@ namespace Wildbrush.Tests
             Assert.IsTrue(fire.Sunk, "a log on a cold stove lights it");
             Assert.IsTrue(fire.Add());
             Assert.IsFalse(fire.Sunk, "the next is just a log");
+            var pot = new StoveFire();
+            pot.Kindle();
+            Assert.IsTrue(pot.Burning, "something cooks on it: it burns");
+            fire.Kindle();
+            Assert.That(fire.Wood, Is.EqualTo(StoveFire.Log), "a burning one gets nothing from it");
             var kept = new StoveFire(StoveFire.Log);
             kept.Low();
             Assert.IsTrue(kept.Burning && kept.Sunk, "the embers of the morning");

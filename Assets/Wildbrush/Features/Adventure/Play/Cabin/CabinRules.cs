@@ -132,6 +132,9 @@ namespace Wildbrush.Adventure.Play
             return true;
         }
 
+        /// <summary>Twigs under a pot: two minutes of fire where there was none.</summary>
+        public void Kindle() => Wood = Mathf.Max(Wood, 2f * Embers);
+
         /// <summary>Burnt out while nobody looked: after a night's sleep.</summary>
         public void Out()
         {

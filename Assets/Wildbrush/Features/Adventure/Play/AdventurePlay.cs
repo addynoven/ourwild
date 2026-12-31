@@ -253,7 +253,7 @@ namespace Wildbrush.Adventure.Play
             waiting.Clear();
             foreach (Happening one in now)
             {
-                if (one.What == "lit") State.Numbers["fire"] = 1;
+                if (one.What == "lit" || one.What == "stoked") State.Numbers["fire"] = 1;
                 Goals.Heard(State, World, one.What, one.Which, one.At.x, one.At.z);
                 for (int i = 0; i < parts.Count; i++)
                 {
