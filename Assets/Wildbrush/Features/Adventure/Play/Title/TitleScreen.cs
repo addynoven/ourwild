@@ -25,11 +25,15 @@ namespace Wildbrush.Adventure.Play
         private const int Map = 77;
 
         /// <summary>The screen's page: it stands until a word closes it, and nothing dims the picture behind it.</summary>
-        private sealed class Page : IStudioPage, IStandingPage
+        private sealed class Page : IStudioPage, IStandingPage, ITouchTyping
         {
             private readonly TitleScreen title;
             public Page(TitleScreen title) => this.title = title;
-            public bool Typing => title.choice != null && title.choice.Typing;
+            public bool Typing => title.friend != null ? title.friend.Typing : title.choice != null && title.choice.Typing;
+            string ITouchTyping.Field => title.friend?.Field;
+            string ITouchTyping.FieldValue => title.friend?.FieldValue ?? "";
+            float ITouchTyping.FieldLine => title.friend?.FieldLine ?? 0f;
+            void ITouchTyping.Typed(string words) => title.friend?.Typed(words);
             public void Open(StudioScreen studio) { }
             public void Close() { }
             public bool Tick(Keyboard keys, Mouse mouse)
@@ -44,6 +48,9 @@ namespace Wildbrush.Adventure.Play
         private AdventureState kept;
         private LandMaking behind, ahead;
         private NewChoice choice;
+        /// <summary>The sheet "Join a friend", while it is open.</summary>
+        private TogetherPage friend;
+        private bool steppedAside;
         private List<TitleWord> words;
         private Action leaveFor;
         private Texture2D fall;
@@ -69,6 +76,24 @@ namespace Wildbrush.Adventure.Play
             return title;
         }
 
+        /// <summary>A word at the foot of the start page: why one is back here.</summary>
+        public void Say(string words)
+        {
+            if (!string.IsNullOrEmpty(words)) said = words;
+        }
+
+        /// <summary>The friend's valley has come: the title and all it made go before it is begun.</summary>
+        private void StepAside()
+        {
+            steppedAside = true;
+            Up = false;
+            behind?.Stop();
+            behind = null;
+            friend = null;
+            End();
+            Destroy(gameObject);
+        }
+
         private void Begin()
         {
             string file = StartPage.Kept;
@@ -91,7 +116,7 @@ namespace Wildbrush.Adventure.Play
                 }
             }
             if (!live) behind = new LandMaking(Map, "");
-            words = TitleRules.Words(kept != null);
+            words = TitleRules.Words(kept != null, Together.Possible);
             warm = new float[words.Count];
             studio.Show(() => new Page(this));
         }
@@ -188,6 +213,16 @@ namespace Wildbrush.Adventure.Play
             studio.View3.fieldOfView = Field;
             Aim();
             if (leaveFor != null) return;
+            if (friend != null)
+            {
+                if (keys != null && keys.escapeKey.wasPressedThisFrame)
+                {
+                    friend.Back();
+                    friend = null;
+                }
+                else if (!friend.Tick(keys, mouse)) friend = null;
+                return;
+            }
             if (ahead != null)
             {
                 if (ahead.Step(Time.unscaledDeltaTime)) SetOut();
@@ -241,6 +276,12 @@ namespace Wildbrush.Adventure.Play
                     if (choice != null) return;
                     choice = new NewChoice();
                     choosing = 0f;
+                    break;
+                case TitleWord.JoinFriend:
+                    choice = null;
+                    said = "";
+                    friend = new TogetherPage(studio, StartPage.KitOf(studio), false);
+                    Together.Arriving = StepAside;
                     break;
                 case TitleWord.BuildWorld:
                     choice = null;
@@ -356,7 +397,12 @@ namespace Wildbrush.Adventure.Play
 
         private void OnDestroy()
         {
-            Up = false;
+            // Stepped aside, another title may stand already.
+            if (!steppedAside)
+            {
+                Up = false;
+                Together.Arriving = null;
+            }
             behind?.Stop();
             ahead?.Stop();
             if (fall != null) Destroy(fall);
@@ -369,7 +415,7 @@ namespace Wildbrush.Adventure.Play
             // Under a finger the words stand further apart, and begin higher so that all of them fit.
             bool finger = StudioScreen.Touching;
             float u = Unit, pitch = finger ? Mathf.Max(66f * u, TouchMath.Finger + 2f) : 66f * u;
-            float y = Screen.height * (finger ? .37f : .46f) + i * pitch;
+            float y = Screen.height * (finger ? words.Count > 4 ? .34f : .37f : .46f) + i * pitch;
             // "Go on" has its small line under it.
             if (words[0] == TitleWord.GoOn && i > 0) y += 26f * u;
             return new Rect(Screen.width * .075f, y, 380f * u, finger ? pitch - 2f : 54f * u);
@@ -407,6 +453,11 @@ namespace Wildbrush.Adventure.Play
                         Ui.Cream, TextAnchor.MiddleLeft);
             }
             if (said.Length > 0) Ui.Label(new Rect(x, Screen.height * .86f, 500f * u, 30f * u), said, 20f * u, Ui.Cream, TextAnchor.MiddleLeft);
+            if (friend != null)
+            {
+                friend.Draw();
+                return;
+            }
             if (choice == null) return;
             // The sheet turns up softly from below.
             choosing = Mathf.MoveTowards(choosing, 1f, Event.current.type == EventType.Repaint ? Time.unscaledDeltaTime * 3.5f : 0f);
