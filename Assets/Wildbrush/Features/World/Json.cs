@@ -9,7 +9,7 @@ namespace Wildbrush.World
     /// Just enough JSON for a recipe, without reflection (which a small web build strips). Objects,
     /// lists, texts, numbers, true, false and null; mistakes name their line.
     /// </summary>
-    internal sealed class Json
+    public sealed class Json
     {
         private const int Deepest = 6;
         private readonly string text;

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.IO;
 using UnityEngine;
+using Wildbrush.Adventure.Play;
 using Wildbrush.Scenery;
 using Wildbrush.Studio;
 using Wildbrush.Scenery.Room;
@@ -9,9 +10,10 @@ using Wildbrush.Scenery.Room;
 namespace Wildbrush.App
 {
     /// <summary>
-    /// Starts the game. <c>-look [-shot file]</c> shows the fixed test scene of the approved picture;
+    /// Starts the game, on the desktop at its title. <c>-title folder</c> takes pictures of that by itself. <c>-look [-shot file]</c> shows the fixed test scene of the approved picture;
     /// <c>-tour folder</c> plays the game by itself, with pictures and frame times; <c>-world file</c>
-    /// saves somewhere else; <c>-bay</c> visits Lighthouse Bay; <c>-film out.mp4</c> records the game film (with <c>-bay</c>, the film of the bay); <c>-time hour</c> starts with the clock standing at that hour.
+    /// saves somewhere else; <c>-adventure 77</c> with <c>-auto folder</c>, <c>-look folder</c> or <c>-walk folder</c>
+    /// plays it by itself, takes its fixed pictures or crosses its map; <c>-bay</c> visits Lighthouse Bay; <c>-film out.mp4</c> records the game film (with <c>-bay</c>, the film of the bay); <c>-time hour</c> starts with the clock standing at that hour.
     /// </summary>
     internal sealed class Bootstrap : MonoBehaviour
     {
@@ -29,7 +31,7 @@ namespace Wildbrush.App
         {
             // A calm game has no use for more, and a laptop stays cooler. Scripted runs lift it again.
             QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = 60;
+            Application.targetFrameRate = int.TryParse(Argument("-fps"), out int fps) && fps > 0 ? fps : 60;
             bool phone = Application.platform == RuntimePlatform.Android;
             if (phone)
             {
@@ -74,12 +76,15 @@ namespace Wildbrush.App
             // The adventure's proof spot: its own place, no world file read or written.
             if (!phone && Array.IndexOf(Environment.GetCommandLineArgs(), "-proof") >= 0)
             {
+                ProofSpot.stage = Argument("-stage");
                 ProofSpot.Open(kit, camera, Argument("-shots"), Array.IndexOf(Environment.GetCommandLineArgs(), "-standins") >= 0,
                     Argument("-time"), Argument("-plan"));
                 yield break;
             }
 
-            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-look") >= 0)
+            // With -adventure, -look means its pictures (below), not the test scene.
+            bool adventure = Array.IndexOf(Environment.GetCommandLineArgs(), "-adventure") >= 0;
+            if (!adventure && Array.IndexOf(Environment.GetCommandLineArgs(), "-look") >= 0)
             {
                 Showcase.Showcase.Open(kit, camera);
                 string shot = Argument("-shot");
@@ -109,9 +114,11 @@ namespace Wildbrush.App
                 GetComponent<PhoneApp>().Ready(app);
                 yield break;
             }
-            string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film"), coast = Argument("-seastills"), shots = Argument("-shots"), pages = Argument("-pages"), worlds = Argument("-worlds"), map = Argument("-map"), seasons = Argument("-seasons");
+            string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film"), coast = Argument("-seastills"), shots = Argument("-shots"), pages = Argument("-pages"), worlds = Argument("-worlds"), map = Argument("-map"), seasons = Argument("-seasons"), titles = Argument("-title");
+            string auto = adventure ? Argument("-auto") : null, look = adventure ? Argument("-look") : null, walk = adventure ? Argument("-walk") : null;
+            string mode = auto != null ? "auto" : look != null ? "look" : walk != null ? "walk" : null, run = auto ?? look ?? walk;
             // A scripted run has a world file of its own, never the player's.
-            string scripted = tour ?? stills ?? coast ?? shots ?? pages ?? worlds ?? map ?? seasons ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);
+            string scripted = tour ?? stills ?? coast ?? shots ?? pages ?? worlds ?? map ?? seasons ?? titles ?? run ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);
             string save = Argument("-world") ?? (scripted != null
                 ? Path.Combine(scripted, "scripted.world")
                 : Path.Combine(Application.persistentDataPath, "world.wild"));
@@ -125,17 +132,25 @@ namespace Wildbrush.App
             {
                 studio.World.Hour = Wildbrush.World.DayClock.Wrap(at);
                 studio.World.Stopped = true;
+                AdventureStart.Hour = studio.World.Hour;
             }
+            // -adventure [seed]: straight into a new one; -players n; -without names of parts; -continue its file.
+            if (adventure) { AdventureStart.Begin(studio, kit, Path.GetDirectoryName(Path.GetFullPath(save)), Argument("-adventure"), Argument("-players"), Argument("-without"), Argument("-continue"), mode, run); if (scripted == null) yield break; }
+            if (mode != null) yield break;
             if (film != null && visit) BayFilm.Begin(studio, camera, film, Argument("-filmsize"));
             else if (film != null) Film.Begin(studio, camera, film);
             else if (tour != null) Tour.Start(studio, camera, Path.GetFullPath(tour));
             else if (stills != null) Stills.Start(studio, camera, Path.GetFullPath(stills));
             else if (coast != null) SeaStills.Start(studio, Path.GetFullPath(coast));
+            else if (shots != null && adventure) AdventureShots.Start(studio, Path.GetFullPath(shots));
             else if (shots != null) Shots.Start(studio, Path.GetFullPath(shots));
             else if (pages != null) PageStills.Start(studio, Path.GetFullPath(pages));
             else if (worlds != null) WorldStills.Start(studio, Path.GetFullPath(worlds));
             else if (map != null) MapStills.Start(studio, Path.GetFullPath(map));
             else if (seasons != null) SeasonStills.Start(studio, Path.GetFullPath(seasons));
+            else if (titles != null) TitleShots.Start(studio, Path.GetFullPath(titles));
+            // Started with nothing asked of it, the game begins at its title.
+            else if (!adventure && !visit && hour == null && Argument("-world") == null) TitleScreen.Open(studio);
 #endif
         }
 

@@ -69,10 +69,42 @@ namespace Wildbrush.Editor
             Debug.Log($"Web build: {bytes} bytes to download");
         }
 
+        /// <summary>Every shader of ours through Unity's own compiler for OpenGL, in under a minute. A build that finds
+        /// a broken one goes on for eight minutes and ends in a game without trees.</summary>
+        [MenuItem("Wildbrush/Check Shaders")]
+        public static void CheckShaders()
+        {
+            var bad = new System.Collections.Generic.List<string>();
+            foreach (string guid in AssetDatabase.FindAssets("t:Shader", new[] { "Assets/Wildbrush" }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
+                if (shader == null) { bad.Add(path + ": does not load"); continue; }
+                ShaderData data = ShaderUtil.GetShaderData(shader);
+                for (int s = 0; s < data.SubshaderCount; s++)
+                    for (int p = 0; p < data.GetSubshader(s).PassCount; p++)
+                    {
+                        ShaderData.VariantCompileInfo made = data.GetSubshader(s).GetPass(p).CompileVariant(UnityEditor.Rendering.ShaderType.Vertex,
+                            System.Array.Empty<string>(), UnityEditor.Rendering.ShaderCompilerPlatform.OpenGLCore, BuildTarget.StandaloneLinux64);
+                        if (made.Success) continue;
+                        string why = made.Messages != null && made.Messages.Length > 0 ? made.Messages[0].message : "no message";
+                        bad.Add($"{path} pass {p}: {why}");
+                    }
+            }
+            Debug.Log($"Shaders checked: {bad.Count} broken");
+            if (bad.Count > 0) throw new System.Exception("Broken shaders:\n" + string.Join("\n", bad));
+        }
+
         [MenuItem("Wildbrush/Build Linux")]
         public static void BuildLinux()
         {
             SetUp();
+            CheckShaders();
+            // The game runs in OpenGL on Linux; making every shader for a second kind of graphics as well took half the build.
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneLinux64, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneLinux64, new[] { GraphicsDeviceType.OpenGLCore });
+            // For runs with -cost (Studio/Cost.cs): the times of the main thread, the render thread and the graphics card.
+            PlayerSettings.enableFrameTimingStats = true;
             string[] args = System.Environment.GetCommandLineArgs();
             int at = System.Array.IndexOf(args, "-linuxFolder");
             // The other builds may be in use.

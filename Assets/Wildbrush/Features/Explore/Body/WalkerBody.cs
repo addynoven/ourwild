@@ -1,30 +1,49 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace Wildbrush.Explore
 {
     /// <summary>
-    /// The player's own arms and body at the walker: Idle, Walk, Run and Crouch from how the walker moves,
-    /// blended softly, and what is held. The models are handed in; either may be missing.
+    /// The player's own arms and body at the walker. The body walks as the walker does and is seen when one
+    /// looks down. Empty hands hang by it; for a deed or a thing in the hand they rise before the eye
+    /// (<see cref="HandPose"/>). The models are handed in; either may be missing.
     /// </summary>
     public sealed class WalkerBody : MonoBehaviour
     {
-        private Transform arms, body, grip, armEye, bodyEye;
+        /// <summary>Where the hand goes when a thing is put away: down by so many metres, and tipped forward,
+        /// or a long rod would still stand in the view.</summary>
+        private const float SinkBy = .55f, SinkTurn = 38f, LongSinkBy = .95f, LongSinkTurn = 78f;
+        /// <summary>From this look down on the body can be in view.</summary>
+        private const float LooksDown = 8f;
+        /// <summary>Empty hands come into view only when one looks down at oneself: from here on, all there at the second.</summary>
+        private const float HandsFrom = 26f, HandsAll = 48f;
+        /// <summary>One walking loop is two steps: this much of <see cref="Explorer.Stride"/>.</summary>
+        private const float TwoSteps = Mathf.PI * 2f;
+
+        private Transform arms, body, gripRight, gripLeft, armEye, bodyEye;
         private ActionMixer armActions, bodyActions;
-        private readonly Dictionary<int, GameObject> items = new Dictionary<int, GameObject>();
-        private readonly Dictionary<int, Bounds> sizes = new Dictionary<int, Bounds>();
+        private Renderer[] armsShown = Array.Empty<Renderer>(), bodyShown = Array.Empty<Renderer>();
+        private readonly Dictionary<string, HeldThing> things = new Dictionary<string, HeldThing>(StringComparer.Ordinal);
+        private HeldThing held;
+        private string heldName;
         private Vector3 armsAt, bodyAt, last;
         private Gait gait = new Gait { Idle = 1f };
-        private float speed, raised = 1f, reached, reachFor;
-        private string reachWord;
-        private int shown;
+        private float speed, clock, sunk;
+        private int armIdle = -1, armWalk = -1, armCrouch = -1, act = -1, idle = -1, walk = -1, run = -1, crouch = -1;
+        private string[] actOf;
+        private Transform view;
+        private Vector3 viewAt;
+        private int followed;
 
-        /// <summary>What is held: 0 empty hands, then as <see cref="Item"/> was told.</summary>
-        public int Held { get; private set; }
-
-        /// <summary>Held things by their models' names, lower case.</summary>
-        public static readonly string[] Names = { "hands", "rod", "lantern", "axe", "mug" };
-        private static readonly string[] Holds = { null, "holdrod", "holdlantern", null, "holdmug" };
+        /// <summary>Metres a second over the ground, softly.</summary>
+        public float Speed => speed;
+        /// <summary>The right fist, or where it would be.</summary>
+        public Vector3 Fist { get; private set; }
+        /// <summary>The far end of what is held (the tip of the rod), else the fist.</summary>
+        public Vector3 Tip => held != null ? held.Tip : Fist;
+        /// <summary>The middle of what is held (the flame of the lantern), else the fist.</summary>
+        public Vector3 Middle => held != null ? held.Middle : Fist;
 
         /// <param name="armsModel">Null to show none.</param>
         public void Make(GameObject armsModel, IReadOnlyDictionary<string, AnimationClip> armClips,
@@ -37,8 +56,13 @@ namespace Wildbrush.Explore
                 armEye = Bone(arms, "Eye");
                 // Without an eye bone: modelled from the ground or from the eye, told by where it sits.
                 if (armEye == null && Height(armsModel) > 1f) armsAt = Vector3.down * Explorer.EyeHeight;
-                armActions = new ActionMixer(armsModel, armClips);
-                grip = Bone(arms, "GripR");
+                armActions = new ActionMixer(armsModel, armClips, true);
+                armIdle = armActions.Find("idle");
+                armWalk = armActions.Find("walk", "idle");
+                armCrouch = armActions.Find("crouch");
+                gripRight = Bone(arms, "GripR");
+                gripLeft = Bone(arms, "GripL");
+                armsShown = Shown(armsModel);
             }
             if (bodyModel != null)
             {
@@ -48,8 +72,21 @@ namespace Wildbrush.Explore
                 // The eye sits over the walker's own spot: the chest does not fill a look down.
                 if (bodyEye != null) bodyAt = Vector3.Scale(Quaternion.Inverse(body.rotation) * (bodyEye.position - body.position), new Vector3(-1, 0, -1));
                 else bodyAt = new Vector3(0, 0, -.12f);
-                bodyActions = new ActionMixer(bodyModel, bodyClips);
+                bodyActions = new ActionMixer(bodyModel, bodyClips, true);
+                idle = bodyActions.Find("idle");
+                walk = bodyActions.Find("walk");
+                run = bodyActions.Find("run", "walk");
+                crouch = bodyActions.Find("crouch", "idle");
+                bodyShown = Shown(bodyModel);
             }
+        }
+
+        private static Renderer[] Shown(GameObject model) => Array.FindAll(model.GetComponentsInChildren<Renderer>(), r => r.enabled);
+
+        private static void Show(Renderer[] all, bool on)
+        {
+            foreach (Renderer one in all)
+                if (one.enabled != on) one.enabled = on;
         }
 
         private static float Height(GameObject model)
@@ -66,115 +103,207 @@ namespace Wildbrush.Explore
             return null;
         }
 
-        /// <summary>The model for this hand (1 rod, 2 lantern, 3 axe, 4 mug) and its bounds round its own origin.</summary>
-        public void Item(int which, GameObject item, Bounds size)
+        /// <summary>A thing that can be held, by any name.</summary>
+        /// <param name="size">Its bounds round its own origin.</param>
+        /// <param name="holds">The arms' actions that hold it, in order of liking.</param>
+        /// <param name="round">Only this many seconds of that action, again and again; 0 its first frame.
+        /// Below zero all of it.</param>
+        public void Item(string name, GameObject item, Bounds size, Carry how, string[] holds, float round = -1f)
         {
             if (item == null) return;
-            item.transform.SetParent(transform, false);
-            item.SetActive(false);
-            items[which] = item;
-            sizes[which] = size;
+            int hold = armActions != null ? armActions.Find(holds) : -1;
+            things[name] = new HeldThing(transform, name, item, size, how)
+            {
+                Hold = hold < 0 ? armIdle : hold,
+                Round = round < 0f && armActions != null ? armActions.Length(hold < 0 ? armIdle : hold) : Mathf.Max(0f, round)
+            };
         }
 
-        public void Hold(int which) => Held = Mathf.Clamp(which, 0, Names.Length - 1);
-
-        /// <summary>Use what is held, or reach out: cast, chop, warm the hands at a fire, else pick up.</summary>
-        public void Reach(bool atFire)
-        {
-            reachWord = shown == 1 ? "castrod" : shown == 3 ? "chop" : atFire ? "warmhands" : "pickup";
-            int action = armActions != null ? armActions.Find(reachWord) : -1;
-            reachFor = action >= 0 ? (atFire && reachWord == "warmhands" ? 4f : armActions.Length(action)) : 1.6f;
-            reached = 0f;
-            armActions?.At(action, 0f);
-            bodyActions?.At(bodyActions.Find(reachWord), 0f);
-        }
+        public bool Has(string name) => name != null && things.ContainsKey(name);
 
         /// <summary>After the walker has moved; the eye's own place and turn are given.</summary>
-        public void Follow(Explorer walker, Transform eye, float dt)
+        public void Follow(Explorer walker, Transform eye, in HandPose pose, float dt)
         {
+            clock += dt;
             Vector3 feet = walker.Position;
             var step = new Vector2(feet.x - last.x, feet.z - last.z);
             // A walker set down elsewhere has not run there.
             float now = dt > 0f && step.magnitude < 1f ? step.magnitude / dt : 0f;
             speed = Mathf.Lerp(speed, now, 1f - Mathf.Exp(-12f * dt));
             last = feet;
-            gait = gait.Towards(Gait.Of(speed, walker.Ducking), 1f - Mathf.Exp(-8f * dt));
-            reached = Mathf.Min(reached + dt, reachFor);
-
-            // The old thing goes down before the new one comes up.
-            raised = Mathf.MoveTowards(raised, shown == Held ? 1f : 0f, dt * 5f);
-            if (shown != Held && raised <= 0f) shown = Held;
-            foreach (var pair in items) pair.Value.SetActive(pair.Key == shown);
-
-            if (arms != null)
-            {
-                Mix(armActions, Holds[shown], walker.Ducking);
-                // The arms sway a little behind the bob of the eye.
-                float sway = Mathf.Sin(walker.Stride) * .012f * Mathf.Clamp01(speed / Motion.WalkSpeed);
-                Vector3 own = armsAt + new Vector3(sway, -(1f - raised) * .45f + Mathf.Abs(sway), 0f);
-                arms.rotation = eye.rotation;
-                // The model's eye bone, wherever its action has it, is at the camera.
-                if (armEye != null) own -= Quaternion.Inverse(arms.rotation) * (armEye.position - arms.position);
-                arms.position = eye.position + eye.rotation * own;
-                if (items.TryGetValue(shown, out GameObject item)) Place(shown, item.transform, eye);
-            }
-            if (body != null)
-            {
-                var turn = Quaternion.Euler(0, walker.Yaw, 0);
-                body.SetPositionAndRotation(feet + turn * bodyAt, turn);
-                body.gameObject.SetActive(!walker.Seated);
-                Mix(bodyActions, null, walker.Ducking);
-            }
+            gait = gait.Towards(Gait.Of(speed, Mathf.Max(walker.Ducking, walker.Creeping)).Creeping(speed), 1f - Mathf.Exp(-8f * dt));
+            Legs(walker, feet);
+            Arms(walker, eye, pose, dt);
+            view = eye;
+            viewAt = eye.position;
+            followed = Time.frameCount;
         }
 
-        /// <summary>In the right fist: the rod and the axe along the grip, the lantern hanging, the mug upright.</summary>
-        private void Place(int which, Transform item, Transform eye)
+        /// <summary>A camera that has flown off without the walker (a photo, a tour) sees no arms in the air.</summary>
+        private void LateUpdate()
         {
-            Bounds size = sizes[which];
-            // Without hands to hold it, low on the right of the view.
-            Vector3 at = grip != null ? grip.position : eye.position + eye.rotation * new Vector3(.2f, -.3f - (1f - raised) * .45f, .55f);
-            Vector3 up = grip != null ? grip.up : eye.rotation * new Vector3(0f, 1f, .5f).normalized;
-            if (which == 1 || which == 3)
-            {
-                // The long side of the model, from its origin at the butt.
-                Vector3 e = size.size, c = size.center;
-                Vector3 along = e.x > e.y && e.x > e.z ? Vector3.right * Mathf.Sign(c.x)
-                    : e.z > e.y ? Vector3.forward * Mathf.Sign(c.z) : Vector3.up;
-                float length = Mathf.Max(e.x, e.y, e.z);
-                item.rotation = Quaternion.FromToRotation(along, up);
-                item.position = at - up * (length * (which == 1 ? .08f : .2f));
-            }
-            else
-            {
-                item.rotation = Quaternion.Euler(0, eye.eulerAngles.y + (which == 4 ? 90f : 0f), 0);
-                float hold = which == 2 ? size.max.y : size.center.y;
-                item.position = at - Vector3.up * hold;
-            }
+            if (view == null || followed == Time.frameCount || (view.position - viewAt).sqrMagnitude < .01f) return;
+            Show(armsShown, false);
+            Show(bodyShown, false);
+            held?.Show(false);
         }
 
-        private void Mix(ActionMixer actions, string held, float ducking)
+        private static float Within(float time, float length) => length > 0f ? Mathf.Repeat(time, length) : 0f;
+
+        private void Legs(Explorer walker, Vector3 feet)
         {
-            if (actions == null) return;
-            int idle = actions.Find("idle");
-            if (held != null)
-            {
-                int own = actions.Find(held);
-                if (own >= 0) idle = own;
-            }
-            int walk = actions.Find("walk"), run = actions.Find("run", "walk"), crouch = actions.Find("crouch", "idle");
+            if (body == null) return;
+            bool seen = !walker.Seated && walker.Rowing == 0 && walker.Pitch > LooksDown;
+            Show(bodyShown, seen);
+            if (!seen) return;
+            var turn = Quaternion.Euler(0, walker.Yaw, 0);
+            body.SetPositionAndRotation(feet + turn * bodyAt, turn);
+            // The feet meet the ground when the eye is lowest.
+            float step = Within(walker.Stride, TwoSteps) / TwoSteps;
+            bodyActions.At(idle, Within(clock, bodyActions.Length(idle)));
+            bodyActions.At(walk, step * bodyActions.Length(walk));
+            if (run != walk) bodyActions.At(run, step * bodyActions.Length(run));
             // Crouching goes down once and stays: it is scrubbed by how far the walker has ducked.
-            actions.At(actions.Find("crouch"), ducking * actions.Length(actions.Find("crouch")));
-            int reaching = reachWord != null && reached < reachFor ? actions.Find(reachWord) : -1;
-            // In and out over a quarter of a second.
-            float reach = reaching >= 0 ? Mathf.Clamp01(Mathf.Min(reached, reachFor - reached) * 4f) : 0f;
-            actions.Set((idle, gait.Idle * (1f - reach)), (walk, gait.Walk * (1f - reach)), (run, gait.Run * (1f - reach)),
-                (crouch, gait.Crouch * (1f - reach)), (reaching, reach));
+            if (crouch != idle) bodyActions.At(crouch, Mathf.Max(walker.Ducking, walker.Creeping) * bodyActions.Length(crouch));
+            bodyActions.Weigh(idle, gait.Idle);
+            bodyActions.Weigh(walk, gait.Walk);
+            bodyActions.Weigh(run, gait.Run);
+            bodyActions.Weigh(crouch, gait.Crouch);
+            bodyActions.Pose();
+            // On bent knees one leans forward: the eye stays over its spot, and the knees come into view.
+            if (bodyEye == null) return;
+            Vector3 off = feet - bodyEye.position;
+            body.position += new Vector3(off.x, 0f, off.z) * gait.Crouch;
+        }
+
+        private void Arms(Explorer walker, Transform eye, in HandPose pose, float dt)
+        {
+            if (pose.Item != heldName)
+            {
+                held?.Show(false);
+                heldName = pose.Item;
+                held = null;
+                if (heldName != null && things.TryGetValue(heldName, out held))
+                {
+                    Rest(eye);
+                    sunk = 1f;
+                }
+            }
+            float raised = Mathf.SmoothStep(0f, 1f, pose.Raised);
+            held?.Show(raised > 0f);
+            sunk = Mathf.MoveTowards(sunk, held != null ? 1f : 0f, dt * 4f);
+
+            Quaternion level = Quaternion.Euler(0f, walker.Yaw, 0f), before = eye.rotation * Quaternion.Euler(pose.Turn);
+            Vector3 at = eye.position + eye.rotation * (pose.Offset + (held != null ? held.Lift * (1f - Mathf.Clamp01(pose.ActWeight)) : Vector3.zero));
+            bool seen = raised > 0f || !walker.Seated && walker.Rowing == 0 && walker.Pitch > HandsFrom;
+            Show(armsShown, seen);
+            if (arms == null || gripRight == null)
+            {
+                // Without hands to hold it, low on the right of the view.
+                Fist = at + before * new Vector3(.2f, -.3f - (1f - raised) * .45f, .55f);
+                held?.Place(Fist, before, Fist, eye, pose, 1f, dt);
+            }
+            if (arms == null || !seen) return;
+
+            // By the body the arms walk with it; before the eye they hold, or do.
+            float doing = Mathf.Clamp01(pose.ActWeight) * raised, holding = held != null ? raised - doing : 0f;
+            if (pose.Act != actOf)
+            {
+                actOf = pose.Act;
+                act = actOf != null ? armActions.Find(actOf) : -1;
+            }
+            if (act < 0) doing = 0f;
+            float step = Within(walker.Stride, TwoSteps) / TwoSteps;
+            if (armWalk != act) armActions.At(armWalk, step * armActions.Length(armWalk));
+            if (held != null && (held.Hold != act || doing <= 0f)) armActions.At(held.Hold, Within(clock, held.Round));
+            if (doing > 0f) armActions.At(act, Within(pose.ActTime, armActions.Length(act) + .001f));
+            float hanging = 1f - doing - holding, low = armCrouch < 0 ? 0f : gait.Crouch;
+            if (low > 0f && armCrouch != act) armActions.At(armCrouch, armActions.Length(armCrouch));
+            armActions.Weigh(armWalk, hanging * (1f - low));
+            armActions.Weigh(armCrouch, hanging * low);
+            if (held != null) armActions.Weigh(held.Hold, holding);
+            armActions.Weigh(act, doing);
+            armActions.Pose();
+
+            // The model's eye bone, wherever its action has it, goes to the camera, or over the walker's feet.
+            bool rod = held != null && held.Long;
+            // Empty hands hang below the view and come up as one looks down.
+            float hidden = Mathf.Max(sunk, 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(HandsFrom, HandsAll, walker.Pitch)));
+            float down = (1f - raised) * sunk;
+            Quaternion sink = Quaternion.Euler(down * (rod ? LongSinkTurn : SinkTurn), 0f, 0f);
+            arms.rotation = Quaternion.Slerp(level, before, raised) * sink;
+            Vector3 hangs = walker.Position + Vector3.up * (Explorer.EyeHeight - walker.Lower - (1f - raised) * hidden * (rod ? LongSinkBy : SinkBy));
+            if (walker.Seated || walker.Rowing > 0) hangs = eye.position + Vector3.down * ((rod ? LongSinkBy : SinkBy) * (1f - raised));
+            Vector3 pivot = Vector3.Lerp(hangs, at, raised);
+            arms.position = armEye != null ? pivot + arms.position - armEye.position : pivot + arms.rotation * armsAt;
+            if (gripRight == null) return;
+            Fist = gripRight.position;
+            held?.Place(Fist, gripRight.rotation, gripLeft != null ? gripLeft.position : Fist, eye, pose, 1f - doing, dt);
+        }
+
+        /// <summary>For one moment the arms only hold the new thing, to see how it lies in the fist.</summary>
+        private void Rest(Transform eye)
+        {
+            if (arms == null || gripRight == null)
+            {
+                held.Take(eye.rotation, eye.rotation);
+                return;
+            }
+            arms.rotation = eye.rotation;
+            armActions.At(held.Hold, 0f);
+            armActions.Weigh(held.Hold, 1f);
+            armActions.Pose();
+            held.Take(gripRight.rotation, eye.rotation);
         }
 
         private void OnDestroy()
         {
             armActions?.Dispose();
             bodyActions?.Dispose();
+        }
+
+        // ---- the proof spot: a few things by number and one deed at a time, without any rules ----
+
+        /// <summary>Held things by their models' names, lower case.</summary>
+        public static readonly string[] Names = { "hands", "rod", "lantern", "axe", "mug" };
+        private static readonly Carry[] Carries = { Carry.Upright, Carry.Rod, Carry.Hang, Carry.Haft, Carry.Upright };
+        private static readonly string[][] Holds =
+            { null, new[] { "holdrod" }, new[] { "holdlantern" }, new[] { "holdaxe", "chop" }, new[] { "holdmug" } };
+
+        private HandPose simple;
+        private float reachFor;
+
+        /// <summary>What is held: 0 empty hands, then as in <see cref="Names"/>.</summary>
+        public int Held { get; private set; }
+
+        /// <summary>The model for this hand (1 rod, 2 lantern, 3 axe, 4 mug) and its bounds round its own origin.</summary>
+        public void Item(int which, GameObject item, Bounds size) =>
+            Item(Names[which], item, size, Carries[which], Holds[which], which == 3 ? 0f : -1f);
+
+        public void Hold(int which) => Held = Mathf.Clamp(which, 0, Names.Length - 1);
+
+        /// <summary>Use what is held, or reach out: cast, chop, warm the hands at a fire, else pick up.</summary>
+        public void Reach(bool atFire)
+        {
+            if (armActions == null) return;
+            string word = Held == 1 ? "castrod" : Held == 3 ? "chop" : atFire ? "warmhands" : "pickup";
+            simple.Act = new[] { word };
+            simple.ActTime = 0f;
+            reachFor = word == "warmhands" ? 4f : armActions.Length(armActions.Find(word));
+        }
+
+        /// <summary><see cref="Follow(Explorer,Transform,in HandPose,float)"/> with what <see cref="Hold"/> and <see cref="Reach"/> asked for.</summary>
+        public void Follow(Explorer walker, Transform eye, float dt)
+        {
+            string wanted = Held > 0 ? Names[Held] : null;
+            simple.ActTime += dt;
+            bool acts = simple.ActTime < reachFor;
+            // The old thing goes down before the new one comes up.
+            bool up = simple.Item == wanted && (wanted != null || acts);
+            simple.Raised = Mathf.MoveTowards(simple.Raised, up ? 1f : 0f, dt * 5f);
+            if (simple.Raised <= 0f) simple.Item = wanted;
+            simple.ActWeight = Mathf.MoveTowards(simple.ActWeight, acts ? 1f : 0f, dt * 5f);
+            Follow(walker, eye, simple, dt);
         }
     }
 }

@@ -64,6 +64,10 @@ namespace Wildbrush.Studio
         private string hint;
         private float hintShown;
         private float turn, nextRing, nextDuck;
+        /// <summary>How far the mouse turns the walker, 1 as made.</summary>
+        public static float LookSpeed = 1f;
+        public bool Muted => sounds != null && sounds.Muted;
+        public void ToggleMute() => sounds?.ToggleMute();
         /// <summary>No words on screen (the film).</summary>
         public bool Quiet { get; set; }
 
@@ -86,9 +90,9 @@ namespace Wildbrush.Studio
         {
             view = camera;
             view.nearClipPlane = .1f;
-            view.farClipPlane = World.Big ? 4000f : 1500f;
             savePath = path;
             World = visit ?? LoadOrNew();
+            view.farClipPlane = World.Big ? 4000f : 1500f;
             brush = new Painting(World);
             View = new WorldView(kit, World);
             Orbit = new OrbitCamera(camera, World);
@@ -152,6 +156,7 @@ namespace Wildbrush.Studio
             {
                 woken = true;
                 clock.Sleep(World);
+                Adventure?.Slept();
                 saveAt = Time.unscaledTime;
             }
             if (sleeping >= FallAsleep + Wake) sleeping = -1f;
@@ -223,6 +228,7 @@ namespace Wildbrush.Studio
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(savePath));
+                Adventure?.Keep();
                 WorldStore.Save(World, savePath);
                 WebPage.Flush();
             }
@@ -247,6 +253,14 @@ namespace Wildbrush.Studio
         }
 
         private void Update()
+        {
+            Cost.Frame();
+            long from = Cost.Start();
+            Live();
+            Cost.Stop("= update in all", from);
+        }
+
+        private void Live()
         {
             Keyboard keys = Keyboard.current;
             Mouse mouse = Mouse.current;
@@ -279,6 +293,10 @@ namespace Wildbrush.Studio
             else if (Walker != null) Walk(keys, mouse);
             else Paint(keys, mouse);
 
+            // The key or click that shut a page is not also the adventure's.
+            long from = Cost.Start();
+            AdventureTick(paged ? null : keys, paged ? null : mouse);
+            Cost.Stop("= adventure in all", from);
             if (!changed.Empty && (!brush.Stroking || Time.time - lastRebuild >= RebuildEvery))
             {
                 View.Touch(changed);
@@ -288,12 +306,15 @@ namespace Wildbrush.Studio
             bool low = Walker != null;
             Vector3 focus = low ? Walker.Position : Orbit.Target;
             view.farClipPlane = World.Big ? 4000f : 1500f;
+            from = Cost.Start();
             View.Tick(focus, view, low && !Moving, 6, low && Walker.Indoors);
+            Cost.Stop("land and forest", from);
             if (low) life.Tick(World, focus.x, focus.y, focus.z, Mathf.Min(Time.deltaTime, .05f));
             View.Live(life, focus, low);
             View.Things(low ? Walker.Rowing : 0, low ? Walker.Stroke : 0f, low ? Walker.Pull : 0f);
             Ripples();
             Hint(Time.unscaledDeltaTime);
+            sounds.OwnOwls = Adventure != null;
             sounds.Tick(Time.deltaTime, focus, low ? Walker.Yaw : Orbit.Yaw, Walker, life, Atmosphere.Night);
             Tracks();
             creatures.Show(low);
@@ -601,14 +622,19 @@ namespace Wildbrush.Studio
 
         private void Walk(Keyboard keys, Mouse mouse)
         {
-            if (keys != null && keys.tabKey.wasPressedThisFrame && !Visiting)
+            if (keys != null && keys.tabKey.wasPressedThisFrame && !Visiting && Adventure == null)
             {
                 StepOut();
                 return;
             }
             if (Drive.HasValue) Walker.Step(Drive.Value, Time.deltaTime);
             else if (Touching) FingerWalk();
-            else Walker.Tick(keys, mouse, Time.deltaTime);
+            else
+            {
+                // The player's own mouse speed: this frame's movement is made larger or smaller before it is read.
+                if (mouse != null && LookSpeed != 1f) UnityEngine.InputSystem.LowLevel.InputState.Change(mouse.delta, mouse.delta.ReadValue() * LookSpeed);
+                Walker.Tick(keys, mouse, Time.deltaTime);
+            }
             if (keys != null && keys.eKey.wasPressedThisFrame) PressE();
             view.transform.SetPositionAndRotation(Walker.Eye, Quaternion.Euler(Walker.Pitch, Walker.Yaw, 0));
             view.fieldOfView = WalkField * Walker.Zoom;
@@ -632,6 +658,8 @@ namespace Wildbrush.Studio
         public void PressE()
         {
             if (Walker == null) return;
+            // In bed E sleeps, as the line says, whatever else is within reach.
+            if (Adventure != null && Walker.Rowing == 0 && !Walker.Abed && Adventure.Press()) return;
             if (Walker.Rowing > 0)
             {
                 if (!Walker.Disembark()) Say("row to the shore or the pier to get out", 2.5f);
@@ -677,14 +705,27 @@ namespace Wildbrush.Studio
                 }
             }
             bool there = spot.HasValue || abed || boat || deed != null;
+            string offered = Walker != null && !Moving && !abed && Walker.Rowing == 0 ? Adventure?.Hint : null;
+            if (offered != null)
+            {
+                hint = offered;
+                there = true;
+            }
             // Named the first times, then only dotted.
-            worded = Coach.Near(there ? Coach.Kind(hint) : null);
-            offer = there ? Walker.Offered() : (Vector3?)null;
+            worded = offered != null || Coach.Near(there ? Coach.Kind(hint) : null);
+            offer = offered != null ? Adventure.HintAt : there ? Walker.Offered() : (Vector3?)null;
             use = there && worded ? hint : null;
             hintShown = Mathf.MoveTowards(hintShown, use != null ? 1f : 0f, delta * 3f);
         }
 
         private void OnGUI()
+        {
+            long from = Cost.Start();
+            DrawAll();
+            Cost.Stop("= words and pages (OnGUI)", from);
+        }
+
+        private void DrawAll()
         {
             if (DrawPage()) return;
             if (!Touching)
@@ -702,6 +743,7 @@ namespace Wildbrush.Studio
             }
             DrawDot();
             DrawSky();
+            if (!Quiet && !Shutter && Walker != null) Adventure?.Draw();
             if (Touching) return;
             DrawLessons();
             float big = Mathf.Max(16, Screen.height / 40), little = Mathf.Max(11, Screen.height / 80);
@@ -720,9 +762,9 @@ namespace Wildbrush.Studio
             if (!HelpShown || Quiet) return;
             int size = Mathf.Max(11, Screen.height / 76);
             string line = Walker != null
-                ? "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  " + (Visiting ? VisitHelp : "Tab paints  ·  ") + "T time (hold stops)  ·  O season  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide"
+                ? (Adventure != null ? "WASD move, Shift run  ·  Space jump  ·  E uses  ·  " : "WASD move, Shift run  ·  Space jump, Shift+Space high  ·  Space again or F flies (Space up, C down)  ·  E uses  ·  ") + (Adventure != null ? "" : Visiting ? VisitHelp : "Tab paints  ·  ") + "T time (hold stops)  ·  O season  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide"
                 : "drag paints  ·  [ ] size  ·  , . strength  ·  ; ' cliff height  ·  V kind  ·  right-drag turns  ·  wheel zooms  ·  Q turns a thing  ·  WASD slides  ·  Ctrl+Z / Y  ·  R new seed  ·  "
-                    + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  O season  ·  " + MapHelp + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide";
+                    + (World.Left.HasValue ? "Space or Enter steps back in, Shift+Space at the ring" : "Space or Enter steps in") + "  ·  T time  ·  O season  ·  " + MapHelp + (StudioPages.Cards != null && !Visiting ? "G cards  ·  " : "") + MuteName + " mute, - = volume" + PhotoHelp + "  ·  H hide";
             // A narrow window takes more lines: they grow away from the edge.
             float tall = size * 4f;
             bool low = Walker != null;

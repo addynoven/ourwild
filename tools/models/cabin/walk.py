@@ -19,7 +19,7 @@ def stand(plan, x, z, feet, radius=None):
                 best = max(best, f["y"])
             elif f["y"] < feet + w["eye"]:
                 return None
-    for b in plan["walls"] + plan["furniture"]:
+    for b in plan["walls"] + plan["furniture"] + plan.get("plugs", []):
         if b["y1"] > best + w["maxStep"] and b["y0"] < best + w["eye"]:
             dx = x - min(max(x, b["x0"]), b["x1"])
             dz = z - min(max(z, b["z0"]), b["z1"])
@@ -75,9 +75,26 @@ def main():
     wide = walk(plan, PASS_FROM, 0.6, 0.6)
     narrow = [n for n in missed(plan, wide) if n in PASS]
     print("two abreast: places", len(wide), "cannot reach:", narrow)
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "plan.json"), "w") as out:
-        json.dump(plan, out, indent=1)
-        out.write("\n")
+    here = os.path.dirname(os.path.abspath(__file__))
+    for path in (os.path.join(here, "plan.json"), os.path.join(here, "../../../Assets/Wildbrush/Features/Scenery/Models/Resources/Models/CabinPlan.json")):
+        with open(path, "w") as out:
+            json.dump(plan, out, indent=1)
+            out.write("\n")
+    # plugs keep walkers in; without them each opening lets one through
+    beyond = {"kitchen": (-1.47, 0.6, -3.15), "reading": (-4.15, 0.6, -0.08), "bedroom": (0.0, 2.9, -3.15)}
+    for name, shut, unplugged in (("shut", places, False), ("open", walk(dict(plan, plugs=[])), True)):
+        for room, (x, y, z) in beyond.items():
+            through = any(math.hypot(px - x, pz - z) < 0.2 and abs(py - y) < 0.7 and (abs(py - y) < 0.01 or unplugged) for px, py, pz in shut)
+            if through != unplugged:
+                lost.append(name + " " + room)
+    from shell import build_plug, PLUG_NAMES
+    wall = {f[1] for f in build_shell(0).faces}
+    for room in PLUG_NAMES:
+        _, _, u0, u1, v0, v1 = next(o for o in __import__("shell").OPENINGS if o[0] == room)
+        own = [f for f in build_plug(room).faces if all(-3.02 < p[2] < -2.79 or -4.02 < p[0] < -3.79 for p in f[0])]
+        other = {f[1] for f in own} - wall
+        if other:
+            lost.append("%s plug has %d colours the wall has not" % (room, len(other)))
     print("places", len(places), "missed goals:", lost)
     from places import PLACES, build_place, build_stool
     for name in PLACES:

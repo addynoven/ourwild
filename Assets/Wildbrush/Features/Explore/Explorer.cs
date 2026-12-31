@@ -29,16 +29,30 @@ namespace Wildbrush.Explore
         private Pilot pilot;
         private CliffWalls walls;
         private Vector3 feet, flight;
-        private float speedY, crouching, bob, stride, dip;
+        private float speedY, crouching, bob, stride, dip, low;
         private bool grounded = true;
 
         /// <summary>A made place (the proof spot): its own land in the place of the world's, and its own trunks and rocks.</summary>
         public Func<float, float, float> Land;
         public Func<Vector3, Vector3> Solids;
-        private float LandHeight(float x, float z) => Land?.Invoke(x, z) ?? world.Height(x, z);
+        /// <summary>The ground rule: the land, but where a building is hollow (a cave) its floor and not the hill above.</summary>
+        private float LandHeight(float x, float z) =>
+            Building.Land(Buildings, x, z, feet.y, Land?.Invoke(x, z) ?? world.Height(x, z));
         /// <summary>For the body: where the step is, and how far ducked, 0 to 1.</summary>
         public float Stride => stride;
         public float Ducking => dip / .35f;
+        /// <summary>Creeping along on bent knees (C, in the adventure), 0 to 1: half as fast, and hardly heard.</summary>
+        public float Creeping => low;
+        private const float Knees = .62f;
+
+        /// <summary>How fast on foot: 1 as always, 1.1 a tenth faster.</summary>
+        public float Haste = 1f;
+        /// <summary>No trunk stands here (a way kept open): the picture leaves the same trees out.</summary>
+        public Func<float, float, bool> Open;
+        /// <summary>No flying and no high jump (the adventure).</summary>
+        public bool Earthbound;
+        /// <summary>Stands still, looks about (a hand is busy, a line is out).</summary>
+        public bool Rooted;
 
         public float Yaw { get; private set; }
         public float Pitch { get; private set; }
@@ -180,9 +194,19 @@ namespace Wildbrush.Explore
             Vector2 stick = controls.Stick;
             bool space = controls.Space, pressed = controls.SpacePressed, shift = controls.Shift, sink = controls.Sink, fly = controls.Fly;
             if (Enclosed && !pilot.Flying) pressed = fly = false;
+            if (Earthbound)
+            {
+                fly = false;
+                if (!grounded) pressed = false;
+            }
+            if (Rooted)
+            {
+                stick = Vector2.zero;
+                pressed = false;
+            }
 
             bool wasFlying = pilot.Flying;
-            Jump jump = Motion.Step(ref pilot, grounded, space, pressed, shift, fly, dt);
+            Jump jump = Motion.Step(ref pilot, grounded, space, pressed, shift && !Earthbound, fly, dt);
             Vector3 move = Quaternion.Euler(0, Yaw, 0) * new Vector3(stick.x, 0, stick.y).normalized;
             float deep = Mathf.InverseLerp(WorldData.WaterLevel, WorldData.WaterLevel - Wade, LandHeight(feet.x, feet.z));
             if (Indoors || feet.y > WorldData.WaterLevel - .02f) deep = 0f;
@@ -209,7 +233,7 @@ namespace Wildbrush.Explore
                     pilot.Jumped = true;
                 }
                 else speedY = Motion.Vertical(speedY, grounded, dt);
-                float pace = (shift ? Motion.RunSpeed : Motion.WalkSpeed) * (grounded ? Mathf.Lerp(1f, .5f, deep) : 1f);
+                float pace = (shift && low < .5f ? Motion.RunSpeed : Motion.WalkSpeed) * (1f - .5f * low) * Haste * (grounded ? Mathf.Lerp(1f, .5f, deep) : 1f);
                 Vector3 along = Motion.Limit(move * pace, feet, Vector3.zero, world.WalkRadius, -100f, 1000f);
                 velocity = new Vector3(along.x, speedY, along.z);
             }
@@ -247,7 +271,8 @@ namespace Wildbrush.Explore
             float step = grounded && walked > .001f ? Mathf.Abs(Mathf.Sin(stride)) * .045f : 0f;
             float hover = pilot.Flying ? Mathf.Sin(bob * 2.2f) * .06f : 0f;
             dip = Mathf.MoveTowards(dip, crouching > 0f ? .35f : 0f, dt * 3f);
-            Eye = Ducked(feet + Vector3.up * (EyeHeight + step + hover - dip));
+            low = Mathf.MoveTowards(low, Earthbound && sink && !shift && grounded && !pilot.Flying ? 1f : 0f, dt * 4f);
+            Eye = Ducked(feet + Vector3.up * (EyeHeight + step + hover - dip - Knees * Mathf.SmoothStep(0f, 1f, low)));
         }
 
         private static float Axis(bool plus, bool minus) => (plus ? 1f : 0f) - (minus ? 1f : 0f);
@@ -256,6 +281,8 @@ namespace Wildbrush.Explore
         private Vector3 Trunks(Vector3 p)
         {
             if (Solids != null) return Solids(p);
+            // In a cave no tree of the hill above is in the way.
+            if (Hollowed(p.x, p.z)) return p;
             var cell = new Vector2Int(Mathf.FloorToInt(p.x / 8f), Mathf.FloorToInt(p.z / 8f));
             if (cell != trunkCell)
             {
@@ -265,7 +292,7 @@ namespace Wildbrush.Explore
             }
             foreach (Plant tree in trunks)
             {
-                if (p.y > tree.Y + tree.Height) continue;
+                if (p.y > tree.Y + tree.Height || Open != null && Open(tree.X, tree.Z)) continue;
                 var away = new Vector2(p.x - tree.X, p.z - tree.Z);
                 float keep = BodyRadius + .1f + tree.Height * .012f, distance = away.magnitude;
                 if (distance >= keep) continue;

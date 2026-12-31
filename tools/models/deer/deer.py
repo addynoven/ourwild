@@ -7,11 +7,12 @@ from mathutils import Quaternion, Vector
 
 import animal_motion as motion
 from animal_motion import FPS, LEGS, Pose, smooth
-from animal_shape import P, ball, loft, mirrored, new_object, side_hit, union
+from animal_shape import P, ball, carve, hollow, loft, mirrored, new_object, side_hit, union
 
 # Points are (f, z): forward and up, metres.
 DOE = {
     "name": "Deer",
+    "scale": 1.0,
     "leg_x": {"front": 0.092, "hind": 0.098},
     "joints": {
         "spine": [(-0.33, 0.89), (-0.17, 0.88), (0.0, 0.86), (0.17, 0.85), (0.34, 0.86)],
@@ -91,10 +92,10 @@ def tubes(spec):
     for side, s in (("L", 1), ("R", -1)):
         flip = (lambda r: r) if s > 0 else mirrored
         add("ear." + side, flip(on_head([
-            (0.622, 1.318, 0.040, 0.022, 0.017),
-            (0.608, 1.362, 0.074, 0.040, 0.014),
-            (0.590, 1.420, 0.112, 0.055, 0.012),
-            (0.575, 1.468, 0.139, 0.038, 0.011),
+            (0.622, 1.318, 0.040, 0.022, 0.020),
+            (0.608, 1.362, 0.074, 0.040, 0.021),
+            (0.590, 1.420, 0.112, 0.055, 0.019),
+            (0.575, 1.468, 0.139, 0.038, 0.015),
             (0.564, 1.505, 0.158, 0.005, 0.006)])), 16, (0.78, 0.62 * s, 0))
         add("front." + side, flip([
             (0.230, 0.905, 0.070, 0.036, 0.070),
@@ -139,6 +140,44 @@ def antler_parts(spec):
             for s in (1, -1) for i, tine in enumerate(ANTLER)}
 
 
+def ear_rows():
+    return on_head([(0.622, 1.318, 0.040, 0.022, 0.020), (0.608, 1.362, 0.074, 0.040, 0.021),
+                    (0.590, 1.420, 0.112, 0.055, 0.019), (0.575, 1.468, 0.139, 0.038, 0.015),
+                    (0.564, 1.505, 0.158, 0.005, 0.006)])
+
+
+def ear_front(s):
+    """The way the hollow of an ear looks, in Blender axes."""
+    return Vector((0.62 * s, -0.78, 0)).normalized()
+
+
+# mouth: points along the left jaw, nostrils at the front of the muzzle, both before the head is placed
+MOUTH = [(0.892, 1.158), (0.868, 1.154), (0.842, 1.160), (0.815, 1.170), (0.790, 1.181)]
+
+
+def face_marks(ob, detail):
+    """Cuts nostrils and a mouth line; returns the points to paint dark."""
+    marks = []
+    if detail < 2:
+        return marks
+    for s in (1, -1):
+        hit, normal = side_hit(ob, *head_at(0.877, 1.180))
+        centre = Vector((hit.x * s, hit.y - 0.004, hit.z))
+        carve(ob, ball("nostril", centre, 0.0085, (0.9, 1.3, 0.8), 2))
+        marks.append((centre, 0.012))
+    for s in (1, -1):
+        points = []
+        for f, z in MOUTH:
+            hit, _ = side_hit(ob, *head_at(f, z))
+            if hit:
+                points.append(Vector((hit.x * s, hit.y, hit.z)))
+        rows = [(-p.y, p.z, p.x, 0.0042, 0.0042) for p in points]
+        v, f, _ = loft(rows, sides=6, steps=3)
+        carve(ob, new_object("mouth", v, f))
+        marks += [(a.lerp(b, k / 4), 0.0065) for a, b in zip(points, points[1:]) for k in range(5)]
+    return marks
+
+
 def additions(spec, ob, detail):
     """Eyes with their light point, and antlers: joined into the one surface."""
     hit, normal = side_hit(ob, *head_at(0.695, 1.280))
@@ -179,7 +218,7 @@ def mix(a, b, t):
     return tuple(x + (y - x) * t for x, y in zip(a, b))
 
 
-def painter(spec, labels, eyes, spots):
+def painter(spec, labels, eyes, spots, marks):
     stag = spec["name"] == "Stag"
     back = srgb("6f4530" if stag else "875338")
     flank = srgb("86593c" if stag else "a26c48")
@@ -188,19 +227,23 @@ def painter(spec, labels, eyes, spots):
     rump = srgb("e9dcc2")
     spot = srgb("c99f74")
 
-    def colour(co, centre, vi):
-        f, z, x = -co.y, co.z, abs(co.x)
+    def colour(co, normal, vi):
         for eye, glint in eyes:
-            if (centre - glint).length < 0.0046:
-                return srgb("f4f6ff")
-            d = centre - eye
-            if Vector((d.x / 0.8, d.y / 1.15, d.z / 0.95)).length < 0.0196:
-                return srgb("0b0706")
+            if (co - glint).length < 0.0042:
+                return srgb("f4f6ff"), True
+            d = co - eye
+            if Vector((d.x / 0.8, d.y / 1.15, d.z / 0.95)).length < 0.0205:
+                return srgb("0b0706"), True
+        for at, radius in marks:
+            if (co - at).length < radius:
+                return srgb("150c0a"), True
+        return soft(co, normal, vi), False
+
+    def soft(co, normal, vi):
+        f, z, x = -co.y, co.z, abs(co.x)
         part, t = labels.at(co)
         kind = part.split(".")[0]
         c = mix(flank, back, (z - 0.82) / 0.14)
-        if vi in spots:
-            c = mix(c, spot, spots[vi] * (0.4 if stag else 0.85))
         if kind in ("torso", "tail"):
             belly = 0.66 + 0.10 * smooth((-f - 0.02) / 0.3)
             c = mix(c, pale, (belly + 0.035 - z) / 0.08)
@@ -231,32 +274,36 @@ def painter(spec, labels, eyes, spots):
             if f > 0.868 and z > 1.158:
                 c = srgb("140d0b")
         if kind == "ear":
-            tip = smooth((t - 0.72) / 0.2)
-            _, hz = head_from(f, z)
-            inner = t > 0.15 and -centre.y > head_at(0.622 - 0.11 * t, hz)[0] + 0.002
-            c = mix(c, srgb("c4987a"), 0.85) if inner else c
-            c = mix(c, dark, tip)
+            facing = normal.dot(ear_front(1 if co.x > 0 else -1))
+            if facing > 0.15 and t > 0.12:
+                c = mix(srgb("d0a58a"), srgb("5a382a"), (t - 0.2) / 0.7)
+            c = mix(c, dark, (t - 0.74) / 0.18)
         if kind == "antler" and co.z > head_at(0.64, 1.355)[1]:
             c = mix(srgb("7a5a40"), srgb("eadbb8"), (co.z - 1.55) / 0.35)
         return c
 
+    def over(co, c):
+        if co.z < 0.82 or labels.at(co)[0] != "torso":
+            return c
+        glow = max((w * smooth((0.036 - (co - at).length) / 0.022) for at, w in spots), default=0)
+        return tuple(x + (y - x) * glow * (0.45 if spec["name"] == "Stag" else 1.0) for x, y in zip(c, spot))
+
+    colour.over = over
     return colour
 
 
-def spot_vertices(ob, labels):
-    """Soft fawn spots on the back: a vertex each, in two loose rows per side."""
+def spot_places(ob, labels):
+    """Soft fawn spots on the back, in loose rows: (point on the surface, strength)."""
     rng = random.Random(7)
-    targets = []
-    for s in (1, -1):
-        for row, z in enumerate((0.975, 0.925, 0.875)):
-            for i in range(8):
-                f = -0.36 + i * 0.085 + row * 0.04 + rng.uniform(-0.02, 0.02)
-                targets.append(Vector((s * (0.075 + 0.03 * row), -f, z + rng.uniform(-0.012, 0.012))))
-    out = {}
-    for t in targets:
-        best = min((v for v in ob.data.vertices if v.co.x * t.x > 0), key=lambda v: (v.co - t).length)
-        if labels.at(best.co)[0] == "torso":
-            out[best.index] = rng.uniform(0.65, 0.95)
+    out = []
+    for side in (1, -1):
+        for row, z in enumerate((0.975, 0.915, 0.858)):
+            for i in range(7):
+                f = -0.36 + i * 0.098 + row * 0.047 + rng.uniform(-0.02, 0.02)
+                t = Vector((side * (0.08 + 0.035 * row), -f, z + rng.uniform(-0.012, 0.012)))
+                best = min((v.co for v in ob.data.vertices if v.co.x * side > 0), key=lambda c: (c - t).length)
+                if labels.at(best)[0] == "torso":
+                    out.append((best.copy(), rng.uniform(0.7, 1.0)))
     return out
 
 
@@ -327,8 +374,8 @@ def look(bones, n=90):
 def graze_pose(bones, down, t, chew, reach_to=1.0):
     p = Pose()
     p.shift = Vector((0, 0, -0.075 * down))
-    p.turn("Spine2", -6 * down)
-    p.turn("Chest", -12 * down)
+    p.turn("Spine2", -4 * down)
+    p.turn("Chest", -9 * down)
     for n, share in zip(NECK, (0.54, 0.30, 0.16)):
         p.turn(n, -105 * down * reach_to * share)
     p.turn("Head", 52 * down * reach_to)
@@ -467,3 +514,36 @@ def actions(rig, bones):
         slide[name] = max(w for _, w in frames)
         made[name] = motion.write(rig, bones, name, [p for p, _ in frames])
     return made, slide
+
+
+# ---------------------------------------------------------------- what the common builder asks for
+
+def labels_extra(spec):
+    return antler_parts(spec)
+
+
+def refine(spec, labels):
+    return lambda p: ((p.z > 0.82 and -0.44 < -p.y < 0.32 and labels.at(p)[0] == "torso")
+                      or (-p.y > 0.62 and p.z > 1.0) or (-p.y > 0.34 and 0.66 < p.z < 0.95 and abs(p.x) < 0.11))
+
+
+def shape_up(spec, ob, labels, parts):
+    hollow(ob, labels, {"ear.L": ear_rows(), "ear.R": mirrored(ear_rows())},
+           {"ear.L": ear_front(1), "ear.R": ear_front(-1)}, 0.024)
+
+
+def dress(spec, ob, labels, detail):
+    """Face, eyes, antlers, then what to paint with."""
+    marks = face_marks(ob, detail)
+    eyes = additions(spec, ob, detail)
+    spots = spot_places(ob, labels) if detail == 2 else []
+    return painter(spec, labels, eyes, spots, marks)
+
+
+def spare(spec, level):
+    """Triangles the face, antlers and finer colour points will add."""
+    stag = spec["name"] == "Stag"
+    return ((4300, 700, 90) if stag else (3200, 160, 40))[level]
+
+
+SHEETS = {"Deer": ["Walk", "Run", "Trot", "Graze", "LieDown", "Look"], "Stag": ["Graze"]}

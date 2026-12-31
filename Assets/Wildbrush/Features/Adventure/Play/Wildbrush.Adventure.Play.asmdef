@@ -1,0 +1,19 @@
+{
+    "name": "Wildbrush.Adventure.Play",
+    "rootNamespace": "Wildbrush.Adventure.Play",
+    "references": [
+        "Wildbrush.Core",
+        "Wildbrush.World",
+        "Wildbrush.Adventure",
+        "Wildbrush.Scenery",
+        "Wildbrush.Land",
+        "Wildbrush.Explore",
+        "Wildbrush.Wildlife",
+        "Wildbrush.Sound",
+        "Wildbrush.Studio",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "autoReferenced": true
+}
