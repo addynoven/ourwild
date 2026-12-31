@@ -4,6 +4,10 @@
 export const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ";
 const CODE_SHAPE = new RegExp(`^[${LETTERS}]{8}$`);
 const VERSION = 2;
+const SEATS = 4;
+const MOST_INT = 2 ** 31 - 1;
+const MAX_SIGNAL = 8_000;
+const SIGNAL_KEYS = ["do", "to", "line", "s"];
 
 /** `kfmr-twxb` is `KFMRTWXB`; null when it cannot be a code. */
 export function readCode(raw: string): string | null {
@@ -55,9 +59,10 @@ export type FromGame =
   | { do: "enter"; name: string; key: string }
   | { do: "quiet"; turn: number }
   | { do: "leave" }
-  | { do: "ping"; t: number };
+  | { do: "ping"; t: number }
+  | { do: "signal"; to: number; line: number; s: string };
 
-export function read(text: string): FromGame | "version" | "name" | "bad" {
+export function read(text: string): FromGame | "version" | "name" | "bad" | "drop" {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -73,6 +78,12 @@ export function read(text: string): FromGame | "version" | "name" | "bad" {
       return Number.isInteger(m.turn) ? { do: "quiet", turn: m.turn as number } : "bad";
     case "ping":
       return Number.isFinite(m.t) ? { do: "ping", t: m.t as number } : "bad";
+    case "signal":
+      if (!Object.keys(m).every((k) => SIGNAL_KEYS.includes(k))) return "drop";
+      if (!Number.isInteger(m.to) || (m.to as number) < 0 || (m.to as number) >= SEATS) return "drop";
+      if (!Number.isInteger(m.line) || (m.line as number) < 0 || (m.line as number) > MOST_INT) return "drop";
+      if (typeof m.s !== "string" || m.s.length === 0 || m.s.length > MAX_SIGNAL) return "drop";
+      return { do: "signal", to: m.to as number, line: m.line as number, s: m.s };
     case "enter": {
       if (m.v !== VERSION) return "version";
       const name = cleanName(m.name);

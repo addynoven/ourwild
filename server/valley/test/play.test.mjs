@@ -56,6 +56,62 @@ test("text a game may send", async () => {
   assert.deepEqual(await game.next(), { is: "pong", t: 123 });
 });
 
+test("signal: passed on with the right from, dropped when invalid, and never counts as hearing the leader", async () => {
+  const { code, games: [ana, ben, cam] } = await server.full(3);
+  const stranger = await server.line(code);
+  const max = "o" + "x".repeat(7999);
+
+  // Before enter: dropped without an answer.
+  stranger.say({ do: "signal", to: 0, line: 1, s: "o1" });
+  assert.deepEqual(await stranger.drain(), []);
+
+  // Valid signal: forwarded only to target with sender's real slot.
+  ben.say({ do: "signal", to: 2, line: 7, s: max });
+  assert.deepEqual(await ben.drain(), []);
+  assert.deepEqual(await ana.drain(), []);
+  assert.deepEqual(await cam.drain(), [{ is: "signal", from: 1, line: 7, s: max }]);
+
+  // Dropped without answer: seat not in, to oneself, too long, unknown fields, bad shape.
+  for (const bad of [
+    { do: "signal", to: 3, line: 1, s: "o" },
+    { do: "signal", to: 4, line: 1, s: "o" },
+    { do: "signal", to: -1, line: 1, s: "o" },
+    { do: "signal", to: 1, line: 1, s: "o" },
+    { do: "signal", to: 2, line: 1, s: "o" + "x".repeat(8000) },
+    { do: "signal", to: 2, line: 1, s: "" },
+    { do: "signal", to: 2, line: 1.5, s: "o" },
+    { do: "signal", to: 2, line: -1, s: "o" },
+    { do: "signal", to: 2, line: 1, s: "o", extra: true },
+    { do: "signal", to: 2, line: 1, s: "o", from: 0 },
+  ]) {
+    ben.say(bad);
+  }
+  assert.deepEqual(await ben.drain(), []);
+  assert.deepEqual(await ana.drain(), []);
+  assert.deepEqual(await cam.drain(), []);
+
+  // Does not count as hearing from the leader.
+  const turn = ana.in.turn;
+  await sleep(600);
+  ana.say({ do: "signal", to: 1, line: 2, s: "o2" });
+  await sleep(600);
+  assert.deepEqual(await ben.drain(), [{ is: "signal", from: 0, line: 2, s: "o2" }]);
+  ben.quiet(turn);
+  assert.deepEqual(await ben.until("leads"), { is: "leads", slot: 1, turn: turn + 1, passed: 100 });
+});
+
+test("signal: at most 120 a line in 10 seconds, more are dropped and the line stays open", async () => {
+  const { games: [ana, ben] } = await server.full(2);
+  for (let i = 0; i < 125; i++) ana.say({ do: "signal", to: 1, line: i, s: `c${i}` });
+  assert.deepEqual(await ana.drain(), []);
+  const got = await ben.drain();
+  assert.equal(got.length, 120);
+  assert.deepEqual([got[0], got[119]],
+    [{ is: "signal", from: 0, line: 0, s: "c0" }, { is: "signal", from: 0, line: 119, s: "c119" }]);
+  ana.say({ do: "ping", t: 9 });
+  assert.deepEqual(await ana.next(), { is: "pong", t: 9 });
+});
+
 test("frames: to one, to all, in one order, and only the leader's kinds from the leader", async () => {
   const { games: [ana, ben, cam] } = await server.full(3);
   ben.bytes(255, 1, 42);

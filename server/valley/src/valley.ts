@@ -28,6 +28,8 @@ const MOST_LINES = 12;
 const MOST_LAND = 6 * 1024 * 1024;
 const MOST_STATE = 4 * 1024 * 1024;
 const MOST_INT = 2 ** 31 - 1;
+const SIGNAL_LIMIT = 120;
+const SIGNAL_WINDOW = 10_000;
 
 /** What a line keeps through sleep. */
 type Line = {
@@ -73,6 +75,7 @@ export class ValleyObject extends DurableObject<Env> {
   private meta: Meta | null;
   private heardLeader = Date.now();
   private readonly buckets = new WeakMap<WebSocket, { used: number; at: number }>();
+  private readonly signals = new WeakMap<WebSocket, number[]>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -228,12 +231,12 @@ export class ValleyObject extends DurableObject<Env> {
     const size = typeof data === "string" ? new TextEncoder().encode(data).length : data.byteLength;
     if (!this.afford(ws, l, size)) return this.refuse(ws, "rate", 1008);
     if (size > MAX_FRAME) return this.refuse(ws, "size", 1009);
+    if (typeof data === "string") return this.obey(ws, l, data);
     if (l.silent) {
       l.silent = false;
       keep(ws, l);
     }
-    if (typeof data === "string") return this.obey(ws, l, data);
-    else if (l.slot >= 0) this.pass(ws, l, new Uint8Array(data));
+    if (l.slot >= 0) this.pass(ws, l, new Uint8Array(data));
   }
 
   webSocketClose(ws: WebSocket): void {
@@ -255,8 +258,21 @@ export class ValleyObject extends DurableObject<Env> {
     return bucket.used <= perSecond * RATE_SECONDS;
   }
 
+  private allowSignal(ws: WebSocket): boolean {
+    const now = Date.now();
+    const recent = (this.signals.get(ws) ?? []).filter((t) => now - t < SIGNAL_WINDOW);
+    if (recent.length >= SIGNAL_LIMIT) {
+      this.signals.set(ws, recent);
+      return false;
+    }
+    recent.push(now);
+    this.signals.set(ws, recent);
+    return true;
+  }
+
   private obey(ws: WebSocket, l: Line, text: string): void | Promise<void> {
     const message = read(text);
+    if (message === "drop") return;
     if (typeof message === "string") return tell(ws, { is: "no", why: message });
     switch (message.do) {
       case "ping":
@@ -264,6 +280,12 @@ export class ValleyObject extends DurableObject<Env> {
       case "leave":
         this.gone(ws);
         return close(ws, 1000);
+      case "signal": {
+        if (l.slot < 0 || message.to === l.slot) return;
+        const other = this.entered().find((s) => line(s).slot === message.to);
+        if (!other || !this.allowSignal(ws)) return;
+        return tell(other, { is: "signal", from: l.slot, line: message.line, s: message.s });
+      }
       case "quiet": {
         if (l.slot < 0 || l.slot === this.meta!.lead || message.turn !== this.meta!.turn) return;
         if (Date.now() - this.heardLeader < SILENT_AFTER) return;
