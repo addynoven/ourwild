@@ -21,7 +21,7 @@ namespace Wildbrush.World
             yield return 0f;
             var pieces = new (IEnumerable<int> work, float until)[]
             {
-                (plan.Lakes(), .06f), (plan.Heights(), .22f), (plan.Gorge(), .25f), (plan.Walks(), .32f),
+                (plan.Land(), .06f), (plan.Heights(), .22f), (plan.Gorge(), .25f), (plan.Walks(), .32f),
                 (plan.Places(), .40f), (plan.Walks(), .46f), (plan.Cover(), .55f), (plan.Lay(into), .99f)
             };
             float done = 0f;
@@ -66,6 +66,7 @@ namespace Wildbrush.World
 
             public Plan(int seed)
             {
+                kind = LandOf(seed);
                 dice = new Field.Dice(unchecked((ulong)seed * 7919UL + 77003UL));
                 salt = (uint)dice.Raw();
                 Field.Way(dice.Below(16), out ax, out az);

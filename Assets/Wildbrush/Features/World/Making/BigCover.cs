@@ -86,7 +86,12 @@ namespace Wildbrush.World
                 int bloom = Math.Max(meadow, glade * 7 / 10) * Smooth(110, 60, slope) >> 10;
                 flowers[i] = bloom * 205 >> 10;
 
-                int tree = Smooth(1180, 1700, Woodiness(x, z));
+                // Windy coast and wet river land are open; islands are wooded.
+                int open = kind == LandKind.Coast ? 260 : kind == LandKind.River ? 340 : kind == LandKind.Islands ? -90 : 0;
+                int tree = Smooth(1180 + open, 1700 + open, Woodiness(x, z));
+                if (kind == LandKind.River) flowers[i] = Math.Max(flowers[i], (Smooth(900, 300, lake[i]) * Smooth(1500, 2300, patch) >> 10) * 200 >> 10);
+                if (kind == LandKind.Coast) flowers[i] = Math.Max(flowers[i], Smooth(700, 200, lake[i]) * 90 >> 10);
+                if (kind == LandKind.Mountains) rock[i] = Math.Max(rock[i], (Smooth(14 * M, 34 * M, high) * Smooth(2200, 2900, patch) >> 10) * 50 >> 10);
                 tree = tree * (1024 - Math.Max(meadow, glade)) >> 10;
                 tree = tree * Smooth(35, 90, dry) >> 10;
                 tree = tree * Smooth(235, 150, slope) >> 10;
@@ -259,7 +264,7 @@ namespace Wildbrush.World
             public IEnumerable<int> Lay(WorldData world)
             {
                 int size = world.Size;
-                byte[] wet = world.Maps[(int)Layer.Water], ground = world.Maps[(int)Layer.Ground];
+                byte[] wet = world.Maps[(int)Layer.Water], ground = world.Maps[(int)Layer.Ground], sea = world.Maps[(int)Layer.Sea];
                 PaintLayer Brush(BrushRecipe recipe)
                 {
                     PaintLayer layer = world.Find(recipe.Id);
@@ -313,7 +318,7 @@ namespace Wildbrush.World
                         int c = z * size + x;
                         land[x] = Value(0);
                         int e = Value(1);
-                        if (e < 25) wet[c] = (byte)Math.Min(255, (25 - e) * 255 / 35);
+                        if (e < 25) (Salt ? sea : wet)[c] = (byte)Math.Min(255, (25 - e) * 255 / 35);
                         int bare = Value(2);
                         if (bare >= 14) ground[c] = GroundPaint.Pack(GroundKind.Rock, bare);
                         if (e < 15) continue;
@@ -353,6 +358,7 @@ namespace Wildbrush.World
                 }
                 Clay(world);
                 world.Spots.AddRange(spots);
+                Boats(world);
                 world.Hour = FirstHour;
                 world.CliffChanged();
             }
