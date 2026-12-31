@@ -12,7 +12,7 @@ namespace Wildbrush.Adventure.Play
     {
         private const byte All = 255;
         private const int Seats = 4, LargestStraight = 16 * 1024, LongestSignal = 8000, MostEarly = 64;
-        private const double TryFor = 10, Beat = .15, Crossing = .6, Never = -1000;
+        private const double TryFor = 10, Beat = .15, StillBeat = .4, Crossing = .6, Never = -1000;
         private static readonly double[] Waits = { 5, 20, 60 };
 
         /// <summary>One friend who is in.</summary>
@@ -36,6 +36,7 @@ namespace Wildbrush.Adventure.Play
         private readonly Link[] links = new Link[Seats];
         private int me = -1, lead = -1, lines;
         private double beatAt = Never;
+        private byte[] here;
 
         public DirectWire(IWire server) : this(server, Direct.Make, Clock()) { }
 
@@ -84,6 +85,7 @@ namespace Wildbrush.Adventure.Play
                 else Server(bytes);
                 return;
             }
+            if (kind == (byte)TogetherKind.Here) Array.Copy(bytes.Array, bytes.Offset, here = new byte[bytes.Count], 0, bytes.Count);
             int open = 0, without = 0;
             foreach (Link link in links)
                 if (link == null) continue;
@@ -104,6 +106,12 @@ namespace Wildbrush.Adventure.Play
                 beatAt = now();
                 Server(bytes);
                 return;
+            }
+            // Who leads and stands still sends only animals: then its last "Here" once more.
+            if (me == lead && here != null && now() - beatAt >= StillBeat)
+            {
+                beatAt = now();
+                Server(new ArraySegment<byte>((byte[])here.Clone()));
             }
             if (without == 0) return;
             for (int seat = 0; seat < Seats; seat++)

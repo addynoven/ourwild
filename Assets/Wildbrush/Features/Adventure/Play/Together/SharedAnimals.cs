@@ -81,6 +81,27 @@ namespace Wildbrush.Adventure.Play.Wild
                     Write(to, food.At);
                     to.Write(Byte(food.Left * 255f));
                 }
+            Write(to, news);
+            to.Flush();
+            return bytes.ToArray();
+        }
+
+        /// <summary>
+        /// What happened, by itself. Where the animals are may get lost on a straight line (docs/adventure-direct.md),
+        /// this may not: it goes over the server.
+        /// </summary>
+        public static byte[] News(IReadOnlyList<SharedNews> news)
+        {
+            var bytes = new MemoryStream();
+            var to = new BinaryWriter(bytes);
+            to.Write(SharedKind.AnimalNews);
+            Write(to, news);
+            to.Flush();
+            return bytes.ToArray();
+        }
+
+        private static void Write(BinaryWriter to, IReadOnlyList<SharedNews> news)
+        {
             to.Write((byte)Math.Min(255, news.Count));
             for (int i = 0; i < news.Count && i < 255; i++)
             {
@@ -91,8 +112,30 @@ namespace Wildbrush.Adventure.Play.Wild
                 to.Write((byte)one.Species);
                 Write(to, one.At);
             }
-            to.Flush();
-            return bytes.ToArray();
+        }
+
+        public static bool ReadNews(byte[] payload, List<SharedNews> news)
+        {
+            if (payload.Length < 2 || payload[0] != SharedKind.AnimalNews) return false;
+            try
+            {
+                Read(new BinaryReader(new MemoryStream(payload, 1, payload.Length - 1)), news);
+                return true;
+            }
+            catch (Exception e) when (e is IOException || e is ArgumentException || e is FormatException)
+            {
+                return false;
+            }
+        }
+
+        private static void Read(BinaryReader from, List<SharedNews> news)
+        {
+            for (int i = from.ReadByte(); i > 0; i--)
+                news.Add(new SharedNews
+                {
+                    What = from.ReadString(), Id = from.ReadUInt16(), With = from.ReadByte(),
+                    Species = (Species)Math.Min((int)from.ReadByte(), (int)Species.Songbird), At = Vector(from),
+                });
         }
 
         /// <summary>A guest: the host's word into its own animals. <paramref name="news"/> gets what happened.</summary>
@@ -143,12 +186,7 @@ namespace Wildbrush.Adventure.Play.Wild
                     targets.Remove(id);
                 }
                 Foods(from, wilds);
-                for (int i = from.ReadByte(); i > 0; i--)
-                    news.Add(new SharedNews
-                    {
-                        What = from.ReadString(), Id = from.ReadUInt16(), With = from.ReadByte(),
-                        Species = (Species)Math.Min((int)from.ReadByte(), (int)Species.Songbird), At = Vector(from),
-                    });
+                Read(from, news);
                 return true;
             }
             catch (Exception e) when (e is IOException || e is ArgumentException || e is FormatException)

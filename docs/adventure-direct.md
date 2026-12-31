@@ -11,7 +11,7 @@ What moves goes straight from game to game; what counts stays on the valley serv
 
 ## Finding each other
 Text frames of the valley line, only between those who are in:
-- up `{"do":"signal","to":2,"line":7,"s":"..."}`, down `{"is":"signal","from":0,"line":7,"s":"..."}`. `line` is the try's number (int, from the side that offers), `s` at most 8000 characters. The server passes it on unread and keeps nothing. To a seat that is not in, to oneself or not valid: dropped without an answer. Limit: 60 a line in 10 seconds, more are dropped.
+- up `{"do":"signal","to":2,"line":7,"s":"..."}`, down `{"is":"signal","from":0,"line":7,"s":"..."}`. `line` is the try's number (int, from the side that offers), `s` at most 8000 characters. The server passes it on unread and keeps nothing. To a seat that is not in, to oneself or not valid: dropped without an answer. Limit: 120 a line in 10 seconds, more are dropped.
 - `s`: `o` + SDP of the offer, `a` + SDP of the answer, `c` + mid + `\n` + candidate. The same in the browser and in the native peer.
 - The lower seat offers. Candidates are sent as they are found; those that come before the description wait for it.
 - Not open after 10 s, or Failed: that peer is thrown away. New tries (by who offers) after 5, 20 and 60 s, then none until one of the two comes in anew. A line that opened starts the count again.

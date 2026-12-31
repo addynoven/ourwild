@@ -83,7 +83,8 @@ namespace Wildbrush.Adventure.Play.Wild
             players.Clear();
             players.Add(Play.Walker.Position);
             foreach (Walker other in wilds.Others) players.Add(other.At);
-            room.SendPart(-1, shared.Write(wilds, players, outgoing));
+            room.SendPart(-1, shared.Write(wilds, players, System.Array.Empty<SharedNews>()));
+            if (outgoing.Count > 0) room.SendPart(-1, SharedAnimals.News(outgoing));
             outgoing.Clear();
         }
 
@@ -131,6 +132,14 @@ namespace Wildbrush.Adventure.Play.Wild
                 }
                 return;
             }
+            // The server passes this kind from anybody; only who leads has animals to tell of.
+            if (from != room.Lead) return;
+            incoming.Clear();
+            if (mirrored && SharedAnimals.ReadNews(payload, incoming))
+            {
+                Happened();
+                return;
+            }
             if (payload[0] != SharedKind.Animals) return;
             if (!mirrored)
             {
@@ -140,6 +149,11 @@ namespace Wildbrush.Adventure.Play.Wild
             incoming.Clear();
             if (!shared.Read(payload, wilds, incoming)) return;
             wilds.Mirrored();
+            Happened();
+        }
+
+        private void Happened()
+        {
             foreach (SharedNews news in incoming)
             {
                 Beast who = shared.Of(news.Id) ?? new Beast { Species = news.Species, Nature = Nature.Of(news.Species), At = news.At };
