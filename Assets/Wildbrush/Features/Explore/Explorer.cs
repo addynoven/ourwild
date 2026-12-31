@@ -30,6 +30,12 @@ namespace Wildbrush.Explore
         private CliffWalls walls;
         private Vector3 feet, flight;
         private float speedY, crouching, bob, stride, dip, low;
+        /// <summary>How far the eye is still behind a step just taken up (or down, negative).</summary>
+        private float lift;
+        /// <summary>1 while the eye bobs with the pace; fades out on stairs, where the climb is enough.</summary>
+        private float bobbing = 1f;
+        /// <summary>The height one last stood at: what one jumped or stepped off from.</summary>
+        private float stoodAt;
         private bool grounded = true;
 
         /// <summary>A made place (the proof spot): its own land in the place of the world's, and its own trunks and rocks.</summary>
@@ -44,6 +50,7 @@ namespace Wildbrush.Explore
         /// <summary>Creeping along on bent knees (C, in the adventure), 0 to 1: half as fast, and hardly heard.</summary>
         public float Creeping => low;
         private const float Knees = .62f;
+        private const float EyeFollows = 16f, EyeFastest = 5.8f;
 
         /// <summary>How fast on foot: 1 as always, 1.1 a tenth faster.</summary>
         public float Haste = 1f;
@@ -139,6 +146,7 @@ namespace Wildbrush.Explore
             Pitch = pitch;
             flight = Vector3.zero;
             speedY = 0f;
+            lift = 0f;
             pilot = new Pilot { Flying = flying, LeftGround = flying };
             grounded = !flying;
             Seated = false;
@@ -209,7 +217,7 @@ namespace Wildbrush.Explore
 
             bool wasFlying = pilot.Flying;
             Jump jump = Motion.Step(ref pilot, grounded, space, pressed, shift && !Earthbound, fly, dt);
-            Vector3 move = Quaternion.Euler(0, Yaw, 0) * new Vector3(stick.x, 0, stick.y).normalized;
+            Vector3 move = Turn(Yaw) * new Vector3(stick.x, 0, stick.y).normalized;
             float deep = Mathf.InverseLerp(WorldData.WaterLevel, WorldData.WaterLevel - Wade, LandHeight(feet.x, feet.z));
             if (Indoors || feet.y > WorldData.WaterLevel - .02f) deep = 0f;
             Vector3 velocity;
@@ -240,6 +248,7 @@ namespace Wildbrush.Explore
                 velocity = new Vector3(along.x, speedY, along.z);
             }
 
+            if (grounded) stoodAt = feet.y;
             Vector3 next = Trunks(Slide(feet, velocity * dt));
             float rise = velocity.y * dt;
             var raised = new Vector3(next.x, next.y + rise, next.z);
@@ -266,16 +275,33 @@ namespace Wildbrush.Explore
             }
             else grounded = false;
             float walked = new Vector2(next.x - feet.x, next.z - feet.z).magnitude;
+            // A stair's tread is taken at once by the feet; the eye follows softly.
+            if (wasGrounded && grounded && !pilot.Flying && Mathf.Abs(next.y - feet.y) > .02f && (OnFloor(feet) || OnFloor(next)))
+                lift = Mathf.Clamp(lift + next.y - feet.y, -.8f, .8f);
+            // Never faster than a little over the climb of a run up a stair, so that no tread is a jolt.
+            lift = Mathf.MoveTowards(lift, 0f, Mathf.Min(Mathf.Abs(lift) * (1f - Mathf.Exp(-EyeFollows * dt)), EyeFastest * dt));
             feet = next;
 
             bob += dt;
             if (grounded) stride += walked * 3.4f;
-            float step = grounded && walked > .001f ? Mathf.Abs(Mathf.Sin(stride)) * .045f : 0f;
+            bobbing = Mathf.MoveTowards(bobbing, Mathf.Abs(lift) > .03f ? 0f : 1f, dt * 4f);
+            float step = grounded && walked > .001f ? Mathf.Abs(Mathf.Sin(stride)) * .045f * bobbing : 0f;
             float hover = pilot.Flying ? Mathf.Sin(bob * 2.2f) * .06f : 0f;
             dip = Mathf.MoveTowards(dip, crouching > 0f ? .35f : 0f, dt * 3f);
             low = Mathf.MoveTowards(low, Earthbound && sink && !shift && grounded && !pilot.Flying ? 1f : 0f, dt * 4f);
-            Eye = Ducked(feet + Vector3.up * (EyeHeight + step + hover - dip - Knees * Mathf.SmoothStep(0f, 1f, low)));
+            Eye = Ducked(feet + Vector3.up * (EyeHeight - lift + step + hover - dip - Knees * Mathf.SmoothStep(0f, 1f, low)));
         }
+
+        /// <summary>
+        /// Quaternion.Euler(0, degrees, 0) in plain maths: then the tests outside Unity can step a walker too.
+        /// </summary>
+        private static Quaternion Turn(float degrees)
+        {
+            double half = degrees * Math.PI / 360.0;
+            return new Quaternion(0f, (float)Math.Sin(half), 0f, (float)Math.Cos(half));
+        }
+
+        private bool OnFloor(Vector3 at) => Mathf.Abs(Floor(at.x, at.z, at.y) - at.y) < .01f;
 
         private static float Axis(bool plus, bool minus) => (plus ? 1f : 0f) - (minus ? 1f : 0f);
 

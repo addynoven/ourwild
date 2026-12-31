@@ -636,6 +636,8 @@ namespace Wildbrush.Studio
         /// </summary>
         public void StepIn(bool atRing = false)
         {
+            // An adventure's walker stays: a new one would know neither the cabin's floors nor the story's rules.
+            if (Adventure != null) return;
             brush.End();
             Walker = !atRing && World.Left.HasValue
                 ? new Explorer(World, World.Left.Value, life)
@@ -649,7 +651,7 @@ namespace Wildbrush.Studio
 
         public void StepOut()
         {
-            if (Walker == null) return;
+            if (Walker == null || Adventure != null) return;
             World.Left = Walker.Leaving;
             saveAt = Time.unscaledTime;
             Orbit.Place(Walker.Yaw, 34f, 80f, Walker.Position);
