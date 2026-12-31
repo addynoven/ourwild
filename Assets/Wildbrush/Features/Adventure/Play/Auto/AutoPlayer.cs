@@ -311,7 +311,9 @@ namespace Wildbrush.Adventure.Play
             while (next < way.Count)
             {
                 Vector3 here = Walker.Position;
-                if (Pathfinder.Flat(here, way[next]) < .25f)
+                // Beside a stair one is near its points and yet below them: then right onto the point itself.
+                float off = Pathfinder.Flat(here, way[next]);
+                if (off < (Mathf.Abs(here.y - way[next].y) < .12f ? .25f : .06f))
                 {
                     next++;
                     continue;
