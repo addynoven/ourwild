@@ -612,9 +612,10 @@ namespace Wildbrush.Adventure.Play
         private void Feed() => Hands("pickup", fireAt, () =>
         {
             if (!fire.Takes || !Play.State.Pay(Play.Me, OneLog, false)) return;
+            bool lights = fire.Sunk;
             fire.Add();
-            // Also when it still burned: whoever keeps the fire has a fire.
-            Play.Tell("lit", "stove", 1f, fireAt);
+            // On a fire that burns it is just a log.
+            if (lights) Play.Tell("lit", "stove", 1f, fireAt);
             Play.Say("crackle", 1.6f);
         });
 

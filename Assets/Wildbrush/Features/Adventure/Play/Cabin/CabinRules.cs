@@ -105,7 +105,7 @@ namespace Wildbrush.Adventure.Play
     public sealed class StoveFire
     {
         /// <summary>One log lasts four minutes; three fill it for the twelve dark minutes of a day.</summary>
-        public const float Log = 240f, Most = 3f * Log;
+        public const float Log = 240f, Most = 3f * Log, Embers = 60f;
 
         /// <summary>Seconds of burning left.</summary>
         public float Wood { get; private set; }
@@ -113,6 +113,8 @@ namespace Wildbrush.Adventure.Play
         public float Glow { get; private set; }
         public bool Burning => Wood > 0f;
         public bool Takes => Wood <= Most - Log + 1f;
+        /// <summary>Out, or down to the embers of its last minute: a log on it now lights it.</summary>
+        public bool Sunk => Wood <= Embers;
 
         public StoveFire(float wood = 0f)
         {
@@ -121,7 +123,7 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>Low embers for the last minute, a full fire with a log and more.</summary>
-        private float Wanted => Wood <= 0f ? 0f : Mathf.Lerp(.35f, 1f, Mathf.Clamp01(Wood / 60f));
+        private float Wanted => Wood <= 0f ? 0f : Mathf.Lerp(.35f, 1f, Mathf.Clamp01(Wood / Embers));
 
         public bool Add()
         {
@@ -138,7 +140,7 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>The night is over: only the embers of its last minute are left.</summary>
-        public void Low() => Wood = Mathf.Min(Wood, 60f);
+        public void Low() => Wood = Mathf.Min(Wood, Embers);
 
         public void Tick(float step)
         {
