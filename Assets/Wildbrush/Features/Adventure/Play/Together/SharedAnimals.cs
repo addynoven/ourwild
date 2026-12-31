@@ -128,6 +128,9 @@ namespace Wildbrush.Adventure.Play.Wild
                     b.Pose = poses[pose];
                     b.Down = down;
                     b.Speed = speed;
+                    // A bird on the wing is told as flying: neither taking off late nor landing.
+                    b.Air = 1f;
+                    b.AirLeft = 5f;
                 }
                 gone.Clear();
                 foreach (int id in beasts.Keys)

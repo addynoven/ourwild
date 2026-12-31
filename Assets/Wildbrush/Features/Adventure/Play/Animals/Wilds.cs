@@ -189,6 +189,9 @@ namespace Wildbrush.Adventure.Play.Wild
             return best;
         }
 
+        /// <summary>A guest's animals came from the host: which of them is the fox.</summary>
+        public void Mirrored() => Fox = Beasts.Find(b => b.Species == Species.Fox);
+
         public void Clear()
         {
             Beasts.Clear();

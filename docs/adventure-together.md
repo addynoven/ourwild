@@ -54,7 +54,10 @@ The payload begins with one byte, the kind. Numbers are little-endian, text is a
 | 8 `Told` | all through the host | a `Happening` others should hear |
 | 9 `BagIs` | guest to host, after a change, at most once a second | the guest's whole bag, so that the host's save has it |
 | 10 `Hello` | guest to host, when in | its key (text) and whether it has the world already |
-| 32 and up | | the parts: land, animals, fishing (round two) |
+| 32 `Things` | guest asks, host tells | land, fires, beds (section 3.1) |
+| 33 `Animals` | host to all, 4 a second | the animals near any player (3.2) |
+| 34 `AnimalWish` | guest to host | noise, food left, fox stroked, crouching |
+| 35 `Line` | guest to host, host to the others | a float, or a catch |
 
 An unknown kind is skipped, never an error.
 
@@ -81,6 +84,26 @@ The night passes when all who are here are asleep. Until then those in bed see "
 
 ### Being told
 `Told` carries only `built`, `lit`, `stoked`, `found`, `met`, `caught`, `harvested`, `goal`. What came over the net is never sent on again and never holds the walker still.
+
+### 3.1 The things of the parts
+A part gives an `IShares` (`Together/Shared.cs`): `Look` (everything shared, as number and text), `Set` (a guest takes the host's word), `Take` (the host takes a guest's change). `SharedThings` compares four times a second. Alone none of it exists.
+
+Message: how (ask, tell, or a piece of "everything"), whole, who asks, number of the asking, count, then per thing: part, list, number, name, (for an ask: how it was), how it is now.
+
+- The host tells how a thing **is**, never a difference, so hearing it twice is harmless. A guest asks with before and after.
+- Whoever becomes ready, also again after a cut line, gets everything at once (in pieces of about 48 KB), then repeats the askings that were not answered. An asking is taken once.
+
+| part | things | how the host takes a guest's change |
+|---|---|---|
+| gathering | picked: key → day, times used | the larger count: two at once, gone once |
+| | lying: id → item, count, place | new ones are added, a smaller count wins, a gone one stays gone |
+| craft | fire → half hours of wood (and the exact hours) | more wood than before: fed once. Burning is each game's own |
+| | bed → seed, watered day, grown | sown if empty, watered, harvested once. Only the host's beds grow by night |
+
+Things being made at a station (the pot, the workbench) are not shared.
+
+### 3.2 Animals
+Only the host's `Wilds` thinks; its animals mind the nearest player. Per animal 15 bytes: id, kind, mood, pose, how far down, place (2.5 cm), yaw, speed. Then the food left for them and what was just heard or seen (with whose walker it was about: a growl or the walk home reaches only that one). Guests glide between. The fox's friendship is in `State.Numbers` and shared already. With four players and 200 animals a guest gets under 20 KB a second.
 
 ## 4. How a friend looks
 A warm lantern light that walks along, with the name above it and the tool it holds. No face, no body.

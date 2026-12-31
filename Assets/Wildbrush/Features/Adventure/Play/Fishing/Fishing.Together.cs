@@ -110,12 +110,15 @@ namespace Wildbrush.Adventure.Play
                 room.Part -= Received;
                 room = null;
             }
-            foreach (Theirs one in theirs)
-                if (one?.Line != null)
+            for (int slot = 0; slot < 4; slot++)
+            {
+                if (theirs[slot]?.Line != null)
                 {
-                    one.Line.End();
-                    Object.Destroy(one.Root);
+                    theirs[slot].Line.End();
+                    Object.Destroy(theirs[slot].Root);
                 }
+                theirs[slot] = null;
+            }
         }
     }
 }

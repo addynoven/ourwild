@@ -126,6 +126,7 @@ namespace Wildbrush.Adventure.Play.Wild
             }
             incoming.Clear();
             if (!shared.Read(payload, wilds, incoming)) return;
+            wilds.Mirrored();
             foreach (SharedNews news in incoming)
             {
                 Beast who = shared.Of(news.Id) ?? new Beast { Species = news.Species, Nature = Nature.Of(news.Species), At = news.At };

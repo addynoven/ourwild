@@ -101,8 +101,8 @@ namespace Wildbrush.Adventure.Play
         private readonly Held[] parts;
         private readonly List<Change> changes = new List<Change>(), all = new List<Change>();
         private readonly List<(int number, byte[] message)> pending = new List<(int, byte[])>();
-        /// <summary>The host's: the last asking taken, by who asked.</summary>
-        private readonly Dictionary<int, int> taken = new Dictionary<int, int>();
+        /// <summary>The host's: every asking already taken, by who asked, so that a repeat changes nothing.</summary>
+        private readonly HashSet<(int, int)> taken = new HashSet<(int, int)>();
         private readonly int self = Guid.NewGuid().GetHashCode();
         private int number;
         private float wait;
@@ -271,11 +271,8 @@ namespace Wildbrush.Adventure.Play
         private void Asked(int from, int who, int asking, List<Change> asked)
         {
             Compare();
-            if (!taken.TryGetValue(who, out int last) || asking > last)
-            {
-                taken[who] = asking;
+            if (taken.Add((who, asking)))
                 foreach (Change change in asked) parts[change.Part].Part.Take(change.SharedThing, change.Before, change.Now);
-            }
             Compare();
             // How the asked things are now, also where nothing came of the asking.
             var answer = new List<Change>();
@@ -289,7 +286,7 @@ namespace Wildbrush.Adventure.Play
 
         private void Told(byte how, bool whole, int who, int answered, List<Change> told)
         {
-            if (who == self) pending.RemoveAll(p => p.number <= answered);
+            if (who == self) pending.RemoveAll(p => p.number == answered);
             bool everything = whole || how == IsFirst || how == IsMore || how == IsLast;
             if (everything)
             {

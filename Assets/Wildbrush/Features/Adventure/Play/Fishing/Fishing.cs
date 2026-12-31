@@ -92,6 +92,7 @@ namespace Wildbrush.Adventure.Play
 
         public override void Tick(float step)
         {
+            if (room != null && room.Phase == TogetherPhase.Over) EndShared();
             IHands hands = Play.Get<IHands>();
             rod = (hands != null ? hands.Held : Play.Me.Held) == Rod;
             bool pressed = asked, held = false, cancel = false;

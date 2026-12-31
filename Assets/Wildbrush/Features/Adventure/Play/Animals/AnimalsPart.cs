@@ -187,7 +187,7 @@ namespace Wildbrush.Adventure.Play.Wild
                 voices.Hear(what, who, at, Play.Walker.Eye, Play.Walker.Yaw, inside);
                 bool fox = who.Species == Species.Fox;
                 // With friends: what concerns one walker is said and done only there.
-                if (room != null && who.With != Slot && (what == "growl" || what == "came" || what == "reached" || what == "yip")) continue;
+                if (room != null && who.With != Slot && (what == "growl" || what == "came" || what == "reached" || what == "yip" || what == "eyes" || what == "sat")) continue;
                 if (Follows && what == "arrived") continue;
                 switch (what)
                 {
