@@ -32,7 +32,8 @@ namespace Wildbrush.Adventure.Play
 
         private bool Follows => Play.Get<Together>()?.Follows ?? false;
         private Vector3 Feet => Play.Walker.Position;
-        private bool OnFoot => Play.Walker.Rowing == 0 && !Play.Walker.Indoors && !Play.Walker.Flying;
+        private bool InCar => Play.Get<IWheel>()?.Aboard ?? false;
+        private bool OnFoot => Play.Walker.Rowing == 0 && !Play.Walker.Indoors && !Play.Walker.Flying && !InCar;
 
         public override void Begin()
         {
@@ -93,7 +94,7 @@ namespace Wildbrush.Adventure.Play
         {
             words = null;
             act = null;
-            if (climbing || Play.Walker.Rowing > 0 || Play.Walker.Flying) return;
+            if (climbing || Play.Walker.Rowing > 0 || Play.Walker.Flying || InCar) return;
             if (mine.Doing == SharedDeed.Boat) Offer("put the boat down", LetGo);
             else if (mine.Doing == SharedDeed.Log) Offer(LogWords(), LayOrDrop);
             else if (mine.Doing == SharedDeed.Rope) Offer("let go of the rope", LetGo);
