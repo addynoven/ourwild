@@ -63,6 +63,7 @@ namespace Wildbrush.Adventure.Play.Wild
                     wilds.Without.Add(species);
             wilds.SeenBear = Play.State.Find("bear") != null;
             voices = new AnimalVoices(Play.Random);
+            MakeTraces();
             was = Play.Walker.Position;
         }
 
@@ -75,6 +76,7 @@ namespace Wildbrush.Adventure.Play.Wild
             shown.Clear();
             spare.Clear();
             voices?.Dispose();
+            FreeTraces();
             if (fetched && Play.Walker != null) Play.Walker.Rooted = false;
         }
 
@@ -316,6 +318,7 @@ namespace Wildbrush.Adventure.Play.Wild
         {
             if ((signsIn -= step) > 0f) return;
             signsIn = 1f;
+            ShowTraces();
             if (wilds.Walker.Away || wilds.Without.Contains(Species.Bear) || BearNear(out _)) return;
             if (signDay != Play.State.Day)
             {

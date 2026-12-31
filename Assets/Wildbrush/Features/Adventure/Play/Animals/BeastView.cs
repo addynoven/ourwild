@@ -126,6 +126,9 @@ namespace Wildbrush.Adventure.Play.Wild
         private int gait, level = -1;
         private float shine, blink = 3f, late;
         private bool seen, bodiless;
+        // The bear: its neck and head, moved on top of its clips when it takes someone in.
+        private readonly Transform neck, neckTip;
+        private static Material coat;
 
         public BeastView(Model model, Transform parent, Kit kit)
         {
@@ -150,6 +153,13 @@ namespace Wildbrush.Adventure.Play.Wild
                 renderers.Add((renderer, lod));
             }
             clips = new ClipPlayer(shown, model);
+            if (model.Name == "Bear")
+            {
+                Wear();
+                foreach (Transform bone in shown.GetComponentsInChildren<Transform>(true))
+                    if (bone.name == "Neck1") neck = bone;
+                    else if (bone.name == "Neck3") neckTip = bone;
+            }
 
             foreach (Transform bone in shown.GetComponentsInChildren<Transform>(true))
                 if (bone.name == "Head")
@@ -162,6 +172,38 @@ namespace Wildbrush.Adventure.Play.Wild
             shines = eyes.GetComponent<MeshFilter>();
             eyesAt = model.Name == "Fox" ? new Vector3(0f, .025f, .07f) : new Vector3(0f, .05f, .1f);
             eyes.gameObject.SetActive(false);
+        }
+
+        /// <summary>The bear's own coat; where that shader cannot be drawn it keeps the plain one.</summary>
+        private void Wear()
+        {
+            if (coat == null)
+            {
+                Shader own = Resources.Load<Shader>("Bear");
+                if (own == null || !own.isSupported) return;
+                coat = new Material(own);
+            }
+            foreach ((Renderer renderer, int _) in renderers)
+            {
+                var all = new Material[renderer.sharedMaterials.Length];
+                for (int i = 0; i < all.Length; i++) all[i] = coat;
+                renderer.sharedMaterials = all;
+            }
+        }
+
+        /// <summary>
+        /// Standing and looking, for the first seconds: the head comes up, goes slowly from side to side, and
+        /// the nose works in small lifts. Big enough to see across a clearing.
+        /// </summary>
+        private void TakesIn(Beast b)
+        {
+            if (neck == null || head == null || neckTip == null || b.Mood != Mood.Look || b.Speed > .1f || b.For > 7f) return;
+            float share = Mathf.SmoothStep(0f, 1f, b.For / 1.4f) * Mathf.SmoothStep(0f, 1f, (7f - b.For) / 1.4f);
+            float sniff = Mathf.SmoothStep(0f, 1f, b.For - 3f) * Mathf.Max(0f, Mathf.Sin(b.For * 7f));
+            Vector3 side = root.right, up = root.up;
+            neck.rotation = Quaternion.AngleAxis(-22f * share, side) * Quaternion.AngleAxis(24f * share * Mathf.Sin(b.For * 1.2f), up) * neck.rotation;
+            neckTip.rotation = Quaternion.AngleAxis(-8f * share, side) * neckTip.rotation;
+            head.rotation = Quaternion.AngleAxis(-(8f + 14f * sniff) * share, side) * head.rotation;
         }
 
         public void Begin(Beast b)
@@ -191,7 +233,11 @@ namespace Wildbrush.Adventure.Play.Wild
                     visible |= renderer.enabled && renderer.isVisible;
             bool show = !bodiless && visible && late >= (b.Far < 40f ? 0f : b.Far < 80f ? .04f : .09f) || !seen;
             clips.Tick(dt, show);
-            if (show) late = 0f;
+            if (show)
+            {
+                late = 0f;
+                TakesIn(b);
+            }
             seen = true;
             if (eyes != null) Eyes(b, dt, dark);
         }
