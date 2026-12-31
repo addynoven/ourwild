@@ -19,6 +19,7 @@ namespace Wildbrush.Adventure.Play
     {
         private readonly List<Part> parts;
         private readonly List<Happening> waiting = new List<Happening>();
+        private readonly List<(string page, Key key)> pageKeys = new List<(string, Key)>();
         private Offer offer;
         private bool offered;
         private float second;
@@ -54,6 +55,9 @@ namespace Wildbrush.Adventure.Play
             State = state;
             parts = Parts.Make();
             foreach (Part part in parts) part.Play = this;
+            foreach (KeyValuePair<string, (Key key, Pages.Maker make)> page in Pages.All)
+                if (page.Value.key != Key.None)
+                    pageKeys.Add((page.Key, page.Value.key));
         }
 
         /// <summary>Set out in a made world. <paramref name="path"/>: its file, written over.</summary>
@@ -191,11 +195,12 @@ namespace Wildbrush.Adventure.Play
             offered = false;
             offer = new Offer { Far = float.PositiveInfinity };
             if (Studio.PageOpen) return;
+            // From a list of our own: going through the sorted pages makes garbage in every frame.
             if (keys != null)
-                foreach (KeyValuePair<string, (Key key, Pages.Maker make)> page in Pages.All)
-                    if (page.Value.key != Key.None && keys[page.Value.key].wasPressedThisFrame)
+                for (int i = 0; i < pageKeys.Count; i++)
+                    if (keys[pageKeys[i].key].wasPressedThisFrame)
                     {
-                        Open(page.Key);
+                        Open(pageKeys[i].page);
                         return;
                     }
             if (Get<IHands>()?.Busy ?? false) return;
