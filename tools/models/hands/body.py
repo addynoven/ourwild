@@ -32,6 +32,8 @@ JEANS = rgb(0.20, 0.27, 0.40)
 BOOT = rgb(0.32, 0.19, 0.10)
 SOLE = rgb(0.09, 0.07, 0.06)
 LACE = rgb(0.72, 0.58, 0.34)
+# The parts of the clothes, as PersonClothes.cs counts them.
+SLEEVE_PART, CUFF_PART, TROUSERS_PART, SHOES_PART, SKIN_PART = 1, 2, 3, 4, 5
 
 
 class Part:
@@ -39,6 +41,7 @@ class Part:
 
     def __init__(self):
         self.v, self.w, self.f, self.c = [], [], [], []
+        self.m = []   # per face: (part of the clothes, the colour its shade is told against); (0, None) stays
 
     def point(self, co, weights):
         self.v.append(Vector(co))
@@ -48,6 +51,7 @@ class Part:
     def face(self, ids, colour):
         self.f.append(list(ids))
         self.c.append(colour)
+        self.m.append((0, None))
 
     def add(self, other):
         base = len(self.v)
@@ -55,6 +59,7 @@ class Part:
         self.w += other.w
         self.f += [[i + base for i in f] for f in other.f]
         self.c += other.c
+        self.m += other.m
 
     def loft(self, rings, colour, closed=True):
         """Joins rings of point numbers; colour(ring, sector) gives each face its own."""
@@ -74,6 +79,12 @@ class Part:
         mesh = bpy.data.meshes.new(name)
         mesh.from_pydata(self.v, [], self.f)
         mesh.materials.append(material)
+        # Which part of the clothes a face is (PersonClothes.cs dyes by it): UV.x the number, UV.y its shade.
+        uv = mesh.uv_layers.new(name="UVMap")
+        for poly, (kind, of) in zip(mesh.polygons, self.m):
+            light = (sum(self.c[poly.index]) / sum(of)) if kind else 0.0
+            for li in poly.loop_indices:
+                uv.data[li].uv = (float(kind), light)
         col = mesh.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
         for poly, c in zip(mesh.polygons, self.c):
             poly.use_smooth = False
@@ -136,6 +147,11 @@ def decimate(part, ratio, material):
         out.face(list(p.vertices), (1, 1, 1))
     bpy.data.meshes.remove(ob.data)
     return out
+
+
+def mark(part, kind, of):
+    part.m = [(kind, of)] * len(part.f)
+    return part
 
 
 def paint(part, colour):
@@ -321,8 +337,12 @@ def build_arms(rig):
             return (col[0] * (1 - 0.03 * warm), col[1] * (1 - 0.08 * warm), col[2] * (1 - 0.07 * warm))
 
         paint(skin, skin_colour)
-        whole.add(skin)
-        whole.add(nails(rig, s, skin))
+        nail = nails(rig, s, skin)
+        whole.add(mark(skin, SKIN_PART, SKIN))
+        whole.add(mark(nail, SKIN_PART, SKIN))
+        for k, c in enumerate(cloth.c):  # the knitted cuff of the jumper, else the sleeve
+            of_knit = max(c[i] / KNIT[i] for i in range(3)) - min(c[i] / KNIT[i] for i in range(3)) < 0.02
+            cloth.m[k] = (CUFF_PART, KNIT) if of_knit else (SLEEVE_PART, JACKET)
         whole.add(cloth)
     return whole
 
@@ -452,12 +472,12 @@ def build_body(rig):
     paint(shirt, lambda c, n, k: shade(SHIRT, 1.0 + 0.14 * noise.noise(c * 14)))
 
     out = Part()
-    for p in (jeans, jacket, shirt):
+    for p in (mark(jeans, TROUSERS_PART, JEANS), mark(jacket, SLEEVE_PART, JACKET), mark(shirt, CUFF_PART, SHIRT)):
         out.add(p)
-    out.add(collar(rig, top, hem))
+    out.add(mark(collar(rig, top, hem), SLEEVE_PART, JACKET))
     out.add(belt(jeans, waist, rig))
     for s in SIDES:
-        out.add(boot(rig, s, ankle))
+        out.add(mark(boot(rig, s, ankle), SHOES_PART, BOOT))
     return out
 
 
