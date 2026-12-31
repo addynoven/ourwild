@@ -30,6 +30,7 @@ DOOR = {"z0": 1.50, "z1": 2.45, "h": 2.10}
 RIGHT_WIN = (-2.10, -0.90, F + 1.15, F + 2.00)
 LEFT_WIN = (1.95, 2.60, F + 0.90, F + 2.25)
 BACK_WIN = (1.40, 2.40, F + 2.70, F + 3.35)
+LOFT_WIN = (-3.62, -3.14, F + 2.55, F + 3.02)
 
 
 def ceil_y(x):
@@ -100,7 +101,7 @@ def lining(m, P, a, b, top, openings, col, row, bevel, kinks=()):
         v = vb
 
 
-def strip(m, P, along, a, b, lo, hi, w_back, w_face, col, d, ends=None):
+def strip(m, P, along, a, b, lo, hi, w_back, w_face, col, d, ends=None, soft=(True, True)):
     """A board with its long edges bevelled on the seen face and both ends square, so that a board cut in two
     shows no joint. along="v": upright, from height a to b, lo..hi across; along="u": level, from u=a to b,
     lo..hi in height, `ends` giving the top at each end."""
@@ -109,7 +110,9 @@ def strip(m, P, along, a, b, lo, hi, w_back, w_face, col, d, ends=None):
     rings = []
     for i, t in enumerate((a, b)):
         top = ends[i] if ends else hi
-        sec = [(lo, w_back), (lo, w_face - s * d), (lo + d, w_face), (max(lo + d, top - d), w_face), (max(lo + d, top), w_face - s * d), (max(lo + d, top), w_back)]
+        dl, dh = (d if soft[0] else 0.0), (d if soft[1] else 0.0)
+        top = max(lo + d, top)
+        sec = [(lo, w_back), (lo, w_face - s * dl), (lo + dl, w_face), (top - dh, w_face), (top, w_face - s * dh), (top, w_back)]
         rings.append([P(c, t, w) if along == "v" else P(t, c, w) for c, w in sec])
     mid = tuple(sum(p[k] for r in rings for p in r) / 12 for k in range(3))
     for k in range(5):  # the hidden back is left out
@@ -166,13 +169,72 @@ def jointless_wall(m, P, a, b, top, holes, fine, only=None):
             for s0, s1 in spans:
                 ta, tb = min(s1, top(u0)), min(s1, top(u1))
                 if s1 - s0 > 0.005 and max(ta, tb) > s0 + 0.005:
-                    strip(m, P, "u", u0, u1, s0, s1, 0.10, 0.20, col, 0.012 if fine else 0.0, (ta, tb))
+                    strip(m, P, "u", u0, u1, s0, s1, 0.10, 0.20, col, 0.012 if fine else 0.0, (ta, tb), (abs(s0 - v) < 1e-6, abs(s1 - vb) < 1e-6))
         v = vb
 
 
 def holes_of(wall):
-    own = {"back": [BACK_WIN], "left": [LEFT_WIN]}[wall]
+    own = {"back": [BACK_WIN, LOFT_WIN], "left": [LEFT_WIN]}[wall]
     return own + [tuple(o[2:]) for o in OPENINGS if o[1] == wall]
+
+
+# boxes of what stands behind the house: name, x0, x1, top, z0 (the wall's face is z = -3.03)
+BEHIND = [("woodstack", -3.72, -2.06, 1.62, -3.50), ("barrel", 2.98, 3.66, 1.05, -3.72)]
+
+
+def log(m, x, y, z, r, z_wall, sides):
+    turn = rng.uniform(0, 1)
+    ring = [(x + r * math.cos(turn + 6.283 * k / sides), y + r * math.sin(turn + 6.283 * k / sides)) for k in range(sides)]
+    bark = shade((0.085, 0.048, 0.028), 0.3)
+    for k in range(sides):
+        p, q = ring[k], ring[(k + 1) % sides]
+        m.face([(p[0], p[1], z), (p[0], p[1], z_wall), (q[0], q[1], z_wall), (q[0], q[1], z)], bark, "Solid", (x, y, z + 0.1))
+    m.face([(p[0], p[1], z) for p in ring], shade((0.55, 0.33, 0.14), 0.22), "Solid", (x, y, z + 0.1))
+
+
+def behind_the_house(m, fine):
+    rng.seed(91)
+    wall = -3.05
+    # split wood under the eave, between two posts, under a board against the rain
+    _, x0, x1, top, z0 = BEHIND[0]
+    for x in (x0 + 0.04, x1 - 0.04):
+        m.box(x - 0.035, x + 0.035, -0.35, top - 0.03, z0, z0 + 0.07, FRAME, 0)
+    m.box(x0, x1, -0.35, 0.07, z0 + 0.05, wall, FRAME, 0)
+    step = 0.21 if fine else 0.5
+    cols = int((x1 - x0 - 0.14) / step)
+    rows = 7 if fine else 3
+    for row in range(rows):
+        for i in range(cols - (row % 2) - (2 if row == rows - 1 else 0)):
+            x = x0 + 0.07 + step / 2 + i * step + (row % 2) * step / 2
+            log(m, x, 0.07 + step / 2 + row * step * 0.87, z0 + 0.03 + rng.uniform(-0.01, 0.05), step / 2 * rng.uniform(0.92, 1.06), wall, 5 if fine else 4)
+    m.box(x0 - 0.04, x1 + 0.04, top - 0.04, top, z0 - 0.04, wall, BEAM, 0)
+    # a rain barrel at the corner, fed from the downpipe
+    n = 8 if fine else 6
+    bx, bz = 3.32, -3.40
+    m.box(bx - 0.30, bx + 0.30, -0.35, 0.08, bz - 0.28, bz + 0.28, (0.115, 0.120, 0.150), 0)
+    m.lathe((bx, 0.08, bz), [(0.26, 0.0), (0.33, 0.45), (0.28, 0.92)], (0.19, 0.10, 0.045), n, cap_top=(0.025, 0.055, 0.085))
+    for y, r in ((0.20, 0.292), (0.80, 0.305)):
+        m.lathe((bx, y, bz), [(r, 0.0), (r, 0.045)], METAL, n)
+    m.tube([(4.09, 1.42, -2.99), (3.72, 1.30, -3.20), (3.42, 1.12, -3.38)], 0.032, METAL)
+    # a ladder on two hooks
+    for y in (1.72, 2.06):
+        m.box(-0.10, 2.45, y, y + 0.06, wall - 0.08, wall - 0.02, (0.36, 0.20, 0.085), 0)
+    for i in range(7 if fine else 4):
+        x = 0.05 + i * (0.38 if fine else 0.76)
+        m.box(x, x + 0.045, 1.78, 2.06, wall - 0.07, wall - 0.03, (0.42, 0.25, 0.11), 0)
+    for x in (0.30, 2.05):
+        m.box(x, x + 0.05, 1.66, 1.72, wall - 0.13, wall, METAL, 0)
+        m.box(x, x + 0.05, 1.66, 1.82, wall - 0.13, wall - 0.10, METAL, 0)
+    # tools on pegs: a bow saw, a spade and an axe
+    m.box(-1.85, -0.45, 2.02, 2.10, wall - 0.04, wall, BEAM, 0)
+    z = wall - 0.07
+    m.tube([(-1.72, 1.93, z), (-1.76, 1.55, z), (-1.36, 1.48, z), (-1.34, 1.93, z)], 0.018, (0.55, 0.16, 0.025))
+    m.tube([(-1.73, 1.88, z), (-1.34, 1.88, z)], 0.007, (0.25, 0.28, 0.32))
+    m.tube([(-1.55, 1.93, z), (-1.55, 2.06, z)], 0.008, METAL)
+    m.beam((-1.05, 2.04, z), (-1.05, 1.10, z), 0.045, 0.045, (0.42, 0.25, 0.11), 0)
+    m.box(-1.16, -0.94, 0.82, 1.12, z - 0.015, z + 0.015, (0.20, 0.23, 0.28), 0.008 if fine else 0)
+    m.beam((-0.70, 2.04, z), (-0.62, 1.38, z), 0.045, 0.045, (0.42, 0.25, 0.11), 0)
+    m.box(-0.66, -0.46, 1.40, 1.54, z - 0.02, z + 0.02, (0.20, 0.23, 0.28), 0.008 if fine else 0)
 
 
 def build_plug(room, lod=0):
@@ -180,6 +242,8 @@ def build_plug(room, lod=0):
     _, wall, *o = next(o for o in OPENINGS if o[0] == room)
     if wall == "back":
         jointless_wall(m, back, -3.8, 3.8, ceil_y, holes_of("back"), lod == 0, tuple(o))
+        if room == "kitchen":
+            behind_the_house(m, lod == 0)
     else:
         jointless_wall(m, left, -3.0, 2.8, lambda u: EAVE, holes_of("left"), lod == 0, tuple(o))
     return m
@@ -231,8 +295,8 @@ def build_shell(lod=0):
         slab(m, P, u0 + 0.05, u1 - 0.05, v0 - 0.06, v0 - 0.002, v0 - 0.002, 0.012, 0.198, FLOOR, 0)
 
     # windows in the closed walls
-    for P, o in ((back, BACK_WIN), (right, RIGHT_WIN), (left, LEFT_WIN)):
-        frame(m, P, o, TRIM, bars=((o[0] + o[1]) / 2,) if fine else ())
+    for P, o in ((back, BACK_WIN), (back, LOFT_WIN), (right, RIGHT_WIN), (left, LEFT_WIN)):
+        frame(m, P, o, TRIM, bars=((o[0] + o[1]) / 2,) if fine and o != LOFT_WIN else ())
         pane(m, P, o)
     frame(m, right, door, TRIM, sill=False)
     m.box(3.80, 4.06, F - 0.05, F + 0.015, DOOR["z0"], DOOR["z1"], FRAME, bev)  # threshold
@@ -334,7 +398,7 @@ def build_shell(lod=0):
         for z in (-2.85, 0.0, 2.85):
             if not fine and abs(x) < 2:
                 continue
-            m.box(x - 0.09, x + 0.09, 0.05, F - 0.08 if z == 0 else F - 0.30, z - 0.09, z + 0.09, shade(TIMBER, 0.2), bev)
+            m.box(x - 0.09, x + 0.09, -0.35, F - 0.08 if z == 0 else F - 0.30, z - 0.09, z + 0.09, shade(TIMBER, 0.2), bev)
     for x in (-3.86, 3.86):
         m.box(x - 0.08, x + 0.08, F - 0.22, F - 0.08, -2.76, 2.76, FRAME, bev)
 
@@ -364,15 +428,25 @@ def outside(m, fine):
             a, b = u + 0.012, v - 0.012
             col = shade(PLINTH, 0.3)
             if side == "back":
-                m.box(a, b, 0.0, high, -3.03, -2.86, col, bev * 3, jit=0.018 * fine, skip=((1, 0), (2, 1)))
+                m.box(a, b, -0.35, high, -3.03, -2.86, col, bev * 3, jit=0.018 * fine, skip=((1, 0), (2, 1)))
             else:
                 s = 1 if side == "right" else -1
                 x0, x1 = sorted((s * 3.86, s * (3.98 + proud)))
-                m.box(x0, x1, 0.0, high, a, b, col, bev * 3, jit=0.018 * fine, skip=((1, 0), (0, 0 if s > 0 else 1)))
+                m.box(x0, x1, -0.35, high, a, b, col, bev * 3, jit=0.018 * fine, skip=((1, 0), (0, 0 if s > 0 else 1)))
             u = v
-    for z in (-1.9, 0.0, 1.9):  # small lights set into the stones
-        m.box(4.03, 4.075, 0.20, 0.27, z - 0.07, z + 0.07, (1.0, 0.52, 0.16), 0.005, "Glow")
-        m.box(4.02, 4.11, 0.27, 0.30, z - 0.10, z + 0.10, METAL, 0.005)
+    # dark boards behind the stones, all round and under the deck side: nobody looks under the house
+    for wall, half, depth in ((0, 3.74, -2.74), (1, 3.74, 2.74), (2, 2.74, -3.74), (3, 2.74, 3.74)):
+        n = int(half * 2 / 0.34) + 1
+        for i in range(n):
+            u0, u1 = -half + 2 * half * i / n, -half + 2 * half * (i + 1) / n
+            col = shade((0.016, 0.012, 0.013), 0.4)
+            if wall < 2:
+                pts = [(u0, -0.5, depth), (u1, -0.5, depth), (u1, F - 0.07, depth), (u0, F - 0.07, depth)]
+                inside = (0.0, 0.0, 0.0)
+            else:
+                pts = [(depth, -0.5, u0), (depth, -0.5, u1), (depth, F - 0.07, u1), (depth, F - 0.07, u0)]
+                inside = (0.0, 0.0, 0.0)
+            m.face(pts, col, "Solid", inside)
     # shutters, folded back beside two windows
     for s, z0, z1, win in ((1, -0.82, -0.24, RIGHT_WIN), (-1, 1.30, 1.86, LEFT_WIN)):
         y0, y1 = win[2], win[3]
@@ -395,6 +469,8 @@ def outside(m, fine):
     # split wood stacked under the eave, ends out
     x0, x1, z0, z1 = WOOD_PILE
     m.box(x0, x1, 0.0, 0.08, z0, z1, FRAME, bev)
+    for z in (z0 + 0.15, z1 - 0.15):  # sleeper stones, sunk so the pile never floats
+        m.box(x0 + 0.03, x1 - 0.03, -0.35, 0.02, z - 0.12, z + 0.12, PLINTH, bev)
     for z in (z0 + 0.03, z1 - 0.03):
         m.box(x1 - 0.09, x1 - 0.03, 0.08, 0.92, z - 0.03, z + 0.03, FRAME, bev)
     sides = 6 if fine else 4

@@ -87,6 +87,14 @@ def main():
             through = any(math.hypot(px - x, pz - z) < 0.2 and abs(py - y) < 0.7 and (abs(py - y) < 0.01 or unplugged) for px, py, pz in shut)
             if through != unplugged:
                 lost.append(name + " " + room)
+    from shell import build_plug, PLUG_NAMES
+    wall = {f[1] for f in build_shell(0).faces}
+    for room in PLUG_NAMES:
+        _, _, u0, u1, v0, v1 = next(o for o in __import__("shell").OPENINGS if o[0] == room)
+        own = [f for f in build_plug(room).faces if all(-3.02 < p[2] < -2.79 or -4.02 < p[0] < -3.79 for p in f[0])]
+        other = {f[1] for f in own} - wall
+        if other:
+            lost.append("%s plug has %d colours the wall has not" % (room, len(other)))
     print("places", len(places), "missed goals:", lost)
     from places import PLACES, build_place, build_stool
     for name in PLACES:
