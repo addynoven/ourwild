@@ -132,7 +132,7 @@ namespace Wildbrush.Adventure.Play
         private void New()
         {
             said = "";
-            if (choice.Ready(File.Exists(Kept), out int number, out string code)) making = new LandMaking(number, code);
+            if (choice.Ready(File.Exists(Kept), out int number, out string code)) making = new LandMaking(number, code, choice.Huge);
         }
 
         /// <summary>One step of the land a frame, and the ink follows.</summary>
