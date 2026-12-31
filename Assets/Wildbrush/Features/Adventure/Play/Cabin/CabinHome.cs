@@ -604,11 +604,11 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>With the hands when there are hands; a part left out never stops the cabin.</summary>
-        private void Hands(string deed, Vector3 at, Action touch)
+        private void Hands(string deed, Vector3 at, Action touch, string with = null)
         {
             IHands hands = Play.Get<IHands>();
             if (hands == null) touch?.Invoke();
-            else hands.Do(deed, at, touch);
+            else hands.Do(deed, at, touch, null, with);
         }
 
         private void Swing() => Hands("opendoor", doorAt, () =>
@@ -617,7 +617,7 @@ namespace Wildbrush.Adventure.Play
             Play.Say(doorOpen ? "creak" : "clack", 1.2f);
         });
 
-        private void Feed() => Hands("pickup", fireAt, () =>
+        private void Feed() => Hands("stoke", fireAt, () =>
         {
             if (!fire.Takes || !Play.State.Pay(Play.Me, OneLog, false)) return;
             bool lights = fire.Sunk;
@@ -625,7 +625,7 @@ namespace Wildbrush.Adventure.Play
             // On a fire that burns it is just a log, but whoever keeps a fire has one: that goal is met either way.
             Play.Tell(lights ? "lit" : "stoked", "stove", 1f, fireAt);
             Play.Say("crackle", 1.6f);
-        });
+        }, "wood");
 
         /// <summary>One switch may serve several lamps: all at that switch go the way of the one aimed at.</summary>
         private void Flick()

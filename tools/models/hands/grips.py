@@ -15,7 +15,7 @@ from rig import FINGERS, SIDES
 # name: (radius in metres, lean of the handle from across the palm towards the fingers)
 CYLINDERS = {"rod": (0.015, 0.55), "axe": (0.0175, 0.50), "oar": (0.018, 0.40), "lantern": (0.004, 0.10),
              "mug": (0.007, 0.05), "map": (0.020, 0.30), "can": (0.011, 0.15), "bite": (0.014, 0.05),
-             "crank": (0.008, 0.10)}
+             "crank": (0.008, 0.10), "log": (0.035, 0.15)}
 # angles for hands that hold nothing round: fingers (knuckle, middle, tip), then the thumb
 FREE = {
     "loose": [8, 12, 8, 10, 14, 10, 13, 18, 11, 16, 20, 13, 6, 0, 6, 6],
@@ -25,6 +25,9 @@ FREE = {
     "fist": [78, 96, 62, 80, 98, 64, 82, 100, 66, 84, 100, 68, 26, 0, 34, 40],
     "knock": [62, 100, 66, 68, 102, 68, 74, 102, 68, 78, 102, 70, 24, 0, 32, 42],
     "under": [16, 14, 8, 18, 16, 10, 22, 20, 12, 26, 24, 14, 18, 10, 14, 18],
+    # by the side: loosely curled, each finger a little more than the one before it
+    "hang": [16, 26, 16, 21, 31, 19, 26, 36, 22, 31, 41, 25, 10, 2, 12, 14],
+    "easy": [48, 66, 40, 54, 72, 46, 60, 78, 50, 66, 82, 52, 18, 0, 24, 28],
     "latch": [30, 44, 30, 56, 70, 46, 64, 80, 52, 70, 84, 56, 4, -6, 6, 8],
 }
 LIMITS = (88, 104, 90)

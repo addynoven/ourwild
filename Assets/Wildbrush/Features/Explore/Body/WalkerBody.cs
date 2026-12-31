@@ -16,8 +16,6 @@ namespace Wildbrush.Explore
         private const float SinkBy = .55f, SinkTurn = 38f, LongSinkBy = .95f, LongSinkTurn = 78f;
         /// <summary>From this look down on the body can be in view.</summary>
         private const float LooksDown = 8f;
-        /// <summary>Empty hands come into view only when one looks down at oneself: from here on, all there at the second.</summary>
-        private const float HandsFrom = 26f, HandsAll = 48f, FeetSinkBy = .32f;
         /// <summary>One walking loop is two steps: this much of <see cref="Explorer.Stride"/>.</summary>
         private const float TwoSteps = Mathf.PI * 2f;
 
@@ -30,8 +28,12 @@ namespace Wildbrush.Explore
         private Vector3 armsAt, bodyAt, last;
         private Gait gait = new Gait { Idle = 1f };
         private float speed, clock, sunk;
-        private int armIdle = -1, armWalk = -1, armCrouch = -1, act = -1, idle = -1, walk = -1, run = -1, crouch = -1;
+        private int armIdle = -1, armWalk = -1, armRun = -1, armCrouch = -1, act = -1, idle = -1, walk = -1, run = -1, crouch = -1;
         private string[] actOf;
+        private readonly JointBlend blend = new JointBlend();
+        private Transform[] joints = Array.Empty<Transform>();
+        private Quaternion[] turns = Array.Empty<Quaternion>();
+        private Vector3[] places = Array.Empty<Vector3>();
         private Transform view;
         private Vector3 viewAt;
         private int followed;
@@ -59,6 +61,10 @@ namespace Wildbrush.Explore
                 armActions = new ActionMixer(armsModel, armClips, true);
                 armIdle = armActions.Find("idle");
                 armWalk = armActions.Find("walk", "idle");
+                armRun = armActions.Find("run", "walk");
+                joints = Array.FindAll(arms.GetComponentsInChildren<Transform>(), t => t != arms);
+                turns = new Quaternion[joints.Length];
+                places = new Vector3[joints.Length];
                 armCrouch = armActions.Find("crouch");
                 gripRight = Bone(arms, "GripR");
                 gripLeft = Bone(arms, "GripL");
@@ -112,8 +118,11 @@ namespace Wildbrush.Explore
         {
             if (item == null) return;
             int hold = armActions != null ? armActions.Find(holds) : -1;
+            // Which way a blade faces in the fist is read from its swing, not from how it is carried between two.
+            int lies = how == Carry.Haft && armActions != null && holds.Length > 1 ? armActions.Find(holds[1], holds[holds.Length - 1]) : -1;
             things[name] = new HeldThing(transform, name, item, size, how)
             {
+                Lies = lies < 0 ? (hold < 0 ? armIdle : hold) : lies,
                 Hold = hold < 0 ? armIdle : hold,
                 Round = round < 0f && armActions != null ? armActions.Length(hold < 0 ? armIdle : hold) : Mathf.Max(0f, round)
             };
@@ -190,12 +199,12 @@ namespace Wildbrush.Explore
                 }
             }
             float raised = Mathf.SmoothStep(0f, 1f, pose.Raised);
-            held?.Show(raised > 0f);
+            held?.Show(raised > 0f && !pose.LetGo);
             sunk = Mathf.MoveTowards(sunk, held != null ? 1f : 0f, dt * 4f);
 
             Quaternion level = Quaternion.Euler(0f, walker.Yaw, 0f), before = eye.rotation * Quaternion.Euler(pose.Turn);
             Vector3 at = eye.position + eye.rotation * (pose.Offset + (held != null ? held.Lift * (1f - Mathf.Clamp01(pose.ActWeight)) : Vector3.zero));
-            bool seen = raised > 0f || !walker.Seated && walker.Rowing == 0 && walker.Pitch > HandsFrom;
+            bool seen = raised > 0f || !walker.Seated && walker.Rowing == 0;
             Show(armsShown, seen);
             if (arms == null || gripRight == null)
             {
@@ -203,10 +212,14 @@ namespace Wildbrush.Explore
                 Fist = at + before * new Vector3(.2f, -.3f - (1f - raised) * .45f, .55f);
                 held?.Place(Fist, before, Fist, eye, pose, 1f, dt);
             }
-            if (arms == null || !seen) return;
+            if (arms == null || !seen)
+            {
+                blend.Reset();
+                return;
+            }
 
             // By the body the arms walk with it; before the eye they hold, or do.
-            float doing = Mathf.Clamp01(pose.ActWeight) * raised, holding = held != null ? raised - doing : 0f;
+            float doing = Mathf.SmoothStep(0f, 1f, pose.ActWeight) * raised, holding = held != null ? raised - doing : 0f;
             if (pose.Act != actOf)
             {
                 actOf = pose.Act;
@@ -214,33 +227,57 @@ namespace Wildbrush.Explore
             }
             if (act < 0) doing = 0f;
             float step = Within(walker.Stride, TwoSteps) / TwoSteps;
+            if (armIdle != act) armActions.At(armIdle, Within(clock, armActions.Length(armIdle)));
             if (armWalk != act) armActions.At(armWalk, step * armActions.Length(armWalk));
+            if (armRun != act && armRun != armWalk) armActions.At(armRun, step * armActions.Length(armRun));
             if (held != null && (held.Hold != act || doing <= 0f)) armActions.At(held.Hold, Within(clock, held.Round));
             if (doing > 0f) armActions.At(act, Within(pose.ActTime, armActions.Length(act) + .001f));
             float hanging = 1f - doing - holding, low = armCrouch < 0 ? 0f : gait.Crouch;
             if (low > 0f && armCrouch != act) armActions.At(armCrouch, armActions.Length(armCrouch));
-            armActions.Weigh(armWalk, hanging * (1f - low));
+            // Standing, walking and running each have their own arms.
+            float upright = gait.Idle + gait.Walk + gait.Run, share = hanging * (1f - low);
+            if (upright > 0f)
+            {
+                armActions.Weigh(armIdle, share * gait.Idle / upright);
+                armActions.Weigh(armWalk, share * gait.Walk / upright);
+                armActions.Weigh(armRun, share * gait.Run / upright);
+            }
+            else armActions.Weigh(armIdle, share);
             armActions.Weigh(armCrouch, hanging * low);
             if (held != null) armActions.Weigh(held.Hold, holding);
             armActions.Weigh(act, doing);
             armActions.Pose();
+            Smooth(dt);
 
             // The model's eye bone, wherever its action has it, goes to the camera, or over the walker's feet.
             bool rod = held != null && held.Long;
-            // Empty hands hang below the view and come up as one looks down.
-            float hidden = Mathf.Max(sunk, 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(HandsFrom, HandsAll, walker.Pitch)));
             float down = (1f - raised) * sunk;
             Quaternion sink = Quaternion.Euler(down * (rod ? LongSinkTurn : SinkTurn), 0f, 0f);
             arms.rotation = Quaternion.Slerp(level, before, raised) * sink;
-            // Looking at one's own feet they hang lower, or the sleeves would fill half the picture.
-            float feet = Mathf.SmoothStep(0f, FeetSinkBy, Mathf.InverseLerp(HandsAll + 8f, 82f, walker.Pitch));
-            Vector3 hangs = walker.Position + Vector3.up * (Explorer.EyeHeight - walker.Lower - (1f - raised) * Mathf.Max(hidden * (rod ? LongSinkBy : SinkBy), feet));
+            Vector3 hangs = walker.Position + Vector3.up * (Explorer.EyeHeight - walker.Lower - (1f - raised) * sunk * (rod ? LongSinkBy : SinkBy));
             if (walker.Seated || walker.Rowing > 0) hangs = eye.position + Vector3.down * ((rod ? LongSinkBy : SinkBy) * (1f - raised));
             Vector3 pivot = Vector3.Lerp(hangs, at, raised);
             arms.position = armEye != null ? pivot + arms.position - armEye.position : pivot + arms.rotation * armsAt;
             if (gripRight == null) return;
             Fist = gripRight.position;
             held?.Place(Fist, gripRight.rotation, gripLeft != null ? gripLeft.position : Fist, eye, pose, 1f - doing, dt);
+        }
+
+        /// <summary>From the pose the arms are really in to the one now asked for, without a jump.</summary>
+        private void Smooth(float dt)
+        {
+            for (int i = 0; i < joints.Length; i++)
+            {
+                turns[i] = joints[i].localRotation;
+                places[i] = Vector3.Scale(joints[i].localPosition, joints[i].parent.lossyScale); // in metres
+            }
+            blend.Apply(dt, turns, places);
+            for (int i = 0; i < joints.Length; i++)
+            {
+                joints[i].localRotation = turns[i];
+                Vector3 by = joints[i].parent.lossyScale;
+                joints[i].localPosition = new Vector3(places[i].x / by.x, places[i].y / by.y, places[i].z / by.z);
+            }
         }
 
         /// <summary>For one moment the arms only hold the new thing, to see how it lies in the fist.</summary>
@@ -252,8 +289,8 @@ namespace Wildbrush.Explore
                 return;
             }
             arms.rotation = eye.rotation;
-            armActions.At(held.Hold, 0f);
-            armActions.Weigh(held.Hold, 1f);
+            armActions.At(held.Lies, 0f);
+            armActions.Weigh(held.Lies, 1f);
             armActions.Pose();
             held.Take(gripRight.rotation, eye.rotation);
         }

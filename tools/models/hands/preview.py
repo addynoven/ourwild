@@ -219,6 +219,9 @@ def render_all(out, rig, arms, body, actions):
             paths.append(q)
         sheet(paths, path(label or f"sheet-{name}"), cols)
 
+    from judge import judge  # here, because it draws with this file's helpers
+    judge(out, rig, arms, body, dict(actions), camera, ground)
+    return  # the older pictures below are for work on the grips
     from_eye("Idle", 0, 0, path("idle"))
     strip("Walk", (0, 8, 16, 25), None, -6)
     from_eye("Idle", 0, -72, path("look-down"))

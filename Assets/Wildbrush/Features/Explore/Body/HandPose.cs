@@ -18,7 +18,9 @@ namespace Wildbrush.Explore
         /// <summary>A map: between both hands, facing the eye.</summary>
         Sheet,
         /// <summary>A bowl or a plate: beside the fist, level, and tilted to the mouth.</summary>
-        Dish
+        Dish,
+        /// <summary>A log: along the fist, held by its middle.</summary>
+        Log
     }
 
     /// <summary>What the arms do in this frame. Made by whoever knows the rules, shown by <see cref="WalkerBody"/>.</summary>
@@ -32,6 +34,8 @@ namespace Wildbrush.Explore
         public string[] Act;
         /// <summary>Seconds into that action, and how much of it shows, 0 to 1.</summary>
         public float ActTime, ActWeight;
+        /// <summary>The thing has left the hand: it is not seen any more.</summary>
+        public bool LetGo;
         /// <summary>Moved and turned as the eye sees it: metres right, up and ahead; degrees down, right and roll.</summary>
         public Vector3 Offset, Turn;
         /// <summary>What hangs from the hand: degrees out of the plumb, forward and to the right.</summary>

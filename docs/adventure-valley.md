@@ -53,6 +53,15 @@ Kept: the newest 5 states and one for each of the last 7 days on which it was pl
 - The next one is who has been in longest without a gap and has the world loaded (has sent `Ready`). Nobody ready: the longest in.
 - A leader who comes back is a guest.
 
+**Details both sides rely on.**
+- **`Now` on the wire:** `[255][6][turn, int32][version, int32][the rest]`, little-endian. One not sent to 255 is dropped.
+- **`quiet` is repeated**, about every 250 ms, as long as the leader is silent: the server ignores it while it heard the leader under 1 s ago, and after sleeping it counts the leader as heard just now. One passed over as silent is asked last until it is heard again.
+- **`Ready`** (kind 4) is sent after every `enter` once the world is loaded, also after a lost line.
+- **The offered copy.** When all drop, each closing line still raises `turn`. So a `state` with an older turn is taken only if its sender came first into the empty valley and still leads, that turn is the last one anybody really played (a `Now` or a saved state), and (turn, version) is higher than what is kept. It is offered before anything else is saved.
+- **The first state** is put by slot 0 while none is kept; `turn=0` is fine. The same turn and version again replaces it.
+- **`GET /valley/CODE`** is for members only and answers `{"title":"…","names":["Ana"],"here":[true],"played":1798700000}`.
+- **HTTP refusals** are `{"error":"word"}`: 400 `bad`, 403 `not-yours`, 404 `unknown` or `empty`, 409 `empty`, `kept` (land again) or `stale` (state), 413 `too-big`, 429 `too-many`, 503 `busy`.
+
 ## 3. The game
 - **Leader's beat:** something from the leader to all at least 4 times a second (when nothing else, `Here`).
 - **`Now` goes to 255** with the turn in front of the version. Everyone, not only its sender, keeps from it: version, the last wish number taken of each slot, and what was given back. So whoever takes over knows all that was passed on.
@@ -66,14 +75,14 @@ Kept: the newest 5 states and one for each of the last 7 days on which it was pl
 
 **Saving.** The land never changes in an adventure. So a save is the changing part only: all `WorldData.Blocks`, the hour, places and names written on the map, gzipped off the main thread.
 - The leader saves 20 seconds after a change at the latest, and at once after a card was built, a night was slept, a goal was reached, and before it leaves (waiting at most 2 seconds for it).
-- Every member's game writes the same part to its own disk every 20 seconds, with turn and version, beside the land. When all lost the line at the same moment, the first to come back offers its copy: it is taken when its turn is the stored one and its version is higher. It is never taken over what others have played since.
+- Every member's game writes the same part to its own disk every 20 seconds, with turn and version, beside the land. When all lost the line at the same moment, the first to come back offers its copy: it is taken when its turn is the last one played and its version is higher (section 2, "The offered copy"). It is never taken over what others have played since.
 - Never written over: the player's own `adventure.wild`.
 
 **Time away.** Who comes in when nobody was in leads and gets `away`. One hour of the game is 300 seconds, at most 72 game hours pass. Parts take it through
 ```csharp
 public interface ITimeAway { void Pass(float hours, int dawns); }
 ```
-Good and neutral things only: plants grow as if watered, berries and mushrooms are back, fires burn down, the clock and the day go on. No story, no goals, no losses, no visitors. It runs once, before the first picture, and is saved at once.
+Good and neutral things only: plants grow as if watered, berries and mushrooms are back, fires burn down, the clock and the day go on. No story, no goals, no losses, no visitors. `AdventurePlay.PassAway(float seconds)` (`TimeAway.cs`) does it; `Valley` calls it once, before the first picture, and saves at once. `ITimeAway` stands in `Between.cs`.
 
 ## 4. What the pages use
 ```csharp

@@ -30,6 +30,8 @@ namespace Wildbrush.Adventure.Play
         public bool Leaves;
         /// <summary>The hand stays at the thing from the hit to the end, and does not only touch it.</summary>
         public bool Stays;
+        /// <summary>What is in the hand is let go of at the last hit, and is not seen after it.</summary>
+        public bool Lets;
         /// <summary>Told as "noise" with every hit, so loud; null for a quiet deed.</summary>
         public string Noise;
         public float Loud;
@@ -47,8 +49,8 @@ namespace Wildbrush.Adventure.Play
         public int Strokes(float strong) => Stroke > 0f ? Mathf.Clamp(Mathf.FloorToInt(Hits.Length * (1f - strong) + .001f), 1, Hits.Length) : Hits.Length;
 
         // Where each action has the hand at its hit (tools/models/hands/motion.py); for a blade, its head.
-        private static readonly Vector3 Grab = new Vector3(.06f, -.50f, .36f), Fur = new Vector3(.07f, -.45f, .36f),
-            Knob = new Vector3(.06f, -.23f, .44f), Edge = new Vector3(-.13f, -.21f, .87f), Point = new Vector3(-.07f, -.09f, .89f),
+        private static readonly Vector3 Grab = new Vector3(.07f, -.28f, .45f), Fur = new Vector3(.07f, -.45f, .36f),
+            Knob = new Vector3(.06f, -.23f, .44f), Edge = new Vector3(-.08f, -.25f, .86f), Point = new Vector3(-.05f, -.12f, .88f),
             Spout = new Vector3(.13f, -.33f, .55f), Sheet = new Vector3(0f, -.22f, .40f);
         // One swing of the axe and of the pick, and when it meets the wood and the stone.
         private const float Swing = 1.6f, Bites = .93f, Heave = 1.4f, Rings = .82f;
@@ -63,6 +65,8 @@ namespace Wildbrush.Adventure.Play
             Add(new Deed { Id = "castrod", Actions = new[] { "CastRod" }, From = .15f, End = 2.2f, Speed = 1.45f, Hits = new[] { 1.24f }, Tool = "rod", Keeps = true, Nod = .5f });
             Add(new Deed { Id = "reelrod", Actions = new[] { "ReelRod" }, End = .8f, Hits = new[] { .4f }, Tool = "rod", Keeps = true, Loops = true });
             Add(new Deed { Id = "warmhands", Actions = new[] { "WarmHands" }, End = 4f, Hits = new[] { .5f }, Leaves = true, Stays = true, Loops = true, Meets = new Vector3(0f, -.165f, .43f), Aims = 18f, Bend = .1f });
+            // A log into the stove.
+            Add(new Deed { Id = "stoke", Actions = new[] { "Stoke", "PickUp" }, End = 1.7f, Speed = 1.15f, Hits = new[] { .9f }, Lets = true, Meets = new Vector3(.09f, -.33f, .46f), Aims = 28f, Bend = .2f });
             Add(new Deed { Id = "opendoor", Actions = new[] { "OpenDoor" }, From = .1f, End = 1.9f, Speed = 1.3f, Hits = new[] { .85f }, Meets = Knob, Aims = 28f });
             // The sip out of the five seconds in which a mug is held.
             Add(new Deed { Id = "drink", Actions = new[] { "HoldMug" }, From = 1.8f, End = 4.3f, Hits = new[] { 2.9f }, Tool = "mug" });

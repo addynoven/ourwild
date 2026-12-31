@@ -20,12 +20,29 @@ def hand(at, f, b, shape="relax", pole=(0.75, -0.65, -0.15), tool=False):
     return {"at": at, "f": f, "b": b, "shape": shape, "pole": pole, "tool": 1.0 if tool else 0.0}
 
 
-REST = hand((0.27, -0.45, 0.25), (-0.10, -0.25, 1.0), (1.0, 0.25, 0.0), "loose")
+ARM = [0.28, 0.26]  # upper arm and forearm, read from the rig before the actions are sampled
+SHOULDER = (0.175, -0.235, -0.135)  # out, up, forward of the eye
+MOST_BEND = 56.0  # degrees at the wrist; past this the elbow moves, and then the hand gives
 
 
-def pose(r=REST, l=REST, **body):
+def hang(flex, elbow, out=6.0, shoulder=SHOULDER, shape="hang"):
+    """An arm by the side: the upper arm swung forward by flex degrees, the elbow bent, the palm to the thigh."""
+    a, c, o = math.radians(flex), math.radians(flex + elbow), math.radians(out)
+    upper = (math.sin(o), -math.cos(a) * math.cos(o), math.sin(a) * math.cos(o))
+    fore = (math.sin(o) * 0.3, -math.cos(c), math.sin(c))
+    at = tuple(shoulder[i] + ARM[0] * upper[i] + ARM[1] * fore[i] for i in range(3))
+    # a resting palm faces a little backward too, so from above one sees the hand's back and not spread fingers
+    back = (0.87, 0.0, 0.5) if shape == "hang" else (1.0, 0.0, 0.0)
+    return hand(at, fore, back, shape, pole=(0.3, -0.1, -1.0))
+
+
+REST = None  # hang(3, 20), once the arm's length is known
+
+
+def pose(r=None, l=None, **body):
     """Numbers only; the finger shapes are looked up per hand in write time (see Solver)."""
-    out = {"drop": 0.0, "back": 0.0, "sway": 0.0, "lean": 0.0, "twist": 0.0, "eyex": 0.0, "eyey": 0.0,
+    r, l = r or REST, l or REST
+    out = {"slack": 0.97, "drop": 0.0, "back": 0.0, "sway": 0.0, "lean": 0.0, "twist": 0.0, "eyex": 0.0, "eyey": 0.0,
            "eyez": 0.0, "fry": 0.0, "frz": 0.0, "fly": 0.0, "flz": 0.0, "pr": 0.0, "pl": 0.0,
            "shback": 0.135, "shdown": 0.235, "two": 0.0, "gap": 0.2, "ground": 0.0, "height": 0.05}
     out.update(body)
@@ -53,30 +70,38 @@ def move(h, at=(0, 0, 0), **change):
 
 
 def spline(keys, t, loop, length):
-    """Catmull-Rom through (time, pose) keys; loops close on themselves."""
-    times = [k for k, _ in keys]
+    """Catmull-Rom through (time, pose[, how]) keys; loops close on themselves.
+
+    how: "stop"  the hand is at rest at this key;
+         "whip"  it gathers speed all the way to this key from the one before (the start of a strike);
+         "drive" it goes on to this key at an even speed (the end of a strike)."""
+    times = [k[0] for k in keys]
     n = len(keys)
 
     def key(i):
         if loop:
-            return times[i % n] + length * (i // n), keys[i % n][1]
-        i = min(n - 1, max(0, i))
-        return times[i], keys[i][1]
+            k = keys[i % n]
+            return times[i % n] + length * (i // n), k[1], k[2] if len(k) > 2 else ""
+        k = keys[min(n - 1, max(0, i))]
+        return times[min(n - 1, max(0, i))], k[1], k[2] if len(k) > 2 else ""
 
     i = 0
     while i < n - 1 and times[i + 1] <= t:
         i += 1
-    (t0, p0), (t1, p1), (t2, p2), (t3, p3) = key(i - 1), key(i), key(i + 1), key(i + 2)
+    (t0, p0, _), (t1, p1, from_), (t2, p2, to), (t3, p3, _) = key(i - 1), key(i), key(i + 1), key(i + 2)
     if t2 <= t1:
         return dict(p1)
     u = min(1.0, max(0.0, (t - t1) / (t2 - t1)))
+    if to in ("whip", "drive"):
+        share = u * u if to == "whip" else u
+        return {k: p1[k] + (p2[k] - p1[k]) * share for k in p1}
     out = {}
     for k in p1:
         m1 = (p2[k] - p0[k]) / (t2 - t0) * (t2 - t1) if t2 > t0 else 0.0
         m2 = (p3[k] - p1[k]) / (t3 - t1) * (t2 - t1) if t3 > t1 else 0.0
-        if not loop and i == 0:
+        if from_ in ("stop", "drive") or not loop and i == 0:
             m1 = 0.0
-        if not loop and i >= n - 2:
+        if to == "stop" or not loop and i >= n - 2:
             m2 = 0.0
         u2, u3 = u * u, u * u * u
         out[k] = ((2 * u3 - 3 * u2 + 1) * p1[k] + (u3 - 2 * u2 + u) * m1
@@ -93,15 +118,13 @@ def wave(t, length, cycles=1, shift=0.0):
 def idle(t, n):
     b, late = wave(t, n), wave(t, n, shift=-0.12)
     drift = wave(t, n, 2, 0.2)
-    return pose(move(REST, (0.002 * drift, 0.008 * late, 0.002 * b)),
-                move(REST, (-0.002 * drift, 0.005 * wave(t, n, shift=-0.2), 0)),
-                drop=0.002 * (1 - b), lean=0.006 * b, eyez=0.0025 * b, sway=0.004 * wave(t, n, shift=0.25))
+    return pose(hang(3 + 1.2 * late, 20 + 1.0 * drift), hang(3 + 1.0 * wave(t, n, shift=-0.3), 20 - 1.0 * drift),
+                drop=0.002 * (1 - b), lean=0.006 * b, eyez=0.0025 * b, sway=0.004 * wave(t, n, shift=0.25), slack=0.999)
 
 
-def gait(t, n, stride, lift, swing, rise, bob, base, lean, tilt):
+def gait(t, n, stride, lift, arms, bob, base, lean):
     phase = t / n
     a = math.sin(2 * math.pi * phase)
-    lag = math.sin(2 * math.pi * (phase - 0.08))
 
     def foot(p):
         p %= 1.0
@@ -112,23 +135,27 @@ def gait(t, n, stride, lift, swing, rise, bob, base, lean, tilt):
 
     ry, rz, rp = foot(phase)
     ly, lz, lp = foot(phase + 0.5)
-    hands = []
-    for sign in (1, -1):
-        v = -lag * sign  # the arm goes opposite to its leg
-        hands.append(move(base, (-0.012 * v, rise * v, swing * v),
-                          f=(-0.15, tilt + 0.25 * v * swing / 0.07, 1.0)))
+    # the right arm is back when the right foot is forward; the elbow follows a moment late
+    v = -math.cos(2 * math.pi * (phase - 0.05))
+    late = -math.cos(2 * math.pi * (phase - 0.13))
     up = -math.cos(4 * math.pi * phase)
-    return pose(*hands, drop=0.018 + bob * (1 - up) * 0.5, sway=0.018 * a, lean=lean, twist=0.05 * a,
-                eyez=bob * 0.55 * up, eyex=0.010 * a, fry=ry, frz=rz, pr=rp, fly=ly, flz=lz, pl=lp)
+    return pose(arms(v, late), arms(-v, -late), drop=0.018 + bob * (1 - up) * 0.5, sway=0.018 * a, lean=lean,
+                twist=0.085 * a, eyez=bob * 0.55 * up, eyex=0.010 * a, fry=ry, frz=rz, pr=rp, fly=ly, flz=lz, pl=lp, **base)
 
 
 def walk(t, n):
-    return gait(t, n, 0.56, 0.085, 0.10, 0.09, 0.030, hand((0.27, -0.36, 0.31), (0, 0, 1), (1.0, 0.25, 0.0), "loose"), 0.035, -0.10)
+    return gait(t, n, 0.56, 0.085, lambda v, late: hang(-1 + 13 * v, 22 + 6 * late, 7), 0.030, dict(slack=0.999), 0.035)
 
 
 def run(t, n):
-    base = hand((0.25, -0.29, 0.34), (0, 0, 1), (0.9, 0.35, 0.1), "fist")
-    return gait(t, n, 0.80, 0.20, 0.13, 0.07, 0.055, base, 0.17, 0.40)
+    high = (0.185, -0.265, -0.085)  # running, the shoulders are up and forward
+
+    def arm(v, late):
+        a = hang(9 + 40 * v, 90 + 8 * late, 9, high, "easy")
+        a["b"] = (0.9, 0.35, 0.1)
+        return a
+
+    return gait(t, n, 0.80, 0.20, arm, 0.055, dict(slack=0.999, shback=0.085, shdown=0.265), 0.17)
 
 
 def keyed(keys, loop=False):
@@ -142,25 +169,32 @@ CROUCHED = dict(drop=0.55, lean=0.42, back=0.14)
 
 def crouch():
     return [(0.0, pose()),
-            (0.25, pose(move(REST, (0.02, -0.05, -0.02)), move(REST, (0.02, -0.05, -0.02)),
-                        drop=0.30, lean=0.30, back=0.08)),
-            (0.55, pose(move(REST, (0.02, 0.02, 0)), move(REST, (0.02, 0.02, 0)), **CROUCHED)),
+            (0.25, pose(drop=0.30, lean=0.30, back=0.08)),
+            (0.55, pose(**CROUCHED)),
             (0.80, pose(**CROUCHED))]
 
 
 def pick_up():
-    open_down = hand((0.09, -0.40, 0.36), (-0.15, -0.70, 0.70), (0.30, 0.75, 0.60), "open")
-    there = hand((0.06, -0.50, 0.36), (-0.30, -0.22, 0.93), (0.30, 0.55, 0.78), "open")
-    got = dict(there, shape="bite")
-    closed = dict(there, shape="fist")
-    bring = hand((0.11, -0.19, 0.36), (-0.45, 0.30, 0.84), (0.75, -0.55, 0.20), "fist")
-    side = move(REST, (0.09, -0.16, -0.10))
-    down = dict(drop=0.74, lean=0.85, back=0.20, shback=0.03, shdown=0.28)
-    half = dict(drop=0.36, lean=0.45, back=0.10, shback=0.09)
-    return [(0.0, pose()), (0.40, pose(open_down, side, **half)),
-            (0.75, pose(there, side, ground=1.0, **down)), (0.95, pose(got, side, ground=1.0, **down)),
-            (1.10, pose(closed, side, ground=1.0, **down)), (1.50, pose(move(bring, (0, -0.08, 0)), side, **half)),
-            (1.85, pose(bring, REST)), (2.05, pose(bring, REST)), (2.40, pose())]
+    ahead = hand((0.17, -0.37, 0.33), (-0.20, -0.45, 0.87), (0.55, 0.75, 0.35), "open")
+    there = hand((0.07, -0.28, 0.45), (-0.30, -0.35, 0.89), (0.35, 0.80, 0.48), "open")
+    got = dict(there, shape="fist")
+    bag = hand((0.27, -0.55, 0.14), (-0.10, -0.80, 0.55), (0.95, 0.20, 0.20), "fist")
+    return [(0.0, pose()), (0.45, pose(ahead, lean=0.14)),
+            (0.82, pose(there, lean=0.40)), (1.02, pose(dict(there, shape="bite"), lean=0.44), "stop"),
+            (1.16, pose(got, lean=0.44), "stop"),
+            (1.50, pose(move(got, (0.07, -0.08, -0.08)), lean=0.24)),
+            (1.85, pose(bag, lean=0.05), "stop"), (2.05, pose(dict(bag, shape="hang"), lean=0.02)), (2.40, pose())]
+
+
+def stoke():
+    # a log in the palm, carried up, laid into the stove, the hand drawn back empty
+    held = hand((0.20, -0.33, 0.36), (-0.35, 0.05, 0.94), (0.25, -0.95, -0.10), "log")
+    near = hand((0.14, -0.29, 0.39), (-0.30, 0.00, 0.95), (0.30, -0.94, -0.10), "log")
+    laid = hand((0.09, -0.33, 0.46), (-0.25, -0.20, 0.95), (0.45, -0.85, 0.20), "log")
+    off = hand((0.13, -0.30, 0.47), (-0.25, -0.05, 0.97), (0.60, 0.70, 0.35), "open")
+    return [(0.0, pose(held)), (0.42, pose(near, lean=0.08), "stop"), (0.85, pose(laid, lean=0.34, drop=0.06), "stop"),
+            (1.00, pose(dict(laid, shape="open"), lean=0.34, drop=0.06)), (1.25, pose(off, lean=0.20)),
+            (1.70, pose(), "stop")]
 
 
 # rod: the right hand holds the handle, the left turns the crank of the reel under it
@@ -176,7 +210,7 @@ def hold_rod(t, n):
 
 
 def cast_rod():
-    loose = dict(REST, at=(0.22, -0.42, 0.30))
+    loose = dict(REST, at=(0.22, -0.42, 0.30), shape="loose")
     ready = dict(ROD_L)
     back = hand((0.19, -0.085, 0.36), (0.10, 0.88, -0.46), (0.96, 0.05, 0.25), "rod", tool=True)
     flick = hand((0.11, -0.16, 0.47), (-0.18, 0.28, 0.94), (0.92, 0.35, 0.10), "rod", tool=True)
@@ -184,8 +218,8 @@ def cast_rod():
     return [(0.0, pose(ROD, ready)),
             (0.45, pose(move(back, (0, -0.06, 0.03), f=(0.0, 0.98, 0.10)), loose, twist=-0.08)),
             (0.90, pose(back, loose, twist=-0.14, lean=-0.05)),
-            (1.05, pose(move(back, (0.005, 0.005, -0.01)), loose, twist=-0.15, lean=-0.06)),
-            (1.20, pose(flick, loose, twist=0.07, lean=0.09)),
+            (1.05, pose(move(back, (0.005, 0.005, -0.01)), loose, twist=-0.15, lean=-0.06), "stop"),
+            (1.20, pose(flick, loose, twist=0.07, lean=0.09), "whip"),
             (1.38, pose(through, loose, twist=0.09, lean=0.11)),
             (1.62, pose(move(through, (0, 0.03, -0.005), f=(-0.18, 0.14, 0.97)), loose, lean=0.07)),
             (2.20, pose(ROD, ready))]
@@ -203,7 +237,7 @@ LANTERN = hand((0.21, -0.14, 0.45), (-0.95, 0.0, 0.30), (0.20, 0.55, 0.80), "lan
 
 def hold_lantern(t, n):
     b, late = wave(t, n), wave(t, n, shift=-0.2)
-    return pose(move(LANTERN, (0.006 * late, 0.008 * b, 0)), move(REST, (0.04, -0.12 + 0.005 * late, -0.04)),
+    return pose(move(LANTERN, (0.006 * late, 0.008 * b, 0)), REST,
                 drop=0.003, lean=0.008 * b, eyez=0.0025 * b)
 
 
@@ -214,30 +248,57 @@ def two_handed(at, way, back, **body):
     return pose(right, left, two=1.0, gap=body.pop("gap", 0.17), **body)
 
 
+def carried(way, back):
+    """A haft carried in the right hand alone, low at the side of the view; it breathes and settles."""
+    def at(t, n):
+        b, late = wave(t, n), wave(t, n, shift=-0.18)
+        right = hand((0.23, -0.225, 0.40), way, back, "axe", pole=(0.9, -0.45, 0.0), tool=True)
+        return pose(move(right, (0.004 * late, 0.007 * b, 0.002 * late)),
+                    REST,
+                    drop=0.003 * (1 - b), lean=0.008 * b, eyez=0.0025 * b)
+    return at
+
+
+hold_axe = carried((-0.34, 0.80, 0.50), (0.95, 0.15, 0.20))
+hold_pick = carried((-0.24, 0.88, 0.40), (0.95, 0.15, 0.15))
+
+
 def chop():
     # start and end: the axe low in front, where the last blow stopped
-    low = dict(at=(0.11, -0.19, 0.39), way=(-0.18, 0.72, 0.67), back=(0.95, 0.15, 0.20))
-    top = dict(at=(0.19, -0.03, 0.30), way=(0.22, 0.80, -0.55), back=(0.95, 0.10, 0.30))
-    over = dict(at=(0.20, -0.02, 0.27), way=(0.25, 0.68, -0.69), back=(0.95, 0.10, 0.30))
-    hit = dict(at=(0.05, -0.27, 0.45), way=(-0.40, 0.12, 0.91), back=(0.90, 0.25, 0.40))
-    bite = dict(hit, at=(0.05, -0.262, 0.445))
-    return [(0.0, two_handed(**low, lean=0.10)),
-            (0.55, two_handed(**top, lean=-0.07, twist=-0.16)),
-            (0.75, two_handed(**over, lean=-0.10, twist=-0.19)),
-            (0.93, two_handed(**hit, lean=0.26, twist=0.10, drop=0.05)),
-            (1.00, two_handed(**bite, lean=0.245, twist=0.09, drop=0.045)),
-            (1.30, two_handed(**bite, lean=0.24, twist=0.09, drop=0.045))]
+    low = dict(at=(0.19, -0.26, 0.40), way=(0.00, 0.72, 0.69), back=(0.95, 0.15, 0.20))
+    top = dict(at=(0.26, -0.11, 0.33), way=(0.45, 0.83, -0.33), back=(0.95, 0.10, 0.30))
+    over = dict(at=(0.27, -0.10, 0.31), way=(0.50, 0.72, -0.48), back=(0.95, 0.10, 0.30))
+    hit = dict(at=(0.09, -0.29, 0.43), way=(-0.36, 0.27, 0.89), back=(0.90, 0.25, 0.40))
+    bite = dict(hit, at=(0.09, -0.282, 0.425))
+    gather = dict(low, at=(0.21, -0.26, 0.39), way=(0.20, 0.78, 0.59))
+    mid = dict(at=(0.19, -0.13, 0.43), way=(0.27, 0.86, 0.43), back=(0.93, 0.18, 0.35))
+    deep = dict(hit, at=(0.085, -0.298, 0.432))
+    tug = dict(deep, at=(0.11, -0.28, 0.41), way=(-0.35, 0.31, 0.88))
+    free = dict(at=(0.15, -0.25, 0.39), way=(-0.22, 0.55, 0.81), back=(0.93, 0.20, 0.30))
+    return [(0.0, two_handed(**low, lean=0.08)),
+            (0.14, two_handed(**gather, lean=0.11, twist=0.03, drop=0.012)),
+            (0.58, two_handed(**top, lean=-0.07, twist=-0.16)),
+            (0.76, two_handed(**over, lean=-0.11, twist=-0.20), "stop"),
+            (0.872, two_handed(**mid, lean=0.05, twist=-0.06, drop=0.01), "whip"),
+            (0.93, two_handed(**hit, lean=0.26, twist=0.17, drop=0.05), "drive"),
+            (0.98, two_handed(**deep, lean=0.29, twist=0.20, drop=0.062), "stop"),
+            (1.14, two_handed(**bite, lean=0.255, twist=0.17, drop=0.048), "stop"),
+            (1.25, two_handed(**tug, lean=0.20, twist=0.04, drop=0.04), "stop"),
+            (1.31, two_handed(**bite, lean=0.23, twist=0.15, drop=0.042), "stop"),
+            (1.45, two_handed(**free, lean=0.10, twist=-0.03, drop=0.015))]
 
 
 def mine():
-    ready = dict(at=(0.11, -0.19, 0.38), way=(-0.12, 0.85, 0.51), back=(0.95, 0.15, 0.15))
-    cocked = dict(at=(0.20, -0.04, 0.28), way=(0.15, 0.93, -0.33), back=(0.96, 0.05, 0.25))
-    hit = dict(at=(0.08, -0.17, 0.46), way=(-0.32, 0.18, 0.93), back=(0.92, 0.30, 0.25))
-    recoil = dict(hit, at=(0.09, -0.155, 0.43), way=(-0.28, 0.36, 0.89))
+    ready = dict(at=(0.18, -0.25, 0.39), way=(0.00, 0.84, 0.54), back=(0.95, 0.15, 0.15))
+    cocked = dict(at=(0.26, -0.09, 0.32), way=(0.38, 0.86, -0.34), back=(0.96, 0.05, 0.25))
+    hit = dict(at=(0.09, -0.21, 0.45), way=(-0.31, 0.20, 0.93), back=(0.92, 0.30, 0.25))
+    recoil = dict(hit, at=(0.10, -0.195, 0.42), way=(-0.28, 0.36, 0.89))
     return [(0.0, two_handed(**ready, lean=0.05)),
             (0.50, two_handed(**cocked, lean=-0.05, twist=-0.15)),
-            (0.66, two_handed(**cocked, lean=-0.07, twist=-0.17)),
-            (0.82, two_handed(**hit, lean=0.17, twist=0.08)),
+            (0.68, two_handed(**cocked, lean=-0.08, twist=-0.18), "stop"),
+            (0.76, two_handed(**dict(at=(0.19, -0.11, 0.42), way=(0.20, 0.87, 0.45), back=(0.95, 0.15, 0.25)),
+                              lean=0.04, twist=-0.05), "whip"),
+            (0.82, two_handed(**hit, lean=0.19, twist=0.09, drop=0.03), "drive"),
             (0.93, two_handed(**recoil, lean=0.13, twist=0.06)),
             (1.10, two_handed(**recoil, lean=0.12, twist=0.05))]
 
@@ -266,15 +327,18 @@ read_map = hold_map
 def eat():
     food = hand((0.13, -0.23, 0.36), (-0.55, 0.45, 0.70), (0.80, -0.20, 0.55), "bite")
     mouth = hand((0.02, -0.11, 0.19), (-0.72, 0.62, 0.32), (0.35, -0.10, 0.93), "bite", pole=(0.8, -0.6, 0))
-    other = move(REST, (0.04, -0.12, -0.04))
-    return [(0.0, pose(food, other)), (0.55, pose(mouth, other, lean=0.04)),
-            (0.80, pose(move(mouth, (0, -0.012, 0)), other, lean=0.04, eyez=-0.01)),
-            (1.00, pose(mouth, other, lean=0.02)), (1.60, pose(food, other)), (2.00, pose(food, other))]
+    other = REST
+    return [(0.0, pose(food, other)), (0.12, pose(move(food, (0.005, -0.014, 0)), other)),
+            (0.55, pose(mouth, other, lean=0.05), "stop"),
+            (0.66, pose(mouth, other, lean=0.055, eyez=-0.008)),
+            (0.82, pose(move(mouth, (0.01, -0.025, 0.02)), other, lean=0.02, eyez=-0.012), "stop"),
+            (1.00, pose(move(mouth, (0.012, -0.022, 0.025)), other, lean=0.01)),
+            (1.55, pose(move(food, (0, -0.012, 0)), other)), (1.80, pose(food, other), "stop")]
 
 
 def pet():
     stroke = hand((0.07, -0.45, 0.36), (-0.20, -0.20, 0.96), (0.15, 0.98, 0.10), "flat")
-    side = move(REST, (0.10, -0.16, -0.10))
+    side = REST
     low = dict(drop=0.66, lean=0.55, back=0.16, shback=0.05, shdown=0.27, ground=1.0)
     near, far = move(stroke, (0, 0, -0.09), shape="relax"), move(stroke, (0, 0, 0.04))
     return [(0.0, pose(far, side, height=0.46, **low)), (0.45, pose(move(stroke, (0, 0, -0.02)), side, height=0.40, **low)),
@@ -285,7 +349,7 @@ def pet():
 def water():
     level = hand((0.17, -0.33, 0.40), (-0.10, 0.30, 0.95), (0.85, 0.52, 0.0), "can", tool=True)
     pour = hand((0.15, -0.29, 0.43), (-0.14, -0.30, 0.94), (0.85, 0.40, 0.33), "can", tool=True)
-    other = move(REST, (0.04, -0.12, -0.04))
+    other = REST
     return [(0.0, pose(level, other)), (0.70, pose(pour, other, lean=0.09)),
             (1.60, pose(move(pour, (-0.06, 0, 0.01)), other, lean=0.10, twist=0.05)),
             (2.40, pose(move(pour, (0.04, 0, 0)), other, lean=0.09, twist=-0.03)),
@@ -295,17 +359,17 @@ def water():
 def knock():
     cocked = hand((0.11, -0.13, 0.34), (-0.20, 0.92, 0.34), (0.85, -0.15, 0.50), "knock")
     hit = hand((0.10, -0.12, 0.45), (-0.20, 0.80, 0.57), (0.80, -0.35, 0.48), "knock")
-    other = move(REST, (0.06, -0.16, -0.08))
+    other = REST
     keys = [(0.0, pose(REST, other)), (0.35, pose(cocked, other))]
     for k in range(3):
-        keys += [(0.45 + k * 0.24, pose(hit, other, lean=0.03)), (0.57 + k * 0.24, pose(cocked, other))]
+        keys += [(0.45 + k * 0.24, pose(hit, other, lean=0.03), "whip"), (0.57 + k * 0.24, pose(cocked, other), "stop")]
     return keys + [(1.45, pose(REST, other))]
 
 
 def hold_mug(t, n):
     mug = hand((0.11, -0.20, 0.37), (-0.04, 1.0, 0.0), (0.75, 0.0, 0.66), "mug", tool=True)
     sip = hand((0.085, -0.13, 0.25), (-0.05, 0.78, -0.62), (0.70, 0.30, 0.65), "mug", pole=(0.8, -0.6, 0), tool=True)
-    other = move(REST, (0.04, -0.12, -0.04))
+    other = REST
     keys = [(0.0, pose(mug, other)), (1.0, pose(move(mug, (0, 0.007, 0)), other, lean=0.006)),
             (2.0, pose(mug, other)), (2.7, pose(sip, other, lean=-0.02)),
             (3.3, pose(move(sip, (0, 0.01, -0.005)), other, lean=-0.035)),
@@ -335,8 +399,9 @@ def open_door():
     on = hand((0.06, -0.23, 0.44), (-0.55, 0.05, 0.83), (0.45, 0.89, 0.05), "latch")
     lifted = move(on, (0.0, -0.035, 0.0), f=(-0.55, -0.22, 0.80), shape="fist")
     pushed = move(lifted, (-0.07, 0.02, 0.07))
-    return [(0.0, pose()), (0.40, pose(reach, REST, lean=0.05)), (0.62, pose(on, REST, lean=0.09)),
-            (0.85, pose(lifted, REST, lean=0.09)),
+    return [(0.0, pose()), (0.12, pose(move(REST, (0, 0.02, -0.03)))),
+            (0.40, pose(reach, REST, lean=0.05)), (0.62, pose(on, REST, lean=0.09), "stop"),
+            (0.85, pose(lifted, REST, lean=0.09), "stop"),
             (1.30, pose(pushed, REST, lean=0.30, twist=-0.08, drop=0.02, shback=0.10)),
             (1.65, pose(move(reach, (0, -0.02, 0)), REST, lean=0.06)), (2.0, pose())]
 
@@ -346,11 +411,12 @@ ACTIONS = [
     ("Idle", idle, 4.0, True), ("Walk", walk, 1.1, True), ("Run", run, 0.7, True),
     ("Crouch", keyed(crouch), 0.8, False), ("PickUp", keyed(pick_up), 2.4, False), ("HoldRod", hold_rod, 3.0, True),
     ("CastRod", keyed(cast_rod), 2.2, False), ("ReelRod", reel_rod, 0.8, True),
-    ("HoldLantern", hold_lantern, 3.0, True), ("Chop", keyed(chop, True), 1.6, True), ("HoldMug", hold_mug, 5.0, True),
+    ("HoldLantern", hold_lantern, 3.0, True), ("HoldAxe", hold_axe, 4.0, True),
+    ("HoldPick", hold_pick, 4.0, True), ("Chop", keyed(chop, True), 1.6, True), ("HoldMug", hold_mug, 5.0, True),
     ("WarmHands", warm_hands, 4.0, True), ("OpenDoor", keyed(open_door), 2.0, False), ("ReadMap", read_map, 4.0, True),
     ("Row", row, 2.0, True), ("HoldMap", hold_map, 4.0, True), ("Eat", keyed(eat, True), 2.0, True),
     ("Pet", keyed(pet, True), 2.0, True), ("Mine", keyed(mine, True), 1.4, True),
-    ("Water", keyed(water), 3.2, False), ("Knock", keyed(knock), 1.45, False),
+    ("Water", keyed(water), 3.2, False), ("Knock", keyed(knock), 1.45, False), ("Stoke", keyed(stoke), 1.7, False),
 ]
 
 
@@ -377,11 +443,13 @@ class Solver:
     def __init__(self, rig):
         self.rig = rig
         self.report = {}
+        self.swung = {}  # (action, side) -> how far the elbow has gone round, degrees
 
     def solve(self, p, name):
         """Bone name -> pose matrix in armature space."""
         rig, rest = self.rig, self.rig.rest
         rot, pos = {}, {}  # turn of each bone from rest, and where its head is
+        self.bends = {}
 
         def place(bone, turn=None, at=None):
             parent = rig.bones[bone][0]
@@ -415,11 +483,12 @@ class Solver:
             goal = self._goal(p, s, eye, rot, pos)[0]
             full = (rig.head(f"hand_{s}") - rig.head(f"lowerarm_{s}")).length + (
                 rig.head(f"lowerarm_{s}") - rig.head(f"upperarm_{s}")).length
-            over = (goal - want).length - full * 0.97
+            over = (goal - want).length - full * p["slack"]
             if over > 0:
                 want += (goal - want).normalized() * min(over, 0.13)
             clavicle = f"clavicle_{s}"
             pos[clavicle] = want - rot[clavicle] @ (rig.head(f"upperarm_{s}") - rig.head(clavicle))
+            self._swing(p, s, eye, rot, pos, name)
             self._arm(p, s, eye, place, rot, pos, name)
         for s in SIDES:
             self._leg(p, s, place, rot, pos)
@@ -431,9 +500,34 @@ class Solver:
             m = (rot[bone] @ rest[bone].to_3x3()).to_4x4()
             m.translation = pos[bone]
             out[bone] = m
+        out["bends"] = (self.bends["r"], self.bends["l"])
         return out
 
-    def _goal(self, p, s, eye, rot, pos):
+    def _bend(self, p, s, eye, rot, pos, degrees):
+        """The wrist's bend when the elbow is turned so far about the line from shoulder to wrist."""
+        rig = self.rig
+        sign = -1 if s == "r" else 1
+        goal, turn = self._goal(p, s, eye, rot, pos, degrees)
+        start = pos[f"clavicle_{s}"] + rot[f"clavicle_{s}"] @ (rig.head(f"upperarm_{s}") - rig.head(f"clavicle_{s}"))
+        l1 = (rig.head(f"lowerarm_{s}") - rig.head(f"upperarm_{s}")).length
+        l2 = (rig.head(f"hand_{s}") - rig.head(f"lowerarm_{s}")).length
+        v = [p[f"{s}.pole{i}"] for i in range(3)]
+        pole = Matrix.Rotation(math.radians(degrees) * sign, 3, (goal - start).normalized()) @ Vector((sign * v[0], -v[2], v[1]))
+        elbow, end = two_bone(start, goal, l1, l2, pole)
+        return math.degrees((turn @ rig.hand[s][0]).angle((end - elbow).normalized()))
+
+    def _swing(self, p, s, eye, rot, pos, name):
+        """The elbow goes round just so far that the wrist stays easy, and only little from frame to frame."""
+        had = self.swung.get((name, s))
+
+        def cost(a):
+            return max(0.0, self._bend(p, s, eye, rot, pos, a) - MOST_BEND + 4) + 0.04 * abs(a) \
+                + (0.0 if had is None else 0.15 * abs(a - had))
+
+        near = range(-90, 91, 6) if had is None else [had + d for d in (-9, -6, -3, 0, 3, 6, 9) if abs(had + d) <= 90]
+        self.swung[(name, s)] = min(near, key=cost)
+
+    def _goal(self, p, s, eye, rot, pos, swung=None):
         """Where the wrist should be and how the hand is turned."""
         rig = self.rig
         sign = -1 if s == "r" else 1
@@ -466,7 +560,8 @@ class Solver:
             for _ in range(4):
                 hand_turn = frame(way, forward.normalized() + Vector((0, 0, -0.35))) @ frame(axis, f0).transposed()
                 goal = at - hand_turn @ (grip - wrist)
-                elbow, end = two_bone(shoulder, goal, l1, l2, vec("pole"))
+                pole = Matrix.Rotation(math.radians(swung or 0) * sign, 3, (goal - shoulder).normalized()) @ vec("pole")
+                elbow, end = two_bone(shoulder, goal, l1, l2, pole)
                 forward = end - elbow
             at = goal
         if s == "r" or p["ground"] > 0 and p[f"{s}.at0"] < 0.15:
@@ -482,13 +577,21 @@ class Solver:
             return Vector((sign * v[0], -v[2], v[1]))  # out, up, forward -> armature space
 
         upper, lower, wrist = f"upperarm_{s}", f"lowerarm_{s}", f"hand_{s}"
+        swung = self.swung[(name, s)]
         place(upper)
         start = pos[upper]
         l1 = (rig.head(lower) - rig.head(upper)).length
         l2 = (rig.head(wrist) - rig.head(lower)).length
-        goal, hand_turn = self._goal(p, s, eye, rot, pos)
-        elbow, end = two_bone(start, goal, l1, l2, vec("pole"))
+        goal, hand_turn = self._goal(p, s, eye, rot, pos, swung)
+        pole = Matrix.Rotation(math.radians(swung) * sign, 3, (goal - start).normalized()) @ vec("pole")
+        elbow, end = two_bone(start, goal, l1, l2, pole)
         f0, t0, b0 = rig.hand[s]
+        # what the elbow could not take, the hand gives (the left of two follows the handle and keeps it)
+        if not (s == "l" and p["two"] > 0.5):
+            along, fingers = (end - elbow).normalized(), (hand_turn @ f0).normalized()
+            past = fingers.angle(along) - math.radians(MOST_BEND)
+            if past > 0:
+                hand_turn = Matrix.Rotation(past, 3, fingers.cross(along).normalized()) @ hand_turn
 
         d1, d2 = rig.head(lower) - rig.head(upper), rig.head(wrist) - rig.head(lower)
         n0 = d1.cross(d2)  # the normal of the elbow's bend at rest
@@ -511,6 +614,7 @@ class Solver:
         place(wrist, hand_turn, end)
 
         bend = math.degrees((hand_turn @ f0).angle(axis))
+        self.bends[s] = bend
         worst = self.report.setdefault(name, [0.0, 0.0, 0.0])
         worst[0] = max(worst[0], bend)
         worst[1] = max(worst[1], abs(math.degrees(roll)))
@@ -604,6 +708,9 @@ def write(rig, name, frames, skip=()):
 
 
 def bake(rig):
+    global REST
+    ARM[:] = [(rig.head("lowerarm_r") - rig.head("upperarm_r")).length, (rig.head("hand_r") - rig.head("lowerarm_r")).length]
+    REST = hang(3, 20)
     SHAPES.update(rig.shapes)
     solver = Solver(rig)
     out = {}
