@@ -171,7 +171,7 @@ namespace Wildbrush.Adventure.Play
             Paint();
             for (int i = 0; i < Most; i++)
             {
-                float fade = i < wishes.Count ? Look.Fade(wishes[i].Far) : 0f;
+                float fade = !PhoneLook.On && i < wishes.Count ? Look.Fade(wishes[i].Far) : 0f;
                 bool on = fade > 0f;
                 if (lights[i] == null)
                 {
