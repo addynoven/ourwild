@@ -82,9 +82,25 @@ namespace Wildbrush.Adventure.Play
         public Leaving Leaving;
         public float FallYaw;
 
+        // ---- a standing dead tree, and its trunk once it is down (see DeadTree) ----
+        public bool Dead, Felled, Falling, Cracked, Thumped;
+        /// <summary>This player felled it: theirs is the noise.</summary>
+        public bool Mine;
+        /// <summary>Where it stood, how its model was turned there, and how far over it goes.</summary>
+        public Vector3 Foot;
+        public float FootYaw, Final;
+        /// <summary>A trunk that goes into the ground keeps lying as it lay.</summary>
+        public Quaternion? Sinking;
+        /// <summary>Which way the notch looks before the first press is done, and the strokes a press takes.</summary>
+        public float CutYaw;
+        public int Strokes = 3;
+        public bool Spent => Dead ? DeadTree.IsGone(Used) : Used >= Times;
+
         public bool Shown => Model != null && Grow > .001f;
-        public float High => Model != null ? Model.Bounds.size.y * Scale * Size : 0f;
-        public float WantSize => By == GrownBy.Hand || Empty ? 1f : 1f - .06f * Used;
+        public float High => Model == null ? 0f : Felled ? .9f * Scale : Model.Bounds.size.y * Scale * Size;
+        /// <summary>The length of the trunk, standing or lying.</summary>
+        public float Long => Model == null ? 0f : Model.Bounds.size.y * Scale;
+        public float WantSize => By == GrownBy.Hand || Empty || Dead ? 1f : 1f - .06f * Used;
 
         /// <summary>One step further. False when it has come to rest (or, leaving, is gone).</summary>
         public bool Tick(float step, Vector3 hand)
@@ -100,7 +116,8 @@ namespace Wildbrush.Adventure.Play
             Shake = Mathf.MoveTowards(Shake, 0f, step * 2.2f);
             Size = Mathf.MoveTowards(Size, WantSize, step * .1f);
             if (Hops && Since >= HopTime) Hops = false;
-            return Grow != Want || Look > 0f || Shake > 0f || Hops || Size != WantSize;
+            if (Falling && Since >= DeadTree.Total) Falling = false;
+            return Grow != Want || Look > 0f || Shake > 0f || Hops || Falling || Size != WantSize;
         }
 
         /// <summary>Where and how it is drawn right now.</summary>
@@ -109,6 +126,7 @@ namespace Wildbrush.Adventure.Play
             Vector3 at = At;
             float scale = Scale * Size, grown = Mathf.SmoothStep(0f, 1f, Grow);
             Quaternion turn = Quaternion.Euler(0f, Yaw, Lean);
+            if (Sinking.HasValue) return Matrix4x4.TRS(at + Vector3.down * (Mathf.Clamp01(Since / SinkTime) * 1.1f), Sinking.Value * turn, Vector3.one * scale);
             switch (Leaving)
             {
                 case Leaving.ToHand:
@@ -127,6 +145,7 @@ namespace Wildbrush.Adventure.Play
                     return Matrix4x4.TRS(at + Vector3.down * Sunk((Since - FallTime) / SinkTime), turn, Vector3.one * scale);
                 }
             }
+            if (Felled) return Trunk(grown);
             if (Hops)
             {
                 float a = Since / .38f, b = (Since - .38f) / (HopTime - .38f);
@@ -143,6 +162,33 @@ namespace Wildbrush.Adventure.Play
             if (Half > 0f || By == GrownBy.Pick) at.y -= (1f - grown) * High;
             else scale *= grown;
             return Matrix4x4.TRS(at, turn, Vector3.one * scale);
+        }
+
+        /// <summary>Over about its foot, and there it lies.</summary>
+        private Matrix4x4 Trunk(float grown)
+        {
+            float angle = Falling ? DeadTree.Angle(Since, Final) : Final;
+            float over = Final > 0f ? Mathf.Clamp01(angle / Final) : 1f;
+            Quaternion way = Quaternion.Euler(0f, FallYaw, 0f);
+            Quaternion turn = Quaternion.AngleAxis(angle + (Falling ? DeadTree.Tremble(Since) : 0f), way * Vector3.right) * Quaternion.Euler(0f, FootYaw, 0f);
+            // It slides off the stump and comes to rest on its bark, not half in the ground.
+            Vector3 at = Foot + way * Vector3.forward * (.5f * over * over) + Vector3.up * (.4f * over * Scale + .04f * Shake * Mathf.Abs(Mathf.Sin(Shake * 23f)));
+            at.y -= (1f - grown) * High;
+            return Matrix4x4.TRS(at, turn, Vector3.one * Scale);
+        }
+
+        /// <summary>True once, as the fall begins.</summary>
+        public bool Cracks()
+        {
+            if (!Falling || Cracked) return false;
+            return Cracked = true;
+        }
+
+        /// <summary>True once, as it meets the ground.</summary>
+        public bool Lands()
+        {
+            if (!Cracked || Thumped || Since < DeadTree.Land) return false;
+            return Thumped = true;
         }
 
         private float Sunk(float t)

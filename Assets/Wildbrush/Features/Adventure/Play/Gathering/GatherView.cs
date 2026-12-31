@@ -35,6 +35,11 @@ namespace Wildbrush.Adventure.Play
         private Vector2Int middle = new Vector2Int(int.MinValue, 0);
         private readonly List<Vector2Int> wanted = new List<Vector2Int>();
         private int cursor;
+        /// <summary>Standing trees with a notch in them.</summary>
+        private readonly List<Lying> notched = new List<Lying>();
+        private readonly DeadCut cut = new DeadCut();
+        /// <summary>A trunk begins to go over, and lands.</summary>
+        public Action<Lying> Cracks, Lands;
 
         public GatherView(Growth growth, Picks picks, List<Dropped> drops)
         {
@@ -118,7 +123,12 @@ namespace Wildbrush.Adventure.Play
                 float a = Ground(one.X - ax * lying.Half, one.Z - az * lying.Half), b = Ground(one.X + ax * lying.Half, one.Z + az * lying.Half);
                 lying.Lean = Mathf.Atan2(b - a, lying.Half * 2f) * Mathf.Rad2Deg;
             }
-            if (lying.Used >= lying.Times) Spend(lying, one.Model);
+            if (one.Model == "PineBroken")
+            {
+                lying.Dead = true;
+                lying.CutYaw = DeadTree.Way(lying.Used);
+            }
+            if (lying.Spent) Spend(lying, one.Model);
             lying.Size = lying.WantSize;
             return lying;
         }
@@ -185,7 +195,12 @@ namespace Wildbrush.Adventure.Play
             growth.Fill(cell.x, cell.y, Rain, grown);
             foreach (Grown one in grown)
                 if (Make(one, cell) is Lying made)
+                {
                     patch.All.Add(made);
+                    if (!made.Dead || made.Empty) continue;
+                    if (DeadTree.Felled(made.Used)) Lay(made, patch);
+                    else if (made.Used > 0) Notch(made);
+                }
             foreach (Dropped drop in drops)
                 if (Instances.CellOf(drop.At.x, drop.At.z) == cell)
                     patch.All.Add(Make(drop, cell));
@@ -228,10 +243,75 @@ namespace Wildbrush.Adventure.Play
             patches.Clear();
             order.Clear();
             dirty.Clear();
+            notched.Clear();
             moving.RemoveAll(m => m.Leaving == Leaving.No);
             middle = new Vector2Int(int.MinValue, 0);
             Around(walker);
             while (wanted.Count > 0 && Flat(wanted[wanted.Count - 1], walker) < 48f) Next(walker, true);
+        }
+
+        /// <summary>A standing dead tree becomes a trunk on the ground, and its stump stays where it stood.</summary>
+        private void Lay(Lying one, Patch patch)
+        {
+            float way = DeadTree.Way(one.Used), turn = way * Mathf.Deg2Rad;
+            var along = new Vector3(Mathf.Sin(turn), 0f, Mathf.Cos(turn));
+            notched.Remove(one);
+            one.Felled = true;
+            one.Foot = one.At;
+            one.FootYaw = one.Yaw;
+            one.FallYaw = way;
+            Vector3 top = one.Foot + along * one.Long;
+            one.Lean = Mathf.Atan2(Ground(top.x, top.z) - one.Foot.y, one.Long) * Mathf.Rad2Deg;
+            one.Final = 90f - one.Lean;
+            one.Half = one.Long * .47f;
+            one.At = one.Foot + along * (one.Half + .5f);
+            one.At.y = Ground(one.At.x, one.At.z);
+            // Along() of a lying trunk runs the way it fell.
+            one.Yaw = way - 90f;
+            Model stump = Find("Stump");
+            if (stump != null)
+                patch.All.Add(new Lying
+                {
+                    Item = one.Item, By = one.By, Key = one.Key, Cell = one.Cell, Empty = true, Model = stump, At = one.Foot,
+                    Yaw = one.FootYaw, Reach = one.Reach, Grow = 1f, Want = 1f
+                });
+            Stale(patch);
+        }
+
+        /// <summary>The last stroke at a standing tree: it goes over, the way its count now says.</summary>
+        public void Fall(Lying one, bool mine)
+        {
+            if (one.Felled || !patches.TryGetValue(one.Cell, out Patch patch)) return;
+            Lay(one, patch);
+            one.Falling = true;
+            one.Cracked = one.Thumped = one.Looked = false;
+            one.Since = one.Look = one.Shake = 0f;
+            one.Mine = mine;
+            one.Grow = one.Want = 1f;
+            Move(one);
+        }
+
+        /// <summary>The trunk has given all it had; its stump stays.</summary>
+        public void Clear(Lying one)
+        {
+            one.Empty = true;
+            if (!patches.TryGetValue(one.Cell, out Patch patch)) return;
+            patch.All.Remove(one);
+            moving.Remove(one);
+            one.Moving = false;
+            moving.Add(new Lying
+            {
+                Item = one.Item, By = one.By, Model = one.Model, At = one.Foot + Quaternion.Euler(0f, one.FallYaw, 0f) * Vector3.forward * .5f + Vector3.up * .4f,
+                Yaw = one.FootYaw, Scale = one.Scale, Grow = 1f, Want = 1f, Moving = true, Cell = one.Cell, Leaving = Leaving.Sinks,
+                Sinking = Quaternion.AngleAxis(one.Final, Quaternion.Euler(0f, one.FallYaw, 0f) * Vector3.right)
+            });
+            Stale(patch);
+        }
+
+        /// <summary>Show the notch of this tree from now on.</summary>
+        public void Notch(Lying one)
+        {
+            if (one.Dead && !one.Felled && !one.Empty && !notched.Contains(one)) notched.Add(one);
         }
 
         /// <summary>Which cells there should be, the nearest last.</summary>
@@ -244,8 +324,11 @@ namespace Wildbrush.Adventure.Play
             {
                 if (Flat(order[i].Cell, walker) < Forget) continue;
                 foreach (Lying one in order[i].All)
+                {
+                    notched.Remove(one);
                     if (one.Moving)
                         moving.Remove(one);
+                }
                 still.Remove(order[i].Cell);
                 patches.Remove(order[i].Cell);
                 dirty.Remove(order[i]);
@@ -291,7 +374,10 @@ namespace Wildbrush.Adventure.Play
             for (int i = moving.Count - 1; i >= 0; i--)
             {
                 Lying one = moving[i];
-                if (one.Tick(step, hand)) continue;
+                bool goes = one.Tick(step, hand);
+                if (one.Cracks()) Cracks?.Invoke(one);
+                if (one.Lands()) Lands?.Invoke(one);
+                if (goes) continue;
                 // A leaning trunk cannot be drawn with the others: it stays here while it is seen.
                 if (one.Leaving == Leaving.No && one.Half > 0f && one.Grow > 0f) continue;
                 moving.RemoveAt(i);
@@ -309,6 +395,14 @@ namespace Wildbrush.Adventure.Play
             dirty.Clear();
             still.Draw(camera);
             Vector3 eye = camera.transform.position;
+            foreach (Lying one in notched)
+            {
+                if (!one.Shown) continue;
+                bool old = DeadTree.Old(one.Used);
+                int done = old ? one.Used : DeadTree.Done(one.Used);
+                float depth = DeadTree.Depth(done, one.Hits, one.Strokes, old ? one.Times : DeadTree.Standing);
+                cut.Draw(one, depth, done > 0 && !old ? DeadTree.Way(one.Used) : one.CutYaw, eye);
+            }
             foreach (Lying one in moving)
                 if (one.Shown)
                     Draw(one, eye, now, camera);
@@ -337,7 +431,7 @@ namespace Wildbrush.Adventure.Play
                 if (!patches.TryGetValue(new Vector2Int(own.x + x, own.y + z), out Patch patch)) continue;
                 foreach (Lying one in patch.All)
                 {
-                    if (one.Empty || !one.Shown || one.Want < 1f) continue;
+                    if (one.Empty || !one.Shown || one.Want < 1f || one.Falling) continue;
                     float at = aim(one.Point(feet), one.By == GrownBy.Hand ? 2.6f : 3f);
                     // What lies on or by a trunk is taken before the trunk is worked on.
                     if (one.By != GrownBy.Hand) at += .6f;
@@ -358,7 +452,7 @@ namespace Wildbrush.Adventure.Play
             for (int x = -1; x <= 1; x++)
                 if (patches.TryGetValue(new Vector2Int(own.x + x, own.y + z), out Patch patch))
                     foreach (Lying one in patch.All)
-                        if (one.By != GrownBy.Hand && !one.Empty && one.Shown)
+                        if (one.By != GrownBy.Hand && !one.Empty && one.Shown && !one.Falling)
                             into.Add(one);
         }
 
@@ -459,6 +553,7 @@ namespace Wildbrush.Adventure.Play
                 foreach (Lying one in patch.All)
                 {
                     if (one.Key != key || one.Empty) continue;
+                    if (one.Dead) return TookDead(one, picks.Used(key, Day));
                     one.Used = picks.Used(key, Day);
                     if (one.Used <= 0) return null;
                     if (one.Model != null && one.Used >= one.Times) Leave(one, Leaving.Sinks, one.At);
@@ -471,6 +566,31 @@ namespace Wildbrush.Adventure.Play
                 }
             return null;
         }
+
+        /// <summary>Somebody else's strokes: the notch, the fall, the logs off the trunk.</summary>
+        private Lying TookDead(Lying one, int used)
+        {
+            if (used <= 0 || used == one.Used) return null;
+            one.Used = used;
+            if (DeadTree.IsGone(used))
+            {
+                if (one.Felled) Clear(one);
+                else
+                {
+                    notched.Remove(one);
+                    Leave(one, Leaving.Sinks, one.At);
+                }
+            }
+            else if (!one.Felled && DeadTree.Felled(used)) Fall(one, false);
+            else
+            {
+                Notch(one);
+                Shake(one);
+            }
+            return one;
+        }
+
+        public void Free() => cut.Free();
 
         /// <summary>Somebody else took the whole heap.</summary>
         public void Gone(Dropped drop)
