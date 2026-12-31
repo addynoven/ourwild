@@ -6,8 +6,9 @@ using Wildbrush.Studio;
 namespace Wildbrush.Adventure.Play
 {
     /// <summary>
-    /// The friends in the forest: a warm lantern light that walks along, the tool it holds beside it, the name
-    /// above. No face, no body. Without a room there is nothing here.
+    /// The friends in the forest: each a whole person (<see cref="FriendsPerson"/>) with a warm lantern light, the
+    /// tool in the hand and the name above; where the model cannot be had, the lantern and the tool alone, as
+    /// before. Without a room there is nothing here.
     /// </summary>
     public sealed class FriendsView : Part
     {
@@ -18,7 +19,9 @@ namespace Wildbrush.Adventure.Play
         {
             public Transform Lantern, Tool, Boat;
             public Bounds LanternBox, ToolBox;
+            public FriendsPerson Person;
             public string Held = "", Name = "";
+            public float Pitch;
             public Vector3 At, Light;
             public float Yaw, Level, Walked, Moving, Far;
             public TogetherFlags Flags;
@@ -57,7 +60,7 @@ namespace Wildbrush.Adventure.Play
                     Show(one, false);
                     continue;
                 }
-                Place(one);
+                Place(one, step, Vector3.Distance(eye, one.At));
                 far[slot] = one.Far = Vector3.Distance(eye, one.Light);
                 if (looking)
                 {
@@ -86,7 +89,7 @@ namespace Wildbrush.Adventure.Play
 
         private void Follow(Friend friend, float step)
         {
-            One one = all[friend.Slot] ??= Make();
+            One one = all[friend.Slot] ??= Make(friend.Slot);
             var at = new Vector3(friend.X, friend.Y, friend.Z);
             // Coming anew, or gone through a door or to bed: no walking there.
             float walked = one.Level <= 0f || (at - one.At).sqrMagnitude > 25f ? 0f : new Vector2(at.x - one.At.x, at.z - one.At.z).magnitude;
@@ -94,15 +97,16 @@ namespace Wildbrush.Adventure.Play
             one.Moving = Mathf.MoveTowards(one.Moving, step > 0f ? Mathf.Clamp01(walked / step / 1.5f) : 0f, step * 3f);
             one.At = at;
             one.Yaw = friend.Yaw;
+            one.Pitch = friend.Pitch;
             one.Flags = friend.Flags;
             one.Name = friend.Name;
             one.Deed = friend.Deed;
             Hold(one, friend.Held ?? "");
         }
 
-        private One Make()
+        private One Make(int slot)
         {
-            var one = new One();
+            var one = new One { Person = FriendsPerson.Make(slot, Play.Root) };
             one.Lantern = Spawn("Lantern", out one.LanternBox);
             return one;
         }
@@ -125,7 +129,7 @@ namespace Wildbrush.Adventure.Play
             one.Tool = Spawn(Items.Of(held).Model, out one.ToolBox);
         }
 
-        private void Place(One one)
+        private void Place(One one, float step, float distance)
         {
             float a = one.Yaw * Mathf.Deg2Rad;
             var ahead = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
@@ -134,15 +138,31 @@ namespace Wildbrush.Adventure.Play
             Vector3 light = one.At + Vector3.up * FriendsViewSums.Height(one.Flags);
             // One sits towards the stern.
             if (boat) light -= ahead * .6f;
-            one.Light = light;
-
             Quaternion turn = Quaternion.Euler(0f, one.Yaw, 0f);
             float swing = asleep ? 0f : FriendsViewSums.Sway(one.Walked, one.Moving);
             // Shrinking as it goes out: the flame of the model cannot be dimmed.
             float size = Mathf.Lerp(.6f, 1f, one.Level);
-            Hang(one.Lantern, one.LanternBox, light, turn * Quaternion.Euler(swing, 0f, swing * .4f), size);
-            Hang(one.Tool, one.ToolBox, light + right * Beside, turn * Quaternion.Euler(FriendsViewSums.Deed(one.Deed, time) + swing * .3f, 0f, 0f), size);
-            if (one.Tool != null) one.Tool.gameObject.SetActive(!asleep);
+            Quaternion hung = turn * Quaternion.Euler(swing, 0f, swing * .4f);
+            if (one.Person != null)
+            {
+                one.Person.Show(true);
+                one.Person.Place(one.At, one.Yaw, one.Pitch, one.Flags, one.Deed, one.Held, distance, step, ground);
+                one.Light = asleep ? light : one.Person.Lantern();
+                // It hangs by its top from where it is held.
+                Hang(one.Lantern, one.LanternBox, one.Light - Vector3.up * (one.LanternBox.extents.y * size), hung, size * .8f);
+                if (one.Tool != null)
+                {
+                    one.Tool.gameObject.SetActive(!asleep);
+                    one.Person.Hold(one.Tool, one.ToolBox, one.Held);
+                }
+            }
+            else
+            {
+                one.Light = light;
+                Hang(one.Lantern, one.LanternBox, light, hung, size);
+                Hang(one.Tool, one.ToolBox, light + right * Beside, turn * Quaternion.Euler(FriendsViewSums.Deed(one.Deed, time) + swing * .3f, 0f, 0f), size);
+                if (one.Tool != null) one.Tool.gameObject.SetActive(!asleep);
+            }
 
             if (boat && one.Boat == null) one.Boat = Spawn("Rowboat", out _);
             if (one.Boat == null) return;
@@ -162,12 +182,20 @@ namespace Wildbrush.Adventure.Play
 
         private static void Show(One one, bool on)
         {
+            one.Person?.Show(on);
             if (one.Lantern != null) one.Lantern.gameObject.SetActive(on);
             if (one.Tool != null) one.Tool.gameObject.SetActive(on);
             if (one.Boat != null) one.Boat.gameObject.SetActive(on);
         }
 
-        private static Vector3 Above(One one) => one.Light + Vector3.up * .55f;
+        private static Vector3 Above(One one) =>
+            one.Person != null ? one.At + Vector3.up * FriendsPersonSums.NameHeight(one.Flags) : one.Light + Vector3.up * .55f;
+
+        public override void End()
+        {
+            foreach (One one in all) one?.Person?.Destroy();
+            Array.Clear(all, 0, all.Length);
+        }
 
         public override void Draw()
         {

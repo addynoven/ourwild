@@ -1,0 +1,292 @@
+using System;
+using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
+using UnityEngine.Rendering;
+using Wildbrush.Scenery;
+using Sums = Wildbrush.Adventure.Play.FriendsPersonSums;
+
+namespace Wildbrush.Adventure.Play
+{
+    /// <summary>
+    /// One friend's body: the hiker (Resources/People/Hiker, Humanoid) in the colours of the seat, or the
+    /// owner's own person (a humanoid prefab Resources/OwnPerson, not in the repo) on the first seat.
+    /// </summary>
+    internal sealed class FriendsPerson
+    {
+        private const string Path = "People/Hiker", Own = "OwnPerson";
+
+        private readonly GameObject root;
+        private readonly Animator animator;
+        private PlayableGraph graph;
+        private readonly AnimationMixerPlayable moves;
+        private readonly AnimationLayerMixerPlayable layers;
+        private readonly AnimationClipPlayable[] clips = new AnimationClipPlayable[Sums.Moves.Length];
+        private readonly float[] lengths = new float[Sums.Moves.Length], weights = new float[Sums.Moves.Length];
+        private readonly Renderer near, far;
+        private Vector3 last;
+        private float speed, phase, time, deedTime, carry;
+        private string deed = "";
+        private bool placed;
+
+        /// <summary>Null when the model cannot be had: the friend stays a lantern.</summary>
+        public static FriendsPerson Make(int slot, Transform parent)
+        {
+            var found = new AnimationClip[Sums.Moves.Length];
+            AnimationClip carried = null;
+            foreach (AnimationClip clip in Resources.LoadAll<AnimationClip>(Path))
+            {
+                string name = ModelNames.Action(clip.name);
+                if (name == "Carry") carried = clip;
+                for (int i = 0; i < found.Length; i++)
+                    if (name == Sums.Moves[i]) found[i] = clip;
+            }
+            if (carried == null || Array.IndexOf(found, null) >= 0) return Missing("its movements");
+
+            GameObject source = slot == 0 ? Resources.Load<GameObject>(Own) : null;
+            bool own = source != null && source.TryGetComponent(out Animator its) && its.avatar != null && its.avatar.isHuman;
+            if (!own) source = Resources.Load<GameObject>(Path);
+            if (source == null || !source.TryGetComponent(out Animator a) || a.avatar == null || !a.avatar.isHuman)
+                return Missing("a humanoid avatar");
+            return new FriendsPerson(UnityEngine.Object.Instantiate(source, parent, false), own, slot, found, carried);
+        }
+
+        private static FriendsPerson Missing(string what)
+        {
+            Debug.LogWarning($"friend's body without {what}: the lantern instead");
+            return null;
+        }
+
+        private FriendsPerson(GameObject made, bool own, int slot, AnimationClip[] found, AnimationClip carried)
+        {
+            root = made;
+            animator = root.GetComponent<Animator>();
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            if (root.TryGetComponent(out LODGroup group)) UnityEngine.Object.Destroy(group);
+            foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+            {
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                if (own) continue; // an own person keeps its materials
+                renderer.receiveShadows = false;
+                var skin = renderer as SkinnedMeshRenderer;
+                if (skin == null) continue;
+                var materials = new Material[skin.sharedMesh.subMeshCount];
+                for (int i = 0; i < materials.Length; i++) materials[i] = Models.Material("Solid");
+                skin.sharedMaterials = materials;
+                skin.sharedMesh = Dyed(skin.sharedMesh, Sums.Looks[slot]);
+                if (renderer.name.EndsWith("LOD1", StringComparison.Ordinal)) far = renderer;
+                else near = renderer;
+            }
+
+            graph = PlayableGraph.Create("friend");
+            graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+            moves = AnimationMixerPlayable.Create(graph, found.Length);
+            for (int i = 0; i < found.Length; i++)
+            {
+                clips[i] = AnimationClipPlayable.Create(graph, found[i]);
+                lengths[i] = found[i].length;
+                graph.Connect(clips[i], 0, moves, i);
+            }
+            // The right arm alone carries the tool, over whatever the body does.
+            var mask = new AvatarMask();
+            for (var part = AvatarMaskBodyPart.Root; part < AvatarMaskBodyPart.LastBodyPart; part++)
+                mask.SetHumanoidBodyPartActive(part, part == AvatarMaskBodyPart.RightArm || part == AvatarMaskBodyPart.RightFingers);
+            layers = AnimationLayerMixerPlayable.Create(graph, 2);
+            graph.Connect(moves, 0, layers, 0);
+            graph.Connect(AnimationClipPlayable.Create(graph, carried), 0, layers, 1);
+            layers.SetInputWeight(0, 1f);
+            layers.SetLayerMaskFromAvatarMask(1, mask);
+            AnimationPlayableOutput.Create(graph, "friend", animator).SetSourcePlayable(layers);
+            weights[Sums.Stand] = 1f;
+        }
+
+        /// <summary>A copy of the mesh in this seat's colours: UV.x names the dyed part, UV.y its shade.</summary>
+        private static Mesh Dyed(Mesh mesh, (string Jacket, string Hair) look)
+        {
+            if (!mesh.isReadable) return mesh;
+            var copy = UnityEngine.Object.Instantiate(mesh);
+            Color[] colours = copy.colors;
+            Vector2[] parts = copy.uv;
+            if (colours.Length != parts.Length) return copy;
+            ColorUtility.TryParseHtmlString(look.Jacket, out Color jacket);
+            ColorUtility.TryParseHtmlString(look.Hair, out Color hair);
+            for (int i = 0; i < colours.Length; i++)
+            {
+                int part = Mathf.RoundToInt(parts[i].x);
+                if (part != 1 && part != 2) continue;
+                Color dye = (part == 1 ? jacket : hair).linear * parts[i].y;
+                colours[i] = new Color(dye.r, dye.g, dye.b, colours[i].a);
+            }
+            copy.colors = colours;
+            return copy;
+        }
+
+        public void Show(bool on)
+        {
+            root.SetActive(on);
+            if (!on) placed = false;
+        }
+
+        /// <summary>One frame: where the friend's feet are, what they do, and how far off they are seen.</summary>
+        public void Place(Vector3 at, float yaw, float pitch, TogetherFlags flags, string doing, string held,
+            float distance, float step, Func<float, float, float> ground)
+        {
+            bool asleep = (flags & TogetherFlags.Asleep) != 0, boat = (flags & TogetherFlags.Boat) != 0;
+            bool sits = (flags & TogetherFlags.Sitting) != 0 || boat;
+            Vector3 gone = placed ? at - last : Vector3.zero;
+            gone.y = 0f;
+            if (gone.sqrMagnitude > 25f || sits || asleep) gone = Vector3.zero; // through a door, or carried along
+            last = at;
+            placed = true;
+            float now = step > 0f ? gone.magnitude / step : 0f;
+            speed = Mathf.Lerp(speed, now, 1f - Mathf.Exp(-8f * step));
+            Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
+            float back = Vector3.Dot(gone, turn * Vector3.forward) < -.5f * gone.magnitude ? -1f : 1f;
+            phase = Mathf.Repeat(phase + back * gone.magnitude / Sums.Stride(speed, lengths[Sums.Walk], lengths[Sums.Run]), 1f);
+            time += step;
+            if (doing != deed)
+            {
+                deed = doing;
+                deedTime = 0f;
+            }
+            else deedTime += step;
+
+            int resting = Sums.Resting(flags, doing, held);
+            float going = sits || asleep ? 0f : Sums.Going(speed), running = Sums.Running(speed);
+            float ease = step * 6f, sum = 0f;
+            for (int i = 0; i < weights.Length; i++)
+            {
+                float wanted = i == resting ? 1f - going : 0f;
+                if (i == Sums.Walk) wanted = going * (1f - running);
+                if (i == Sums.Run) wanted = going * running;
+                weights[i] = Mathf.MoveTowards(weights[i], wanted, ease);
+                sum += weights[i];
+            }
+            var (move, rate, loops) = Sums.Deed(doing);
+            for (int i = 0; i < weights.Length; i++)
+            {
+                moves.SetInputWeight(i, sum > 0f ? weights[i] / sum : 0f);
+                float t = i == Sums.Walk || i == Sums.Run ? phase * lengths[i]
+                    : asleep ? 0f
+                    : i == move ? loops ? Mathf.Repeat(deedTime * rate, lengths[i]) : Mathf.Min(deedTime * rate, doing == "pet" ? 1.02f : lengths[i])
+                    : Mathf.Repeat(time, lengths[i]);
+                clips[i].SetTime(t);
+            }
+            bool tool = held.Length > 0 && held != Tools.Lantern && move != Sums.Chop && move != Sums.Fish && !asleep;
+            carry = Mathf.MoveTowards(carry, tool ? 1f - .15f * (1f - going) : 0f, ease);
+            layers.SetInputWeight(1, carry);
+
+            // Lying: the feet towards where one looks, the head behind.
+            Vector3 place = asleep ? at + turn * Vector3.forward * .85f + Vector3.up * .12f
+                : boat ? at - turn * Vector3.forward * .6f - Vector3.up * .2f
+                : at;
+            root.transform.SetPositionAndRotation(place, asleep ? turn * Quaternion.Euler(-90f, 0f, 0f) : turn);
+            graph.Evaluate(0f);
+
+            if (near != null && far != null)
+            {
+                near.enabled = distance <= Sums.Far;
+                far.enabled = distance > Sums.Far;
+            }
+            if (asleep) return;
+            Transform head = animator.GetBoneTransform(HumanBodyBones.Head);
+            if (head != null) head.rotation = Quaternion.AngleAxis(Mathf.Clamp(pitch, -35f, 35f), root.transform.right) * head.rotation;
+            if (!sits && distance <= 30f) Stand(at, ground);
+        }
+
+        /// <summary>Feet on the slope. Not on floors and decks, where the ground below says nothing.</summary>
+        private void Stand(Vector3 at, Func<float, float, float> ground)
+        {
+            if (Mathf.Abs(ground(at.x, at.z) - at.y) > .25f) return;
+            Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            Transform left = animator.GetBoneTransform(HumanBodyBones.LeftFoot), right = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+            if (hips == null || left == null || right == null) return;
+            Vector3 l = left.position, r = right.position;
+            float up = Mathf.Clamp(ground(l.x, l.z) - at.y, -.3f, .3f), down = Mathf.Clamp(ground(r.x, r.z) - at.y, -.3f, .3f);
+            hips.position += Vector3.up * Mathf.Min(0f, Mathf.Min(up, down));
+            Reach(HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, left, l + Vector3.up * up);
+            Reach(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, right, r + Vector3.up * down);
+        }
+
+        private void Reach(HumanBodyBones upperBone, HumanBodyBones lowerBone, Transform foot, Vector3 target)
+        {
+            Transform upper = animator.GetBoneTransform(upperBone), lower = animator.GetBoneTransform(lowerBone);
+            if (upper == null || lower == null) return;
+            Quaternion flat = foot.rotation;
+            Vector3 thigh = upper.position - lower.position, shin = foot.position - lower.position;
+            float a = thigh.magnitude, b = shin.magnitude;
+            if (a < .01f || b < .01f) return;
+            float far = Mathf.Clamp((target - upper.position).magnitude, Mathf.Abs(a - b) + .001f, a + b - .001f);
+            float wanted = Mathf.Acos(Mathf.Clamp((a * a + b * b - far * far) / (2f * a * b), -1f, 1f)) * Mathf.Rad2Deg;
+            Vector3 axis = Vector3.Cross(thigh, shin);
+            if (axis.sqrMagnitude < 1e-8f) axis = -root.transform.right;
+            lower.rotation = Quaternion.AngleAxis(wanted - Vector3.Angle(thigh, shin), axis.normalized) * lower.rotation;
+            upper.rotation = Quaternion.FromToRotation(foot.position - upper.position, target - upper.position) * upper.rotation;
+            foot.rotation = flat;
+        }
+
+        public Quaternion Turn => root.transform.rotation;
+
+        /// <summary>The middle of a fist.</summary>
+        public Vector3 Grip(bool right)
+        {
+            Transform finger = animator.GetBoneTransform(right ? HumanBodyBones.RightMiddleProximal : HumanBodyBones.LeftMiddleProximal);
+            if (finger != null) return finger.position;
+            Transform hand = animator.GetBoneTransform(right ? HumanBodyBones.RightHand : HumanBodyBones.LeftHand);
+            Transform arm = animator.GetBoneTransform(right ? HumanBodyBones.RightLowerArm : HumanBodyBones.LeftLowerArm);
+            if (hand == null || arm == null) return root.transform.position + Vector3.up;
+            return hand.position + (hand.position - arm.position).normalized * .08f;
+        }
+
+        /// <summary>
+        /// The tool in the hand. A tool's haft runs up its own Y; which way its head points is read from where
+        /// its box hangs over to one side.
+        /// </summary>
+        public void Hold(Transform tool, Bounds box, string held)
+        {
+            int move = Sums.Deed(deed).Move;
+            bool both = move == Sums.Chop || move == Sums.Fish || deed.Length == 0 && held == "rod";
+            bool hafted = held == "axe" || held == "pick", rod = held == "rod";
+            Vector3 way, edge, at = Grip(true);
+            float grip;
+            if (both)
+            {
+                Vector3 low = Grip(false);
+                way = (at - low).normalized;
+                at = low;
+                grip = box.min.y + (rod ? .12f : .03f);
+                edge = Turn * new Vector3(-1f, -.5f, .1f);
+            }
+            else
+            {
+                way = Turn * (hafted ? new Vector3(0f, -.1f, 1f) : rod ? new Vector3(0f, .5f, 1f) : Vector3.up).normalized;
+                grip = hafted ? box.max.y - .14f : rod ? box.min.y + .12f : box.center.y;
+                edge = Turn * (hafted || rod ? Vector3.down : Vector3.forward);
+            }
+            var blade = new Vector3(box.center.x, 0f, box.center.z);
+            blade = blade.sqrMagnitude > 1e-4f ? blade.normalized : Vector3.forward;
+            Vector3 flat = Vector3.ProjectOnPlane(edge, way);
+            if (flat.sqrMagnitude < 1e-6f) flat = Vector3.ProjectOnPlane(Vector3.up, way);
+            Quaternion rotation = Quaternion.LookRotation(flat, way) * Quaternion.Inverse(Quaternion.LookRotation(blade, Vector3.up));
+            tool.localScale = Vector3.one;
+            tool.SetPositionAndRotation(at - rotation * new Vector3(0f, grip, 0f), rotation);
+        }
+
+        /// <summary>Where the lantern hangs: from the left fist, or at the belt while both hands work.</summary>
+        public Vector3 Lantern()
+        {
+            int move = Sums.Deed(deed).Move;
+            Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            if ((move == Sums.Chop || move == Sums.Fish || move == Sums.PickUp) && hips != null)
+                return hips.position - root.transform.right * .24f;
+            return Grip(false) - Vector3.up * .06f;
+        }
+
+        public void Destroy()
+        {
+            if (graph.IsValid()) graph.Destroy();
+            if (root != null) UnityEngine.Object.Destroy(root);
+        }
+    }
+}
