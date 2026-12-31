@@ -70,6 +70,7 @@ float4 _LookRim;    // rgb = the warm edge of the low sun on grass and near thin
 float4 _LookMoon;   // rgb = the moon's edge on trunks and tree tops
 float4 _LookFire;   // x = how much a fire keeps its own warm colour in the light of the hour, y = its glow in the fog
 float4 _LookWater;  // x = calmer lakes, y = more mirror, z = a dark edge under the bank
+float4 _DreamAir;   // the dreamy look: x = soft layers of fog by height, y = their glow towards the sun
 // Windows glow warm from outside in the evening and at night; 0 while the eye is in a room (Scenery/Weather.cs).
 float _WindowWarm;
 // Rooms with a roof (Play.Lamps.Room): the daylight of their windows, and with lamps or a stove on a warm
@@ -319,6 +320,14 @@ void HazeSlow(float3 w, out float4 distant, out float4 mist, out float layers)
     distant = float4(deep, f);
     if (f > .62) distant.rgb = lerp(deep, SkyColor(v), smoothstep(.62, 1., f));
     mist.rgb = lerp(a, MistTint(x), .25);
+    if (_DreamAir.y > 0.)
+    {
+        // The fog is lit from behind: warm and bright towards the sun. The farthest keeps the sky's own colour.
+        float toward = saturate(-x / .9);
+        float3 glow = lerp(a, _LookAir.rgb, .5) * (_DreamAir.y * (1. - .7 * _Night) * toward * toward);
+        mist.rgb += glow * .28;
+        distant.rgb += glow * (.18 * (1. - smoothstep(.62, 1., f)));
+    }
 }
 
 // How thick the mist lies on this very spot: it thins out fast with the height.
@@ -327,6 +336,16 @@ float HazeThick(float3 w, float f, float most, float layers)
     float l = SeasonMist(exp(-max(w.y + .6, 0.) * .30) * most, w, distance(w, _WorldSpaceCameraPos));
     // The layers lie low, by the height of the eye's own feet.
     if (layers > 0.) l = max(l, exp(-max(w.y - _WorldSpaceCameraPos.y + 1.7, 0.) * .22) * layers);
+    if (_DreamAir.x > 0.)
+    {
+        // Three soft sheets of fog one over another, by the height over the eye's own feet, drifting in
+        // banks; clear close by, so one sees where one walks.
+        float3 from = w - _WorldSpaceCameraPos;
+        float y = from.y + 1.7 + (ns(w.xz * .05 + _Now * .01) - .5) * 1.6;
+        float low = exp(-(y - .2) * (y - .2) * .9), middle = exp(-(y - 3.6) * (y - 3.6) * .6), high = exp(-(y - 7.6) * (y - 7.6) * .3);
+        float sheets = max(low, max(middle * .75, high * .5));
+        l = max(l, sheets * smoothstep(7., 30., length(from.xz)) * _DreamAir.x);
+    }
     return l * (1. - f * .4) * (1. - smoothstep(.75, 1., f));
 }
 
