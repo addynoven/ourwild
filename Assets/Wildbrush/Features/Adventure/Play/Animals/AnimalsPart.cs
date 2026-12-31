@@ -10,7 +10,7 @@ using Wildbrush.World;
 namespace Wildbrush.Adventure.Play.Wild
 {
     /// <summary>The animals: their minds (<see cref="Wilds"/>), their bodies, their voices, and what one can do with them.</summary>
-    internal sealed class AnimalsPart : Part, IAnimals
+    internal sealed partial class AnimalsPart : Part, IAnimals
     {
         private static readonly Wildlife.Kind[] replaced =
         {
@@ -96,8 +96,13 @@ namespace Wildbrush.Adventure.Play.Wild
 
         public override void Heard(in Happening what)
         {
-            if (what.What == "noise") wilds.Noise(what.At, what.Amount);
-            else if (what.What == "morning")
+            if (what.What == "noise")
+            {
+                if (Follows) room.SendPart(0, SharedAnimals.Wish(AnimalWish.Noise, at: what.At, amount: what.Amount));
+                else wilds.Noise(what.At, what.Amount);
+            }
+            // With friends the fox's gift and the new day are the host's.
+            else if (what.What == "morning" && !Follows)
             {
                 friends.Day(Play.State.Day);
                 string gift = friends.Gift(Play.State.Day);
@@ -127,11 +132,19 @@ namespace Wildbrush.Adventure.Play.Wild
 
         public override void Tick(float step)
         {
+            Parted();
+            untouched = 0f;
             if (Slumber(step)) return;
             wilds.Hour = Play.Hour;
             wilds.Calm = Play.Kind("quiet") * 3f;
             Food_();
-            wilds.Tick(step, Me(step));
+            if (Follows)
+            {
+                wilds.Walker = Me(step);
+                shared.Glide(wilds, wilds.Walker.At, step);
+            }
+            else wilds.Tick(step, Me(step));
+            Keep_();
             News();
             Show(step);
             Meet(step);
@@ -146,18 +159,22 @@ namespace Wildbrush.Adventure.Play.Wild
             }
         }
 
+        /// <summary>Crouching: whoever keeps the head low, or holds C while not running.</summary>
+        private bool Low()
+        {
+            bool low = !Play.Walker.Seated && Play.Walker.Eye.y - Play.Walker.Position.y < 1.38f;
+            return low || Play.Keys != null && speed < 3.6f && (Play.Keys.cKey.isPressed || Application.platform != RuntimePlatform.WebGLPlayer && Play.Keys.leftCtrlKey.isPressed);
+        }
+
         private Walker Me(float step)
         {
             Vector3 at = Play.Walker.Position;
             float now = step > 0f ? new Vector2(at.x - was.x, at.z - was.z).magnitude / step : 0f;
             was = at;
             speed = Mathf.Lerp(speed, Mathf.Min(now, 9f), 1f - Mathf.Exp(-7f * step));
-            // Crouching: whoever keeps the head low, or holds C while not running.
-            bool low = !Play.Walker.Seated && Play.Walker.Eye.y - at.y < 1.38f;
-            low |= Play.Keys != null && speed < 3.6f && (Play.Keys.cKey.isPressed || Application.platform != RuntimePlatform.WebGLPlayer && Play.Keys.leftCtrlKey.isPressed);
             return new Walker
             {
-                At = at, Yaw = Play.Walker.Yaw, Speed = speed, Low = low,
+                Slot = Slot, At = at, Yaw = Play.Walker.Yaw, Speed = speed, Low = Low(),
                 Away = Play.Walker.Indoors || (Play.Get<ICabin>()?.Inside ?? false) || (Play.Get<ICaves>()?.Inside ?? false)
             };
         }
@@ -169,6 +186,9 @@ namespace Wildbrush.Adventure.Play.Wild
             {
                 voices.Hear(what, who, at, Play.Walker.Eye, Play.Walker.Yaw, inside);
                 bool fox = who.Species == Species.Fox;
+                // With friends: what concerns one walker is said and done only there.
+                if (room != null && who.With != Slot && (what == "growl" || what == "came" || what == "reached" || what == "yip")) continue;
+                if (Follows && what == "arrived") continue;
                 switch (what)
                 {
                     case "landed" when who.Species == Species.Duck: Play.Land.Ripple(at.x, at.z, 1f); break;
@@ -270,7 +290,7 @@ namespace Wildbrush.Adventure.Play.Wild
         private void Food_()
         {
             asksFood -= Time.deltaTime;
-            if (asksFood <= 0f)
+            if (asksFood <= 0f && !Follows)
             {
                 asksFood = .25f;
                 nextFood = (nextFood + 1) % eatable.Length;
@@ -301,6 +321,10 @@ namespace Wildbrush.Adventure.Play.Wild
                 Play.Get<IPlants>()?.Take(food.Item, food.At);
                 wilds.Foods.RemoveAt(i);
             }
+            // Food a friend left, or the host's as a guest sees it, gets its plate here.
+            foreach (Food food in wilds.Foods)
+                if (food.Given && food.Left > 0f && !plates.ContainsKey(food))
+                    Plate(food);
             foreach (KeyValuePair<Food, (Transform at, float since)> plate in plates)
             {
                 Food food = plate.Key;
@@ -375,18 +399,28 @@ namespace Wildbrush.Adventure.Play.Wild
             void Put()
             {
                 if (Play.Me.Bag.Take(item) == 0) return;
+                if (Follows)
+                {
+                    room.SendPart(0, SharedAnimals.Wish(AnimalWish.Food, item, at));
+                    return;
+                }
                 var food = new Food { Item = item, At = at };
-                Transform plate = new GameObject("Food").transform;
-                plate.SetParent(Play.Root, false);
-                plate.position = at + Vector3.up * .45f;
-                plate.rotation = Quaternion.Euler(0f, (float)Play.Random.NextDouble() * 360f, 0f);
-                Model model = Models.Get(Items.Of(item).Model);
-                if (model != null) Models.Spawn(model, plate);
-                plates[food] = (plate, Time.time);
+                Plate(food);
                 wilds.Foods.Add(food);
             }
             IHands hands = Play.Get<IHands>();
             if (hands == null || !hands.Do("pickup", at, Put)) Put();
+        }
+
+        private void Plate(Food food)
+        {
+            Transform plate = new GameObject("Food").transform;
+            plate.SetParent(Play.Root, false);
+            plate.position = food.At + Vector3.up * .45f;
+            plate.rotation = Quaternion.Euler(0f, (float)Play.Random.NextDouble() * 360f, 0f);
+            Model model = Models.Get(Items.Of(food.Item).Model);
+            if (model != null) Models.Spawn(model, plate);
+            plates[food] = (plate, Time.time);
         }
 
         public override bool Offers(out Offer offer)
@@ -409,7 +443,8 @@ namespace Wildbrush.Adventure.Play.Wild
         {
             Vector3 back = wilds.Fox.At + Vector3.up * .32f;
             IHands hands = Play.Get<IHands>();
-            if (hands == null || !hands.Do("pet", back, wilds.Stroke)) wilds.Stroke();
+            Action touch = Follows ? () => room.SendPart(0, SharedAnimals.Wish(AnimalWish.Stroke)) : (Action)wilds.Stroke;
+            if (hands == null || !hands.Do("pet", back, touch)) touch();
         }
 
         // ---- the bear walks one home ----
@@ -426,6 +461,14 @@ namespace Wildbrush.Adventure.Play.Wild
                 carried = true;
                 Play.Walker.Rooted = false;
                 ToBed();
+                // With friends about, the night is not one walker's to pass.
+                if (Company)
+                {
+                    fetched = carried = false;
+                    dark = 0f;
+                    Tell("The bear walked you home", 4.5f, .8f);
+                    return false;
+                }
                 sleptAt = Time.time;
                 Play.Studio.GoToSleep();
                 return true;

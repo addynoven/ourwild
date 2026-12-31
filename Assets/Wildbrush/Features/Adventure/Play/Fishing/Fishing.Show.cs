@@ -50,6 +50,7 @@ namespace Wildbrush.Adventure.Play
 
         private void EndShow()
         {
+            EndShared();
             line?.End();
             below?.End();
             shown?.End();

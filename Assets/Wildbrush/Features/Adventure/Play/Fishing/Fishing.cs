@@ -453,6 +453,7 @@ namespace Wildbrush.Adventure.Play
         {
             string record = FishRecords.Note(Play.State, kind, kg);
             Play.Tell("caught", kind.Id, (float)kg, target);
+            TellCatch();
             Praise(record);
             Become(Now.Caught);
         }

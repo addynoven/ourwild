@@ -29,6 +29,10 @@ namespace Wildbrush.Adventure.Play.Wild
         /// <summary>From a meal: 0 to 1, how much less they mind the walker.</summary>
         public float Calm;
         public Walker Walker;
+        /// <summary>The walkers of the friends, when several play. Alone it is empty.</summary>
+        public readonly List<Walker> Others = new List<Walker>();
+        private Walker own;
+        private int ids, turns;
         /// <summary>Kinds that stay away, because there is no model of them.</summary>
         public readonly HashSet<Species> Without = new HashSet<Species>();
 
@@ -114,30 +118,45 @@ namespace Wildbrush.Adventure.Play.Wild
 
         public void Tick(float dt, in Walker walker)
         {
-            if (!begun || (walker.At - Walker.At).sqrMagnitude > 40f * 40f)
+            if (!begun || Others.Count == 0 && (walker.At - own.At).sqrMagnitude > 40f * 40f)
             {
                 // Just arrived, or carried somewhere else: those of the old place are not here.
                 begun = true;
                 Clear();
                 fresh = 3f;
             }
-            Walker = walker;
+            own = Walker = walker;
             fresh -= dt;
             lookIn -= dt;
             if (lookIn <= 0f)
             {
                 lookIn = .25f;
                 Fill();
+                foreach (Walker other in Others)
+                {
+                    Walker = other;
+                    Fill();
+                }
+                Walker = walker;
             }
             foreach (Band band in Bands)
                 if (band.Out)
                     BandTick(band, dt);
+            // The fox and the birds come to one walker after the other.
+            if (Others.Count > 0)
+            {
+                int turn = ++turns % (Others.Count + 1);
+                if (turn > 0) Walker = Others[turn - 1];
+            }
             FoxCome(dt);
             BirdsCome(dt);
             for (int i = Beasts.Count - 1; i >= 0; i--)
             {
                 Beast b = Beasts[i];
-                b.Far = (Flat(b.At) - Flat(walker.At)).magnitude;
+                // Each minds whoever is nearest.
+                Walker = Nearest(b.At);
+                b.With = Walker.Slot;
+                b.Far = (Flat(b.At) - Flat(Walker.At)).magnitude;
                 b.Lag += dt;
                 // Those far off think and step less often.
                 if (b.Lag >= (b.Far < 45f || b.Mood == Mood.Fly ? 0f : b.Far < 90f ? .045f : .1f))
@@ -148,6 +167,26 @@ namespace Wildbrush.Adventure.Play.Wild
                 }
                 if (b.Gone || b.Far > Reach) Drop(b);
             }
+            Walker = walker;
+            // For the eyes and ears of this game it is this walker's distance again.
+            if (Others.Count > 0)
+                foreach (Beast b in Beasts) b.Far = (Flat(b.At) - Flat(walker.At)).magnitude;
+        }
+
+        /// <summary>The walker nearest to this; one out of doors before one inside.</summary>
+        private Walker Nearest(Vector3 at)
+        {
+            Walker best = own;
+            if (Others.Count == 0) return best;
+            float least = (Flat(at) - Flat(own.At)).magnitude + (own.Away ? 1000f : 0f);
+            foreach (Walker other in Others)
+            {
+                float far = (Flat(at) - Flat(other.At)).magnitude + (other.Away ? 1000f : 0f);
+                if (far >= least) continue;
+                least = far;
+                best = other;
+            }
+            return best;
         }
 
         public void Clear()
@@ -183,7 +222,7 @@ namespace Wildbrush.Adventure.Play.Wild
 
         private Beast Add(Species species, float x, float z)
         {
-            var b = new Beast { Species = species, Nature = Nature.Of(species), Seed = Range(0f, 1f), Yaw = Range(0f, 360f) };
+            var b = new Beast { Id = ++ids, Species = species, Nature = Nature.Of(species), Seed = Range(0f, 1f), Yaw = Range(0f, 360f) };
             b.Heading = b.Yaw;
             b.At = new Vector3(x, species == Species.Duck ? WorldData.WaterLevel : Footing.Height(x, z, species == Species.Fox), z);
             b.Far = (Flat(b.At) - Flat(Walker.At)).magnitude;
@@ -195,13 +234,23 @@ namespace Wildbrush.Adventure.Play.Wild
         /// <summary>Would nobody see something appear here? Far off in the haze, or behind the walker.</summary>
         internal bool Unseen(float x, float z, float hidden = 85f)
         {
+            if (Others.Count == 0) return Unseen(Walker, x, z, hidden);
+            if (!Unseen(own, x, z, hidden)) return false;
+            foreach (Walker other in Others)
+                if (!Unseen(other, x, z, hidden))
+                    return false;
+            return true;
+        }
+
+        private bool Unseen(in Walker Walker, float x, float z, float hidden)
+        {
             float dx = x - Walker.At.x, dz = z - Walker.At.z, far = Mathf.Sqrt(dx * dx + dz * dz);
             if (fresh > 0f) return far > 16f;
             if (far > hidden) return true;
             return far > 28f && Mathf.Abs(Mathf.DeltaAngle(Walker.Yaw, Toward(dx, dz))) > 75f;
         }
 
-        private int Room => Most - Beasts.Count;
+        private int Room => Most * (1 + Others.Count) - Beasts.Count;
 
         /// <summary>The nearest homes with room for all who live there wake; those too far fall asleep.</summary>
         private void Fill()
@@ -239,6 +288,8 @@ namespace Wildbrush.Adventure.Play.Wild
             foreach (Band band in Bands)
             {
                 if (!band.Out || band.Species != wanted.Species) continue;
+                // A friend's herd on the other side of the valley is not one near here.
+                if (Others.Count > 0 && (band.Home - Flat(Walker.At)).magnitude > Reach) continue;
                 others++;
                 old = band;
             }

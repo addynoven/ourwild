@@ -171,6 +171,7 @@ namespace Wildbrush.Adventure.Play
             session.CardCame += Built;
             session.ClockCame += Clock;
             session.Notice += Notice;
+            SharedParts.Join(session, Play);
         }
 
         public override void Begin()

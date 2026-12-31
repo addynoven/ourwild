@@ -111,6 +111,27 @@ namespace Wildbrush.Adventure.Play
             wasNight = AllAsleep;
         }
 
+        /// <summary>A part's message (kind 32 and up, the kind first) and from whom.</summary>
+        public event Action<int, byte[]> Part;
+        /// <summary>The host's: a guest is ready, or ready again: the parts send it everything.</summary>
+        public event Action<int> Arrived;
+        /// <summary>Once each update while the room lasts, also under a page: the parts' beat.</summary>
+        public event Action<float> Stepped;
+
+        /// <summary>A part's message: from a guest to the host; from the host to one who is ready, or (below 0) to all.</summary>
+        public void SendPart(int slot, byte[] payload)
+        {
+            if (Phase != TogetherPhase.Playing) return;
+            if (!IsHost)
+            {
+                if (!syncing) Send(0, payload);
+                return;
+            }
+            for (int i = 1; i < 4; i++)
+                if ((slot < 0 || slot == i) && members[i] != null && members[i].Ready)
+                    Send(i, payload);
+        }
+
         /// <summary>Something that happened elsewhere.</summary>
         public event Action<TogetherTold> Told;
         /// <summary>A card was built elsewhere.</summary>
@@ -170,6 +191,7 @@ namespace Wildbrush.Adventure.Play
                 else if (bytes != null && bytes.Length > 1) From(bytes[0], bytes);
             if (Phase == TogetherPhase.Over) return;
             Glide(step);
+            Stepped?.Invoke(step);
             if (Phase != TogetherPhase.Playing || wire.State != WireState.Open)
             {
                 // A guest without a line keeps its wishes for later.
@@ -421,6 +443,10 @@ namespace Wildbrush.Adventure.Play
                             Send(slot, payload);
                 Told?.Invoke(told);
             }
+            else if (payload[0] >= 32)
+            {
+                if (IsHost ? member != null && member.Ready : from == 0 && !syncing) Part?.Invoke(from, payload);
+            }
             else if (IsHost)
             {
                 if (member != null) FromGuest(from, member, kind, payload);
@@ -452,6 +478,7 @@ namespace Wildbrush.Adventure.Play
                     member.World = null;
                     foreach (byte[] message in member.Queue) Send(slot, message);
                     member.Queue.Clear();
+                    Arrived?.Invoke(slot);
                     break;
                 case TogetherKind.Wish when member.Ready && TogetherMessages.TryWish(payload, out TogetherWish wish) && wish.Number > member.Taken:
                     Flush();
