@@ -66,7 +66,7 @@ namespace Wildbrush.Land
         private bool named;
         private WorldData world;
         private ForestPath path;
-        private readonly List<Cabin> houses = new List<Cabin>();
+        private readonly List<HouseFloor> houses = new List<HouseFloor>();
         private int places = -1;
         private readonly ForestLawn lawn = new ForestLawn();
         private float sweepAt;

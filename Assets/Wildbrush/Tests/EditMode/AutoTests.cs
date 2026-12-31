@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using NUnit.Framework;
 using UnityEngine;
 using Wildbrush.Adventure;
@@ -126,6 +127,21 @@ namespace Wildbrush.Tests
             Vector2 at = AutoRules.Along(way, 15f, out float yaw);
             Assert.That(at, Is.EqualTo(new Vector2(10f, 5f)));
             Assert.That(yaw, Is.EqualTo(0f));
+        }
+
+        [TestCase("PlanCaveSmall")]
+        [TestCase("PlanCaveWater")]
+        [TestCase("PlanCaveDeep")]
+        public void ThePictureOfACaveIsTakenWhereOneSeesMostOfIt(string plan)
+        {
+            CavePlan cave = CavePlan.Of(Plan.Read(File.ReadAllText($"Assets/Wildbrush/Features/Scenery/Models/Resources/Models/{plan}.json")));
+            Assert.IsTrue(AutoRules.Outlook(cave, 11f, 99f, out Vector3 feet, out Vector3 end), "a place to stand");
+            float far = new Vector2(end.x - feet.x, end.z - feet.z).magnitude;
+            TestContext.WriteLine($"{plan}: from {feet} to {end}, {far:F1} m");
+            Assert.That(far, Is.GreaterThan(5f), "not at a wall");
+            Assert.That(cave.FloorAt(feet.x, feet.z), Is.EqualTo(feet.y).Within(.01f), "on its floor");
+            Assert.That(cave.CeilingAt(feet.x, feet.z), Is.GreaterThan(feet.y + 1.9f), "upright");
+            Assert.That(end.y, Is.InRange(feet.y - 4f, feet.y + 4f));
         }
 
         [Test]

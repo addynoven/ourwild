@@ -74,6 +74,58 @@ namespace Wildbrush.Adventure.Play
             return new Vector2(Math.Max(-most, Math.Min(most, across)) / .12f, -Math.Max(-most, Math.Min(most, up)) / .10f);
         }
 
+        /// <summary>
+        /// Where one sees most of a cave, in the plan's metres: a place with a step of room all round, between
+        /// <paramref name="from"/> and <paramref name="to"/> metres into the hill, the look with the longest free view
+        /// and glows in it, and the point it ends at. False: nowhere to stand.
+        /// </summary>
+        public static bool Outlook(CavePlan cave, float from, float to, out Vector3 feet, out Vector3 end)
+        {
+            const float Eye = 1.65f, Most = 16f, Room = 1f;
+            feet = end = default;
+            float best = 0f;
+            // The free way of a look, in half metres, and where it ends: rock before, over or under the eye.
+            float Free(float x, float z, float y, float dx, float dz, float most)
+            {
+                float far = 0f;
+                while (far < most)
+                {
+                    float floor = cave.FloorAt(x + dx * (far + .5f), z + dz * (far + .5f)), roof = cave.CeilingAt(x + dx * (far + .5f), z + dz * (far + .5f));
+                    if (float.IsNaN(floor) || floor > y - .3f || roof < y + .15f) break;
+                    far += .5f;
+                }
+                return far;
+            }
+            for (int iz = 0; iz < cave.Nz; iz += 2)
+            for (int ix = 0; ix < cave.Nx; ix += 2)
+            {
+                float x = cave.X0 + ix * cave.Step, z = cave.Z0 + iz * cave.Step, floor = cave.FloorAt(x, z);
+                if (-z < from || -z > to || float.IsNaN(floor) || cave.CeilingAt(x, z) < floor + 2f) continue;
+                if (cave.HasWater && floor < cave.WaterY + .1f) continue;
+                float y = floor + Eye;
+                bool open = true;
+                for (int i = 0; i < 8 && open; i++) open = Free(x, z, y, (float)Math.Sin(i * Math.PI / 4), (float)Math.Cos(i * Math.PI / 4), Room) >= Room;
+                if (!open) continue;
+                for (int i = 0; i < 24; i++)
+                {
+                    float dx = (float)Math.Sin(i * Math.PI / 12), dz = (float)Math.Cos(i * Math.PI / 12), far = Free(x, z, y, dx, dz, Most), worth = far;
+                    foreach (CaveGlow glow in cave.Glows)
+                    {
+                        float gx = glow.At.x - x, gz = glow.At.z - z, away = (float)Math.Sqrt(gx * gx + gz * gz);
+                        // In the picture, not before the nose, and nothing between.
+                        if (away < 3f || away > Most || (gx * dx + gz * dz) / away < .87f) continue;
+                        if (Free(x, z, y, gx / away, gz / away, away) >= away - 1.5f) worth += 5f;
+                    }
+                    if (worth <= best) continue;
+                    best = worth;
+                    feet = new Vector3(x, floor, z);
+                    end = new Vector3(x + dx * far, 0f, z + dz * far);
+                    end.y = (cave.FloorNear(end.x, end.z, 2f) + Math.Min(cave.CeilingNear(end.x, end.z, 2f), cave.FloorNear(end.x, end.z, 2f) + 3f)) * .5f;
+                }
+            }
+            return best > 0f && !float.IsNaN(end.y);
+        }
+
         /// <summary>Where to look from an eye to see a point: yaw, and pitch with down positive.</summary>
         public static void LookAt(Vector3 eye, Vector3 at, out float yaw, out float pitch)
         {

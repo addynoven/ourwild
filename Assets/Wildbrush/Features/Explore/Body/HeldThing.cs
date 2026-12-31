@@ -15,6 +15,8 @@ namespace Wildbrush.Explore
         private const float ShowsSide = -31f;
         /// <summary>A compass lies in the hand tipped towards the eye.</summary>
         private const float Tipped = -42f;
+        /// <summary>It rests on the closed fingers, so that none of them lies over its face: from the fist, as the eye sees it.</summary>
+        private static readonly Vector3 OnFingers = new Vector3(-.018f, .05f, -.012f);
 
         private readonly Transform holder;
         private readonly Bounds size;
@@ -22,11 +24,14 @@ namespace Wildbrush.Explore
         private readonly Vector3 along, side;
         private readonly float length, butt;
         private readonly RodBow bow;
+        private readonly Transform needle;
+        private readonly Quaternion needleRests;
         private readonly Renderer[] bends;
         private MaterialPropertyBlock block;
         private Vector3 tip;
         private static readonly int BowFrom = Shader.PropertyToID("_BowFrom"), BowAlong = Shader.PropertyToID("_BowAlong"), BowBy = Shader.PropertyToID("_BowBy");
         private Quaternion inFist = Quaternion.identity;
+        private float points;
 
         /// <summary>The arms' action that holds it, found once; -1 for none.</summary>
         public int Hold = -1;
@@ -45,6 +50,10 @@ namespace Wildbrush.Explore
             along = Longest(size, Vector3.zero, out length);
             butt = Vector3.Dot(size.center, along) - length / 2f;
             side = Longest(size, how == Carry.Dish ? Vector3.up : along, out _);
+            if (how == Carry.Dial)
+                foreach (Transform part in thing.GetComponentsInChildren<Transform>(true))
+                    if (part.name.StartsWith("Needle")) needle = part;
+            if (needle != null) needleRests = Quaternion.Inverse(holder.rotation) * needle.rotation;
             if (how != Carry.Rod) return;
             bow = new RodBow(butt + length);
             bends = thing.GetComponentsInChildren<Renderer>();
@@ -133,6 +142,15 @@ namespace Wildbrush.Explore
                     // The fist has the rim, or the handle of a board.
                     float rim = Mathf.Max(0f, Mathf.Abs(Vector3.Dot(size.size, side)) * .5f - .02f);
                     holder.SetPositionAndRotation(fist - lies * (size.center + side * rim), lies);
+                    break;
+                case Carry.Dial:
+                    holder.SetPositionAndRotation(fist + eye.rotation * OnFingers, lies);
+                    if (needle == null) break;
+                    // Its red end lies ahead in the file. It swings a little behind the turning head.
+                    Vector3 home = pose.Towards - eye.position;
+                    float turned = Mathf.Atan2(home.x, home.z) * Mathf.Rad2Deg;
+                    points = Mathf.LerpAngle(points, turned, 1f - Mathf.Exp(-5f * step));
+                    needle.rotation = lies * Quaternion.Euler(0f, points - eye.eulerAngles.y, 0f) * needleRests;
                     break;
                 default:
                     holder.SetPositionAndRotation(fist, lies);
