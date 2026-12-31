@@ -146,12 +146,13 @@ namespace Wildbrush.Adventure.Play
                 float a = i * Mathf.PI / 8f, x = home.X + Mathf.Sin(a) * ring * 8f, z = home.Z + Mathf.Cos(a) * ring * 8f;
                 if (World.Height(x, z) < WorldData.WaterLevel + .3f) continue;
                 Vector3 feet = Ground(x, z, 0f);
+                List<Plant> near = trees.FindAll(t => new Vector2(t.X - x, t.Z - z).magnitude < far + 10f);
                 for (int k = 0; k < 24 && fewest > 0; k++)
                 {
                     float b = k * Mathf.PI / 12f;
                     Vector3 there = Ground(x + Mathf.Sin(b) * far, z + Mathf.Cos(b) * far, 0f);
                     if (!Dry(feet, there)) continue;
-                    int hidden = Hidden(feet + Vector3.up * 1.65f, there + Vector3.up, trees, 0f, fewest);
+                    int hidden = Hidden(feet + Vector3.up * 1.65f, there + Vector3.up, near, 0f, fewest);
                     if (hidden >= fewest) continue;
                     (fewest, from, to) = (hidden, feet, there);
                 }
@@ -159,10 +160,16 @@ namespace Wildbrush.Adventure.Play
             if (fewest == int.MaxValue) throw new InvalidOperationException($"no dry way of {far:0} m for a bear");
             if (fewest > 0) log.Add($"bear {far:0} m: {fewest} things may be before it");
             Vector3 way = to - from;
-            (play.Get<AnimalsPart>() ?? throw new InvalidOperationException("no animals"))
-                .Bear(to.x, to.z, Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg + 90f);
+            AnimalsPart animals = play.Get<AnimalsPart>() ?? throw new InvalidOperationException("no animals");
             Stand(from.x, from.z, to + Vector3.up);
-            shootAfter = .7f;
+            // The bear comes when the land there stands, and is taken before it has gone far.
+            float wait = 5f;
+            every = () =>
+            {
+                if (wait < 0f || (wait -= Time.deltaTime) >= 0f) return;
+                animals.Bear(to.x, to.z, Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg + 90f);
+            };
+            shootAfter = 5.6f;
         }
 
         private bool Dry(Vector3 from, Vector3 to)
@@ -187,7 +194,6 @@ namespace Wildbrush.Adventure.Play
             // Along the trail that comes home from the far end of its round.
             Vector2 look = from + on * 3f;
             Stand(from.x - on.x * .5f, from.y - on.y * .5f, Ground(look.x, look.y, 0f));
-            shootAfter = 2.5f;
         }
 
         private void Hole()
@@ -290,7 +296,7 @@ namespace Wildbrush.Adventure.Play
                     sat[i].Seat(sitter, eye);
                 }
             };
-            shootAfter = 3f;
+            shootAfter = 5f;
         }
 
         /// <summary>The wreck's timbers lie in a row on the beach: seen from the side of the row.</summary>
