@@ -68,20 +68,18 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   function stop(message) { status.textContent = message; fill.parentNode.style.display = 'none'; }
 
   // The picture behind the loading and then the title: title-1.jpg on, with the hour each one shows (the game keeps
-  // the same list). Never the last one, of the others the nearest to the clock; only that one is fetched.
+  // the same list); only that one is fetched.
   (function () {
     var hours = [17.5, 17.5, 17.5, 17.5], now = new Date(), hour = now.getHours() + now.getMinutes() / 60, last = 0;
     try { last = Number(localStorage.getItem('wildbrush.title')) || 0; } catch (e) {}
-    var near = [], least = Infinity;
-    hours.forEach(function (at, i) {
-      if (i + 1 === last && hours.length > 1) return;
-      var off = Math.abs(at - hour);
-      off = Math.min(off, 24 - off);
-      if (off > least) return;
-      if (off < least) near = [];
-      least = off;
-      near.push(i + 1);
+    // One near the clock, midnight being no edge; not the last one while another is about as near.
+    var off = hours.map(function (at) {
+      var apart = Math.abs(at - hour);
+      return Math.min(apart, 24 - apart);
     });
+    var least = Math.min.apply(null, off), near = [];
+    off.forEach(function (o, i) { if (o <= least + 1.5) near.push(i + 1); });
+    if (near.length > 1) near = near.filter(function (n) { return n !== last; });
     var chosen = near[Math.floor(Math.random() * near.length)];
     try { localStorage.setItem('wildbrush.title', chosen); } catch (e) {}
     window.wildtitle = chosen;
@@ -144,7 +142,7 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   });
 
   var sharing = share.walking;
-  var total = Number('39.8') || 0, painting = false;
+  var total = Number('39.9') || 0, painting = false;
   // The game speaks to one object: this page's part, and sharing's.
   window.wildbrush = Object.assign(share, {
     painting: function (done) {
@@ -164,12 +162,12 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   });
 
   var script = document.createElement('script');
-  script.src = 'Build/026a68cc6eb66102030dd68e62a13827.loader.js';
+  script.src = 'Build/c985f92c2f0a5e67047e8923bfbf02c9.loader.js';
   script.onload = function () {
     createUnityInstance(canvas, {
-      dataUrl: 'Build/1aa69221eb741151d8bec56b5ea3c275.data.unityweb',
-      frameworkUrl: 'Build/9a17b661f7efaf71825f981dc3f93c4d.framework.js.unityweb',
-      codeUrl: 'Build/575aabd107424cca11a50ecd4bf222b9.wasm.unityweb',
+      dataUrl: 'Build/3b6858c3d54dfac2bf4cfe1d4d05cd02.data.unityweb',
+      frameworkUrl: 'Build/c0fb38594b968508abdd59c2d41eb53e.framework.js.unityweb',
+      codeUrl: 'Build/afa66368d357e915faec18f332502a0d.wasm.unityweb',
       streamingAssetsUrl: 'StreamingAssets',
       companyName: 'Wildbrush Studio',
       productName: 'Wildbrush',
