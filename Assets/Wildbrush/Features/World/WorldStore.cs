@@ -23,6 +23,25 @@ namespace Wildbrush.World
 
         public static void Save(WorldData world, string path)
         {
+            foreach (bool _ in Writing(world, path)) { }
+        }
+
+        /// <summary>Write on until this much time is used. True while there is more to do.</summary>
+        public static bool Step(IEnumerator<bool> writing, double milliseconds)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            while (writing.MoveNext())
+                if (watch.Elapsed.TotalMilliseconds >= milliseconds) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// <see cref="Save"/> in small pieces, for where there are no threads (the browser): each step is a little
+        /// of the file. The old file is replaced only by the last step; dropping the rest leaves it as it was.
+        /// The world's maps must not change meanwhile.
+        /// </summary>
+        public static IEnumerable<bool> Writing(WorldData world, string path)
+        {
             string fresh = path + ".new";
             using (var file = File.Create(fresh))
             using (var zip = new GZipStream(file, CompressionLevel.Fastest))
@@ -33,9 +52,10 @@ namespace Wildbrush.World
                 to.Write(version);
                 to.Write(world.Size);
                 to.Write(world.Seed);
-                if (version == BigVersion) WriteTiledMaps(to, world);
+                if (version == BigVersion)
+                    foreach (bool _ in WriteTiledMaps(to, world)) yield return true;
                 else WriteWholeMaps(to, world);
-                WritePainted(to, world, version);
+                foreach (bool _ in WritePainted(to, world, version)) yield return true;
                 to.Write(world.Cabins.Count);
                 foreach (Cabin c in world.Cabins)
                 {
@@ -97,7 +117,7 @@ namespace Wildbrush.World
         }
 
         /// <summary>The land, then each map: how many tiles are not empty, then each with its number, rising.</summary>
-        private static void WriteTiledMaps(BinaryWriter to, WorldData world)
+        private static IEnumerable<bool> WriteTiledMaps(BinaryWriter to, WorldData world)
         {
             const int tile = PaintLayer.Tile;
             int across = world.Size / tile;
@@ -115,14 +135,17 @@ namespace Wildbrush.World
                 }
                 var used = new List<int>();
                 for (int t = 0; t < across * across; t++)
-                    if (Read(t))
-                        used.Add(t);
+                {
+                    if (Read(t)) used.Add(t);
+                    if (t % 64 == 63) yield return true;
+                }
                 to.Write(used.Count);
                 foreach (int t in used)
                 {
                     Read(t);
                     to.Write((ushort)t);
                     to.Write(block);
+                    yield return true;
                 }
             }
         }
@@ -406,7 +429,7 @@ namespace Wildbrush.World
         }
 
         /// <summary>Each brush that has paint: its name, its recipe, and only the tiles it touched.</summary>
-        private static void WritePainted(BinaryWriter to, WorldData world, int version)
+        private static IEnumerable<bool> WritePainted(BinaryWriter to, WorldData world, int version)
         {
             var painted = new List<PaintLayer>();
             foreach (PaintLayer layer in world.Painted)
@@ -427,6 +450,7 @@ namespace Wildbrush.World
                     if (version == BigVersion) to.Write((ushort)i);
                     else to.Write((byte)i);
                     to.Write(layer.Tiles[i]);
+                    yield return true;
                 }
             }
         }
