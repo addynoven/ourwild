@@ -14,7 +14,7 @@ namespace Wildbrush.Adventure.Play
     /// stands, is taken once as a 1920x1080 jpg, and the game quits. A scene that fails is written to sights.log
     /// and the next one is taken. Silent.
     /// </summary>
-    public sealed class Sights : MonoBehaviour
+    public sealed partial class Sights : MonoBehaviour
     {
         private const float Most = 230f;
 
@@ -22,15 +22,17 @@ namespace Wildbrush.Adventure.Play
         private Kit kit;
         private string folder;
         private AdventurePlay play;
-        private (int number, Season season) open;
+        private (int number, Season season, bool huge) open;
         private readonly List<string> log = new List<string>();
 
-        public static void Begin(StudioScreen studio, Kit kit, string folder)
+        /// <param name="part">1 or 2 for one half; 0 for both.</param>
+        public static void Begin(StudioScreen studio, Kit kit, string folder, int part = 0)
         {
             var sights = new GameObject("Sights").AddComponent<Sights>();
             sights.studio = studio;
             sights.kit = kit;
             sights.folder = folder;
+            sights.part = part;
             AudioListener.volume = 0f;
             Application.runInBackground = true;
             Screen.SetResolution(1920, 1080, FullScreenMode.Windowed);
@@ -48,6 +50,15 @@ namespace Wildbrush.Adventure.Play
         private Lights Radio => play.Get<Lights>();
 
         private IEnumerator Tour()
+        {
+            if (part != 2) yield return First();
+            if (part != 1) yield return Second();
+            File.WriteAllLines(Path.Combine(folder, part == 0 ? "sights.log" : $"sights-{part}.log"), log);
+            Application.logMessageReceived -= Heard;
+            Application.Quit();
+        }
+
+        private IEnumerator First()
         {
             string[] lands = { "valley", "coast", "islands", "mountains", "river" };
             for (int i = 0; i < lands.Length; i++)
@@ -78,10 +89,6 @@ namespace Wildbrush.Adventure.Play
 
             // The big country last: it is the longest to make.
             yield return Scene("big-country-4km-from-a-hill", valley, Season.Summer, 11f, FromAHill, true);
-
-            File.WriteAllLines(Path.Combine(folder, "sights.log"), log);
-            Application.logMessageReceived -= Heard;
-            Application.Quit();
         }
 
         private static int Seed(LandKind kind)
@@ -98,13 +105,15 @@ namespace Wildbrush.Adventure.Play
 
         private IEnumerator Scene(string name, int number, Season season, float hour, Action view, bool huge, params string[] flags)
         {
-            if (Time.realtimeSinceStartup > Most)
+            if (Time.realtimeSinceStartup > Most * (part == 0 ? 2f : 1f))
             {
                 log.Add(name + ": no time left");
                 yield break;
             }
+            // What the last scene did every frame ends with its adventure.
+            every = null;
             // A scene with flags of its own starts from a new adventure.
-            if (!Try(name, () => Open(number, season, hour, flags.Length > 0 || huge, huge))) yield break;
+            if (!Try(name, () => Open(number, season, hour, flags.Length > 0, huge))) yield break;
             yield return Stands();
             if (!Try(name, () =>
             {
@@ -113,8 +122,11 @@ namespace Wildbrush.Adventure.Play
             // The lamps and what stands by them are laid in the frames after the flags.
             yield return null;
             yield return null;
+            shootAfter = 0f;
+            every = null;
             if (!Try(name, view)) yield break;
-            yield return Stands();
+            if (shootAfter > 0f) yield return new WaitForSeconds(shootAfter);
+            else yield return Stands();
             yield return new WaitForEndOfFrame();
             Try(name, () =>
             {
@@ -142,7 +154,7 @@ namespace Wildbrush.Adventure.Play
 
         private void Open(int number, Season season, float hour, bool anew, bool huge)
         {
-            if (anew || play == null || open != (number, season))
+            if (anew || play == null || open != (number, season, huge))
             {
                 play = null;
                 WorldData world = huge ? Country(number) : AdventureMaker.Whole(number, 1);
@@ -150,7 +162,7 @@ namespace Wildbrush.Adventure.Play
                 world.Hour = hour;
                 world.Stopped = true;
                 play = AdventurePlay.New(studio, kit, world, AdventureMaker.Code(number), 1, Path.Combine(folder, "sights.wild"));
-                open = (number, season);
+                open = (number, season, huge);
             }
             World.Hour = hour;
             World.Stopped = true;

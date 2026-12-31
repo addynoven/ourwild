@@ -25,7 +25,7 @@ namespace Wildbrush.Adventure.Play
     /// up to three ride along. Where it is and how far it is mended are numbers of the state, so they are saved
     /// and shared as all numbers are.
     /// </summary>
-    public sealed class CarPart : Part, IJoinsRoom, ISeats, IWheel
+    public sealed partial class CarPart : Part, IJoinsRoom, ISeats, IWheel
     {
         private const string Mended = "car.mended", AtX = "car.x", AtZ = "car.z", AtYaw = "car.yaw", Loaded = "car.logs";
         private const string Wood = "wood";
