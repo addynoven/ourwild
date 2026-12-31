@@ -47,7 +47,7 @@ namespace Wildbrush.Land
             centreX = int.MinValue;
         }
 
-        public void Tick(WorldData world, ForestPath path, List<Cabin> houses, Vector3 focus, Camera camera, bool all)
+        public void Tick(WorldData world, ForestPath path, List<HouseFloor> houses, Vector3 focus, Camera camera, bool all)
         {
             if (clump == null) Make();
             int cx = Mathf.FloorToInt(focus.x / Gap), cz = Mathf.FloorToInt(focus.z / Gap);
@@ -69,7 +69,7 @@ namespace Wildbrush.Land
         }
 
         /// <summary>The cells of the square round this middle that are not held yet, nearest rows first.</summary>
-        private void Fill(WorldData world, ForestPath path, List<Cabin> houses, int cx, int cz, int most)
+        private void Fill(WorldData world, ForestPath path, List<HouseFloor> houses, int cx, int cz, int most)
         {
             centreX = cx;
             centreZ = cz;
@@ -101,7 +101,7 @@ namespace Wildbrush.Land
         private static int Mod(int v) => (v % Across + Across) % Across;
 
         /// <summary>The clump of one cell, or nothing: on the way, rock, sand, water and boards.</summary>
-        private static Matrix4x4 Cell(WorldData world, ForestPath path, List<Cabin> houses, int gx, int gz)
+        private static Matrix4x4 Cell(WorldData world, ForestPath path, List<HouseFloor> houses, int gx, int gz)
         {
             long id = ForestRules.SpotId(Grid, gx, gz);
             ForestRules.SpotAt(world.Seed, id, gx, gz, Gap, out float x, out float z);

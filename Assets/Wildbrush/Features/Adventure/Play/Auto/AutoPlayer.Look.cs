@@ -220,15 +220,34 @@ namespace Wildbrush.Adventure.Play
                 string name = CaveNames[Mathf.Clamp(cave.Look, 0, 2)].ToLowerInvariant();
                 Hour(14f);
                 yield return Before(name + "-mouth", cave, 10f, 15f, 2f);
-                if (plan == null || plan.Spots.Count == 0)
+                CavePlan inside = CavePlan.Of(plan);
+                if (inside == null)
                 {
-                    Report.Note(name + ": no plan with spots, no pictures inside");
+                    Report.Note(name + ": no plan to stand by, no pictures inside");
                     continue;
                 }
-                var spots = new List<PlanPlace>(plan.Spots);
-                spots.Sort((a, b) => b.At.z.CompareTo(a.At.z));
-                yield return Shot(name + "-inside", frame.Out(spots[spots.Count / 2].At), cave.Yaw + 180f, 4f, 1.5f);
-                yield return Shot(name + "-end-looking-out", frame.Out(spots[spots.Count - 1].At), cave.Yaw, 0f, 1.5f);
+                // From a few steps in, out to the wood.
+                float floor = inside.FloorNear(0f, -6.5f, 3f);
+                if (!float.IsNaN(floor))
+                {
+                    var stand = new Vector3(0f, floor, -6.5f);
+                    AutoRules.LookAt(stand + Vector3.up * Explorer.EyeHeight, new Vector3(0f, 1.3f, 0f), out float outYaw, out float outPitch);
+                    yield return Shot(name + "-looking-out", frame.Out(stand), cave.Yaw + outYaw, outPitch, 2f);
+                }
+                // Where one sees most of it, first with bare eyes and then with the lantern.
+                if (!AutoRules.Outlook(inside, 11f, 99f, out Vector3 feet, out Vector3 end))
+                {
+                    Report.Note(name + ": nowhere to stand inside");
+                    continue;
+                }
+                AutoRules.LookAt(feet + Vector3.up * Explorer.EyeHeight, end, out float yaw, out float pitch);
+                yield return Shot(name + "-inside", frame.Out(feet), cave.Yaw + yaw, pitch, 2.5f);
+                IHands hands = Play.Get<IHands>();
+                if (hands == null) continue;
+                if (Play.Me.Bag.Count("lantern") == 0) Play.Me.Bag.Add("lantern");
+                hands.Hold("lantern");
+                yield return Shot(name + "-lantern", frame.Out(feet), cave.Yaw + yaw, pitch, 2.5f);
+                hands.Hold(null);
             }
             if (seen.Count == 0) yield return new Trial.Failed("no cave");
         }

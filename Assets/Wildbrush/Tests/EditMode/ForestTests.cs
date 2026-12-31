@@ -244,12 +244,30 @@ namespace Wildbrush.Tests
             Assert.IsFalse(ForestRules.Roofed(world, 10f, 13f), "beside the house");
             Assert.IsFalse(ForestRules.Roofed(world, 1f, 20f), "behind the rooms");
             Assert.IsFalse(ForestRules.Roofed(world, 22f, 26f), "beside the pier");
-            var houses = new System.Collections.Generic.List<Cabin>();
+            var houses = new System.Collections.Generic.List<HouseFloor>();
             ForestRules.Houses(world, houses);
             Assert.AreEqual(1, houses.Count);
             for (float x = -10f; x < 30f; x += 1.5f)
             for (float z = 0f; z < 40f; z += 1.5f)
                 Assert.AreEqual(ForestRules.Roofed(world, x, z), ForestRules.Roofed(houses, x, z));
+        }
+
+        [Test]
+        public void NothingGrowsThroughARuinsStoneFloor()
+        {
+            var world = new WorldData(5);
+            world.Spots.Add(new MapPlace { Type = PlaceType.Ruin, Look = 0, X = -40, Z = 0, Yaw = 90, Radius = 9 });
+            world.Spots.Add(new MapPlace { Type = PlaceType.Ruin, Look = 1, X = 40, Z = 0, Yaw = 0, Radius = 9 });
+            world.Spots.Add(new MapPlace { Type = PlaceType.Ruin, Look = 5, X = 0, Z = 60, Yaw = 0, Radius = 6 });
+            // The chapel is longer than wide, here turned a quarter.
+            Assert.IsTrue(ForestRules.Roofed(world, -35f, 0f), "in the chapel");
+            Assert.IsFalse(ForestRules.Roofed(world, -40f, 5f), "beside the chapel");
+            Assert.IsTrue(ForestRules.Roofed(world, 40f, 2.5f), "in the old house");
+            Assert.IsFalse(ForestRules.Roofed(world, 40f, -2.8f), "behind the old house");
+            Assert.IsFalse(ForestRules.Roofed(world, 0f, 60f), "a well stands in the grass");
+            var houses = new System.Collections.Generic.List<HouseFloor>();
+            ForestRules.Houses(world, houses);
+            Assert.AreEqual(2, houses.Count);
         }
 
         [Test]

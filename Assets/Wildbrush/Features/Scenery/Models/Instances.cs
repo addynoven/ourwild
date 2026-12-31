@@ -597,34 +597,35 @@ namespace Wildbrush.Scenery
         /// </summary>
         public static float Carpet(float wood, float way) => (1f - .8f * Smooth(.45f, .8f, wood)) * Smooth(WayBare, WayEdge, way);
 
-        /// <summary>Under the cabin, its rooms, its deck or its pier? Nothing grows up through the boards.</summary>
+        /// <summary>
+        /// Under the cabin, its rooms, its deck or its pier, or on the stone floor of a ruin? Nothing grows up
+        /// through boards and slabs. For one question; for thousands of blades gather the <see cref="Houses"/> once.
+        /// </summary>
         public static bool Roofed(WorldData world, float x, float z)
         {
-            List<Cabin> cabins = world.Cabins;
-            for (int i = 0; i < cabins.Count; i++)
-                if (InHouse(x - cabins[i].X, z - cabins[i].Z, cabins[i].Yaw))
+            foreach (Cabin cabin in world.Cabins)
+                if (new HouseFloor(cabin.X, cabin.Z, cabin.Yaw, 0).Under(x, z))
                     return true;
-            List<MapPlace> spots = world.Spots;
-            for (int i = 0; i < spots.Count; i++)
-                if (spots[i].Type == PlaceType.Cabin && InHouse(x - spots[i].X, z - spots[i].Z, spots[i].Yaw))
+            foreach (MapPlace place in world.Spots)
+                if (HouseFloor.Of(place, out HouseFloor floor) && floor.Under(x, z))
                     return true;
             return false;
         }
 
-        /// <summary>The cabins of a world, gathered once, for asking about thousands of blades.</summary>
-        public static void Houses(WorldData world, List<Cabin> into)
+        /// <summary>The floors of a world, gathered once.</summary>
+        public static void Houses(WorldData world, List<HouseFloor> into)
         {
             into.Clear();
-            into.AddRange(world.Cabins);
+            foreach (Cabin cabin in world.Cabins) into.Add(new HouseFloor(cabin.X, cabin.Z, cabin.Yaw, 0));
             foreach (MapPlace place in world.Spots)
-                if (place.Type == PlaceType.Cabin)
-                    into.Add(new Cabin { X = place.X, Z = place.Z, Yaw = place.Yaw });
+                if (HouseFloor.Of(place, out HouseFloor floor))
+                    into.Add(floor);
         }
 
-        public static bool Roofed(List<Cabin> houses, float x, float z)
+        public static bool Roofed(List<HouseFloor> houses, float x, float z)
         {
             for (int i = 0; i < houses.Count; i++)
-                if (InHouse(x - houses[i].X, z - houses[i].Z, houses[i].Yaw))
+                if (houses[i].Under(x, z))
                     return true;
             return false;
         }
@@ -640,22 +641,51 @@ namespace Wildbrush.Scenery
             spread = Math.Min(12f, whole * .4f);
         }
 
-        /// <summary>The measures of adventure-parts.md: house, rooms and deck in one box, the pier before it.</summary>
-        private static bool InHouse(float dx, float dz, float yaw)
-        {
-            if (dx * dx + dz * dz > 17f * 17f) return false;
-            double turn = yaw * Math.PI / 180;
-            float cos = (float)Math.Cos(turn), sin = (float)Math.Sin(turn);
-            float lx = dx * cos - dz * sin, lz = dx * sin + dz * cos;
-            return lx > -8.4f && lx < 5.9f && lz > -7.4f && lz < 7.2f || lx > -3.4f && lx < 3.6f && lz >= 7.2f && lz < 14.4f;
-        }
-
         private static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
 
         private static float Smooth(float from, float to, float v)
         {
             float t = Clamp01((v - from) / (to - from));
             return t * t * (3f - 2f * t);
+        }
+    }
+
+    /// <summary>A floor nothing grows through: the cabin's with its rooms, or what a ruin has left of its own.</summary>
+    public readonly struct HouseFloor
+    {
+        private readonly float x, z, cos, sin;
+        private readonly int kind; // 0 the cabin, 1 the chapel, 2 the old house
+
+        public HouseFloor(float x, float z, float yaw, int kind)
+        {
+            this.x = x;
+            this.z = z;
+            this.kind = kind;
+            double turn = yaw * Math.PI / 180;
+            cos = (float)Math.Cos(turn);
+            sin = (float)Math.Sin(turn);
+        }
+
+        /// <summary>The floor of this place, if it has one: a wall, an arch, a ring of stones and a well have none.</summary>
+        public static bool Of(in MapPlace place, out HouseFloor floor)
+        {
+            bool ruin = place.Type == PlaceType.Ruin && place.Look >= 0 && place.Look <= 1;
+            floor = ruin || place.Type == PlaceType.Cabin ? new HouseFloor(place.X, place.Z, place.Yaw, ruin ? 1 + place.Look : 0) : default;
+            return ruin || place.Type == PlaceType.Cabin;
+        }
+
+        /// <summary>
+        /// The cabin's measures are those of adventure-parts.md (house, rooms and deck in one box, the pier before
+        /// it), a ruin's those of the slabs in RuinChapel and RuinHouse.
+        /// </summary>
+        public bool Under(float px, float pz)
+        {
+            float dx = px - x, dz = pz - z;
+            if (dx * dx + dz * dz > 17f * 17f) return false;
+            float lx = dx * cos - dz * sin, lz = dx * sin + dz * cos;
+            if (kind == 1) return lx > -3.7f && lx < 3.7f && lz > -5.7f && lz < 5.7f;
+            if (kind == 2) return lx > -3.25f && lx < 3.25f && lz > -2.38f && lz < 2.9f;
+            return lx > -8.4f && lx < 5.9f && lz > -7.4f && lz < 7.2f || lx > -3.4f && lx < 3.6f && lz >= 7.2f && lz < 14.4f;
         }
     }
 

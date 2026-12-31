@@ -31,7 +31,7 @@ float _Night, _Lamplight, _Haze;
 float _Season;
 float4 _SeasonBlend; // autumn, winter, spring, and 1 while a glide sets them (World/Seasons.cs)
 float4 _ShadeRect; // xy = corner, z = 1 / size
-float4 _LandEnd; // x to y: over which metres from the middle of this world its land dissolves (Land/WorldView.cs)
+float4 _LandEnd; // x to y: over which metres from the middle of this world its land dissolves (Land/WorldView.cs); 0 while no world is shown
 float4 _WindowRect; // the same for the shade and leaf pictures; w = 1: they cover only part of a big world
 
 float2 WindowUv(float2 world) { return (world - _WindowRect.xy) * _WindowRect.z; }
@@ -301,7 +301,7 @@ void HazeSlow(float3 w, out float4 distant, out float4 mist, out float layers)
     // In rain the air is thicker: the trees behind it stand paler.
     float f = 1. - exp(-pow(max(d - _FogStart, 0.) * _FogDensity * (1. + _Weather.x * _SkyLook.y), 1.15));
     // The last of the land always dissolves, so the world never shows an edge.
-    f = max(f, smoothstep(_LandEnd.x, _LandEnd.y, length(w.xz)));
+    if (_LandEnd.y > 0.) f = max(f, smoothstep(_LandEnd.x, _LandEnd.y, length(w.xz)));
     mist.a = smoothstep(10., 46., d - (_FogStart - 7.)) * min(.62 * _Haze, .9);
     layers = 0.;
     if (_LookAirWay.z > 0.)
