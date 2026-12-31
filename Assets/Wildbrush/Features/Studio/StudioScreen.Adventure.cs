@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Wildbrush.Explore;
@@ -15,6 +16,8 @@ namespace Wildbrush.Studio
     public interface IAdventure
     {
         void Begin(StudioScreen studio);
+        /// <summary><see cref="Begin"/> a piece at a time, for a screen with a bar; each value is the share done.</summary>
+        IEnumerable<float> Beginning(StudioScreen studio);
         /// <summary>Once a frame on foot, after the walker and the camera have moved; not under a page.</summary>
         void Tick(Keyboard keys, Mouse mouse, float step);
         /// <summary>The same under a page and in bed: things go on and are drawn, but nobody acts.</summary>
@@ -79,10 +82,28 @@ namespace Wildbrush.Studio
             Arrived();
             if (!Gently) View.Finish(Walker.Position, view, true);
             Departure? left = World.Left;
+            if (Gently)
+            {
+                // The view is still loading: the parts begin after it, under the same bar.
+                entering = Entry(entering, adventure, left).GetEnumerator();
+                Settling = true;
+                return;
+            }
             adventure.Begin(this);
             // The parts have built the cabin and the caves only now.
             if (left.HasValue) Walker.Back(left.Value);
-            if (Gently) BeginSettling();
+        }
+
+        private IEnumerable<float> Entry(IEnumerator<float> land, IAdventure adventure, Departure? left)
+        {
+            while (land != null && land.MoveNext()) yield return land.Current * .6f;
+            while (!Scenery.ShaderWarm.Done)
+            {
+                Scenery.ShaderWarm.Step();
+                yield return .6f;
+            }
+            foreach (float share in adventure.Beginning(this)) yield return .6f + .4f * share;
+            if (left.HasValue) Walker.Back(left.Value);
         }
 
         /// <summary>
@@ -97,7 +118,7 @@ namespace Wildbrush.Studio
         /// <summary>Back to the player's own world, seen from above.</summary>
         public void EndAdventure()
         {
-            Settling = false;
+            StopEntering();
             if (Adventure == null) return;
             PageHidden();
             ShutPage();
