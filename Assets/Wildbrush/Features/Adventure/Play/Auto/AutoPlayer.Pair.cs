@@ -45,6 +45,7 @@ namespace Wildbrush.Adventure.Play
             yield return Step("the guest builds a kitchen", 40f, Kitchen(host));
             yield return Step("both take the last log", 30f, LastLog());
             yield return Step("both sleep", 90f, BothSleep());
+            Report.Note($"straight lines open: {Direct.Lines}; messages straight {Direct.SentStraight}, over the server {Direct.SentOverServer}");
             yield return Step("the guest leaves", 40f, Part(host, own));
         }
 
