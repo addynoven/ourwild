@@ -50,6 +50,8 @@ namespace Wildbrush.Adventure.Play
 
         private int Step => (int)Play.State.Number(Mended);
         private bool Runs => Step >= CarRepair.Steps;
+        public bool Aboard => seat >= 0;
+        public bool Pushes { get; private set; }
         private int Logs => Mathf.Clamp((int)Play.State.Number(Loaded), 0, CarView.Logs);
         private bool Follows => Play.Get<Together>()?.Follows ?? false;
 
@@ -89,7 +91,9 @@ namespace Wildbrush.Adventure.Play
             view.Load(Logs);
             if (seat >= 0) Ride();
             else KeepOut();
-            if (seat < 0 && Runs && Play.Keys != null && Play.Keys.fKey.wasPressedThisFrame && driver == null && Near() < Reach) Push();
+            // Asked before the push: the hands come after and must get the same answer.
+            Pushes = seat < 0 && Runs && driver == null && Near() < Reach && !(Play.Get<ILine>()?.Holds ?? false);
+            if (Pushes && Play.Keys != null && Play.Keys.fKey.wasPressedThisFrame) Push();
 
             if ((keepIn -= step) <= 0f)
             {
