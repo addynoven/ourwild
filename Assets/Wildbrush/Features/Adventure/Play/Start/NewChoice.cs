@@ -137,7 +137,10 @@ namespace Wildbrush.Adventure.Play
         public bool Step(float seconds)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (share < 1f && clock.Elapsed.TotalMilliseconds < Share)
+            // A page left alone draws fewer pictures (Calm): each then does more, so that nobody waits longer.
+            int rate = Application.targetFrameRate;
+            double most = rate > 0 && rate < 60 ? Share * 60 / rate : Share;
+            while (share < 1f && clock.Elapsed.TotalMilliseconds < most)
                 share = steps.MoveNext() ? Mathf.Min(.999f, Mathf.Max(share, steps.Current)) : 1f;
             inked = Mathf.MoveTowards(inked, share, seconds * Drawn);
             return share >= 1f && inked >= 1f;
