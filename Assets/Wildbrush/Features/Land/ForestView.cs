@@ -18,15 +18,19 @@ namespace Wildbrush.Land
     internal sealed class ForestView
     {
         /// <summary>Milliseconds a frame for making squares. One already begun is finished.</summary>
-        public const double Budget = 1.5;
+        public const double Budget = 1.0;
         // The grids of what is added here; Scatter's own kinds are 1 to 8.
-        private const int Ferns = 41, Moss = 42, Flowers = 43, ReedBed = 44, Lying = 45, Stones = 46, EdgeBush = 47;
+        private const int Ferns = 41, Moss = 42, Flowers = 43, ReedBed = 44, Lying = 45, Stones = 46, EdgeBush = 47, Tufts = 48;
+        /// <summary>Tall tufts are drawn this far; beyond, the carpet of cards carries the picture alone.</summary>
+        private const float TuftFar = 36f;
         private const float WoodStep = 8f;
         private const int WoodAcross = 7;
 
         private sealed class Ring
         {
             public readonly Instances Shown;
+            /// <summary>The floor's tall grass, drawn apart: it is told to take the ground's colour.</summary>
+            public Instances Grass;
             public readonly HashSet<Vector2Int> Made = new HashSet<Vector2Int>();
             public readonly float Cell, Far;
 
@@ -50,7 +54,7 @@ namespace Wildbrush.Land
 
         private readonly Ring trees = new Ring(32f, ForestRules.TreeFar, ForestRules.TreeFade, 1.4f);
         private readonly Ring mid = new Ring(32f, ForestRules.MidFar, ForestRules.MidFade);
-        private readonly Ring floor = new Ring(16f, ForestRules.FloorFar, ForestRules.FloorFade);
+        private readonly Ring floor = new Ring(16f, ForestRules.FloorFar, ForestRules.FloorFade, .8f);
         private readonly List<Plant> plants = new List<Plant>(1024);
         private readonly List<Rock> rocks = new List<Rock>(128);
         private readonly List<Vector2Int> gone = new List<Vector2Int>();
@@ -62,26 +66,57 @@ namespace Wildbrush.Land
         private bool named;
         private WorldData world;
         private ForestPath path;
+        private readonly List<Cabin> houses = new List<Cabin>();
+        private int places = -1;
         private float sweepAt;
 
         /// <summary>Copies standing, copies drawn last frame and the draw calls they took.</summary>
-        public int Count => trees.Shown.Count + mid.Shown.Count + floor.Shown.Count;
-        public int Drawn => trees.Shown.Drawn + mid.Shown.Drawn + floor.Shown.Drawn;
-        public int Calls => trees.Shown.Calls + mid.Shown.Calls + floor.Shown.Calls;
+        public int Count => trees.Shown.Count + mid.Shown.Count + floor.Shown.Count + floor.Grass.Count;
+        public int Drawn => trees.Shown.Drawn + mid.Shown.Drawn + floor.Shown.Drawn + floor.Grass.Drawn;
+        public int Calls => trees.Shown.Calls + mid.Shown.Calls + floor.Shown.Calls + floor.Grass.Calls;
+
+        // Its finer level reaches to 15 m: where it gives way to the coarser one a tuft is too small to be seen changing.
+        public ForestView() => floor.Grass = new Instances(floor.Cell) { Fade = ForestRules.FloorFade, Detail = .65f };
+
+        /// <summary>
+        /// The grass cards of one lawn as they stand on foot: none in the trodden middle of the way or under
+        /// the cabin's boards, few deep under old trees.
+        /// </summary>
+        public void Carpet(List<Plant> grass)
+        {
+            int kept = 0;
+            for (int i = 0; i < grass.Count; i++)
+            {
+                Plant p = grass[i];
+                float keep = ForestRules.Carpet(ForestRules.Wood(world, p.X, p.Z), path.Distance(p.X, p.Z));
+                if (ForestRules.Unit(p.Id, 8) >= keep || ForestRules.Roofed(houses, p.X, p.Z)) continue;
+                grass[kept++] = p;
+            }
+            grass.RemoveRange(kept, grass.Count - kept);
+        }
 
         public void Load(WorldData next)
         {
             world = next;
-            path = ForestPath.Of(world);
+            Places();
             Clear(trees);
             Clear(mid);
             Clear(floor);
+        }
+
+        /// <summary>The way and the cabins, from the places of the map as they now are.</summary>
+        private void Places()
+        {
+            places = world.Spots.Count * 64 + world.Cabins.Count;
+            path = ForestPath.Of(world);
+            ForestRules.Houses(world, houses);
         }
 
         private static void Clear(Ring ring)
         {
             ring.Made.Clear();
             ring.Shown.Clear();
+            ring.Grass?.Clear();
         }
 
         /// <summary>Something here was painted: its squares are made again.</summary>
@@ -100,7 +135,9 @@ namespace Wildbrush.Land
             for (int x = from.x; x <= to.x; x++)
             {
                 var key = new Vector2Int(x, z);
-                if (ring.Made.Remove(key)) ring.Shown.Remove(key);
+                if (!ring.Made.Remove(key)) continue;
+                ring.Shown.Remove(key);
+                ring.Grass?.Remove(key);
             }
         }
 
@@ -123,6 +160,13 @@ namespace Wildbrush.Land
         public void Tick(Vector3 focus, Camera camera, bool all)
         {
             if (!named) Name();
+            // A map maker may put its places down after the world was shown: the floor is then made again.
+            if (places != world.Spots.Count * 64 + world.Cabins.Count)
+            {
+                Places();
+                Clear(mid);
+                Clear(floor);
+            }
             double until = all ? double.MaxValue : clock.Elapsed.TotalMilliseconds + Budget;
             while (Step(focus) && clock.Elapsed.TotalMilliseconds < until) { }
             if (Time.time >= sweepAt || all)
@@ -135,6 +179,7 @@ namespace Wildbrush.Land
             trees.Shown.Draw(camera);
             mid.Shown.Draw(camera);
             floor.Shown.Draw(camera);
+            floor.Grass.Draw(camera);
         }
 
         private void Name()
@@ -158,6 +203,11 @@ namespace Wildbrush.Land
             bushBerry = Models.Get("BushBerry");
             bushLeafy = Models.Get("BushLeafy");
             bushes = Some("BushLeafy", "BushBerry", "BushLeafy");
+            // Model.shader: 1 stands in the ground's colour and lightens upwards, 2 keeps its own colour above its foot.
+            floor.Grass.Props = new MaterialPropertyBlock();
+            floor.Grass.Props.SetFloat("_Floor", 1f);
+            floor.Shown.Props = new MaterialPropertyBlock();
+            floor.Shown.Props.SetFloat("_Floor", 2f);
         }
 
         /// <summary>Those of the names that have a model.</summary>
@@ -219,6 +269,7 @@ namespace Wildbrush.Land
             {
                 ring.Made.Remove(gone[i]);
                 ring.Shown.Remove(gone[i]);
+                ring.Grass?.Remove(gone[i]);
             }
         }
 
@@ -314,6 +365,7 @@ namespace Wildbrush.Land
             Sow(mid, key, x0, z0, Lying, 11f);
             Sow(mid, key, x0, z0, Stones, 27f);
             Sow(mid, key, x0, z0, EdgeBush, 6f);
+            Sow(mid, key, x0, z0, Moss, 4.5f);
             if (Shallow(x0, z0, mid.Cell)) Sow(mid, key, x0, z0, ReedBed, 1.6f);
         }
 
@@ -333,29 +385,11 @@ namespace Wildbrush.Land
 
         // ---- grass and the small growth ----
 
+        // The carpet itself is the painted lawns (WorldView.Grass, ForestView.Carpet); here stands what rises out of it.
         private void Floor(Vector2Int key, float x0, float z0)
         {
-            plants.Clear();
-            Scatter.Grass(world, x0, z0, floor.Cell, plants);
-            for (int i = 0; i < plants.Count; i++)
-            {
-                Plant p = plants[i];
-                // A clump of blades is more than a painted card was: fewer of them cover the same ground.
-                float pick = ForestRules.Unit(p.Id, 7);
-                if (pick >= .5f) continue;
-                if (pick * 2f >= ForestRules.Open(world, path, p.X, p.Z)) continue;
-                float thick = ForestRules.Wood(world, p.X, p.Z);
-                // Under old trees the ground is needles and moss, with grass only here and there.
-                if (thick > .5f && ForestRules.Unit(p.Id, 8) < .55f) continue;
-                string name = ForestRules.Grass(p.Height, thick, p.Id);
-                Model model = name == "GrassShort" ? shortGrass ?? Of(tallGrass, 0f) : Of(tallGrass, ForestRules.Unit(p.Id, 5)) ?? shortGrass;
-                if (model == null) continue;
-                float tall = name == "GrassShort" ? Mathf.Clamp(p.Height, .22f, .45f) : Mathf.Clamp(p.Height * 1.25f, .6f, 1.25f);
-                float scale = Mathf.Clamp(tall / Mathf.Max(.05f, model.Bounds.size.y), .6f, 1.8f);
-                floor.Shown.Add(key, model, new Vector3(p.X, p.Y, p.Z), ForestRules.Unit(p.Id, 6) * 360f, scale, floor.Far);
-            }
-            Sow(floor, key, x0, z0, Ferns, 2.4f);
-            Sow(floor, key, x0, z0, Moss, 4.5f);
+            Sow(floor, key, x0, z0, Tufts, 3.4f);
+            Sow(floor, key, x0, z0, Ferns, 3.2f);
             Sow(floor, key, x0, z0, Flowers, 7f);
         }
 
@@ -375,15 +409,23 @@ namespace Wildbrush.Land
                 float chance = ForestRules.Unit(id, 1);
                 switch (kind)
                 {
+                    case Tufts:
+                        if (chance < ForestRules.Tufts(ForestRules.Wood(world, x, z), world.Sample(Layer.Water, x, z) > 20f)) Tuft(key, id, x, z);
+                        break;
                     case Ferns:
-                        if (chance < .5f * ForestRules.Wood(world, x, z)) Stand(ring, key, id, x, z, Of(ferns, ForestRules.Unit(id, 2)), .8f, 1.5f, 1f);
+                        if (chance < .6f * Mathf.Min(1f, ForestRules.Wood(world, x, z) * 2.5f)) Bunch(ring, key, id, x, z);
                         break;
                     case Moss:
-                        if (chance < .4f * ForestRules.Wood(world, x, z)) Stand(ring, key, id, x, z, moss, .8f, 1.7f, 1f);
+                        // Deep under old trees, where the carpet of grass gives way.
+                        if (chance < .7f * Mathf.InverseLerp(.3f, .7f, ForestRules.Wood(world, x, z))) Stand(ring, key, id, x, z, moss, .8f, 1.7f, 1f, 50f);
                         break;
                     case Flowers:
-                        if (chance < .3f && ForestRules.Wood(world, x, z) < .15f) Posy(ring, key, id, x, z);
+                    {
+                        // In the open, and most of them where the clearing meets its first trees.
+                        float thick = ForestRules.Wood(world, x, z);
+                        if (thick < .3f && chance < .2f + .35f * Mathf.InverseLerp(.02f, .12f, thick)) Posy(ring, key, id, x, z);
                         break;
+                    }
                     case ReedBed:
                         if (chance < .7f) Reed(ring, key, id, x, z);
                         break;
@@ -404,15 +446,46 @@ namespace Wildbrush.Land
         }
 
         /// <summary>One thing on dry ground, unless the way or a place of people wants the ground free.</summary>
-        private void Stand(Ring ring, Vector2Int key, long id, float x, float z, Model model, float small, float large, float least)
+        private void Stand(Ring ring, Vector2Int key, long id, float x, float z, Model model, float small, float large, float least, float reach = 0f)
         {
-            if (model == null) return;
+            if (model == null || ForestRules.Roofed(houses, x, z)) return;
             float open = ForestRules.Open(world, path, x, z);
             if (open < least && ForestRules.Unit(id, 7) >= open) return;
             float y = world.Height(x, z);
             if (y < WorldData.WaterLevel + .08f) return;
             float scale = Mathf.Lerp(small, large, ForestRules.Unit(id, 4));
-            ring.Shown.Add(key, model, new Vector3(x, y - .04f * scale, z), ForestRules.Unit(id, 6) * 360f, scale, ring.Far);
+            ring.Shown.Add(key, model, new Vector3(x, y - .04f * scale, z), ForestRules.Unit(id, 6) * 360f, scale, reach > 0f ? reach : ring.Far);
+        }
+
+        /// <summary>Tall grass stands in groups of five to nine, knee-high at most, never one alone.</summary>
+        private void Tuft(Vector2Int key, long id, float x, float z)
+        {
+            int n = 5 + (int)(ForestRules.Unit(id, 2) * 5f);
+            for (int i = 0; i < n; i++)
+            {
+                long one = id + (i + 1) * 7919L;
+                float turn = ForestRules.Unit(id, 20 + i) * Mathf.PI * 2f, far = .15f + ForestRules.Unit(id, 40 + i) * 1.05f;
+                float px = x + Mathf.Sin(turn) * far, pz = z + Mathf.Cos(turn) * far;
+                Model model = Of(tallGrass, ForestRules.Unit(one, 5)) ?? shortGrass;
+                if (model == null || ForestRules.Roofed(houses, px, pz)) continue;
+                if (ForestRules.Unit(one, 7) >= ForestRules.Open(world, path, px, pz)) continue;
+                float y = world.Height(px, pz);
+                if (y < WorldData.WaterLevel + .05f) continue;
+                float scale = Mathf.Clamp(ForestRules.TuftTall(one) / Mathf.Max(.05f, model.Bounds.size.y), .12f, 1.5f);
+                floor.Grass.Add(key, model, new Vector3(px, y - .03f, pz), ForestRules.Unit(one, 6) * 360f, scale, TuftFar);
+            }
+        }
+
+        /// <summary>Ferns grow two to four together.</summary>
+        private void Bunch(Ring ring, Vector2Int key, long id, float x, float z)
+        {
+            int n = 2 + (int)(ForestRules.Unit(id, 3) * 3f);
+            for (int i = 0; i < n; i++)
+            {
+                long one = id + (i + 1) * 7919L;
+                float turn = ForestRules.Unit(id, 20 + i) * Mathf.PI * 2f, far = .2f + ForestRules.Unit(id, 40 + i) * .9f;
+                Stand(ring, key, one, x + Mathf.Sin(turn) * far, z + Mathf.Cos(turn) * far, Of(ferns, ForestRules.Unit(one, 2)), .65f, 1.15f, 1f);
+            }
         }
 
         /// <summary>Flowers stand together, one kind to a group.</summary>

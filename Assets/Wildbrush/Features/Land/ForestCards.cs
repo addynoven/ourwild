@@ -16,7 +16,8 @@ namespace Wildbrush.Land
         private readonly ForestView forest = new ForestView();
         /// <summary>The far woods' cards, square by square of 96 m, with the corner each begins at.</summary>
         private readonly List<(GameObject shown, float x, float z)> woodCards = new List<(GameObject, float, float)>();
-        private bool afoot;
+        /// <summary>On foot at all, and on foot with the woods as models (not on a phone).</summary>
+        private bool walking, afoot;
         private float cardsAt;
 
         /// <summary>Models standing on foot, those drawn last frame and the draw calls they took.</summary>
@@ -26,14 +27,21 @@ namespace Wildbrush.Land
 
         private void Forest(Vector3 focus, Camera camera, bool onGround, bool all)
         {
+            bool stepped = onGround != walking;
+            walking = onGround;
             // A phone keeps the painted cards on foot as well: the models are millions of triangles.
             onGround &= !PhoneLook.On;
-            bool turned = onGround != afoot;
+            bool turned = onGround != afoot || stepped;
             afoot = onGround;
+            // Plant.shader and Model.shader: the grass leans away from these feet, and on foot the carpet of
+            // cards is whole to 20 m and thins out, card by card, into the painted ground by 50 m.
+            Shader.SetGlobalVector("_Walker", new Vector4(focus.x, focus.y, focus.z, walking ? 1f : 0f));
+            ForestRules.CarpetEdge(GrassFar, out float whole, out float gone, out float spread);
+            Shader.SetGlobalVector("_GrassEdge", walking ? new Vector4(whole, gone, spread, 0f) : Vector4.zero);
             if (afoot) forest.Tick(focus, camera, all);
             if (!turned && !all && Time.time < cardsAt) return;
             cardsAt = Time.time + .25f;
-            if (turned && afoot) HideLawns();
+            if (stepped) StaleLawns();
             Cards(focus);
         }
 
@@ -77,15 +85,22 @@ namespace Wildbrush.Land
             if (shown != null && shown.activeSelf != on) shown.SetActive(on);
         }
 
-        /// <summary>Grass on foot is the forest's; the painted lawns wait for the view from above.</summary>
-        private void HideLawns()
+        /// <summary>
+        /// The painted lawns are the carpet on foot as well, but there the way and the cabin's boards are
+        /// kept free (<see cref="ForestView.Carpet"/>): they are made again when the walker comes or goes.
+        /// </summary>
+        private void StaleLawns()
         {
             if (world.Big)
             {
-                for (int k = 0; k < liveLawns.Count; k++) Show(lawns[liveLawns[k]]?.Root, false);
+                for (int k = 0; k < liveLawns.Count; k++)
+                    if (lawns[liveLawns[k]] != null)
+                        lawns[liveLawns[k]].Stale = true;
                 return;
             }
-            for (int i = 0; i < lawns.Length; i++) Show(lawns[i]?.Root, false);
+            for (int i = 0; i < lawns.Length; i++)
+                if (lawns[i] != null)
+                    lawns[i].Stale = true;
         }
     }
 }
