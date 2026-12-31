@@ -24,10 +24,13 @@ def faults(m, told=0):
     if m['contrast'] < 22: bad.append('only fog')
     if m['sharp'] < 2.2: bad.append('nothing to see')
     if m['flat'] > .55: bad.append('something stands before the lens')
-    if told > 4: bad.append(f'the game itself counts {told} faults')
+    if told > 2: bad.append(f'the game itself counts {told} faults')
     return bad
 
-def score(m): return min(m['contrast'], 60) / 60 + min(m['colour'], 24) / 24 + min(m['sharp'], 9) / 9 - m['flat'] * .8 - m['black']
+# What people stop at: somebody or something in the picture, not only trees.
+WORTH = {'animal': 1.2, 'lighthouse': 1., 'cabin': .9, 'camp': .6, 'cabin from above': .3, 'the land from above': .3}
+
+def score(m, sees=''): return WORTH.get(sees.split(':')[0], 0) + min(m['contrast'], 60) / 60 + min(m['colour'], 24) / 24 + min(m['sharp'], 9) / 9 - m['flat'] * .8 - m['black']
 
 def film(path):
     if not path.exists(): return ['no film']
@@ -52,11 +55,11 @@ def main():
     for p in day['pictures']:
         m = look(folder / p['file']); bad = faults(m, p['faults'])
         if bad: out[p['file']] = bad
-        else: good.append((score(m), p, m))
+        else: good.append((score(m, p['sees']), p, m))
     good.sort(key=lambda g: -g[0]); taken = []
     for s, p, m in good:
         if any((m['same'] != t[2]['same']).sum() < 12 for t in taken): out[p['file']] = ['too like another one']
-        elif sum(t[1]['sees'] == p['sees'] for t in taken) >= 2: out[p['file']] = ['enough of that already']
+        elif sum(t[1]['sees'] == p['sees'] for t in taken) >= 1: out[p['file']] = ['enough of that already']
         elif len(taken) < wanted: taken.append((s, p, m))
     bad = film(folder / day.get('video', 'video.mp4'))
     result = dict(pictures=[dict(file=p['file'], sees=p['sees'], score=round(s, 2)) for s, p, _ in taken], video=None if bad else day['video'], videoFaults=bad, left=out)

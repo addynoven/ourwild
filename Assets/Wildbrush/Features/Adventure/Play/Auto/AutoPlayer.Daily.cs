@@ -517,6 +517,24 @@ namespace Wildbrush.Adventure.Play
                 if (found) break;
             }
             if (!found) yield return new Trial.Failed("no fire to light");
+            // The middle of all the ways it is offered is the fire itself: the first one has it at the picture's edge.
+            float side = 0f, low = 0f, ways = 0f;
+            for (int down = 10; down <= 60; down += 10)
+                for (int turn = -60; turn <= 60; turn += 12)
+                {
+                    Walker.Put(spot, yaw + turn, down, false);
+                    yield return null;
+                    yield return null;
+                    if (!Says(new[] { "light" })) continue;
+                    side += turn;
+                    low += down;
+                    ways++;
+                }
+            if (ways > 0f)
+            {
+                yaw += side / ways;
+                pitch = Mathf.Clamp(low / ways, 12f, 38f);
+            }
             Walker.Put(spot, yaw - 30f, 8f, false);
             yield return Settle();
             Crew.Roll("lighting a fire");
