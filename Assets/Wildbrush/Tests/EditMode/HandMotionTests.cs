@@ -23,6 +23,7 @@ namespace Wildbrush.Tests
         {
             public Quaternion[] Joints;
             public Vector3 Right, Along, Left;
+            public float BendRight, BendLeft;
         }
 
         private static string[] bones;
@@ -50,6 +51,8 @@ namespace Wildbrush.Tests
                     frame.Along = V();
                     frame.Left = V();
                     V();
+                    frame.BendRight = read.ReadSingle();
+                    frame.BendLeft = read.ReadSingle();
                 }
                 actions.Add(name, frames);
             }
@@ -89,7 +92,7 @@ namespace Wildbrush.Tests
         [Test]
         public void NoJointJumpsInAnyAction()
         {
-            Assert.GreaterOrEqual(actions.Count, 23);
+            Assert.GreaterOrEqual(actions.Count, 24);
             foreach (var action in actions)
             {
                 var blend = new JointBlend();
@@ -144,6 +147,17 @@ namespace Wildbrush.Tests
                 blend.Apply(Dt, q, p);
                 Assert.Less(JointBlend.Angle(q[0], asked), .1f);
             }
+        }
+
+        [Test]
+        public void NoWristBendsOverSixtyDegrees()
+        {
+            foreach (var action in actions)
+                for (int i = 0; i < action.Value.Length; i++)
+                {
+                    Assert.Less(action.Value[i].BendRight, 60f, $"{action.Key}, right wrist at frame {i}");
+                    Assert.Less(action.Value[i].BendLeft, 60f, $"{action.Key}, left wrist at frame {i}");
+                }
         }
 
         [Test]

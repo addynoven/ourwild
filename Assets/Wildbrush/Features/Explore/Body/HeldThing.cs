@@ -109,6 +109,7 @@ namespace Wildbrush.Explore
                 Vector3 wide = Mathf.Abs(along.y) > .5f ? side : along;
                 return Quaternion.Euler(0f, eye.eulerAngles.y + CupYaw, 0f) * Quaternion.Inverse(Quaternion.LookRotation(wide, Vector3.up));
             }
+            if (how == Carry.Log) return Quaternion.LookRotation(Vector3.ProjectOnPlane(eye * Vector3.forward, up), up) * Quaternion.Inverse(Quaternion.LookRotation(side, along));
             Vector3 face = eye * (how == Carry.Haft ? new Vector3(-.24f, -.70f, .68f) : Vector3.down);
             return Quaternion.LookRotation(Vector3.ProjectOnPlane(face, up), up) * Quaternion.Inverse(Quaternion.LookRotation(side, along));
         }
@@ -129,6 +130,12 @@ namespace Wildbrush.Explore
                     break;
                 case Carry.Haft:
                     holder.SetPositionAndRotation(fist, lies * Quaternion.AngleAxis(ShowsSide * Mathf.SmoothStep(0f, 1f, rest), along));
+                    break;
+                case Carry.Log:
+                    // In the palm near one end, the rest of it reaching inward, so that the hand is seen.
+                    lies = turn * inFist;
+                    float inward = Vector3.Dot(lies * along, eye.right) > 0f ? -1f : 1f;
+                    holder.SetPositionAndRotation(fist - lies * (size.center - along * (inward * length * .36f)) + eye.forward * .06f, lies);
                     break;
                 case Carry.Sheet:
                     Vector3 middle = (fist + other) * .5f + eye.up * .06f;

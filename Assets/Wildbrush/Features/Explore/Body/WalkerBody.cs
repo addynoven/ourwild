@@ -16,8 +16,6 @@ namespace Wildbrush.Explore
         private const float SinkBy = .55f, SinkTurn = 38f, LongSinkBy = .95f, LongSinkTurn = 78f;
         /// <summary>From this look down on the body can be in view.</summary>
         private const float LooksDown = 8f;
-        /// <summary>Empty hands come into view only when one looks down at oneself: from here on, all there at the second.</summary>
-        private const float HandsFrom = 26f, HandsAll = 48f, FeetSinkBy = .32f;
         /// <summary>One walking loop is two steps: this much of <see cref="Explorer.Stride"/>.</summary>
         private const float TwoSteps = Mathf.PI * 2f;
 
@@ -201,14 +199,12 @@ namespace Wildbrush.Explore
                 }
             }
             float raised = Mathf.SmoothStep(0f, 1f, pose.Raised);
-            held?.Show(raised > 0f);
+            held?.Show(raised > 0f && !pose.LetGo);
             sunk = Mathf.MoveTowards(sunk, held != null ? 1f : 0f, dt * 4f);
 
             Quaternion level = Quaternion.Euler(0f, walker.Yaw, 0f), before = eye.rotation * Quaternion.Euler(pose.Turn);
             Vector3 at = eye.position + eye.rotation * (pose.Offset + (held != null ? held.Lift * (1f - Mathf.Clamp01(pose.ActWeight)) : Vector3.zero));
-            // Running, the fists pump up into the corners of the view.
-            float pumps = walker.Seated || walker.Rowing > 0 ? 0f : gait.Run;
-            bool seen = raised > 0f || pumps > .1f || !walker.Seated && walker.Rowing == 0 && walker.Pitch > HandsFrom;
+            bool seen = raised > 0f || !walker.Seated && walker.Rowing == 0;
             Show(armsShown, seen);
             if (arms == null || gripRight == null)
             {
@@ -255,15 +251,10 @@ namespace Wildbrush.Explore
 
             // The model's eye bone, wherever its action has it, goes to the camera, or over the walker's feet.
             bool rod = held != null && held.Long;
-            // Empty hands hang below the view and come up as one looks down.
-            float shows = Mathf.Max(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(HandsFrom, HandsAll, walker.Pitch)), pumps);
-            float hidden = Mathf.Max(sunk, 1f - shows);
             float down = (1f - raised) * sunk;
             Quaternion sink = Quaternion.Euler(down * (rod ? LongSinkTurn : SinkTurn), 0f, 0f);
             arms.rotation = Quaternion.Slerp(level, before, raised) * sink;
-            // Looking at one's own feet they hang lower, or the sleeves would fill half the picture.
-            float feet = Mathf.SmoothStep(0f, FeetSinkBy, Mathf.InverseLerp(HandsAll + 8f, 82f, walker.Pitch));
-            Vector3 hangs = walker.Position + Vector3.up * (Explorer.EyeHeight - walker.Lower - (1f - raised) * Mathf.Max(hidden * (rod ? LongSinkBy : SinkBy), feet));
+            Vector3 hangs = walker.Position + Vector3.up * (Explorer.EyeHeight - walker.Lower - (1f - raised) * sunk * (rod ? LongSinkBy : SinkBy));
             if (walker.Seated || walker.Rowing > 0) hangs = eye.position + Vector3.down * ((rod ? LongSinkBy : SinkBy) * (1f - raised));
             Vector3 pivot = Vector3.Lerp(hangs, at, raised);
             arms.position = armEye != null ? pivot + arms.position - armEye.position : pivot + arms.rotation * armsAt;

@@ -221,6 +221,7 @@ namespace Wildbrush.Adventure.Play
             Deed deed = work.Acting;
             if (deed == null) return pose;
             pose.Act = deed.Actions;
+            pose.LetGo = deed.Lets && work.Clip >= deed.Hits[deed.Hits.Length - 1];
             pose.ActTime = work.Clip;
             pose.ActWeight = work.Weight;
             Vector3 there = eye.InverseTransformPoint(thing), aim = HandFeel.Aim(there, deed.Meets, deed.Aims) * work.Toward;

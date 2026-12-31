@@ -219,14 +219,9 @@ def render_all(out, rig, arms, body, actions):
             paths.append(q)
         sheet(paths, path(label or f"sheet-{name}"), cols)
 
-    # ten frames of what is seen most, evenly over the action, through the game's own lens
-    for name, held, pitch in (("Idle", None, -45), ("Walk", None, -45), ("Run", None, -30), ("HoldAxe", "axe", -8),
-                              ("HoldLantern", "lantern", -8), ("Chop", "axe", -12), ("PickUp", None, -45),
-                              ("Eat", "bite", -8), ("OpenDoor", None, -12)):
-        if name not in actions:
-            continue
-        end = len(actions[name][2]) - 1
-        strip(name, [round(end * k / 10) for k in range(10)], held, pitch, 5, f"judge-{name}")
+    from judge import judge  # here, because it draws with this file's helpers
+    judge(out, rig, arms, body, actions, camera, ground)
+    return  # the older pictures below are for work on the grips
     from_eye("Idle", 0, 0, path("idle"))
     strip("Walk", (0, 8, 16, 25), None, -6)
     from_eye("Idle", 0, -72, path("look-down"))

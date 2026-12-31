@@ -44,6 +44,8 @@ def measure(out, rig, actions):
                 grips += [m.translation - eye, m.to_3x3().col[1].normalized()]
             for v in grips:
                 packed.append(struct.pack("<3f", *v))
+            packed.append(struct.pack("<2f", *poses["bends"]))
+            row["bend_r"], row["bend_l"] = poses["bends"]
             for side in "rl":
                 at = poses[f"hand_{side}"].translation - eye
                 row[f"at_{side}"] = [at.x, at.z, -at.y]
