@@ -130,6 +130,32 @@ namespace Wildbrush.Tests
             }
         }
 
+        /// <summary>Stands for a log outside the wall that lies askew: it covers the ground, nothing more.</summary>
+        private sealed class Askew : Building
+        {
+            public override float Yaw => 75f;
+            public override bool Indoors(Vector3 feet) => false;
+            public override bool Covers(Vector3 at) => true;
+        }
+
+        [Test]
+        public void AlongTheEavesOneSlidesWithTheHeadUnderTheRafters()
+        {
+            foreach (float rate in Rates)
+                foreach (float side in new[] { 1f, -1f })
+                    foreach (bool askew in new[] { false, true })
+                    {
+                        // Upstairs, walking into the low wall at a slant.
+                        Explorer walker = Walker(side * .9f, 2.9f, -.5f, side * 90f + side * 45f);
+                        if (askew) walker.Add(new Askew());
+                        for (float t = 0f; t < 1f; t += 1f / rate) walker.Step(new Controls { Stick = new Vector2(0f, 1f) }, 1f / rate);
+                        Vector3 p = house.In(walker.Position), eye = house.In(walker.Eye);
+                        Assert.Less(p.z, -1.4f, "stopped instead of sliding: " + Where(walker));
+                        Assert.Greater(Math.Abs(p.x), 1.15f, "never came to the wall: " + Where(walker));
+                        Assert.LessOrEqual(eye.y, 4.95f - .3f * Math.Abs(p.x) - .19f, "the head is in the roof: " + Where(walker));
+                    }
+        }
+
         [Test]
         public void IntoTheBedroomAndBack()
         {
