@@ -266,9 +266,9 @@ namespace Wildbrush.Adventure.Play
             if (session.World != null && Loading == null) Load(session);
         }
 
-        /// <summary>A valley is begun from a file of its own, never over an adventure that is one's own.</summary>
         private static TogetherSession plannedFor;
 
+        /// <summary>A valley is begun from a file of its own, never over an adventure that is one's own.</summary>
         private static void Load(TogetherSession session)
         {
             if (screen.PlanningAhead) return;
