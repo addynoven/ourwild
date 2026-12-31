@@ -62,7 +62,9 @@ namespace Wildbrush.Adventure.Play
         public const int CodeLength = 8;
         /// <summary>The sheet's width and the height it may have at most, in units (the screen is 720 high).</summary>
         public const float Wide = 520f, Inner = 460f, Most = 710f;
-        private const float Top = 16f, Bottom = 14f, Gap = 4f, Heading = 52f, EntryHigh = 92f, LandHigh = 470f, WhyHigh = 44f;
+        private const float Top = 16f, Bottom = 14f, Heading = 52f, EntryHigh = 92f, LandHigh = 470f, WhyHigh = 44f;
+        /// <summary>The space between two lines. A thumb needs 8 units between two things it presses, so it is that.</summary>
+        public const float Gap = 8f;
         private const int LongestTitle = 28, MostOnAPage = 4;
         /// <summary>The row of the four portraits with their names; lower where the sheet is full.</summary>
         private const float PeopleHigh = 136f, PeopleLow = 116f;
@@ -387,5 +389,8 @@ namespace Wildbrush.Adventure.Play
 
         public static string Invitation(string code) =>
             "Come and play in my valley in Wildbrush!\nCode: " + Shown(code) + "\nIn the game: Play with friends, then I have a code.";
+
+        /// <summary>The short line the phone's share sheet is given: the code as it is shown on the sheet.</summary>
+        public static string Sharing(string code) => "Come into my Wildbrush valley: " + Shown(code);
     }
 }

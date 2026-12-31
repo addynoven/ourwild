@@ -37,6 +37,7 @@ therefore needs a button in `TouchOverlay.Adventure.cs` and a line here.
 | O, T, [ ] | season and time | the sky button, as before |
 | - =, N | sound | menu, Settings |
 | P | photo | menu, "Photo" |
+| (sheet "Play with friends") | the friends' valley: go in, make one, code, name, who | title: tap "Play with friends"; in an adventure: "Adventure menu", then the same word |
 
 No way by touch, on purpose: F11 (full screen), K (keep a visited world, browser), Tab on a walk begun from the
 maker's cards page and the keys of that page (`G`, a maker's tool for the computer).
@@ -61,3 +62,10 @@ A point is a 160th of an inch, smaller if the safe area would not hold 640 by 34
 at least 48 points and are checked for 2400x1080 and 1600x720 with a notch (`AdventureTouchTests`). On the
 paper pages a finger reaches at least 44 points around a thing (`TouchMath.Pick`), stacked rows stand further
 apart, and only a finger that did not slide presses.
+
+**The friends' sheet** (`ValleyPageRules`, `ValleyPage`). Every thing one presses is at least 52 units high
+(48 is the floor), rows stand 8 units apart (`ValleyPageRules.Gap`), and each of the four faces is 115 wide.
+On a phone the sheet is centred in `Screen.safeArea`, so it keeps out of the notch and the rounded corners.
+"Copy invitation" copies the invitation, and on a phone also opens the share sheet with
+"Come into my Wildbrush valley: CODE" (`Phone.Share`). The code and name lines open the phone's own box when
+tapped (`ITouchTyping`).
