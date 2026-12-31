@@ -8,12 +8,15 @@ namespace Wildbrush.Tests
     public sealed class FriendsPersonTests
     {
         [Test]
-        public void EverySeatHasItsOwnColours()
+        public void ThereAreFourToBeAndASpareColourForEverySeat()
         {
-            Assert.AreEqual(4, Sums.Looks.Length);
-            for (int i = 0; i < 4; i++)
-                for (int j = i + 1; j < 4; j++)
-                    Assert.AreNotEqual(Sums.Looks[i].Jacket, Sums.Looks[j].Jacket);
+            Assert.AreEqual(4, Sums.People.Length);
+            Assert.AreEqual(4, Sums.Sizes.Length);
+            CollectionAssert.AllItemsAreUnique(Sums.People);
+            CollectionAssert.AllItemsAreUnique(Sums.Spare);
+            Assert.AreEqual(2, Sums.Person(2, 0));
+            Assert.AreEqual(1, Sums.Person(-1, 1));
+            Assert.AreEqual(3, Sums.Person(9, 3));
         }
 
         [Test]
@@ -24,7 +27,7 @@ namespace Wildbrush.Tests
             Assert.AreEqual(0f, Sums.Running(1.2f));
             Assert.AreEqual(1f, Sums.Running(5.5f));
             Assert.That(Sums.Running(2.8f), Is.InRange(.5f, .95f));
-            Assert.Less(Sums.Stride(1f, 1.267f, .767f), Sums.Stride(5.5f, 1.267f, .767f));
+            Assert.Less(Sums.Stride(0, 1f, 1.267f, .767f), Sums.Stride(0, 5.5f, 1.267f, .767f));
         }
 
         [Test]

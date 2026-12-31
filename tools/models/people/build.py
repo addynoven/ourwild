@@ -1,7 +1,7 @@
-"""The hiker, the first of the friends (docs/credits/people.md). Run by run.sh on the Mac:
-    blender -b --factory-startup --python build.py -- <out> <src> [shots]
-<src> has hiker.glb, Axe.fbx and kimo/<take>/ (Kimodo's two .f32 files). Writes <out>/Hiker.fbx,
-<out>/HikerPicture.jpg and, for the shots asked for (stand,walk,run,chop,bend,face), <out>/shot-*.png."""
+"""The four friends (folk.py, docs/credits/people.md). Run by run.sh on the Mac:
+    PERSON=0..3 blender -b --factory-startup --python build.py -- <out> <src> [shots]
+<src> has model-<PERSON>.glb, Axe.fbx and folk.py. Writes <out>/<name>.fbx and, for the shots asked for
+(line,portrait,face,stand,walk,run,chop,bend,moves), <out>/shot-*.png and <out>/Portrait<PERSON>.png."""
 import array
 import math
 import os
@@ -12,16 +12,26 @@ import bpy
 import numpy
 from mathutils import Matrix, Quaternion, Vector
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+from folk import EYE, PEOPLE  # noqa: E402
+
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 OUT, SRC = ARGS[0], ARGS[1]
 SHOTS = ARGS[2].split(",") if len(ARGS) > 2 else []
 STYLE = os.environ.get("STYLE") or "flat"  # "real": his own picture; "flat": the game's flat facets
 CHOP = os.environ.get("CHOP", "")  # a Kimodo take to use instead of our own chop
 FPS = 30
+PERSON = int(os.environ.get("PERSON") or 0)
+P = PEOPLE[PERSON]
+SIZE = EYE / P["source_eye"]  # the source is built this much larger
+FACE_Y = [-0.085]  # in front of this is the face; set from the head's bone
 # Triangles near, by part, and far in all.
 TARGETS = {"face": 2600, "head": 2300, "lefthand": 800, "righthand": 800, "pack": 1400, "rest": 3000}
 if STYLE == "flat":  # fewer, so that the facets show
     TARGETS = {"face": 2000, "head": 1800, "lefthand": 800, "righthand": 800, "pack": 1100, "rest": 4200}
+    if PERSON:  # no backpack to speak of
+        TARGETS = {"face": 2000, "head": 2000, "lefthand": 800, "righthand": 800, "pack": 500, "rest": 4800}
 FAR = 2000
 NAMES = {"Spine02": "Spine", "Spine01": "Chest", "Spine": "UpperChest", "neck": "Neck"}
 for side in ("Left", "Right"):
@@ -100,10 +110,13 @@ def part_of(body):
         bone = top[poly.vertices[0]]
         if bone in ("LeftHand", "RightHand"):
             parts.append(bone.lower())
-        elif bone in ("Head", "head_end", "headfront", "neck", "Neck") and at.z > 1.47 and at.y < 0.08:
-            parts.append("face" if at.y < -0.085 and 1.57 < at.z < 1.73 else "head")
-        elif at.y > 0.07 and 0.95 < at.z < 1.78 and abs(at.x) < 0.3:
+        elif bone in ("Head", "head_end", "headfront", "neck", "Neck") and at.z > EYE - 0.208 and (PERSON or at.y < 0.08):
+            front = at.y < FACE_Y[0] and EYE - 0.108 < at.z < EYE + 0.052
+            parts.append("face" if front else "head")
+        elif PERSON == 0 and at.y > 0.07 and 0.95 < at.z < 1.78 and abs(at.x) < 0.3:
             parts.append("pack")
+        elif PERSON == 2 and at.y > FACE_Y[0] + 0.09 and 0.95 < at.z < 1.55 and abs(at.x) < 0.14:
+            parts.append("pack")  # her braid
         else:
             parts.append("rest")
     return parts
@@ -184,73 +197,68 @@ def bake_picture(high, body):
     return path
 
 
-# What his picture shows there -> the game's colour for it (both as seen on screen).
-PALETTE = {
-    "head": [((165, 80, 25), "#b4602a"), ((110, 55, 25), "#8a4824"), ((205, 140, 115), "#dea07c"),
-             ((170, 100, 80), "#c47f62"), ((40, 30, 32), "#3a3038")],
-    "hand": [((205, 145, 120), "#d99a76")],
-    "pack": [((35, 30, 32), "#2e3040"), ((75, 70, 75), "#454a5c")],
-    "rest": [((150, 22, 15), "#b23a2c"), ((95, 15, 12), "#932e28"), ((28, 24, 28), "#2c2a36"), ((88, 84, 88), "#626876"),
-             ((55, 52, 56), "#444a58"), ((55, 36, 24), "#5c3c28"), ((145, 105, 65), "#bc8c54")],
-}
-
-
 def paint(body, path, rig):
     """The game's look: no picture, one colour of the palette to a facet with a small step of shade, hard edges,
     and eyes and brows of their own where his picture has them."""
     wrists = cuffs(body, rig)
+    for height, above, below in P["hems"]:
+        cut_level(body, height)
     image = bpy.data.images.load(path)
     wide, high = image.size
     pixels = numpy.array(image.pixels[:]).reshape(high, wide, 4)[:, :, :3] * 255
+    top = dominant(body)
     layer = body.data.uv_layers.active.data
     weights = [(a, b, 1 - a - b) for a in (0.1, 0.3, 0.5, 0.7) for b in (0.1, 0.3, 0.5, 0.7) if a + b < 0.95]
     parts = part_of(body)
-    colours, blue = [], {1: [], -1: []}
+    colours = []
+    skin, mouth = P["skin"], EYE + P["mouth"]
     for poly, part in zip(body.data.polygons, parts):
         uv = [layer[i].uv for i in poly.loop_indices][:3]
-        at = [body.data.vertices[i].co for i in poly.vertices][:3]
         seen = []
         for w in weights:
             u = sum((uv[i] * w[i] for i in range(3)), Vector((0, 0)))
-            c = pixels[min(high - 1, max(0, int(u.y * high))), min(wide - 1, max(0, int(u.x * wide)))]
-            seen.append(c)
-            if part == "face":
-                point = sum((at[i] * w[i] for i in range(3)), Vector())
-                if c[2] > c[0] * 1.02 and c[2] > 70 and 1.63 < point.z < 1.73 and 0.012 < abs(point.x) < 0.065:
-                    blue[1 if point.x > 0 else -1].append(point)
+            seen.append(pixels[min(high - 1, max(0, int(u.y * high))), min(wide - 1, max(0, int(u.x * wide)))])
         colour = numpy.median(numpy.array(seen), axis=0)
-        kind = "head" if part in ("face", "head") else "hand" if part.endswith("hand") else part
-        # The jacket's cuffs and the neck: skin is skin wherever it is.
-        choices = PALETTE[kind] + (PALETTE["hand"] if kind == "rest" else [])
-        if kind == "rest" and poly.center.z < 0.2:
-            choices = PALETTE["rest"][5:]
-        colours.append(min(range(len(choices)), key=lambda i: sum((colour - numpy.array(choices[i][0])) ** 2)))
-        colours[-1] = choices[colours[-1]][1]
-        if part == "face" and colours[-1] == "#c47f62":
-            colours[-1] = "#dea07c"  # one skin: two read as dirt
-        if kind == "head" and poly.center.z < 1.565 and poly.center.y < 0.02 and colours[-1] in ("#b4602a", "#8a4824"):
-            colours[-1] = "#c47f62"  # the beard ends at the chin
-    # Around the eyes there is only skin (the eyes and brows are shapes of their own).
-    for i, poly in enumerate(body.data.polygons):
+        choices = P["colours"](poly.center, top[poly.vertices[0]], part, FACE_Y[0])
+        pick = min(choices, key=lambda c: sum((colour - numpy.array(c[0])) ** 2))[1]
         at = poly.center
-        if parts[i] == "face" and 1.645 < at.z < 1.71 and abs(at.x) < 0.058:
-            colours[i] = "#dea07c"
-    # Round the mouth: one skin, and under it one beard. Moustache and lips are shapes of their own.
-    for i, poly in enumerate(body.data.polygons):
-        at = poly.center
-        if parts[i] == "face" and abs(at.x) < 0.036 and 1.590 < at.z < 1.628:
-            colours[i] = "#dea07c"
-        elif parts[i] == "face" and abs(at.x) < 0.042 and 1.555 < at.z <= 1.590:
-            colours[i] = "#a4562a"
-    # The cuff: skin, a darker band, the sleeve, cut along straight lines.
-    top = dominant(body)
+        if part == "face":
+            if pick == "#c47f62" or pick in ("#c07a60", "#c8866a", "#c68c70"):
+                pick = skin  # one skin: two read as dirt
+            if EYE - 0.033 < at.z < EYE + 0.032 and abs(at.x) < 0.058:
+                pick = skin  # the eyes and brows are shapes of their own
+            if abs(at.x) < 0.036 and mouth - 0.012 < at.z < mouth + 0.028:
+                pick = skin
+            elif P["beard"] and abs(at.x) < 0.042 and mouth - 0.047 < at.z <= mouth - 0.012:
+                pick = P["beard"]
+            if P["woman"] and abs(at.x) < 0.050 and mouth - 0.060 < at.z < EYE - 0.02:
+                pick = skin
+        if part in ("face", "head") and at.z < mouth - 0.035 and at.y < FACE_Y[0] + 0.1 and pick in P["hair"]:
+            pick = skin  # the beard ends at the chin
+        colours.append(pick)
+    # The cuffs: skin, a band, the sleeve, cut along straight lines.
     fixed = set()
     for i, poly in enumerate(body.data.polygons):
         bone = top[poly.vertices[0]]
-        for side, (wrist, along) in wrists.items():
-            if bone in (side + "Hand", side + "LowerArm") and (poly.center - wrist).length < 0.11:
-                d = (poly.center - wrist).dot(along)
-                colours[i] = "#d99a76" if d > CUFF else "#932e28" if d > CUFF - 0.028 else "#b23a2c"
+        for side, (joint, along) in wrists.items():
+            if bone in (side + "Hand", side + "LowerArm") and (poly.center - joint).length < 0.11:
+                _, past, bare, band, sleeve = P["cuff"]
+                d = (poly.center - joint).dot(along) - past
+                colours[i] = bare if d > 0 else band if d > -0.028 else sleeve
+                fixed.add(i)
+    for i, poly in enumerate(body.data.polygons):
+        for side in ("Left", "Right"):
+            wrist = rig.data.bones[side + "Hand"].head_local
+            along = (wrist - rig.data.bones[side + "LowerArm"].head_local).normalized()
+            if (poly.center - wrist).length < 0.24 and (poly.center - wrist).dot(along) > 0.012:
+                colours[i] = P["skin"] if PERSON else "#d99a76"
+                fixed.add(i)
+    # Hems and boot tops are straight lines.
+    for i, poly in enumerate(body.data.polygons):
+        at = poly.center
+        for height, above, below in P["hems"]:
+            if i not in fixed and abs(at.z - height) < 0.055 and abs(at.x) < 0.3 and "Arm" not in top[poly.vertices[0]]:
+                colours[i] = above if at.z > height else below
                 fixed.add(i)
     # A facet unlike all its neighbours is a speck of the picture, not a shape.
     edges = {}
@@ -271,14 +279,7 @@ def paint(body, path, rig):
             col.data[loop].color = (*rgb, 0.0)
             layer[loop].uv = (part, share * step)
         poly.use_smooth = parts[i] == "face"
-    eyes = {side: sum(found, Vector()) / len(found) for side, found in blue.items() if found}
-    if len(eyes) == 2:
-        z = (eyes[1].z + eyes[-1].z) / 2
-        x = (eyes[1].x - eyes[-1].x) / 2
-        middle = (eyes[1].x + eyes[-1].x) / 2
-    else:
-        z, x, middle = 1.678, 0.032, 0.0
-    print("EYES", {k: [round(c, 3) for c in v] for k, v in eyes.items()}, "used", round(z, 3), round(x, 3))
+    z, x, middle = EYE, P["x"], 0.0
     shapes = []
 
     def strip(cx, cz, half, top, bottom, colour, lift, tilt=0.0):
@@ -293,19 +294,31 @@ def paint(body, path, rig):
 
     def round_(u):
         return math.sqrt(max(0.0, 1 - u * u))
+    woman = P["woman"]
+    lid = 1.12 if woman else 1.0
     for side in (1, -1):
         cx = middle + side * x
-        strip(cx, z, 0.0125, lambda u: 0.0056 * round_(u), lambda u: -0.0046 * round_(u), "#e6d3c6", 0.0032)
-        strip(cx, z, 0.0054, lambda u: 0.0052 * round_(u), lambda u: -0.0048 * round_(u), "#34465e", 0.0040)
+        strip(cx, z, 0.0125 * lid, lambda u: 0.0056 * lid * round_(u), lambda u: -0.0046 * lid * round_(u), "#e6d3c6", 0.0032)
+        strip(cx, z, 0.0056, lambda u: 0.0054 * round_(u), lambda u: -0.0050 * round_(u), P["iris"], 0.0040)
         strip(cx - 0.0018, z + 0.0017, 0.0017, lambda u: 0.0017 * round_(u), lambda u: -0.0017 * round_(u), "#f6f2ea", 0.0050)
-        # The upper lid: one dark line over the eye, a little longer than it.
-        strip(cx, z, 0.0142, lambda u: 0.0056 * round_(u * 0.92) + 0.0030, lambda u: 0.0056 * round_(u * 0.92) - 0.0002,
-              "#5a2f1c", 0.0056)
-        strip(middle + side * (x + 0.003), z + 0.0170, 0.0205, lambda u: 0.0042 - 0.0014 * u * u,
-              lambda u: -0.0034 + 0.0024 * u * u, "#7c3c1a", 0.0055, 0.10 * side)
-    strip(middle, 1.6115, 0.032, lambda u: 0.0062 - 0.0050 * u * u, lambda u: -0.0022 - 0.0060 * u * u, "#8a4420", 0.0062)
-    strip(middle, 1.6025, 0.021, lambda u: 0.0016 * round_(u), lambda u: -0.0022 * round_(u), "#6e2b25", 0.0050)
-    strip(middle, 1.5985, 0.016, lambda u: 0.0012 * round_(u), lambda u: -0.0040 * round_(u), "#c4766a", 0.0046)
+        # The upper lid: one dark line over the eye, a little longer than it, heavier on the women.
+        heavy = 0.0034 if woman else 0.0030
+        strip(cx + side * 0.001 * woman, z, 0.0142 * lid, lambda u: 0.0056 * lid * round_(u * 0.92) + heavy,
+              lambda u: 0.0056 * lid * round_(u * 0.92) - 0.0002, P["lash"], 0.0056, 0.08 * side if woman else 0.0)
+        weight = P["brow_weight"]
+        strip(middle + side * (x + 0.003), z + P["brow"], 0.0205, lambda u: (0.0042 - 0.0014 * u * u) * weight,
+              lambda u: (-0.0034 + 0.0024 * u * u) * weight, P["brows"], 0.0055, 0.10 * side)
+    mouth = EYE + P["mouth"]
+    if P["moustache"]:
+        strip(middle, mouth + 0.0095, 0.032, lambda u: 0.0062 - 0.0050 * u * u, lambda u: -0.0022 - 0.0060 * u * u,
+              P["moustache"], 0.0062)
+    dark, full = P["lips"]
+    plump = 1.35 if woman else 1.0
+    strip(middle, mouth + 0.0005, 0.021, lambda u: 0.0016 * plump * round_(u), lambda u: -0.0022 * round_(u), dark, 0.0050)
+    strip(middle, mouth - 0.0035, 0.016 * plump, lambda u: 0.0012 * round_(u), lambda u: -0.0040 * plump * round_(u), full, 0.0046)
+    if woman:
+        strip(middle, mouth + 0.0030, 0.019, lambda u: 0.0030 * round_(u) - 0.0012 * max(0.0, 1 - 6 * abs(u)),
+              lambda u: -0.0004, full, 0.0052)
     for ring, faces, colour in shapes:
         data = bpy.data.meshes.new("face-part")
         data.from_pydata(ring, [], faces)
@@ -337,32 +350,48 @@ def paint(body, path, rig):
     os.remove(path)
 
 
-CUFF = 0.004  # metres past the wrist where the sleeve ends
 # The colours a seat can change: part number -> the palette's colours of it, the first the main one.
-DYED = {1: ("#b23a2c", "#932e28"), 2: ("#b4602a", "#8a4824", "#7c3c1a", "#a4562a", "#8a4420")}
+DYED = P["dyed"]
 
 
 def dyed(colour, part):
     """(part number, brightness against the part's main colour): kept in the UVs for the game."""
     for number, shades in DYED.items():
-        if colour in shades and not (number == 1 and part != "rest"):
+        if colour in shades and not (number == 1 and part in ("face", "head")):
             return number, sum(linear(colour)) / sum(linear(shades[0]))
     return 0, 1.0
+
+
+def cut_level(body, height):
+    """Cuts the legs and the hem straight across at this height."""
+    mesh = bmesh.new()
+    mesh.from_mesh(body.data)
+    near = [f for f in mesh.faces
+            if abs(f.calc_center_median().z - height) < 0.08 and abs(f.calc_center_median().x) < 0.32]
+    geom = near + list({e for f in near for e in f.edges}) + list({v for f in near for v in f.verts})
+    bmesh.ops.bisect_plane(mesh, geom=geom, plane_co=Vector((0, 0, height)), plane_no=UP)
+    mesh.to_mesh(body.data)
+    mesh.free()
+    body.data.update()
 
 
 def cuffs(body, rig):
     """Cuts the mesh straight round each wrist, so that skin and sleeve meet in a line."""
     out = {}
     for side in ("Left", "Right"):
-        wrist = rig.data.bones[side + "Hand"].head_local.copy()
-        along = (wrist - rig.data.bones[side + "LowerArm"].head_local).normalized()
-        out[side] = (wrist, along)
-        for offset in (CUFF, CUFF - 0.028):
+        joint = rig.data.bones[side + P["cuff"][0]].head_local.copy()
+        if P["cuff"][0] == "Hand":
+            along = (joint - rig.data.bones[side + "LowerArm"].head_local).normalized()
+        else:
+            along = (rig.data.bones[side + "Hand"].head_local - joint).normalized()
+        out[side] = (joint, along)
+        past = P["cuff"][1]
+        for offset in (past, past - 0.028):
             mesh = bmesh.new()
             mesh.from_mesh(body.data)
-            near = [f for f in mesh.faces if (f.calc_center_median() - wrist).length < 0.1]
+            near = [f for f in mesh.faces if (f.calc_center_median() - joint).length < 0.1]
             geom = near + list({e for f in near for e in f.edges}) + list({v for f in near for v in f.verts})
-            bmesh.ops.bisect_plane(mesh, geom=geom, plane_co=wrist + along * offset, plane_no=along)
+            bmesh.ops.bisect_plane(mesh, geom=geom, plane_co=joint + along * offset, plane_no=along)
             mesh.to_mesh(body.data)
             mesh.free()
     body.data.update()
@@ -459,7 +488,7 @@ def bake(rig, name, frames):
 def load():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.render.fps = FPS
-    bpy.ops.import_scene.gltf(filepath=os.path.join(SRC, "hiker.glb"))
+    bpy.ops.import_scene.gltf(filepath=os.path.join(SRC, f"model-{PERSON}.glb"))
     rig = next(o for o in bpy.data.objects if o.type == "ARMATURE")
     body = max((o for o in bpy.data.objects if o.type == "MESH"), key=lambda o: len(o.data.polygons))
     for extra in [o for o in bpy.data.objects if o not in (rig, body)]:
@@ -494,8 +523,10 @@ def load():
     rig.data.transform(rig.matrix_world)
     rig.matrix_world = Matrix.Identity(4)
     low = min(v.co.z for v in body.data.vertices)
-    body.data.transform(Matrix.Translation((0, 0, -low)))
-    rig.data.transform(Matrix.Translation((0, 0, -low)))
+    ground = Matrix.Scale(SIZE, 4) @ Matrix.Translation((0, 0, -low))
+    body.data.transform(ground)
+    rig.data.transform(ground)
+    FACE_Y[0] = rig.data.bones["Head"].head_local.y - (0.085 if PERSON == 0 else 0.065)
     body.parent = rig
     for mod in list(body.modifiers):
         body.modifiers.remove(mod)
@@ -541,8 +572,9 @@ def load():
         group.name = group.name.lstrip("~")
     taken = {move: [{NAMES.get(k, k): v for k, v in frame.items() if k not in ("head_end", "headfront")}
                     for frame in frames] for move, frames in taken.items()}
-    taken = {move: [{k: Matrix.Translation((0, 0, -low)) @ v for k, v in frame.items()} for frame in frames]
-             for move, frames in taken.items()}
+    def grounded(m):
+        return Matrix.LocRotScale((m.translation - Vector((0, 0, low))) * SIZE, m.to_quaternion(), None)
+    taken = {move: [{k: grounded(v) for k, v in frame.items()} for frame in frames] for move, frames in taken.items()}
     fingers(rig, body)
     body.modifiers.new("Armature", "ARMATURE").object = rig
     # Flat faces, as in his picture; but a face cut into hard planes is no good face: smooth there and on the hands.
@@ -558,7 +590,7 @@ def load():
     if STYLE == "flat":
         paint(body, path, rig)
     rig.name = rig.data.name = "Rig"
-    body.name = body.data.name = "Hiker_LOD0"
+    body.name = body.data.name = P["name"] + "_LOD0"
     print("BOX height", round(max(v.co.z for v in body.data.vertices), 3), "TRIS near", triangles(body))
     return rig, body, taken
 
@@ -682,8 +714,6 @@ def relaxed(rig, side, x):
     fist(rig, side, 18)
 
 
-# Jacket and hair by seat, as FriendsSums.Looks has them.
-LOOKS_OF_FOUR = (("#b23a2c", "#b4602a"), ("#c4901f", "#4a2c1c"), ("#1f7a78", "#d0a052"), ("#6e3566", "#2b2228"))
 LOOKS = [(0, 0), (2.2, 0), (3.1, 30), (4.4, 26), (5.4, 0), (6.3, -13), (7.0, -10), (7.8, 0), (8, 0)]
 
 
@@ -807,8 +837,8 @@ LOW = ((-0.12, -0.36, 1.14), (0.0, -0.69, 0.72), -8, 6, (0.0, 0.0, -0.04))
 CHOPS = [
     (0.00, *LOW, ""),
     (0.14, (-0.16, -0.33, 1.14), (-0.10, -0.58, 0.81), -12, 8, (0.0, 0.01, -0.05), ""),
-    (0.58, (-0.27, -0.12, 1.50), (-0.40, 0.15, 0.90), -32, -2, (-0.02, 0.02, -0.04), ""),
-    (0.76, (-0.25, -0.01, 1.60), (-0.34, 0.76, 0.55), -42, -5, (-0.03, 0.03, -0.035), ""),
+    (0.58, (-0.27, -0.13, 1.46), (-0.40, 0.15, 0.90), -32, -2, (-0.02, 0.02, -0.04), ""),
+    (0.76, (-0.26, -0.02, 1.54), (-0.34, 0.76, 0.55), -42, -5, (-0.03, 0.03, -0.035), ""),
     (0.872, (-0.25, -0.27, 1.52), (-0.50, -0.35, 0.79), -15, 6, (-0.01, -0.01, -0.05), "whip"),
     (0.93, (-0.02, -0.58, 1.14), (0.16, -0.985, 0.05), 14, 25, (0.02, -0.09, -0.09), "drive"),
     (0.98, (-0.01, -0.59, 1.11), (0.20, -0.98, 0.0), 18, 28, (0.02, -0.10, -0.10), "out"),
@@ -1099,20 +1129,35 @@ def pictures(rig, body, actions):
         for name, t, pose in (("pickup", 1.02, pick_up), ("sit", 0.0, sit), ("warm", 0.4, warm), ("fish", 0.0, fish)):
             pose(rig, t)
             render(f"move-{name}")
-    if "colours" in SHOTS:
-        aim_camera((-0.45, -1, 0.1))
+    if "sit" in SHOTS:
+        aim_camera((-1, -0.7, 0.14))
+        sit(rig, 0.0)
+        render("sit")
+    if "walkone" in SHOTS:
+        aim_camera((-1, -0.75, 0.12))
+        clear(rig)
+        show(rig, actions["Walk"][len(actions["Walk"]) // 4])
+        render("walkone")
+    if "line" in SHOTS:  # at the person's own size, all from the same place
         stand(rig, 0.0)
-        col, layer = body.data.color_attributes["Col"], body.data.uv_layers[0].data
-        had = [tuple(c.color) for c in col.data]
-        for i, (jacket, hair) in enumerate(LOOKS_OF_FOUR):
-            for loop, uv in enumerate(layer):
-                part = round(uv.uv.x)
-                if part:
-                    col.data[loop].color = (*(min(1.0, c * uv.uv.y) for c in linear((jacket, hair)[part - 1])), 0.0)
-            body.data.update()
-            render(f"colour-{i}")
-        for loop, colour in enumerate(had):
-            col.data[loop].color = colour
+        cam.data.ortho_scale = 2.3 * SIZE
+        aim_camera((-0.45, -1, 0.1), 0.98 * SIZE)
+        render("line")
+        cam.data.ortho_scale = 2.3
+    if "portrait" in SHOTS:
+        stand(rig, 0.0)
+        ground.hide_render = True
+        bpy.context.scene.render.resolution_x = bpy.context.scene.render.resolution_y = 256
+        head = rig.pose.bones["Head"].head
+        cam.data.ortho_scale = 0.56
+        d = Vector((-0.38, -1, 0.05)).normalized()
+        cam.location = head + Vector((0, 0, 0.06)) + d * 8
+        cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+        bpy.context.scene.render.filepath = os.path.join(OUT, f"Portrait{PERSON}.png")
+        bpy.ops.render.render(write_still=True)
+        bpy.context.scene.render.resolution_x = bpy.context.scene.render.resolution_y = 1000
+        ground.hide_render = False
+        cam.data.ortho_scale = 2.3
     if "bend" in SHOTS:
         # The joints at their worst: deep knees, raised arms, bent elbows.
         aim_camera((-0.6, -1, 0.12))
@@ -1141,36 +1186,6 @@ def pictures(rig, body, actions):
         cam.location = head + Vector((0, 0, 0.1)) + d * 8
         cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
         render("face")
-        # The original beside it, in the same pose and light.
-        low = min(body.bound_box, key=lambda c: c[2])[2]
-        before = set(bpy.data.objects)
-        bpy.ops.import_scene.gltf(filepath=os.path.join(SRC, "hiker.glb"))
-        new = [o for o in bpy.data.objects if o not in before]
-        other = next(o for o in new if o.type == "ARMATURE")
-        other.animation_data_clear()
-        for bone in other.pose.bones:
-            bone.matrix_basis.identity()
-        update()
-        for o in new:
-            if o.type == "MESH" and len(o.data.polygons) < 1000:
-                o.hide_render = True
-            for m in (o.data.materials if o.type == "MESH" else []):
-                bsdf = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-                for key, value in (("Roughness", 1), ("Metallic", 0), ("Specular IOR Level", 0), ("Normal", None)):
-                    for link in list(bsdf.inputs[key].links):
-                        m.node_tree.links.remove(link)
-                    if value is not None:
-                        bsdf.inputs[key].default_value = value
-        body.hide_render = True
-        clear(rig)
-        rest_head = rig.data.bones["Head"].head_local
-        cam.location = rest_head + Vector((0, 0, 0.1)) + d * 8
-        render("face-original")
-        body.hide_render = False
-        render_me = [o for o in new if o.type == "MESH"]
-        for o in render_me:
-            o.hide_render = True
-        render("face-rest")
 
 
 def main():
@@ -1200,7 +1215,7 @@ def main():
 
     far = body.copy()
     far.data = body.data.copy()
-    far.name = far.data.name = "Hiker_LOD1"
+    far.name = far.data.name = P["name"] + "_LOD1"
     bpy.context.collection.objects.link(far)
     far.modifiers.clear()
     select(far)
@@ -1210,7 +1225,7 @@ def main():
     far.modifiers.new("Armature", "ARMATURE").object = rig
     print("TRIS far", triangles(far))
     select(rig, body, far)
-    path = os.path.join(OUT, "Hiker.fbx")
+    path = os.path.join(OUT, P["name"] + ".fbx")
     bpy.ops.export_scene.fbx(
         filepath=path, use_selection=True, object_types={"ARMATURE", "MESH"},
         apply_unit_scale=True, apply_scale_options="FBX_SCALE_ALL", axis_forward="-Z", axis_up="Y",

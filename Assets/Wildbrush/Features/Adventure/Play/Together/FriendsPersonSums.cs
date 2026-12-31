@@ -5,16 +5,28 @@ namespace Wildbrush.Adventure.Play
     /// <summary>What a friend's body does, as plain sums (docs/adventure-together.md, section 4).</summary>
     public static class FriendsPersonSums
     {
-        /// <summary>The movements of People/Hiker (tools/models/people/build.py).</summary>
+        /// <summary>The movements every person's file has (tools/models/people/build.py).</summary>
         public static readonly string[] Moves = { "Stand", "Walk", "Run", "Sit", "Chop", "PickUp", "Warm", "Fish" };
         public const int Stand = 0, Walk = 1, Run = 2, Sit = 3, Chop = 4, PickUp = 5, Warm = 6, Fish = 7;
 
-        /// <summary>Jacket and hair by seat, the same for all who look.</summary>
-        public static readonly (string Jacket, string Hair)[] Looks =
-            { ("#b23a2c", "#b4602a"), ("#c4901f", "#4a2c1c"), ("#1f7a78", "#d0a052"), ("#6e3566", "#2b2228") };
+        /// <summary>Four persons to be: two men, two women (tools/models/people/folk.py, in this order).</summary>
+        public static readonly string[] People = { "Hiker", "Fisherman", "Explorer", "Pilot" };
 
-        /// <summary>Metres a second at which the feet of the two gaits stand still on the ground, as build.py prints them.</summary>
-        public const float WalkPace = 1.145f, RunPace = 3.822f;
+        /// <summary>Each model is built with its eyes at one height; this takes it back to its own.</summary>
+        public static readonly float[] Sizes = { 1f, .952f, .9136f, .944f };
+
+        /// <summary>The jacket or shirt of the later one of two who chose the same person, by seat.</summary>
+        public static readonly string[] Spare = { "#2f5f9e", "#4d7a3a", "#6e3566", "#d8702a" };
+
+        /// <summary>
+        /// Metres a second at which the feet of the two gaits stand still on the ground, at the building size, as
+        /// build.py prints them.
+        /// </summary>
+        private static readonly float[] WalkPaces = { 1.145f, 1.088f, 1.214f, 1.187f }, RunPaces = { 3.822f, 3.633f, 4.053f, 3.96f };
+
+        /// <summary>The person who is asked for, or the seat's own when that is none of the four.</summary>
+        public static int Person(int asked, int seat) => asked >= 0 && asked < People.Length ? asked : seat % People.Length;
+
         /// <summary>Past this many metres the coarse body is drawn.</summary>
         public const float Far = 18f;
 
@@ -25,9 +37,9 @@ namespace Wildbrush.Adventure.Play
         public static float Running(float speed) => Smooth(1.6f, 3.4f, speed);
 
         /// <summary>Metres of one whole stride of the blend, from the two clips' lengths.</summary>
-        public static float Stride(float speed, float walkSeconds, float runSeconds)
+        public static float Stride(int person, float speed, float walkSeconds, float runSeconds)
         {
-            float walk = WalkPace * walkSeconds, run = RunPace * runSeconds;
+            float walk = WalkPaces[person] * Sizes[person] * walkSeconds, run = RunPaces[person] * Sizes[person] * runSeconds;
             return walk + (run - walk) * Running(speed);
         }
 

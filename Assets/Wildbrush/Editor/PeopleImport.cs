@@ -13,7 +13,7 @@ namespace Wildbrush.Editor
 
         private bool Ours => assetPath.StartsWith(Folder, System.StringComparison.Ordinal);
 
-        public override uint GetVersion() => 1;
+        public override uint GetVersion() => 2;
 
         private void OnPreprocessModel()
         {
@@ -29,9 +29,21 @@ namespace Wildbrush.Editor
             model.importBlendShapes = false;
             model.importNormals = ModelImporterNormals.Import;
             model.importTangents = ModelImporterTangents.None;
-            model.isReadable = true; // each seat gets the mesh in its own colours
+            model.isReadable = true; // a second of the same person gets the mesh with another jacket
             model.meshCompression = ModelImporterMeshCompression.Off; // the UVs name the dyed parts
             model.materialImportMode = ModelImporterMaterialImportMode.None;
+        }
+
+        /// <summary>The portraits, for choosing who to be: flat pictures with a see-through ground.</summary>
+        private void OnPreprocessTexture()
+        {
+            if (!Ours) return;
+            var picture = (TextureImporter)assetImporter;
+            picture.textureType = TextureImporterType.Default;
+            picture.alphaIsTransparency = true;
+            picture.mipmapEnabled = false;
+            picture.wrapMode = TextureWrapMode.Clamp;
+            picture.maxTextureSize = 256;
         }
 
         private void OnPreprocessAnimation()
