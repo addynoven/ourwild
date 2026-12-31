@@ -255,7 +255,7 @@ namespace Wildbrush.Land
             Forest(focus, camera, onGround, budget == int.MaxValue);
             // On foot one lawn a frame: the floor has 1.5 ms for all it makes.
             long from = LandCost.Start();
-            int lawned = Grass(focus, walking && budget != int.MaxValue ? 1 : budget);
+            int lawned = lastLawned = Grass(focus, walking && budget != int.MaxValue ? 1 : budget);
             LandCost.Stop("land: lawns", from);
             // While a stroke runs the rock waits until nothing else does.
             from = LandCost.Start();

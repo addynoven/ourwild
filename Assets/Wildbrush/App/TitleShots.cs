@@ -171,7 +171,7 @@ namespace Wildbrush.App
             yield return new WaitForSecondsRealtime(1f);
             float set = Time.realtimeSinceStartup;
             yield return Click(title.PictureSetOutAt);
-            while (TitleScreen.Up && Time.realtimeSinceStartup < set + 60f) yield return null;
+            while ((TitleScreen.Up || studio.Settling) && Time.realtimeSinceStartup < set + 60f) yield return null;
             Debug.Log(TitleScreen.Up ? "TITLE FAILED: the clicks did not set out" : $"TITLE: set out by clicks in {Time.realtimeSinceStartup - set:F1} s");
             if (TitleScreen.Up) { Application.Quit(1); yield break; }
             yield return new WaitForSecondsRealtime(3f);
@@ -191,7 +191,7 @@ namespace Wildbrush.App
             // And go on with the kept one, by the pointer.
             float went = Time.realtimeSinceStartup;
             yield return Click(title.PictureGoOnAt);
-            while (TitleScreen.Up && Time.realtimeSinceStartup < went + 40f) yield return null;
+            while ((TitleScreen.Up || studio.Settling) && Time.realtimeSinceStartup < went + 40f) yield return null;
             bool on = !TitleScreen.Up && studio.Adventure != null && !studio.Visiting && !studio.PageOpen;
             Debug.Log(on ? $"TITLE: went on by a click in {Time.realtimeSinceStartup - went:F1} s" : "TITLE FAILED: the click did not go on");
             yield return Picture("5-gone-on");

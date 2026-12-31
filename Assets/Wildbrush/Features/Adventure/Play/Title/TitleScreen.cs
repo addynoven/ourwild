@@ -398,6 +398,7 @@ namespace Wildbrush.Adventure.Play
             reading = null;
             // An adventure takes the place of the world behind by itself.
             if (!toWalker) End();
+            studio.Gently = true;
             try
             {
                 then();
@@ -410,6 +411,7 @@ namespace Wildbrush.Adventure.Play
                 End();
                 studio.Tell("That adventure cannot be read", 4f);
             }
+            finally { studio.Gently = false; }
             ahead = null;
             choice = null;
             if (friends != null) CloseFriends();
@@ -428,6 +430,8 @@ namespace Wildbrush.Adventure.Play
 
         private void Update()
         {
+            // The dark holds, and the way into the eyes waits, until there is land to see.
+            if (studio.Settling) return;
             veil = Mathf.MoveTowards(veil, veilTo, Mathf.Min(Time.unscaledDeltaTime, .05f) / Dark);
             // Whatever brought the valley in, the title is not needed under it.
             if (friends != null && leaveFor == null && sinking < 0f && AdventurePlay.Current != null) StepAside();
@@ -443,6 +447,7 @@ namespace Wildbrush.Adventure.Play
         /// After the studio has set the camera, so the walker itself is not touched.</summary>
         private void LateUpdate()
         {
+            if (studio.Settling) return;
             if (sinking < 0f || into == null || studio.Walker != into || into.Indoors) return;
             // What is held was already set at the eyes, and would be seen to float there.
             if (!string.IsNullOrEmpty(AdventurePlay.Current?.Me.Held)) return;
@@ -551,7 +556,7 @@ namespace Wildbrush.Adventure.Play
 
         private void OnGUI()
         {
-            if (veil <= 0f) return;
+            if (veil <= 0f || studio.Settling) return;
             GUI.depth = -100;
             GUI.color = new Color(.02f, .02f, .06f, veil);
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);

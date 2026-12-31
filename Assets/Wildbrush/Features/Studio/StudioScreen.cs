@@ -360,7 +360,7 @@ namespace Wildbrush.Studio
             GlideSeason();
             // The panel closes on Escape and when the walker sets off; with fingers the buttons do it.
             if (sky && (PageOpen || Moving || sleeping >= 0f || !Touching && keys != null && keys.escapeKey.wasPressedThisFrame)) sky = false;
-            if (paged) { }
+            if (paged || Settling) { }
             else if (Moving) Travel(keys);
             else if (sleeping >= 0f) Sleep();
             else if (Walker != null) Walk(keys, mouse);
@@ -368,7 +368,7 @@ namespace Wildbrush.Studio
 
             // The key or click that shut a page is not also the adventure's.
             long from = Cost.Start();
-            AdventureTick(paged ? null : keys, paged ? null : mouse);
+            AdventureTick(paged || Settling ? null : keys, paged || Settling ? null : mouse);
             Cost.Stop("= adventure in all", from);
             if (!changed.Empty && (!brush.Stroking || Time.time - lastRebuild >= RebuildEvery))
             {
@@ -380,7 +380,8 @@ namespace Wildbrush.Studio
             Vector3 focus = low ? Walker.Position : Orbit.Target;
             view.farClipPlane = World.Big ? 4000f : 1500f;
             from = Cost.Start();
-            View.Tick(focus, view, low && !Moving, 6, low && Walker.Indoors);
+            if (Settling && low) BuildSlice();
+            else View.Tick(focus, view, low && !Moving, 6, low && Walker.Indoors);
             Cost.Stop("land and forest", from);
             if (low) life.Tick(World, focus.x, focus.y, focus.z, Mathf.Min(Time.deltaTime, .05f));
             View.Live(life, focus, low);
@@ -811,6 +812,11 @@ namespace Wildbrush.Studio
 
         private void DrawAll()
         {
+            if (Settling)
+            {
+                DrawSettling();
+                return;
+            }
             if (DrawPage()) return;
             if (!Touching)
             {

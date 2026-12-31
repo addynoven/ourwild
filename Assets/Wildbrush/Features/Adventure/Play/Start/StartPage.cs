@@ -121,7 +121,9 @@ namespace Wildbrush.Adventure.Play
             making = null;
             try
             {
-                Begin(studio, done, choice.Season);
+                studio.Gently = true;
+                try { Begin(studio, done, choice.Season); }
+                finally { studio.Gently = false; }
                 return false;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)

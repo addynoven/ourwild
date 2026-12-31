@@ -77,11 +77,12 @@ namespace Wildbrush.Studio
             climbing = false;
             Hold(true);
             Arrived();
-            View.Finish(Walker.Position, view, true);
+            if (!Gently) View.Finish(Walker.Position, view, true);
             Departure? left = World.Left;
             adventure.Begin(this);
             // The parts have built the cabin and the caves only now.
             if (left.HasValue) Walker.Back(left.Value);
+            if (Gently) BeginSettling();
         }
 
         /// <summary>
@@ -96,6 +97,7 @@ namespace Wildbrush.Studio
         /// <summary>Back to the player's own world, seen from above.</summary>
         public void EndAdventure()
         {
+            Settling = false;
             if (Adventure == null) return;
             PageHidden();
             ShutPage();
