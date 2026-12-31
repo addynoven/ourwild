@@ -53,30 +53,38 @@ def move(h, at=(0, 0, 0), **change):
 
 
 def spline(keys, t, loop, length):
-    """Catmull-Rom through (time, pose) keys; loops close on themselves."""
-    times = [k for k, _ in keys]
+    """Catmull-Rom through (time, pose[, how]) keys; loops close on themselves.
+
+    how: "stop"  the hand is at rest at this key;
+         "whip"  it gathers speed all the way to this key from the one before (the start of a strike);
+         "drive" it goes on to this key at an even speed (the end of a strike)."""
+    times = [k[0] for k in keys]
     n = len(keys)
 
     def key(i):
         if loop:
-            return times[i % n] + length * (i // n), keys[i % n][1]
-        i = min(n - 1, max(0, i))
-        return times[i], keys[i][1]
+            k = keys[i % n]
+            return times[i % n] + length * (i // n), k[1], k[2] if len(k) > 2 else ""
+        k = keys[min(n - 1, max(0, i))]
+        return times[min(n - 1, max(0, i))], k[1], k[2] if len(k) > 2 else ""
 
     i = 0
     while i < n - 1 and times[i + 1] <= t:
         i += 1
-    (t0, p0), (t1, p1), (t2, p2), (t3, p3) = key(i - 1), key(i), key(i + 1), key(i + 2)
+    (t0, p0, _), (t1, p1, from_), (t2, p2, to), (t3, p3, _) = key(i - 1), key(i), key(i + 1), key(i + 2)
     if t2 <= t1:
         return dict(p1)
     u = min(1.0, max(0.0, (t - t1) / (t2 - t1)))
+    if to in ("whip", "drive"):
+        share = u * u if to == "whip" else u
+        return {k: p1[k] + (p2[k] - p1[k]) * share for k in p1}
     out = {}
     for k in p1:
         m1 = (p2[k] - p0[k]) / (t2 - t0) * (t2 - t1) if t2 > t0 else 0.0
         m2 = (p3[k] - p1[k]) / (t3 - t1) * (t2 - t1) if t3 > t1 else 0.0
-        if not loop and i == 0:
+        if from_ in ("stop", "drive") or not loop and i == 0:
             m1 = 0.0
-        if not loop and i >= n - 2:
+        if to == "stop" or not loop and i >= n - 2:
             m2 = 0.0
         u2, u3 = u * u, u * u * u
         out[k] = ((2 * u3 - 3 * u2 + 1) * p1[k] + (u3 - 2 * u2 + u) * m1
@@ -236,12 +244,22 @@ def chop():
     over = dict(at=(0.20, -0.02, 0.27), way=(0.25, 0.68, -0.69), back=(0.95, 0.10, 0.30))
     hit = dict(at=(0.05, -0.27, 0.45), way=(-0.40, 0.12, 0.91), back=(0.90, 0.25, 0.40))
     bite = dict(hit, at=(0.05, -0.262, 0.445))
-    return [(0.0, two_handed(**low, lean=0.10)),
-            (0.55, two_handed(**top, lean=-0.07, twist=-0.16)),
-            (0.75, two_handed(**over, lean=-0.10, twist=-0.19)),
-            (0.93, two_handed(**hit, lean=0.26, twist=0.10, drop=0.05)),
-            (1.00, two_handed(**bite, lean=0.245, twist=0.09, drop=0.045)),
-            (1.30, two_handed(**bite, lean=0.24, twist=0.09, drop=0.045))]
+    gather = dict(low, at=(0.12, -0.21, 0.39))
+    mid = dict(at=(0.15, -0.08, 0.42), way=(0.02, 0.85, 0.52), back=(0.93, 0.18, 0.35))
+    deep = dict(hit, at=(0.045, -0.278, 0.452))
+    tug = dict(deep, at=(0.07, -0.255, 0.425), way=(-0.39, 0.16, 0.91))
+    free = dict(at=(0.09, -0.22, 0.39), way=(-0.32, 0.40, 0.86), back=(0.93, 0.20, 0.30))
+    return [(0.0, two_handed(**low, lean=0.08)),
+            (0.14, two_handed(**gather, lean=0.11, twist=0.03, drop=0.012)),
+            (0.58, two_handed(**top, lean=-0.07, twist=-0.16)),
+            (0.76, two_handed(**over, lean=-0.11, twist=-0.20), "stop"),
+            (0.872, two_handed(**mid, lean=0.05, twist=-0.06, drop=0.01), "whip"),
+            (0.93, two_handed(**hit, lean=0.26, twist=0.10, drop=0.05), "drive"),
+            (0.98, two_handed(**deep, lean=0.29, twist=0.11, drop=0.062), "stop"),
+            (1.14, two_handed(**bite, lean=0.255, twist=0.095, drop=0.048), "stop"),
+            (1.25, two_handed(**tug, lean=0.20, twist=0.04, drop=0.04), "stop"),
+            (1.31, two_handed(**bite, lean=0.23, twist=0.08, drop=0.042), "stop"),
+            (1.45, two_handed(**free, lean=0.10, twist=-0.03, drop=0.015))]
 
 
 def mine():
@@ -251,8 +269,10 @@ def mine():
     recoil = dict(hit, at=(0.09, -0.155, 0.43), way=(-0.28, 0.36, 0.89))
     return [(0.0, two_handed(**ready, lean=0.05)),
             (0.50, two_handed(**cocked, lean=-0.05, twist=-0.15)),
-            (0.66, two_handed(**cocked, lean=-0.07, twist=-0.17)),
-            (0.82, two_handed(**hit, lean=0.17, twist=0.08)),
+            (0.68, two_handed(**cocked, lean=-0.08, twist=-0.18), "stop"),
+            (0.76, two_handed(**dict(at=(0.16, -0.08, 0.40), way=(-0.05, 0.88, 0.48), back=(0.95, 0.15, 0.25)),
+                              lean=0.04, twist=-0.05), "whip"),
+            (0.82, two_handed(**hit, lean=0.19, twist=0.09, drop=0.03), "drive"),
             (0.93, two_handed(**recoil, lean=0.13, twist=0.06)),
             (1.10, two_handed(**recoil, lean=0.12, twist=0.05))]
 
