@@ -127,5 +127,20 @@ namespace Wildbrush.Tests
             Assert.That(at, Is.EqualTo(new Vector2(10f, 5f)));
             Assert.That(yaw, Is.EqualTo(0f));
         }
+
+        [Test]
+        public void ARouteGoesRoundALake()
+        {
+            // A lake 40 m wide between the two, open at one end only.
+            float Toil(float x, float z) => Mathf.Abs(x) < 20f && z < 60f ? float.PositiveInfinity : 1f;
+            List<Vector2> way = AutoRules.Route(new Vector2(-40f, 0f), new Vector2(40f, 0f), Toil);
+            foreach (Vector2 p in way) Assert.IsFalse(Mathf.Abs(p.x) < 20f && p.y < 60f, $"in the water at {p.x:F0} {p.y:F0}");
+            Assert.That(AutoRules.Length(way), Is.InRange(120f, 210f));
+            Assert.That((way[way.Count - 1] - new Vector2(40f, 0f)).magnitude, Is.LessThan(3.1f));
+
+            // An island: as near as one gets, and an end to it.
+            way = AutoRules.Route(new Vector2(-40f, 0f), new Vector2(40f, 0f), (x, z) => x > 20f ? float.PositiveInfinity : 1f, 3f, 3000);
+            Assert.That(way[way.Count - 1].x, Is.InRange(14f, 20f));
+        }
     }
 }

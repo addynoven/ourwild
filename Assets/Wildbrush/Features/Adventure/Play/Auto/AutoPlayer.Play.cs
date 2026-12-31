@@ -51,7 +51,7 @@ namespace Wildbrush.Adventure.Play
         private IEnumerator PlayThrough()
         {
             yield return Step("start", 15f, StartOut());
-            yield return Step("cabin", 60f, EnterCabin());
+            yield return Step("cabin", 110f, EnterCabin());
             yield return Step("tools and pages", 30f, ToolsAndPages());
             yield return Step("sticks and berries", 70f, Gather());
             yield return Step("light the fire", 60f, Light());
@@ -84,7 +84,7 @@ namespace Wildbrush.Adventure.Play
             carried = null;
             // Up the steps on the right of the house, along the deck walk to the door.
             Vector3 door = Home(4.6f, .56f, 1.97f);
-            yield return GoTo(door, .5f, 35f, "the cabin door");
+            yield return GoTo(door, .5f, 80f, "the cabin door");
             yield return Use(Home(3.9f, 1.6f, 1.97f), "open the door", "close the door");
             bool offered = used;
             yield return Wait(1.2f);
