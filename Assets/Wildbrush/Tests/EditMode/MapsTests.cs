@@ -194,7 +194,7 @@ namespace Wildbrush.Tests
         {
             var of = new int[5];
             var right = new int[5];
-            string told = Path.Combine(Path.GetTempPath(), "wildbrush-reach.txt");
+            string told = Path.Combine(Directory.Exists("/storage/tmp-wildbrush") ? "/storage/tmp-wildbrush" : Path.GetTempPath(), "r8-reach.txt");
             File.Delete(told);
             var seeds = new List<(int seed, int land)>();
             for (int seed = 0, full = 0; full < 5; seed++)
@@ -205,7 +205,7 @@ namespace Wildbrush.Tests
                 if (++of[land] == 200) full++;
             }
             var seen = new int[5];
-            System.Threading.Tasks.Parallel.ForEach(seeds, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 2 }, one =>
+            System.Threading.Tasks.Parallel.ForEach(seeds, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 }, one =>
             {
                 WorldData world = AdventureMaker.Whole(one.seed);
                 Spots.First(world, PlaceType.Cabin, out MapPlace cabin);
