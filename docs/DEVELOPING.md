@@ -63,6 +63,28 @@ the rest stays coarse with flat trees (`Land/WorldView.Big.cs`). Building stops 
 frame. Upper limits: 20 open blocks (320 patches, reused), 144 coarse tiles, shade and leaf pictures of 512x512
 that follow the walker, one 1536x1536 picture each for sea and painted ground, 48 MB of undo.
 
+### Huge worlds (not offered to players yet)
+
+`WorldData.HugeSize` is 4096. `Land` and `Maps` are then empty; read `LandCell` and `MapCell`, or `Height` and
+`Sample` as always. The cells live in chunks of 128 m (`World/Chunks.cs`), laid from an `IWorldPlan` when first
+asked for, ahead of the walker a few rows a frame, and let go again when far off and unchanged.
+`world.Afar()` reads the coarse plan and lays nothing: the far land uses it. The file (version 10) keeps the seed,
+the maker's number and the changed chunks only. A maker that lays differently needs a new number.
+`World/StandInPlan.cs` is a stand-in. Time it with `tools/check.sh --only Timing`.
+
+Before a huge adventure can be set out:
+
+- **Brush paint in chunks.** `BigMaker` grows its woods and meadows with `PaintLayer`s, which are not chunked:
+  a chunk has no paint yet. Plan paint has to come with the chunk and from afar, and stay out of the file.
+- **BigMaker as an `IWorldPlan`.** `Field.N` is fixed at 384 squares of 4 m; make the size the plan's own, and
+  plan 4096 on coarser squares (at 4 m it is about 7 times today's work). `Lay` turns into `Rows`: land, water and
+  rock from the coarse fields, then only the pads, streams, trails and clay that touch the chunk.
+  `FirstLook` and the places run once at setting out.
+- **Paper map.** `World/Map` indexes `Land` and `Maps`; it has to read `world.Afar().LandCell` and `MapCell`,
+  and `MapStroke` must not hold a square for every metre.
+- **Sea, cliffs, painted ground.** `Coast` and `CoastView` keep one value a metre, so a huge world shows none.
+- **Painting and shaping** write the arrays; they have to use `Chunks.SetLand` and `SetMap`.
+
 ## Sharing
 
 `server/` is a small Cloudflare Worker (see its README: limits, checks, deploy steps).
