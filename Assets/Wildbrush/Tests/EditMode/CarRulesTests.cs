@@ -56,5 +56,20 @@ namespace Wildbrush.Tests
             Assert.IsTrue(CarRules.Push(land, ref car));
             Assert.LessOrEqual(CarRules.Lean(land, car.X, car.Z, car.Yaw), CarRules.Level);
         }
+
+        [Test]
+        public void ItNeverStandsWhereItCannotLeave()
+        {
+            bool Leaves(Land land)
+            {
+                foreach (bool out_ in CarRules.Leaving(land, default))
+                    if (out_) return true;
+                return false;
+            }
+            Assert.IsTrue(Leaves(new Land()));
+            Assert.IsFalse(Leaves(new Land { Stone = (x, z) => x * x + z * z > 9f }), "a ring of trees");
+            // One gap in the ring, behind it.
+            Assert.IsTrue(Leaves(new Land { Stone = (x, z) => x * x + z * z > 9f && x * x + z * z < 64f && !(z < 0f && Math.Abs(x) < 1.5f) }));
+        }
     }
 }

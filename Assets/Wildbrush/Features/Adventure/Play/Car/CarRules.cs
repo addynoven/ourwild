@@ -24,7 +24,7 @@ namespace Wildbrush.Adventure.Play
     public static class CarRules
     {
         public const float Fastest = 9f, Backwards = 3.5f, Wheelbase = 2.4f, MostSteer = 32f, HalfTrack = .75f;
-        public const float WheelWater = .4f, DeepWater = .9f, Round = .9f, Steepest = .9f, Level = .45f;
+        public const float WheelWater = .4f, DeepWater = .9f, Round = .9f, Steepest = .9f, Level = .45f, Away = 20f;
         public const float NearestToCabin = 250f, FurthestFromCabin = 450f;
         /// <summary>Three circles along the car.</summary>
         private static readonly float[] Along = { 1.15f, 0f, -1.15f };
@@ -158,10 +158,62 @@ namespace Wildbrush.Adventure.Play
                         yield return null;
                         continue;
                     }
-                    yield return new CarState { X = x, Z = z, Yaw = yaw };
+                    var spot = new CarState { X = x, Z = z, Yaw = yaw };
+                    // Nor one between trees that it never gets out of.
+                    bool leaves = round == 2;
+                    if (!leaves)
+                        foreach (bool out_ in Leaving(land, spot))
+                        {
+                            if (leaves = out_) break;
+                            yield return null;
+                        }
+                    if (!leaves) continue;
+                    yield return spot;
                     yield break;
                 }
             yield return found;
+        }
+
+        /// <summary>
+        /// Can it be driven away from here, <see cref="Away"/> metres and more? Tries bends of two metres, ahead and
+        /// back, always on from the furthest place reached. One try a step; true at last if it can, else it just ends.
+        /// </summary>
+        public static IEnumerable<bool> Leaving(ICarLand land, CarState from)
+        {
+            const int most = 400;
+            var open = new List<CarState> { from };
+            var seen = new HashSet<(int, int, int)>();
+            float Far(CarState c) => (c.X - from.X) * (c.X - from.X) + (c.Z - from.Z) * (c.Z - from.Z);
+            for (int tries = 0; tries < most && open.Count > 0; tries++)
+            {
+                int best = 0;
+                for (int i = 1; i < open.Count; i++)
+                    if (Far(open[i]) > Far(open[best])) best = i;
+                CarState at = open[best];
+                open.RemoveAt(best);
+                if (Far(at) > Away * Away)
+                {
+                    yield return true;
+                    yield break;
+                }
+                for (int way = -1; way <= 1; way += 2)
+                for (int bend = -1; bend <= 1; bend++)
+                {
+                    CarState next = at;
+                    bool free = true;
+                    for (int i = 0; free && i < 4; i++)
+                    {
+                        next.Yaw += way * .5f * (float)(Math.Tan(bend * 28f * Math.PI / 180.0) / Wheelbase * 180.0 / Math.PI);
+                        Way(next.Yaw, out float ax, out float az);
+                        next.X += ax * way * .5f;
+                        next.Z += az * way * .5f;
+                        free = Blocked(land, next.X, next.Z, next.Yaw) == 0 && land.Depth(next.X, next.Z) <= WheelWater && Lean(land, next.X, next.Z, next.Yaw) < .6f;
+                    }
+                    int turn = ((int)Math.Round(next.Yaw / 20f) % 18 + 18) % 18;
+                    if (free && seen.Add(((int)Math.Round(next.X), (int)Math.Round(next.Z), turn))) open.Add(next);
+                }
+                yield return false;
+            }
         }
 
         private static bool Flat(ICarLand land, float x, float z, float within)
