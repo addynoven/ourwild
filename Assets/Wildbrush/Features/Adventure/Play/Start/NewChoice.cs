@@ -72,7 +72,7 @@ namespace Wildbrush.Adventure.Play
             Ui.Fill(new Rect(line.x, line.yMax, line.width, 2f * u), Typing ? Paper.Rust : Paper.Fold);
             Code(line, u);
             Paper.Write(Box(at, 30f, 190f, 360f, 34f), "1 player", 26f, Paper.Ink);
-            Paper.Write(Box(at, 30f, 222f, 360f, 30f), "2 to 4: later, together over the net", 20f, Paper.Pencil);
+            Paper.Write(Box(at, 30f, 222f, 360f, 30f), "friends can come along, from the menu", 20f, Paper.Pencil);
             Paper.Write(Box(at, 30f, 285f, 360f, 30f), "season", 20f, Paper.Pencil);
             for (int i = 0; i < seasons.Length; i++)
                 Paper.Word(SeasonWord(at, i), seasons[i].ToString().ToLowerInvariant(), 24f, seasons[i] == Season);

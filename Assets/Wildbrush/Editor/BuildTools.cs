@@ -144,5 +144,29 @@ namespace Wildbrush.Editor
                       $"{report.summary.totalSize / (1024 * 1024)} MB");
             if (report.summary.result != BuildResult.Succeeded) throw new System.Exception("Linux build failed");
         }
+
+        [MenuItem("Wildbrush/Build Windows")]
+        public static void BuildWindows()
+        {
+            SetUp();
+            // From Linux only Mono can be built for Windows.
+            PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { GraphicsDeviceType.Direct3D11 });
+            string[] args = System.Environment.GetCommandLineArgs();
+            int at = System.Array.IndexOf(args, "-windowsFolder");
+            string folder = Path.GetFullPath(at >= 0 && at + 1 < args.Length ? args[at + 1] : "Builds/windows");
+            Directory.CreateDirectory(folder);
+            BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { Scene },
+                locationPathName = Path.Combine(folder, "Wildbrush.exe"),
+                target = BuildTarget.StandaloneWindows64,
+                options = BuildOptions.None
+            });
+            Debug.Log($"Build {report.summary.result}: {report.summary.totalErrors} errors, " +
+                      $"{report.summary.totalSize / (1024 * 1024)} MB");
+            if (report.summary.result != BuildResult.Succeeded) throw new System.Exception("Windows build failed");
+        }
     }
 }
