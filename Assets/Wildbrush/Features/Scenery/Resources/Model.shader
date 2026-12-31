@@ -132,15 +132,6 @@ Shader "Wildbrush/Model"
             return lerp(summer, c, winter);
         }
 
-        // Some phones' cards do not cut away what lies behind the eye: the crown overhead then hangs upside down
-        // before the feet, as big flat leaves. What is behind the eye is dropped here.
-        void BeforeEye(float3 w)
-        {
-            #ifdef SHADER_API_GLES3
-            clip(dot(w - _WorldSpaceCameraPos, -UNITY_MATRIX_V[2].xyz) - .05);
-            #endif
-        }
-
         // Alpha of the leaf picture, held up in the small mips so that a far crown stays as dense as a near one.
         float LeafAlpha(float2 uv, out float3 tint)
         {
@@ -175,7 +166,6 @@ Shader "Wildbrush/Model"
                 if (_Kind > .5 && _Kind < 1.5)
                 {
                     clip(leaf - .5);
-                    BeforeEye(i.w);
                     c *= tint;
                 }
                 if (_Floor > 2.5)
@@ -261,11 +251,7 @@ Shader "Wildbrush/Model"
             float4 Depth(V i) : SV_Target
             {
                 float3 tint;
-                if (_Kind > .5 && _Kind < 1.5)
-                {
-                    clip(LeafAlpha(i.uv, tint) - .5);
-                    BeforeEye(i.w);
-                }
+                if (_Kind > .5 && _Kind < 1.5) clip(LeafAlpha(i.uv, tint) - .5);
                 clip(2.5 - _Kind);
                 return 0;
             }

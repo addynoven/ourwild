@@ -212,7 +212,7 @@ namespace Wildbrush.Scenery
         public void Draw(Camera camera)
         {
             GeometryUtility.CalculateFrustumPlanes(camera, planes);
-            Vector3 eye = camera.transform.position, ahead = camera.transform.forward;
+            Vector3 eye = camera.transform.position;
             // A narrow view makes things large: they keep their detail further off.
             float view = Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2f) / Mathf.Tan(Mathf.PI / 6f);
             float zoom = view * Mathf.Max(.1f, Detail);
@@ -264,8 +264,6 @@ namespace Wildbrush.Scenery
                         }
                         float full = reach * (1f - grow);
                         if (far >= reach || far - round * one.Scale >= veil) continue;
-                        // A cell round the walker is half behind: its copies wholly behind the eye are no work for a phone.
-                        if (phone && round > 0f && Vector3.Dot(one.At - eye, ahead) < -round * one.Scale - 1f) continue;
                         if (far > full)
                         {
                             // Grown from its own foot: nothing appears from one frame to the next.
