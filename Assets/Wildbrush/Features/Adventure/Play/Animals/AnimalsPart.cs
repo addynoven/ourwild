@@ -280,6 +280,8 @@ namespace Wildbrush.Adventure.Play.Wild
                     {
                         if (b.Species != Species.Fox && b.Species != Species.Bear) continue;
                         if (!plants.Nearest(eatable[nextFood], b.At, 40f, out Vector3 at, true)) continue;
+                        // Berries on the deck are for whoever lives here: a gift of the fox, or of a morning.
+                        if (Array.IndexOf(berries, eatable[nextFood]) >= 0 && wilds.Footing.Deck(at.x, at.z)) continue;
                         // Down in a cave it is out of their reach.
                         if (at.y < Play.World.Height(at.x, at.z) - 1f) continue;
                         bool known = false;
