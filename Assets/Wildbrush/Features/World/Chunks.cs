@@ -93,14 +93,19 @@ namespace Wildbrush.World
     {
         /// <summary>Bare meadow, and the stand-in until BigMaker can lay chunks. Numbers are never used again.</summary>
         public const int Blank = 0, StandIn = 1;
+        /// <summary>The adventures' five lands (<see cref="BigMaker"/>).</summary>
+        public const int Lands = 2;
 
-        public static bool Knows(int maker) => maker == Blank || maker == StandIn;
+        public static bool Knows(int maker) => maker == Blank || maker == StandIn || maker == Lands;
 
         /// <summary>The brushes a maker paints with: at most as a world holds (<see cref="WorldData.MostPainted"/>).</summary>
-        public static BrushRecipe[] Brushes(int maker) => maker == StandIn ? StandInPlan.Brushes : Array.Empty<BrushRecipe>();
+        public static BrushRecipe[] Brushes(int maker) =>
+            maker == StandIn ? StandInPlan.Brushes
+            : maker == Lands ? new[] { BrushRecipe.Forest, BigMaker.OldWood, BigMaker.BirchWood, BrushRecipe.Meadow, BrushRecipe.Rocks }
+            : Array.Empty<BrushRecipe>();
 
         public static IWorldPlan Of(int maker, int seed) =>
-            maker == Blank ? new BlankPlan() : maker == StandIn ? (IWorldPlan)new StandInPlan(seed)
+            maker == Blank ? new BlankPlan() : maker == StandIn ? new StandInPlan(seed) : maker == Lands ? (IWorldPlan)BigMaker.HugePlan(seed)
                 : throw new ArgumentOutOfRangeException(nameof(maker));
 
         /// <summary>One whole chunk, as the plan lays it.</summary>
@@ -157,6 +162,8 @@ namespace Wildbrush.World
         /// <summary>Made when first needed, so that whoever reads a file may still set the seed.</summary>
         public IWorldPlan Plan => plan ??= WorldPlans.Of(maker, seed());
         public int Laid => live.Count;
+        /// <summary>For a plan that looks at its own land while it is being made.</summary>
+        internal void Use(IWorldPlan own) => plan = own;
 
         /// <summary>The whole chunk with this number, laid now if it was not.</summary>
         public LandChunk At(int index)
