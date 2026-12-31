@@ -106,7 +106,7 @@ namespace Wildbrush.Adventure.Play.Wild
         public float Air, AirLeft;
 
         internal float FleeIn = -1f, Lag, SteerIn, Heading, Stuck, Bend, BendFor, Peak, AirWay, Call;
-        internal bool Clear = true;
+        internal bool Clear = true, Greeted;
         internal Vector3 From, To, Perch;
 
         public void Turn(Mood mood, float seconds)
