@@ -137,7 +137,7 @@ async function run(chrome, url, out) {
   const page = await open(chrome, url, 'title');
   const seen = []; page.on('console', (m) => { const t = m.text(); if (/START|valley|Exception|page|left out|Log/i.test(t) && !/texture unit/.test(t)) note('> ' + t.slice(0, 260)); });
   page.on('response', (r) => { if (/workers\.dev/.test(r.url())) seen.push(r.request().method() + ' ' + r.status() + ' ' + r.url().replace(/[A-Z]{8}/, 'CODE').slice(0, 90)); });
-  page.on('websocket', (w) => seen.push('socket ' + w.url().replace(/[A-Z]{8}/, 'CODE').slice(0, 80)));
+  page.on('websocket', (w) => { const c = /valley.([A-Z]{8})/.exec(w.url()); if (c) console.log('CODE ' + c[1]); seen.push('socket ' + w.url().replace(/[A-Z]{8}/, 'CODE').slice(0, 80)); });
   let n = 0;
   const shot = async () => page.screenshot({ path: path.join(out, 'v' + n++ + '.png') });
   for (const step of (process.env.STEPS || '').split(';').filter(Boolean)) {
