@@ -46,6 +46,9 @@ namespace Wildbrush.Studio
         public DayClock Clock => clock;
         public WildlifeView Creatures => creatures;
 
+        /// <summary>The one question about the painter's powers (<see cref="Powers"/>).</summary>
+        public bool May(Power power) => Powers.Allowed(power, Adventure != null);
+
         /// <summary>Leave the player's own world (it is saved) and set out in this one, kept in this file.</summary>
         public void BeginAdventure(WorldData world, string path, IAdventure adventure)
         {
@@ -59,6 +62,13 @@ namespace Wildbrush.Studio
             Adventure = adventure;
             if (Spots.First(World, PlaceType.Start, out MapPlace start) && !World.Left.HasValue)
                 World.Left = new Departure { X = start.X, Y = World.Height(start.X, start.Z), Z = start.Z, Yaw = start.Yaw };
+            // An older build let one fly in a story, and stop its clock.
+            if (World.Left is Departure aloft)
+            {
+                aloft.Flying = false;
+                World.Left = aloft;
+            }
+            World.Stopped = false;
             Walker = World.Left.HasValue ? new Explorer(World, World.Left.Value, life) : new Explorer(World, Vector3.zero, 0f, life);
             Walker.Earthbound = true;
             if (!Scenery.PhoneLook.On) Walker.Boulders = new Scenery.Boulders(World).Round;

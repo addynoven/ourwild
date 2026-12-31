@@ -16,6 +16,8 @@ from shell import build_shell, build_plug_left, build_plug_right
 from steps import build_step
 from house import build_shell as build_house, build_deck
 from walk import make_plan, walk, missed
+sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), *up, "common") for up in (("..",), ("..", ".."))]
+import unstack
 
 OUT = sys.argv[sys.argv.index("--") + 1]
 
@@ -96,6 +98,7 @@ def to_object(model, name):
         data.extend((col[0], col[1], col[2], 0.0) * poly.loop_total)
     attr.data.foreach_set("color", data)
     me.update()
+    unstack.mesh(me)
     ob = bpy.data.objects.new(name, me)
     bpy.context.collection.objects.link(ob)
     return ob

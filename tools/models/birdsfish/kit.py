@@ -11,6 +11,10 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
+import os as _os
+import sys as _sys
+_sys.path[:0] = [_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), *up, "common") for up in (("..",), ("..", ".."))]
+import unstack
 
 FPS = 30
 
@@ -97,6 +101,7 @@ class Builder:
             for n, li in enumerate(poly.loop_indices):
                 col.data[li].color = (*(c[n] if isinstance(c, list) else c), 0.0)
         me.color_attributes.active_color = col
+        unstack.mesh(me)
         ob = bpy.data.objects.new(name, me)
         bpy.context.collection.objects.link(ob)
         bpy.ops.object.select_all(action="DESELECT")

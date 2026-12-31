@@ -16,6 +16,8 @@ from room import build_room, plan as make_plan, PLACES, STOOLS, F
 from shell import build_shell, build_deck, build_door, build_plug, PLUG_NAMES, DOOR_HINGE
 from places import build_place, build_stool, PLACES as PLACE_MODELS
 from walk import walk, missed
+sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), *up, "common") for up in (("..",), ("..", ".."))]
+import unstack
 
 OUT = sys.argv[sys.argv.index("--") + 1]
 ONLY_CHECK = os.environ.get("CABIN_NO_RENDER")
@@ -97,6 +99,7 @@ def to_object(model, name):
         data.extend((col[0], col[1], col[2], 0.0) * poly.loop_total)
     attr.data.foreach_set("color", data)
     me.update()
+    unstack.mesh(me)
     ob = bpy.data.objects.new(name, me)
     bpy.context.collection.objects.link(ob)
     return ob

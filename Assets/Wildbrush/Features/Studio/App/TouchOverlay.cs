@@ -370,7 +370,8 @@ namespace Wildbrush.Studio
             if (walk || state.mode == "paint")
             {
                 Key list = Add(new Rect(left + 14f, top + 8f, 56f, 56f), "", () => { menu = true; settings = about = more = false; }, "menu");
-                Key skies = Add(new Rect(right - 134f, top + 8f, 56f, 56f), "", () => { more = false; studio.Touch("sky"); }, state.night ? "moon" : "sky");
+                // The time and the season are not one's to set in an adventure.
+                Key skies = state.adventure ? null : Add(new Rect(right - 134f, top + 8f, 56f, 56f), "", () => { more = false; studio.Touch("sky"); }, state.night ? "moon" : "sky");
                 // In an adventure the map is in the list with the bag and the book.
                 Key map = walk && state.adventure ? null : Add(new Rect(right - 70f, top + 8f, 56f, 56f), "", () => studio.Touch("map"), "map");
                 foreach (Key key in new[] { list, skies, map })

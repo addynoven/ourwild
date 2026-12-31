@@ -15,6 +15,8 @@ import random
 import sys
 import zlib
 from mathutils import Vector
+sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), *up, "common") for up in (("..",), ("..", ".."))]
+import unstack
 
 OUT = sys.argv[sys.argv.index("--") + 1]
 os.makedirs(OUT, exist_ok=True)
@@ -931,6 +933,7 @@ def to_blender(m, name, lod):
         ca.data.foreach_set("color", flat)
         me.polygons.foreach_set("use_smooth", [p.smooth] * len(me.polygons))
         me.materials.append(MAT[p.mat])
+        unstack.mesh(me)
         ob = bpy.data.objects.new(nm, me)
         bpy.context.scene.collection.objects.link(ob)
         objs.append(ob)

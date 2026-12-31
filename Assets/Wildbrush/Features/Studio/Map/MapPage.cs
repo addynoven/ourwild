@@ -316,7 +316,7 @@ namespace Wildbrush.Studio
                     close = true;
                 }
             }
-            if (CopyRect().Contains(at) && studio.World.Code.Length > 0)
+            if (CopyRect().Contains(at) && Coded)
             {
                 BrushShare.Copy(studio.World.Code);
                 Say("code copied");
@@ -377,7 +377,7 @@ namespace Wildbrush.Studio
                 return;
             }
             // A click on open ground with nothing in hand: would one like to go there?
-            if (!moved && (desk.Tool == MapTool.Hand || !desk.CanDraw))
+            if (!moved && studio.May(Wildbrush.Explore.Power.MapTravel) && (desk.Tool == MapTool.Hand || !desk.CanDraw))
             {
                 goShown = true;
                 going = at;
@@ -522,10 +522,13 @@ namespace Wildbrush.Studio
             Choice(At(page.Explore), "Explore", true);
         }
 
+        /// <summary>A world with a code to share it by; an adventure's is not for sharing.</summary>
+        private bool Coded => studio.World.Code.Length > 0 && studio.May(Wildbrush.Explore.Power.ShareWorld);
+
         private void Code()
         {
             string code = studio.World.Code;
-            if (code.Length > 0) Words(CopyRect(), code + "   copy", sans, 13f * page.Unit, Rust, false);
+            if (Coded) Words(CopyRect(), code + "   copy", sans, 13f * page.Unit, Rust, false);
         }
 
         private Rect renameAt;

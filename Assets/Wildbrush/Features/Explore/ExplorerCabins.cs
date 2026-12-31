@@ -123,11 +123,11 @@ namespace Wildbrush.Explore
             Vector3 part = flat / steps;
             var turn = Quaternion.identity;
             var near = Close(from);
-            if (near.Count > 0) turn = Quaternion.Euler(0, near[0].cabin.Yaw, 0);
+            if (near.Count > 0) turn = Turn(near[0].cabin.Yaw);
             else
                 foreach (Building b in Buildings)
                     if (b.Covers(from))
-                        turn = Quaternion.Euler(0, b.Yaw, 0);
+                        turn = Turn(b.Yaw);
             Vector3 along = turn * Vector3.right, across = turn * Vector3.forward;
             for (int i = 0; i < steps; i++)
             {
@@ -170,6 +170,7 @@ namespace Wildbrush.Explore
             Vector3 next = p + by;
             next.y = Mathf.Max(p.y, Ground(next.x, next.z, p.y));
             if (!stuck && InCabin(next, false)) return false;
+            if (!stuck && !grounded && !pilot.Flying && InTheWayBelow(next, p.y)) return false;
             if (InTower(next.x, next.z, Girth) && !InTower(p.x, p.z, Girth)) return false;
             if (!pilot.Flying)
             {
@@ -180,6 +181,20 @@ namespace Wildbrush.Explore
             }
             p = next;
             return true;
+        }
+
+        /// <summary>
+        /// In the air nothing is cleared that one could not walk past: not the rail of a loft, to fall over it, nor
+        /// a table, to come down inside it. Asked at the height one left and at the floor one would come down on.
+        /// </summary>
+        private bool InTheWayBelow(Vector3 next, float height)
+        {
+            float left = Mathf.Min(next.y, stoodAt);
+            float down = Ground(next.x, next.z, height);
+            foreach (Building b in Buildings)
+                if (b.Blocked(new Vector3(next.x, left, next.z), Girth, false) || b.Blocked(new Vector3(next.x, down, next.z), Girth, false))
+                    return true;
+            return false;
         }
 
         /// <summary>Walking at a doorway a little off its middle leads through it, not into the frame.</summary>

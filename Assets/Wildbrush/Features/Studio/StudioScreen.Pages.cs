@@ -37,12 +37,14 @@ namespace Wildbrush.Studio
         // Saved even when no ground changed: the step taken back may have been the season.
         public void Undo()
         {
+            if (!May(Wildbrush.Explore.Power.Undo)) return;
             Took(brush.Undo());
             Edited();
         }
 
         public void Redo()
         {
+            if (!May(Wildbrush.Explore.Power.Undo)) return;
             Took(brush.Redo());
             Edited();
         }
@@ -50,7 +52,7 @@ namespace Wildbrush.Studio
         /// <summary>Take on a whole other world, in the same object; undo takes it back.</summary>
         public void Replace(WorldData next)
         {
-            if (Visiting || next == null) return;
+            if (Visiting || next == null || !May(Wildbrush.Explore.Power.ReplaceWorld)) return;
             // Nobody stays standing in a world that is gone.
             if (Walker != null)
             {
