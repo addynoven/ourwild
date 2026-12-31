@@ -44,6 +44,37 @@ namespace Wildbrush.Adventure.Play
         public static float Top(float roomY, float roomHigh, int words, float pitch, float under) =>
             Math.Min(roomY + roomHigh * .37f, roomY + roomHigh - words * pitch - under - roomHigh * .02f);
 
+        /// <summary>
+        /// The hour the title shows for the clock's: the same, but the flat light of midday leans to the softer one
+        /// of late afternoon, coming and going over an hour.
+        /// </summary>
+        public static float SoftLight(float hour)
+        {
+            float lean = Math.Max(0f, Math.Min(1f, Math.Min(hour - 10f, 16f - hour)));
+            return hour + (16f - hour) * lean;
+        }
+
+        /// <summary>The hour each still picture shows, <c>title-1</c> on. The web page keeps the same list.</summary>
+        public static readonly float[] PictureHours = { 17.5f, 17.5f, 17.5f, 17.5f };
+
+        /// <summary>The number of a still picture: never the last one, of the others the nearest to the clock.</summary>
+        public static int Picture(float hour, int last, Random random)
+        {
+            var near = new List<int>();
+            float least = float.MaxValue;
+            for (int i = 1; i <= PictureHours.Length; i++)
+            {
+                if (i == last && PictureHours.Length > 1) continue;
+                float off = Math.Abs(PictureHours[i - 1] - hour);
+                off = Math.Min(off, 24f - off);
+                if (off > least) continue;
+                if (off < least) near.Clear();
+                least = off;
+                near.Add(i);
+            }
+            return near[random.Next(near.Count)];
+        }
+
         /// <summary>"Day 3, 1 h 20" or "Day 1, 12 min".</summary>
         public static string Kept(int day, double seconds)
         {

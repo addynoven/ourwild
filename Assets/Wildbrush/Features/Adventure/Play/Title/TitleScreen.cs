@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Networking;
 using Wildbrush.Explore;
 using Wildbrush.Scenery;
 using Wildbrush.Studio;
@@ -15,7 +16,8 @@ namespace Wildbrush.Adventure.Play
     /// The first thing one sees: the name and a few words, which answer from the first frame. Behind them comes a
     /// world made for this one time, seen from anywhere in it, in the light of the hour it is where one sits.
     /// Nothing of it is written, and it is gone as soon as one of the words has done its work.
-    /// In a browser and on a phone, where making a world halts everything for seconds, a still picture drifts instead.
+    /// In a browser and on a phone the world is small and comes in piece by piece, over a still picture that drifts
+    /// until then; a browser has no thread for the making, which is done a little each frame.
     /// </summary>
     [DefaultExecutionOrder(-20)]
     public sealed class TitleScreen : MonoBehaviour
@@ -48,7 +50,7 @@ namespace Wildbrush.Adventure.Play
         private AdventureState kept;
         private LandMaking ahead;
         /// <summary>The world behind being made; and the kept adventure being read, for its day.</summary>
-        private Task<Made> making;
+        private Task<Behind> making;
         private Task<AdventureState> reading;
         private TitleView view;
         private NewChoice choice;
@@ -62,6 +64,23 @@ namespace Wildbrush.Adventure.Play
         private Texture2D fall;
         /// <summary>Still picture behind the words: while shaders build on a first start, and always where <see cref="Still"/>.</summary>
         private Texture2D first;
+        /// <summary>In a browser the picture is the loading page's own, asked for again from the browser's store.</summary>
+        private UnityWebRequest fetch;
+        private bool fetched;
+
+        /// <summary>The world made to stand behind the words, and what it is.</summary>
+        private struct Behind
+        {
+            public WorldData World;
+            public string What;
+        }
+
+        /// <summary>In a browser: what is left of making the world behind, and the view picked for it.</summary>
+        private IEnumerator<float> growing;
+        /// <summary>Milliseconds of a frame after which no further step of the making is begun.</summary>
+        private const double Slice = 8;
+
+        private const string KindKey = "title.scene", PictureKey = "title.picture";
         /// <summary>The dark behind the words, until there is a world to see.</summary>
         private float night = 1f;
         private float since, veil, veilTo, choosing, sinking = -1f;
@@ -82,7 +101,7 @@ namespace Wildbrush.Adventure.Play
         }
         private static bool up;
 
-        /// <summary>A browser or a phone: the picture, not a live world.</summary>
+        /// <summary>A browser or a phone: a small world, gently, over a still picture.</summary>
         private static bool Still => WebPage.InBrowser || Application.platform == RuntimePlatform.Android;
 
         /// <summary>Told once, when the words can be clicked (the web page waits for this).</summary>
@@ -122,6 +141,7 @@ namespace Wildbrush.Adventure.Play
         private void StepAside()
         {
             steppedAside = true;
+            studio.Backdrop = false;
             Dream(false);
             Up = false;
             friends = null;
@@ -140,14 +160,22 @@ namespace Wildbrush.Adventure.Play
             bool kept = File.Exists(file);
             if (kept) reading = Beside(() => Read(file));
             born = Time.unscaledTime;
-            if (!Still)
+            var random = new System.Random(PictureSeed ?? Environment.TickCount);
+            // Never the same kind of picture twice running; asked here, for only this thread may.
+            TitleKind kind = TitleScene.Next(random, PictureSeed.HasValue ? -1 : PlayerPrefs.GetInt(KindKey, -1));
+            if (!PictureSeed.HasValue)
             {
-                var random = new System.Random(PictureSeed ?? Environment.TickCount);
+                PlayerPrefs.SetInt(KindKey, (int)kind);
+                PlayerPrefs.Save();
+            }
+            if (Still) Grow(kind, random);
+            else
+            {
                 making = Beside(() =>
                 {
-                    Made made = WorldMaker.Build(TitleView.Code(random));
-                    view = TitleView.Pick(made.World, random);
-                    return made;
+                    WorldData world = TitleScene.Make(kind, random, out string what);
+                    view = TitleScene.Pick(world, kind, random);
+                    return new Behind { World = world, What = kind + ": " + what };
                 });
                 Dream(true);
             }
@@ -156,9 +184,91 @@ namespace Wildbrush.Adventure.Play
             paged = studio.PageOpen;
             if (Still || !ShaderWarm.Done)
             {
-                first = Resources.Load<Texture2D>("Title/First");
+                Picture();
                 Blind();
             }
+        }
+
+        /// <summary>A small world: on a phone made beside, in a browser a few steps a frame.</summary>
+        private void Grow(TitleKind kind, System.Random random)
+        {
+            var made = new Made();
+            var chosen = new List<TitleView>(1);
+            IEnumerable<float> steps = TitleScene.Small(kind, random, made, chosen);
+            Behind Done()
+            {
+                view = chosen[0];
+                return new Behind { World = made.World, What = kind + ": small" };
+            }
+            if (!WebPage.InBrowser)
+            {
+                making = Beside(() =>
+                {
+                    foreach (float _ in steps) { }
+                    return Done();
+                });
+                return;
+            }
+            IEnumerable<float> All()
+            {
+                foreach (float share in steps) yield return share;
+                making = Task.FromResult(Done());
+            }
+            growing = All().GetEnumerator();
+        }
+
+        private void GrowSome()
+        {
+            // After the shaders, so that the two do not share a frame.
+            if (growing == null || !ShaderWarm.Done) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                do
+                    if (!growing.MoveNext())
+                    {
+                        growing = null;
+                        return;
+                    }
+                while (clock.Elapsed.TotalMilliseconds < Slice);
+            }
+            catch (Exception e)
+            {
+                growing = null;
+                Debug.LogWarning("TITLE FAILED: no world behind it: " + e);
+            }
+        }
+
+        /// <summary>The still picture: the page's in a browser, else another one than last time.</summary>
+        private void Picture()
+        {
+            if (WebPage.InBrowser)
+            {
+                int shownByPage = WebPage.TitlePicture;
+                if (shownByPage <= 0) return;
+                fetch = UnityWebRequestTexture.GetTexture(new Uri(new Uri(Application.absoluteURL), $"title-{shownByPage}.jpg"), true);
+                fetch.SendWebRequest();
+                return;
+            }
+            int number = TitleRules.Picture((float)DateTime.Now.TimeOfDay.TotalHours, PlayerPrefs.GetInt(PictureKey, -1),
+                new System.Random(PictureSeed ?? Environment.TickCount));
+            PlayerPrefs.SetInt(PictureKey, number);
+            PlayerPrefs.Save();
+            first = Resources.Load<Texture2D>("Title/title-" + number);
+        }
+
+        private void Fetched()
+        {
+            if (fetch == null || !fetch.isDone) return;
+            if (fetch.result == UnityWebRequest.Result.Success)
+            {
+                first = DownloadHandlerTexture.GetContent(fetch);
+                first.wrapMode = TextureWrapMode.Clamp;
+                fetched = true;
+            }
+            else Debug.LogWarning("TITLE: no still picture: " + fetch.error);
+            fetch.Dispose();
+            fetch = null;
         }
 
         /// <summary>
@@ -230,22 +340,28 @@ namespace Wildbrush.Adventure.Play
             {
                 if (making.Status == TaskStatus.RanToCompletion)
                 {
-                    Made made = making.Result;
-                    studio.BeginView(made.World, new Vector3(view.X, made.World.Height(view.X, view.Z), view.Z), view.Yaw, view.Pitch, view.Distance);
+                    Behind made = making.Result;
+                    // Over a still picture it comes in a piece at a time, with no bar.
+                    studio.Backdrop = studio.Gently = Still;
+                    try
+                    {
+                        studio.BeginView(made.World, new Vector3(view.X, made.World.Height(view.X, view.Z), view.Z), view.Yaw, view.Pitch, view.Distance);
+                    }
+                    finally { studio.Gently = false; }
                     if (view.Low)
                     {
                         view.Where(made.World, out float x, out float y, out float z);
                         studio.Walker.Put(new Vector3(x, y - Explorer.EyeHeight, z), view.Yaw, view.Pitch, true);
                     }
                     shown = true;
-                    Mark($"world made ({made.Kind}, {made.Code}, {(view.Low ? "on foot" : "from above")})");
+                    Mark($"world made ({made.What}, {(view.Low ? "on foot" : "from above")})");
                 }
                 else Debug.LogWarning("TITLE FAILED: no world behind it: " + making.Exception?.InnerException);
                 making = null;
             }
             if (!shown) return;
             since += Mathf.Min(Time.unscaledDeltaTime, .05f);
-            studio.World.Hour = PictureHour ?? (float)DateTime.Now.TimeOfDay.TotalHours;
+            studio.World.Hour = PictureHour ?? TitleRules.SoftLight((float)DateTime.Now.TimeOfDay.TotalHours);
             Atmosphere.Day(studio.World.Hour);
             studio.Look(view.Yaw + TitleRules.Sway(since));
             if (view.Low)
@@ -254,8 +370,14 @@ namespace Wildbrush.Adventure.Play
                 studio.View3.fieldOfView = Field;
             }
             // Seen only when the land stands; the first frame after a change still counts none as waiting.
-            if (since < .1f || (studio.View.Waiting > 0 || !ShaderWarm.Done) && night >= 1f) return;
-            if (night >= 1f) Mark("world shown");
+            // A big land comes in over the frames; it is waited for, but not for ever.
+            bool coming = studio.Settling || studio.View.Waiting > 0 || studio.World.Big && studio.View.Left > 0 && since < 4f;
+            if (since < .1f || (coming || !ShaderWarm.Done) && night >= 1f) return;
+            if (night >= 1f)
+            {
+                Mark("world shown");
+                See();
+            }
             night = Mathf.MoveTowards(night, 0f, Mathf.Min(Time.unscaledDeltaTime, .05f) / Dark);
             if (night <= 0f) FreeFirst();
         }
@@ -267,7 +389,9 @@ namespace Wildbrush.Adventure.Play
             // Not in the first frame: the words stand before anything is built.
             else
             {
-                TellUp();
+                // The loading page stays until the game has the same picture, a moment at most.
+                Fetched();
+                if (fetch == null || Time.unscaledTime - born > 1.5f) TellUp();
                 if (!ShaderWarm.Done)
                 {
                     ShaderWarm.Step();
@@ -279,6 +403,7 @@ namespace Wildbrush.Adventure.Play
                     }
                 }
             }
+            GrowSome();
             Come();
             if (leaveFor != null) return;
             if (friends != null)
@@ -347,6 +472,12 @@ namespace Wildbrush.Adventure.Play
 
         private void Take(TitleWord word)
         {
+            // On a slow machine a click goes before the picture: what is still being made is dropped.
+            if (Still && !shown && word != TitleWord.Leave)
+            {
+                growing = null;
+                making = null;
+            }
             switch (word)
             {
                 case TitleWord.GoOn:
@@ -459,8 +590,10 @@ namespace Wildbrush.Adventure.Play
             Action then = leaveFor;
             leaveFor = null;
             making = null;
+            growing = null;
             reading = null;
             // An adventure takes the place of the world behind by itself.
+            studio.Backdrop = false;
             if (!toWalker) End();
             studio.Gently = true;
             try
@@ -489,13 +622,17 @@ namespace Wildbrush.Adventure.Play
         {
             making = null;
             shown = false;
-            studio.EndView();
+            studio.Backdrop = false;
+            // A browser and a phone show one's own world coming back under the bar, and do not halt for it.
+            studio.Gently = Still;
+            try { studio.EndView(); }
+            finally { studio.Gently = false; }
         }
 
         private void Update()
         {
             // The dark holds, and the way into the eyes waits, until there is land to see.
-            if (studio.Settling) return;
+            if (studio.Settling && !studio.Backdrop) return;
             veil = Mathf.MoveTowards(veil, veilTo, Mathf.Min(Time.unscaledDeltaTime, .05f) / Dark);
             // Someone else took the screen (a link to a visited world came in): the title is gone.
             if (paged && !studio.PageOpen && friends == null && leaveFor == null && sinking < 0f) StepAside();
@@ -513,7 +650,7 @@ namespace Wildbrush.Adventure.Play
         /// After the studio has set the camera, so the walker itself is not touched.</summary>
         private void LateUpdate()
         {
-            if (studio.Settling) return;
+            if (studio.Settling && !studio.Backdrop) return;
             if (sinking < 0f || into == null || studio.Walker != into || into.Indoors) return;
             // What is held was already set at the eyes, and would be seen to float there.
             if (!string.IsNullOrEmpty(AdventurePlay.Current?.Me.Held)) return;
@@ -533,6 +670,8 @@ namespace Wildbrush.Adventure.Play
                 Up = false;
             }
             TellUp();
+            if (studio != null && !steppedAside) studio.Backdrop = false;
+            growing = null;
             friends?.Close();
             ahead?.Stop();
             if (fall != null) Destroy(fall);
@@ -541,8 +680,11 @@ namespace Wildbrush.Adventure.Play
 
         private void FreeFirst()
         {
+            fetch?.Dispose();
+            fetch = null;
             if (first == null) return;
-            Resources.UnloadAsset(first);
+            if (fetched) Destroy(first);
+            else Resources.UnloadAsset(first);
             first = null;
         }
 
@@ -688,7 +830,7 @@ namespace Wildbrush.Adventure.Play
 
         private void OnGUI()
         {
-            if (veil <= 0f || studio.Settling) return;
+            if (veil <= 0f || studio.Settling && !studio.Backdrop) return;
             GUI.depth = -100;
             GUI.color = new Color(.02f, .02f, .06f, veil);
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);

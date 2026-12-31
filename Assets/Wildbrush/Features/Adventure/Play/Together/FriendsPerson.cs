@@ -14,7 +14,7 @@ namespace Wildbrush.Adventure.Play
     /// person, or the owner's own (a humanoid prefab Resources/OwnPerson, not in the repo) in place of the first.
     /// A soft shade lies under it, as under the trees.
     /// </summary>
-    internal sealed class FriendsPerson
+    internal sealed partial class FriendsPerson
     {
         private const string Folder = "People/", Own = "OwnPerson";
         /// <summary>A body whose head or chest is nearer to the eye than this is not drawn: one would look into it.</summary>

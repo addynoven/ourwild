@@ -5,6 +5,9 @@ mergeInto(LibraryManager.library, {
   WildReady: function () {
     if (window.wildbrush) window.wildbrush.ready();
   },
+  WildTitle: function () {
+    return window.wildtitle || 0;
+  },
   WildWalking: function (walking) {
     if (window.wildbrush) window.wildbrush.walking(walking !== 0);
   },

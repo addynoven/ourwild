@@ -184,6 +184,7 @@ namespace Wildbrush.Adventure.Play
                 one.Person.Show(true);
                 one.Person.Place(one.At, one.Yaw, one.Pitch, one.Flags, one.Deed, one.Held, eye, step, ground);
                 if (one.InCar) one.Person.Seat(one.Sits, eye);
+                else DeedsPart.Arm(one.Person, Array.IndexOf(all, one));
                 one.Light = asleep ? light : one.Person.Lantern();
                 // It hangs by its top from where it is held.
                 Hang(one.Lantern, one.LanternBox, one.Light - Vector3.up * (one.LanternBox.extents.y * size), hung, size * .8f);
