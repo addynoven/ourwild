@@ -105,6 +105,27 @@ namespace Wildbrush.Adventure.Play
         /// <summary>How much has come or gone while loading or sharing, 0 to 1.</summary>
         public static float Part => Session?.Come ?? 0f;
 
+        /// <summary>
+        /// The adventure just set out for becomes a valley. Entered under the bar it begins over several frames, and
+        /// until then there is no part to share it with: that is waited for.
+        /// </summary>
+        public static void ShareOnceIn(StudioScreen studio, string name, string title)
+        {
+            Leave();
+            Pumping();
+            sharing = true;
+            int mine = ++tried;
+            waiting.Add(() =>
+            {
+                if (mine != tried) return true;
+                if (studio.Settling) return false;
+                sharing = false;
+                if (AdventurePlay.Current?.Get<Together>() != null) Share(name, title);
+                else Failed("The adventure could not be opened.");
+                return true;
+            });
+        }
+
         /// <summary>The adventure now being played becomes a valley.</summary>
         public static void Share(string name, string title)
         {

@@ -365,7 +365,7 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Set out from the title, and the menu's sheet stands there to show the code.</summary>
         private static void SharedFromTitle(StudioScreen studio, string name)
         {
-            Share(name);
+            Valley.ShareOnceIn(studio, name, ValleyPageRules.TitleOf(name));
             studio.Show(() => new MenuPage(true));
         }
 
