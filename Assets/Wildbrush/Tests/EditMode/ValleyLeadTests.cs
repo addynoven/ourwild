@@ -12,12 +12,12 @@ namespace Wildbrush.Tests
 {
     public sealed class ValleyLeadTests
     {
-        private static readonly string[] Changes = { "left", "cut", "silent", "back", "two together", "all four" };
+        internal static readonly string[] Changes = { "left", "cut", "silent", "back", "two together", "all four" };
 
-        private static UpgradeCard[] Cards() =>
+        internal static UpgradeCard[] Cards() =>
             Book.Cards.Where(c => c.Needs.All(n => !ValleyGames.Items.Contains(n.Item)) && c.After.Length == 0).Take(6).ToArray();
 
-        private sealed class Books
+        internal sealed class Books
         {
             public readonly int[] Made = new int[4];
             public readonly HashSet<int> Picked = new HashSet<int>();
@@ -58,7 +58,7 @@ namespace Wildbrush.Tests
             }
         }
 
-        private static void Play(ValleyGames valley, float seconds, Random random, Books books, UpgradeCard[] cards)
+        internal static void Play(ValleyGames valley, float seconds, Random random, Books books, UpgradeCard[] cards)
         {
             for (float t = 0; t < seconds; t += .2f)
             {
@@ -67,7 +67,7 @@ namespace Wildbrush.Tests
             }
         }
 
-        private static void Change(ValleyGames valley, Random random, Books books, UpgradeCard[] cards, int what)
+        internal static void Change(ValleyGames valley, Random random, Books books, UpgradeCard[] cards, int what)
         {
             Game lead = valley.Leader ?? valley.Players[random.Next(4)];
             Game other = valley.Players[(lead.Slot + 1 + random.Next(3)) % 4];
@@ -77,7 +77,7 @@ namespace Wildbrush.Tests
                     lead.Session?.Leave();
                     break;
                 case 1:
-                    lead.Wire.Cut();
+                    lead.Cut();
                     break;
                 case 2:
                     lead.Silent = true;
@@ -89,14 +89,14 @@ namespace Wildbrush.Tests
                         if (game.Session == null || game.Session.Phase == TogetherPhase.Over) valley.Enter(game);
                     break;
                 case 4:
-                    if (random.Next(2) == 0) lead.Wire.Cut();
+                    if (random.Next(2) == 0) lead.Cut();
                     else lead.Session?.Leave();
-                    if (random.Next(2) == 0) other.Wire.Cut();
+                    if (random.Next(2) == 0) other.Cut();
                     else other.Session?.Leave();
                     break;
                 default:
                     if (random.Next(2) == 0)
-                        foreach (Game game in valley.Players) game.Wire.Cut();
+                        foreach (Game game in valley.Players) game.Cut();
                     else
                     {
                         foreach (Game game in valley.Players) game.Session?.Leave();
@@ -112,7 +112,7 @@ namespace Wildbrush.Tests
             }
         }
 
-        private static void Check(ValleyGames valley, Books books, UpgradeCard[] cards, string when)
+        internal static void Check(ValleyGames valley, Books books, UpgradeCard[] cards, string when)
         {
             valley.Settle();
             valley.AssertSame(when);
@@ -184,7 +184,7 @@ namespace Wildbrush.Tests
             for (int i = 0; i < 40; i++)
             {
                 Game lead = valley.Leader;
-                lead.Wire.Cut();
+                lead.Cut();
                 Game next = null;
                 // The server has moved the lead already: the next update of its game takes it.
                 next = valley.Players[valley.Table.LeadOf(valley.Code)];
@@ -259,7 +259,7 @@ namespace Wildbrush.Tests
             using var valley = new ValleyGames();
             Gathered(valley, 4);
             valley.Run(21f); // everybody has its own copy
-            All(valley, g => g.Wire.Cut());
+            All(valley, g => g.Cut());
             All(valley, g => g.Session.Dispose());
             Assert.That(Again(valley), Is.EqualTo(4));
         }
@@ -292,7 +292,7 @@ namespace Wildbrush.Tests
                 File.WriteAllBytes(copy + ".new", whole);
                 File.WriteAllBytes(copy, half);
             }
-            All(valley, g => g.Wire.Cut());
+            All(valley, g => g.Cut());
             All(valley, g => g.Session.Dispose());
             Assert.That(Again(valley), Is.EqualTo(4));
         }
@@ -314,7 +314,7 @@ namespace Wildbrush.Tests
             ana.Craft.BedAt("bed3").Grown = 1f;
             valley.Run(25f);
             // Ana alone loses the line and plays on.
-            ana.Wire.Cut();
+            ana.Cut();
             ana.State.Store.Add("resin", 3);
             ana.Picked.Add(1);
             ana.Craft.BedAt("bed2").Sow(Garden.Seeds[1]);

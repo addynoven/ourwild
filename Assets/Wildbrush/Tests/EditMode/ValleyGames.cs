@@ -2,13 +2,46 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using Wildbrush.Adventure;
 using Wildbrush.Adventure.Play;
 
 namespace Wildbrush.Tests
 {
+    /// <summary>The server's HTTP side, without Unity.</summary>
+    public sealed class HttpStore : IStore
+    {
+        private static readonly HttpClient client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        private readonly string server, key;
+
+        public HttpStore(string server, string key)
+        {
+            this.server = server;
+            this.key = key;
+        }
+
+        public async Task<StoreAnswer> Ask(string method, string path, byte[] body)
+        {
+            try
+            {
+                using var request = new HttpRequestMessage(new HttpMethod(method), server + path);
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+                if (body != null) request.Content = new ByteArrayContent(body);
+                using HttpResponseMessage answer = await client.SendAsync(request).ConfigureAwait(false);
+                return new StoreAnswer { Status = (int)answer.StatusCode, Body = await answer.Content.ReadAsByteArrayAsync().ConfigureAwait(false) };
+            }
+            catch (Exception e) when (e is HttpRequestException || e is TaskCanceledException)
+            {
+                return new StoreAnswer();
+            }
+        }
+    }
+
     /// <summary>A valley on a <see cref="Table"/> and up to four games of code in it.</summary>
     public sealed class ValleyGames : IDisposable
     {
@@ -22,7 +55,12 @@ namespace Wildbrush.Tests
             public string Name, Key;
             public ValleyFiles Files;
             public TogetherSession Session;
-            public TableWire Wire;
+            public IWire Wire;
+            public void Cut()
+            {
+                if (Wire is TableWire table) table.Cut();
+                else ((SocketWire)Wire).Cut();
+            }
             /// <summary>Its line stays open, but it does not run.</summary>
             public bool Silent;
             public float Longest;
@@ -100,6 +138,13 @@ namespace Wildbrush.Tests
         }
 
         public readonly Table Table = new Table();
+        /// <summary>A real server ("127.0.0.1:port") in place of the table, or null.</summary>
+        public readonly string Real;
+        public readonly byte[] Land = { 1, 2, 3 };
+
+        private IStore Store(string key) => Real == null ? Table.Store(key) : (IStore)new HttpStore("http://" + Real, key);
+        private IWire Line() => Real == null ? (IWire)Table.Wire() : new SocketWire();
+        private string Address(string code) => (Real == null ? "table" : "ws://" + Real) + "/valley/" + code + "/play";
         public readonly Game[] Players = new Game[4];
         public readonly string Root, Code;
         public float Longest;
@@ -110,23 +155,21 @@ namespace Wildbrush.Tests
             return Path.Combine(under, "valley-test-" + Guid.NewGuid().ToString("N"));
         }
 
-        private static string Address(string code) => "table/valley/" + code + "/play";
-
         /// <summary>Four players; the first shares an adventure, the others come in.</summary>
-        public ValleyGames(Action<AdventureState> setUp = null)
+        public ValleyGames(Action<AdventureState> setUp = null, string real = null)
         {
+            Real = real;
             Root = Scratch();
             for (int i = 0; i < 4; i++)
                 Players[i] = new Game { Slot = i, Name = new[] { "Ana", "Ben", "Cleo", "Dan" }[i], Key = new string((char)('a' + i), 32), Files = new ValleyFiles(Path.Combine(Root, "p" + i)) };
             Game first = Players[0];
-            IStore store = Table.Store(first.Key);
+            IStore store = Store(first.Key);
             Code = (string)WireText.Read(Encoding.UTF8.GetString(store.Ask("POST", "/valley?name=Ana&title=t", null).Result.Body))["code"];
-            byte[] land = { 1, 2, 3 };
-            store.Ask("PUT", "/valley/" + Code + "/land", land);
-            first.Files.PutLand(Code, land);
+            Assert.That(store.Ask("PUT", "/valley/" + Code + "/land", Land).Result.Status, Is.InRange(200, 299));
+            first.Files.PutLand(Code, Land);
             AdventureState state = AdventureState.Begin("x");
             setUp?.Invoke(state);
-            first.Wire = Table.Wire();
+            first.Wire = Line();
             first.Session = TogetherSession.Share(first.Wire, Address(Code), store, first.Files, Code, first.Name, first.Key, state);
             first.Session.Aside = false;
             first.Session.Snapshot = first.Snapshot;
@@ -135,14 +178,15 @@ namespace Wildbrush.Tests
             Run(1f);
             for (int i = 1; i < 4; i++) Enter(Players[i]);
             Run(3f);
+            Settle();
         }
 
         public void Enter(Game game)
         {
             game.Begin();
             game.Silent = false;
-            game.Wire = Table.Wire();
-            game.Session = TogetherSession.Enter(game.Wire, Address(Code), Table.Store(game.Key), game.Files, Code, game.Name, game.Key);
+            game.Wire = Line();
+            game.Session = TogetherSession.Enter(game.Wire, Address(Code), Store(game.Key), game.Files, Code, game.Name, game.Key);
             game.Session.Aside = false;
         }
 
@@ -150,7 +194,8 @@ namespace Wildbrush.Tests
         {
             for (float t = 0; t < seconds; t += Step)
             {
-                Table.Pass(Step);
+                if (Real == null) Table.Pass(Step);
+                else Thread.Sleep((int)(Step * 1000));
                 foreach (Game game in Players) game.Run();
             }
         }
@@ -163,10 +208,24 @@ namespace Wildbrush.Tests
                 game.Silent = false;
                 if (game.Session == null || game.Session.Phase == TogetherPhase.Over) Enter(game);
             }
-            Run(40f);
+            if (Real == null)
+            {
+                Run(40f);
+                return;
+            }
+            // In real time: until all are alike and have been for a moment, half a minute at most.
+            for (float t = 0f, alike = 0f; t < 30f && alike < 1.5f; t += .25f)
+            {
+                Run(.25f);
+                alike = Alike() ? alike + .25f : 0f;
+            }
         }
 
-        public Game Leader => Players.FirstOrDefault(p => p.Playing && p.Session.IsHost && Table.LeadOf(Code) == p.Slot);
+        public Game Leader => Players.FirstOrDefault(p => p.Playing && p.Session.IsHost && (Real == null ? Table.LeadOf(Code) == p.Slot : p.Session.Lead == p.Slot));
+
+        private bool Alike() => Players.All(p => p.Playing && p.Session.Open == 0) && Players.Count(p => p.Session.IsHost) == 1
+            && Players.All(p => Text(TogetherShared.Of(p.State)) == Text(TogetherShared.Of(Players[0].State))
+                && p.Picked.SetEquals(Players[0].Picked) && Text(p.Craft) == Text(Players[0].Craft));
 
         private static string Text(TogetherShared s) =>
             string.Join(",", s.Store.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value))

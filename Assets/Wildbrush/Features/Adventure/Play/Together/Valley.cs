@@ -310,7 +310,7 @@ namespace Wildbrush.Adventure.Play
         {
             Leave();
             why = "The valley could not be opened.";
-            if (screen != null && screen.Adventure != null) TogetherPage.ToStart(screen, why);
+            if (screen != null && screen.Adventure != null) ValleyWatch.ToStart(screen, why);
         }
 
         /// <summary>The land alone: the world without anything that changes.</summary>

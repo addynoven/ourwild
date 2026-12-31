@@ -1,6 +1,6 @@
 # The shared valley
 
-Up to four people own one valley together. Anyone of them can play in it alone, leave, and another goes on hours later. No computer has to stay on: the valley is kept on Cloudflare. This builds on [adventure-together.md](adventure-together.md); where the two differ, this one counts. What stands here is fixed; whoever needs it changed asks first.
+Up to four people own one valley together. Anyone of them can play in it alone, leave, and another goes on hours later. No computer has to stay on: the valley is kept on Cloudflare. What the games say to each other is in [adventure-together.md](adventure-together.md); where the two differ, this one counts. What stands here is fixed; whoever needs it changed asks first.
 
 ## 1. The rules
 - **One running game for each valley.** Who opens a valley somebody is playing in joins that game.
@@ -83,6 +83,10 @@ Kept: the newest 5 states and one for each of the last 7 days on which it was pl
 public interface ITimeAway { void Pass(float hours, int dawns); }
 ```
 Good and neutral things only: plants grow as if watered, berries and mushrooms are back, fires burn down, the clock and the day go on. No story, no goals, no losses, no visitors. `AdventurePlay.PassAway(float seconds)` (`TimeAway.cs`) does it; `Valley` calls it once, before the first picture, and saves at once. `ITimeAway` stands in `Between.cs`.
+
+**Nothing is overwritten by an older copy.** A state is only put by a copy that comes from the newest one kept: of a later turn, or of the same turn and as far.
+- Who comes back alone to find others have played since loads the valley anew, whole, as on first entering. What was done on the old copy and is in no saved state is done again there: changes of the shared things as wishes (kind 11), beds, fires and gathered things as askings. Until then nothing is saved to the server.
+- All keep the last `Now`s for 10 minutes. Back after a lost line, a guest sends those above the copy the new lead began from; the things of the parts told in the 10 seconds before the line was lost are asked again where the leader does not have them.
 
 ## 4. What the pages use
 ```csharp

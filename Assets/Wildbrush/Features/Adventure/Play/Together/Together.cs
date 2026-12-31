@@ -30,7 +30,7 @@ namespace Wildbrush.Adventure.Play
 
         // ---- what the pages keep ----
 
-        private const string NamePref = "together.name", CodePref = "together.code", ServerPref = "together.server";
+        private const string NamePref = "together.name", ServerPref = "together.server";
         private static string server;
 
         public static string PlayerName
@@ -56,34 +56,6 @@ namespace Wildbrush.Adventure.Play
             PlayerPrefs.SetString(pref, value);
             PlayerPrefs.Save();
         }
-
-        // ---- the room's names, until TogetherPage.cs is gone ----
-
-        public static string LastCode
-        {
-            get => PlayerPrefs.GetString(CodePref, "");
-            set => Keeps(CodePref, TogetherPageRules.Code(value));
-        }
-
-        public static TogetherSession Session => Valley.Session;
-        public static bool Offline => Valley.Session?.Offline ?? false;
-        public static float Share => Valley.Part;
-
-        public static bool Host(string address, string name)
-        {
-            if (AdventurePlay.Current == null) return false;
-            Server = address;
-            Valley.Share(name, "");
-            return true;
-        }
-
-        public static void Join(StudioScreen studio, Kit kit, string address, string code, string name)
-        {
-            Server = address;
-            Valley.Enter(studio, kit, code, name);
-        }
-
-        public static void Leave() => Valley.Leave();
 
         // ---- the part ----
 

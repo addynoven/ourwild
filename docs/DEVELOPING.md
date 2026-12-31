@@ -72,6 +72,17 @@ world is put aside as `world.before.wild` when another one takes its place.
 The server's address is one constant in the template's `index.html`; a game served from localhost uses
 `http://127.0.0.1:8787`.
 
+## The shared valley
+
+`server/valley/` is the valley's server (docs/adventure-valley.md). Two real games against it on this computer,
+with a Linux build in `Builds/next`:
+
+    (cd server/valley && npm ci && npm run dev)          # 127.0.0.1:8788, leave it running
+    tools/pair.sh Builds/next /storage/tmp-wildbrush/pair
+
+`tools/valley-test.sh` needs no build: it starts the server itself, runs the games' code against it over real
+sockets and HTTP, and stops it.
+
 ## Made worlds
 
 `Features/World/Making` makes a world from a code or a sentence; `tools/make/make.sh` draws them from above without Unity.

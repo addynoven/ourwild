@@ -44,6 +44,18 @@ namespace Wildbrush.Adventure.Play
         /// <summary>One is in a valley and walking: should it end, the title says why.</summary>
         public static void Inside(StudioScreen studio) => On(studio).inside = true;
 
+        /// <summary>End the friend's valley, or whatever stands, and show the start page with a word why.</summary>
+        public static void ToStart(StudioScreen studio, string why)
+        {
+            Valley.Leave();
+            // Quiet: the friend's valley leaves no picture beside one's own adventures.
+            bool quiet = studio.Quiet;
+            studio.Quiet = true;
+            studio.EndAdventure();
+            studio.Quiet = quiet;
+            TitleScreen.Open(studio).Say(why);
+        }
+
         private void Update()
         {
             ValleyPhase phase = Valley.Phase;
@@ -56,12 +68,12 @@ namespace Wildbrush.Adventure.Play
             if (leaving && (phase == ValleyPhase.None || phase == ValleyPhase.Over || since > LongestLeave))
             {
                 leaving = false;
-                TogetherPage.ToStart(studio, "You left the valley.");
+                ToStart(studio, "You left the valley.");
             }
             else if (inside && phase == ValleyPhase.Over && !string.IsNullOrEmpty(Valley.Why))
             {
                 inside = false;
-                TogetherPage.ToStart(studio, ValleyPageRules.Why(Valley.Why));
+                ToStart(studio, ValleyPageRules.Why(Valley.Why));
             }
         }
     }
