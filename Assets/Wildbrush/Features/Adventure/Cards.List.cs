@@ -73,7 +73,7 @@ namespace Wildbrush.Adventure
                 N("glass", 21), N("plank", 20), N("nail", 12), N("crystal", 3), N("herb_yarrow", 6));
             Card("reading", 3, "The library", "A radio on the desk, and maps of everything further out.", null, Ids("reading_2"),
                 Ids("radio", "map_wide"),
-                N("plank", 34), N("cloth", 3), N("crystal", 4), N("lamp_oil", 2), N("mush_ink", 6));
+                N("plank", 38), N("cloth", 3), N("crystal", 4), N("lamp_oil", 2), N("mush_ink", 6));
             Card("bedroom", 3, "A window for the stars", "A telescope, and quilts in blue and red.", "plan_stars", Ids("bedroom_2"),
                 Ids("telescope"),
                 N("glass", 6), N("crystal", 4), N("cloth", 4), N("plank", 20), N("flower_blue", 10), N("feather", 8));
@@ -110,6 +110,9 @@ namespace Wildbrush.Adventure
             ["telescope"] = "See far places from the window, and the stars"
         };
 
+        private const double Richer = 2;
+        private static readonly string[] scarce = { "iron", "crystal", "reed", "clay", "mush_glow" };
+
         /// <summary>Which knowledge makes which thing come easier, and by how much.</summary>
         private static readonly (string known, float times, string[] items)[] easier =
         {
@@ -129,7 +132,9 @@ namespace Wildbrush.Adventure
         /// </summary>
         public static float Yield(AdventureState state, string item)
         {
-            float times = 1f;
+            // A map has only so many veins and reed beds: what runs short comes richer, and by as much richer
+            // for more players as their costs grow.
+            float times = Array.IndexOf(scarce, item) >= 0 ? (float)(Richer * AdventureState.Share(state.Players.Count)) : 1f;
             foreach ((string known, float more, string[] items) in easier)
                 if (state.Known.Contains(known) && Array.IndexOf(items, item) >= 0)
                     times *= more;

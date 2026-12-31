@@ -85,7 +85,7 @@ namespace Wildbrush.Adventure
             // At the workbench.
             Later("plank", "Planks", Station.Workbench, 5, "plank", 2, N("wood"));
             Later("nail", "Nails", Station.Workbench, 8, "nail", 6, N("iron"));
-            Later("cloth", "Cloth", Station.Workbench, 12, "cloth", 1, N("reed", 5), N("moss", 2));
+            Later("cloth", "Cloth", Station.Workbench, 12, "cloth", 1, N("reed", 3), N("moss", 2));
             Later("glass", "Glass", Station.Workbench, 15, "glass", 3, N("stone", 3), N("resin"));
             Later("lamp_oil", "Lamp oil", Station.Workbench, 20, "lamp_oil", 1, N("resin", 2));
             Later("plank_fine", "Planks, sawn thin", Station.Workbench, 6, "plank", 3, N("wood"));
