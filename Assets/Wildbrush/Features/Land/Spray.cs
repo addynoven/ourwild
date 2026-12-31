@@ -111,6 +111,7 @@ namespace Wildbrush.Land
             }
             if (work != null)
             {
+                long from = LandCost.Start();
                 watch.Restart();
                 while (watch.Elapsed.TotalSeconds < Slice)
                     if (!work.MoveNext())
@@ -118,6 +119,7 @@ namespace Wildbrush.Land
                         work = null;
                         break;
                     }
+                LandCost.Stop("land: spray list", from);
             }
             Lamp();
             Listen();

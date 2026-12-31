@@ -70,6 +70,10 @@ namespace Wildbrush.Land
         private int places = -1;
         private readonly ForestLawn lawn = new ForestLawn();
         private float sweepAt;
+        /// <summary>The square being made, a piece at a time; it counts as standing once all pieces are in.</summary>
+        private Ring making;
+        private Vector2Int makingAt;
+        private int piece;
 
         /// <summary>Copies standing, copies drawn last frame and the draw calls they took.</summary>
         public int Count => trees.Shown.Count + mid.Shown.Count + floor.Shown.Count + floor.Grass.Count;
@@ -122,8 +126,9 @@ namespace Wildbrush.Land
             ForestRules.Houses(world, houses);
         }
 
-        private static void Clear(Ring ring)
+        private void Clear(Ring ring)
         {
+            if (making == ring) making = null;
             ring.Made.Clear();
             ring.Shown.Clear();
             ring.Grass?.Clear();
@@ -140,8 +145,9 @@ namespace Wildbrush.Land
 
         private void Touch(Ring ring, Area area, float spill)
         {
-            if (ring.Made.Count == 0) return;
             Vector2Int from = ring.Shown.Key(area.MinX - spill, area.MinZ - spill), to = ring.Shown.Key(area.MaxX + spill, area.MaxZ + spill);
+            if (making == ring && makingAt.x >= from.x && makingAt.x <= to.x && makingAt.y >= from.y && makingAt.y <= to.y) GiveUp();
+            if (ring.Made.Count == 0) return;
             for (int z = from.y; z <= to.y; z++)
             for (int x = from.x; x <= to.x; x++)
             {
@@ -180,7 +186,9 @@ namespace Wildbrush.Land
                 lawn.Clear();
             }
             double until = all ? double.MaxValue : clock.Elapsed.TotalMilliseconds + Budget;
+            long from = LandCost.Start();
             while (Step(focus) && clock.Elapsed.TotalMilliseconds < until) { }
+            LandCost.Stop("land: forest squares", from);
             if (Time.time >= sweepAt || all)
             {
                 sweepAt = Time.time + .5f;
@@ -191,10 +199,12 @@ namespace Wildbrush.Land
             // In the open the far fog of the hour ends the woods; in a cave the dark does, a few steps from the
             // eye, so of the woods only what shows in the mouth is sent, and nothing from deeper in.
             trees.Shown.Veil = mid.Shown.Veil = floor.Shown.Veil = floor.Grass.Veil = AirSeen.Reach(camera);
+            from = LandCost.Start();
             trees.Shown.Draw(camera);
             mid.Shown.Draw(camera);
             floor.Shown.Draw(camera);
             floor.Grass.Draw(camera);
+            LandCost.Stop("land: forest draw", from);
             lawn.Tick(world, path, houses, focus, camera, all);
         }
 
@@ -238,22 +248,39 @@ namespace Wildbrush.Land
 
         private static Model Of(Model[] some, float r) => some.Length == 0 ? null : some[Mathf.Min(some.Length - 1, (int)(r * some.Length))];
 
-        /// <summary>One square, the most wanted; false when all stand.</summary>
+        /// <summary>One piece of one square, the most wanted; false when all stand.</summary>
         private bool Step(Vector3 focus)
         {
-            Ring best = null;
-            Vector2Int at = default;
-            float least = 1f;
-            Wanted(floor, focus, ref best, ref at, ref least);
-            Wanted(mid, focus, ref best, ref at, ref least);
-            Wanted(trees, focus, ref best, ref at, ref least);
-            if (best == null) return false;
-            best.Made.Add(at);
-            float x0 = at.x * best.Cell, z0 = at.y * best.Cell;
-            if (best == trees) Trees(at, x0, z0);
-            else if (best == mid) Mid(at, x0, z0);
-            else Floor(at, x0, z0);
+            if (making == null)
+            {
+                Ring best = null;
+                Vector2Int at = default;
+                float least = 1f;
+                Wanted(floor, focus, ref best, ref at, ref least);
+                Wanted(mid, focus, ref best, ref at, ref least);
+                Wanted(trees, focus, ref best, ref at, ref least);
+                if (best == null) return false;
+                making = best;
+                makingAt = at;
+                piece = 0;
+            }
+            float x0 = makingAt.x * making.Cell, z0 = makingAt.y * making.Cell;
+            long from = LandCost.Start();
+            bool done = making == trees ? Trees(makingAt, x0, z0, piece) : making == mid ? Mid(makingAt, x0, z0, piece) : Floor(makingAt, x0, z0, piece);
+            LandCost.Stop(making == trees ? "land: forest trees" : making == mid ? "land: forest mid" : "land: forest floor", from);
+            piece++;
+            if (!done) return true;
+            making.Made.Add(makingAt);
+            making = null;
             return true;
+        }
+
+        /// <summary>The square half made is taken down again.</summary>
+        private void GiveUp()
+        {
+            making.Shown.Remove(makingAt);
+            making.Grass?.Remove(makingAt);
+            making = null;
         }
 
         private void Wanted(Ring ring, Vector3 focus, ref Ring best, ref Vector2Int at, ref float least)
@@ -278,6 +305,7 @@ namespace Wildbrush.Land
         {
             gone.Clear();
             float far = ring.Fill + ring.Cell * 1.5f;
+            if (making == ring && ring.Distance(makingAt, focus) > far) GiveUp();
             foreach (Vector2Int key in ring.Made)
                 if (ring.Distance(key, focus) > far)
                     gone.Add(key);
@@ -291,12 +319,23 @@ namespace Wildbrush.Land
 
         // ---- trees ----
 
-        private void Trees(Vector2Int key, float x0, float z0)
+        // Each square's pieces, in this order: the copies are added as they always were. True with the last one.
+        private bool Trees(Vector2Int key, float x0, float z0, int step)
         {
-            plants.Clear();
-            Scatter.Trees(world, x0, z0, trees.Cell, plants);
-            Scatter.FarTrees(world, x0, z0, trees.Cell, plants);
-            if (plants.Count > 0) Woods(x0, z0);
+            if (step == 0)
+            {
+                plants.Clear();
+                Scatter.Trees(world, x0, z0, trees.Cell, plants);
+                Scatter.FarTrees(world, x0, z0, trees.Cell, plants);
+                if (plants.Count > 0) Woods(x0, z0);
+                return false;
+            }
+            if (step == 2)
+            {
+                // The one big rock of each group of stones is seen from as far as the trees round it.
+                Sow(trees, key, x0, z0, Stones, Boulders.Apart);
+                return true;
+            }
             for (int i = 0; i < plants.Count; i++)
             {
                 Plant p = plants[i];
@@ -310,8 +349,7 @@ namespace Wildbrush.Land
                 float scale = ForestRules.Tall(look, p.Height, edge, p.Id) / Mathf.Max(.5f, Mathf.Max(size.x, Mathf.Max(size.y, size.z)));
                 trees.Shown.Add(key, model, new Vector3(p.X, p.Y, p.Z), ForestRules.Unit(p.Id, 6) * 360f, scale, ForestRules.TreeReach(look, p.Id));
             }
-            // The one big rock of each group of stones is seen from as far as the trees round it.
-            Sow(trees, key, x0, z0, Stones, Boulders.Apart);
+            return false;
         }
 
         /// <summary>How thick the woods are, every 8 m of this square and one step beyond, so that the squares agree at their edges.</summary>
@@ -334,10 +372,36 @@ namespace Wildbrush.Land
 
         // ---- the larger things of the floor ----
 
-        private void Mid(Vector2Int key, float x0, float z0)
+        private bool Mid(Vector2Int key, float x0, float z0, int step)
         {
-            plants.Clear();
-            Scatter.Plants(world, x0, z0, mid.Cell, plants);
+            switch (step)
+            {
+                case 0:
+                    plants.Clear();
+                    Scatter.Plants(world, x0, z0, mid.Cell, plants);
+                    return false;
+                case 1:
+                    MidPlants(key);
+                    return false;
+                case 2:
+                    MidRocks(key, x0, z0);
+                    return false;
+                case 3:
+                    Sow(mid, key, x0, z0, Lying, 11f);
+                    Sow(mid, key, x0, z0, Stones, Boulders.Apart);
+                    return false;
+                case 4:
+                    Sow(mid, key, x0, z0, EdgeBush, 6f);
+                    Sow(mid, key, x0, z0, Moss, 4.5f);
+                    return false;
+                default:
+                    if (Shallow(x0, z0, mid.Cell)) Sow(mid, key, x0, z0, ReedBed, 1.6f);
+                    return true;
+            }
+        }
+
+        private void MidPlants(Vector2Int key)
+        {
             for (int i = 0; i < plants.Count; i++)
             {
                 Plant p = plants[i];
@@ -363,7 +427,10 @@ namespace Wildbrush.Land
                 float scale = Mathf.Clamp(p.Height / Mathf.Max(.1f, model.Bounds.size.y), .6f, 2.4f);
                 mid.Shown.Add(key, model, new Vector3(p.X, p.Y, p.Z), ForestRules.Unit(p.Id, 6) * 360f, scale, reach);
             }
+        }
 
+        private void MidRocks(Vector2Int key, float x0, float z0)
+        {
             rocks.Clear();
             Scatter.Rocks(world, x0, z0, mid.Cell, rocks);
             for (int i = 0; i < rocks.Count; i++)
@@ -384,12 +451,6 @@ namespace Wildbrush.Land
                 float foot = Mathf.Min(rock.Y - rock.Sy * .12f, Settled(model, rock.X, rock.Z, yaw, scale));
                 mid.Shown.Add(key, model, new Vector3(rock.X, foot - .06f * scale, rock.Z), yaw, scale, mid.Far);
             }
-
-            Sow(mid, key, x0, z0, Lying, 11f);
-            Sow(mid, key, x0, z0, Stones, Boulders.Apart);
-            Sow(mid, key, x0, z0, EdgeBush, 6f);
-            Sow(mid, key, x0, z0, Moss, 4.5f);
-            if (Shallow(x0, z0, mid.Cell)) Sow(mid, key, x0, z0, ReedBed, 1.6f);
         }
 
         /// <summary>Is there a shore in this square? Looked at in nine places.</summary>
@@ -409,11 +470,12 @@ namespace Wildbrush.Land
         // ---- grass and the small growth ----
 
         // The carpet itself is the painted lawns (WorldView.Grass, ForestView.Carpet); here stands what rises out of it.
-        private void Floor(Vector2Int key, float x0, float z0)
+        private bool Floor(Vector2Int key, float x0, float z0, int step)
         {
-            Sow(floor, key, x0, z0, Tufts, 3.4f);
-            Sow(floor, key, x0, z0, Ferns, 3.2f);
-            Sow(floor, key, x0, z0, Flowers, 7f);
+            if (step == 0) Sow(floor, key, x0, z0, Tufts, 3.4f);
+            else if (step == 1) Sow(floor, key, x0, z0, Ferns, 3.2f);
+            else Sow(floor, key, x0, z0, Flowers, 7f);
+            return step >= 2;
         }
 
         // ---- what no saved game holds ----

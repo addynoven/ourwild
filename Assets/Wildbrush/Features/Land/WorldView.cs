@@ -75,8 +75,12 @@ namespace Wildbrush.Land
         // Where the birches stand, patch by patch, and the shade they alone cast: there the leaves lie in autumn.
         private readonly Dictionary<int, List<Vector2>> birches = new Dictionary<int, List<Vector2>>();
         private Texture2D leafShade;
-        private byte[] leafPixels;
-        private bool leavesStale;
+        private byte[] leafPixels, leafNext;
+        private bool leavesStale, leafBusy;
+        private readonly Round<int> leafRound = new Round<int>();
+        private System.Action<int> leafOne;
+        /// <summary>Time a frame for gathering where the leaves lie, in milliseconds.</summary>
+        private const double LeafBudget = 1.0;
         private WorldData world;
         private bool cabinsStale;
         private readonly CoastView coast = new CoastView();
@@ -113,6 +117,7 @@ namespace Wildbrush.Land
             forest.Load(world);
             birches.Clear();
             leavesStale = true;
+            leafBusy = false;
             foreach (GameObject go in frame) Discard(go);
             frame.Clear();
             coast.Load(world);
@@ -163,6 +168,7 @@ namespace Wildbrush.Land
             Shader.SetGlobalVector("_ShadeRect", new Vector4(-world.Half, -world.Half, 1f / world.Size, 0));
             shadePixels = new Color32[size * size];
             leafPixels = new byte[size * size];
+            leafNext = new byte[size * size];
             int wide = size + 2 * (Margin + 4);
             woods = new byte[wide * wide];
             golden = new byte[wide * wide];
@@ -227,7 +233,7 @@ namespace Wildbrush.Land
                 dirty.Remove(best);
                 Build(best);
             }
-            if (leavesStale && dirty.Count == 0) Leaves();
+            if (dirty.Count == 0) Leaves(budget == int.MaxValue);
             if (cabinsStale)
             {
                 Cabins(focus);
@@ -243,10 +249,16 @@ namespace Wildbrush.Land
             }
             Forest(focus, camera, onGround, budget == int.MaxValue);
             // On foot one lawn a frame: the floor has 1.5 ms for all it makes.
+            long from = LandCost.Start();
             int lawned = Grass(focus, walking && budget != int.MaxValue ? 1 : budget);
+            LandCost.Stop("land: lawns", from);
             // While a stroke runs the rock waits until nothing else does.
+            from = LandCost.Start();
             Rocks(focus, budget == int.MaxValue, Time.time - touched > .4f || (dirty.Count == 0 && lawned == 0));
+            LandCost.Stop("land: rocks", from);
+            from = LandCost.Start();
             finds.Tick(focus);
+            LandCost.Stop("land: beach finds", from);
             specks.transform.position = new Vector3(camera.transform.position.x, 0, camera.transform.position.z);
             rays.transform.position = specks.transform.position;
             specks.SetActive(onGround && !indoors);
@@ -357,7 +369,9 @@ namespace Wildbrush.Land
 
         private void BuildTrees(Patch patch, int index, float x0, float z0, bool full)
         {
-            var births = new Dictionary<long, float>(patch.Births.Count);
+            // Two lists of births take turns, as the lawns' do: building makes no new ones.
+            Dictionary<long, float> births = patch.Before;
+            births.Clear();
             plants.Clear();
             Scatter.Trees(world, x0, z0, Chunk, plants);
             Birches(index);
@@ -389,7 +403,11 @@ namespace Wildbrush.Land
             Scatter.Rocks(world, x0, z0, Chunk, rocks);
             var stones = new SolidMesh();
             foreach (Rock rock in rocks) stones.Boulder(rock, 2);
-            SwapMesh(patch.Rocks, stones);
+            // The mesh just built is taken as it is: copying it into the old one read every array back.
+            Mesh old = patch.Rocks;
+            patch.Rocks = stones.Build();
+            patch.RockCards.GetComponent<MeshFilter>().sharedMesh = patch.Rocks;
+            Object.Destroy(old);
         }
 
         private void Thin(float wider, float taller) => Thin(plants, wider, taller);
@@ -419,12 +437,38 @@ namespace Wildbrush.Land
             leavesStale |= had > 0 || here.Count > 0;
         }
 
-        private void Leaves()
+        /// <summary>
+        /// Where the leaves lie, under all the birches that stand. Gathered a patch at a time into a second
+        /// picture, which is shown when it is whole; what changes meanwhile is for the next round.
+        /// </summary>
+        private void Leaves(bool all)
+        {
+            if (!leavesStale && !leafBusy) return;
+            long from = LandCost.Start();
+            if (leavesStale && (!leafBusy || all))
+            {
+                leavesStale = false;
+                leafBusy = true;
+                System.Array.Clear(leafNext, 0, leafNext.Length);
+                leafRound.Begin(birches.Keys);
+            }
+            leafOne ??= LeavesUnder;
+            elapsed ??= () => clock.Elapsed.TotalMilliseconds;
+            if (leafRound.Step(all ? double.MaxValue : LeafBudget, elapsed, leafOne))
+            {
+                leafBusy = false;
+                (leafPixels, leafNext) = (leafNext, leafPixels);
+                leafShade.LoadRawTextureData(leafPixels);
+                leafShade.Apply(false);
+            }
+            LandCost.Stop("land: leaves", from);
+        }
+
+        private void LeavesUnder(int patch)
         {
             const float Reach = 5f, Full = 2.5f;
-            leavesStale = false;
-            System.Array.Clear(leafPixels, 0, leafPixels.Length);
-            foreach (List<Vector2> here in birches.Values)
+            // Let go since the round began.
+            if (!birches.TryGetValue(patch, out List<Vector2> here)) return;
             foreach (Vector2 at in here)
             {
                 int x0 = Mathf.FloorToInt(at.x - Reach + world.Half), z0 = Mathf.FloorToInt(at.y - Reach + world.Half);
@@ -434,25 +478,9 @@ namespace Wildbrush.Land
                     float d = (new Vector2(x + .5f - world.Half, z + .5f - world.Half) - at).magnitude;
                     byte v = (byte)(Mathf.Clamp01((Reach - d) / (Reach - Full)) * 255f);
                     int c = (z - windowZ) * windowSize + x - windowX;
-                    if (v > leafPixels[c]) leafPixels[c] = v;
+                    if (v > leafNext[c]) leafNext[c] = v;
                 }
             }
-            leafShade.LoadRawTextureData(leafPixels);
-            leafShade.Apply(false);
-        }
-
-        private static void SwapMesh(Mesh into, SolidMesh from)
-        {
-            Mesh made = from.Build();
-            into.Clear();
-            into.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-            into.vertices = made.vertices;
-            into.normals = made.normals;
-            into.colors = made.colors;
-            into.uv = made.uv;
-            into.triangles = made.triangles;
-            into.RecalculateBounds();
-            Object.Destroy(made);
         }
 
         private void Stage(Patch patch, int index)
