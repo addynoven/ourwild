@@ -12,6 +12,7 @@ SIDE = 3.0
 SKY = (1.10, 2.00, -5.60, -4.50)   # skylight: |x| from/to, z from/to
 TRI = (1.70, 3.15, 4.78)           # gable window: half width, sill, apex
 AZ = -6.83           # inner face of the gable
+TUCK = -2.95         # side walls and ceiling run on into the main house's wall, so no slit is left
 
 
 def ceil_y(x):
@@ -57,7 +58,7 @@ def gable(m, fine, bev):
                 strip(m, a, b, tri_top(a), tri_top(b), head[0], head[1], w0 + out, w1, c, 0.0)
             else:
                 strip(m, a, b, F - 0.05, F - 0.05, head[0], head[1], w0 + out, w1, c, 0.0)
-    zf = BACK + 0.06
+    zf = BACK + 0.09
     for w, zz in ((0.12, BACK - 0.02), (0.07, BACK + 0.19)):
         m.beam((-hw - 0.08, sill, zz + 0.02), (hw + 0.08, sill, zz + 0.02), 0.10, w, FRAME, bev)
         for s in (-1, 1):
@@ -79,31 +80,34 @@ def side_walls(m, fine, bev):
         def piece(z0, z1, v0, v1, w0, w1, col, b=bev):
             m.box(*sorted((s * (SIDE - w0), s * (SIDE - w1))), v0, v1, z0, z1, col, b if col in (FRAME, BEAM) else 0.0)
         step = 0.22 if fine else 9
-        pts = sorted({BACK, FRONT, win[0], win[1], *[round(BACK + i * step, 3) for i in range(1, int((FRONT - BACK) / step))]})
+        pts = sorted({BACK, TUCK, win[0], win[1], *[round(BACK + i * step, 3) for i in range(1, int((FRONT - BACK) / step))]})
         for n, (a, b) in enumerate(zip(pts, pts[1:])):
             out = 0.02 if fine and n % 2 else 0.0
             c = shade(TIMBER, 0.22 if fine else 0)
             hole = a >= win[0] - 1e-3 and b <= win[1] + 1e-3
-            for v0, v1 in ((F - 0.05, win[2]), (win[3], 4.09)) if hole else ((F - 0.05, 4.09),):
+            for v0, v1 in ((F - 0.05, win[2]), (win[3], 4.12)) if hole else ((F - 0.05, 4.12),):
                 piece(a, b, v0, v1, out, 0.085, c)
         v = F
-        while v < 4.10:
-            vb = min(v + (0.22 if fine else 9), 4.11)
+        while v < 4.12:
+            vb = min(v + (0.22 if fine else 9), 4.14)
             c = shade(LIGHT, 0.12 if fine else 0)
-            spans = [(BACK + 0.17, FRONT)]
-            if vb > win[2] + 0.02 and v < win[3] - 0.02:
-                spans = [(BACK + 0.17, win[0]), (win[1], FRONT)]
-            for a, b in spans:
-                piece(a, b, v, vb, 0.085, 0.17, c)
+            spans = [(BACK + 0.12, TUCK, v, vb)]
+            if vb > win[2] - 0.03 and v < win[3] + 0.03:  # beside the window, and up to under its frame
+                spans = [(BACK + 0.12, win[0], v, vb), (win[1], TUCK, v, vb)]
+                if fine:
+                    spans += [(win[0], win[1], v, win[2] - 0.03), (win[0], win[1], win[3] + 0.03, vb)]
+            for a, b, lo, hi in spans:
+                if hi - lo > 0.01:
+                    piece(a, b, lo, hi, 0.085, 0.17, c)
             v = vb
         for z0, z1, v0, v1 in ((win[0] - 0.06, win[0], win[2], win[3]), (win[1], win[1] + 0.06, win[2], win[3]),
                                (win[0] - 0.1, win[1] + 0.1, win[3], win[3] + 0.07), (win[0] - 0.12, win[1] + 0.12, win[2] - 0.07, win[2]),
                                ((win[0] + win[1]) / 2 - 0.02, (win[0] + win[1]) / 2 + 0.02, win[2], win[3])):
             if fine or z1 - z0 > 0.7:
                 piece(z0, z1, v0, v1, -0.03, 0.20, FRAME, bev)
-        x = s * (SIDE - 0.08)
+        x = s * (SIDE - 0.09)
         m.face([(x, win[2], win[0]), (x, win[2], win[1]), (x, win[3], win[1]), (x, win[3], win[0])], GLASS, "Glass", (0, 3.5, -4))
-        m.box(*sorted((s * 2.82, s * 3.04)), F - 0.05, 4.09, BACK - 0.02, BACK + 0.19, FRAME, bev)  # corner post
+        m.box(*sorted((s * 2.845, s * 3.04)), F - 0.05, 4.09, BACK - 0.02, BACK + 0.19, FRAME, bev)  # corner post
         for z in (-6.55, -5.0, -3.45) if fine else ():  # struts that carry the overhang
             m.beam((s * 3.0, F + 0.02, z), (s * 4.05, ceil_y(4.05) - 0.05, z), 0.09, 0.11, BEAM, bev)
             m.beam((s * 2.98, ceil_y(3.0) - 0.06, z), (s * 4.5, ceil_y(4.5) - 0.06, z), 0.09, 0.11, BEAM, bev)
@@ -116,19 +120,23 @@ def roof(m, fine, bev):
             c = {(i, j, k): (s * x, ceil_y(x) + (lo, hi)[j], z) for i, x in enumerate((x0, x1)) for j in (0, 1) for k, z in enumerate((z0, z1))}
             m.hexa(c, col, b, skip=skip)
         # inside boards, with the hole for the skylight
-        zs = [AZ, sz0, sz1, FRONT]
+        zs = [AZ - 0.06, sz0, sz1, TUCK]
         step = 0.29 if fine else 9
         rows = [round(AZ + i * step, 3) for i in range(1, int((FRONT - AZ) / step) + 1)]
         zs = sorted(set(zs) | {r for r in rows if all(abs(r - q) > 0.09 for q in zs)})
         for a, b in zip(zs, zs[1:]):
             col = shade(LIGHT, 0.11 if fine else 0)
             hole = a >= sz0 - 1e-3 and b <= sz1 + 1e-3
-            for x0, x1 in ((0.0, sx0), (sx1, 2.85)) if hole else ((0.0, 2.85),):
+            for x0, x1 in ((0.0, sx0), (sx1, 2.90)) if hole else ((0.0, 2.90),):
                 slab(x0, x1, a, b, 0.0, 0.06, col, 0.0)
         # covering
         for x0, x1, z0, z1 in ((0.0, sx0, Z_ROOF, Z_JOIN), (sx0, sx1, Z_ROOF, sz0), (sx0, sx1, sz1, Z_JOIN), (sx1, 4.65, Z_ROOF, Z_JOIN)):
             slab(x0, x1, z0, z1, 0.06, 0.23, ROOF, bev)
-        # skylight: reveal, raised frame, pane, a bar
+        # the skylight's shaft is lined with light planks, or one looks at the black inside of the roof
+        for x0, x1, z0, z1 in ((sx0 - 0.01, sx0 + 0.02, sz0, sz1), (sx1 - 0.02, sx1 + 0.01, sz0, sz1),
+                               (sx0, sx1, sz0 - 0.01, sz0 + 0.02), (sx0, sx1, sz1 - 0.02, sz1 + 0.01)) if fine else ():
+            slab(x0, x1, z0, z1, 0.004, 0.235, shade(LIGHT, 0.1 if fine else 0), 0.0)
+        # skylight: raised frame, pane, a bar
         for a, b in (((sx0, sz0), (sx1, sz0)), ((sx0, sz1), (sx1, sz1)), ((sx0, sz0), (sx0, sz1)), ((sx1, sz0), (sx1, sz1))):
             pa, pb = (s * a[0], ceil_y(a[0]), a[1]), (s * b[0], ceil_y(b[0]), b[1])
             if fine:
@@ -154,6 +162,8 @@ def roof(m, fine, bev):
                METAL, "Solid", (0, 4, 0))
         for x in (0.12, 2.3, 3.86):  # purlins carrying the gable overhang
             m.beam((s * x, ceil_y(x) - 0.03, Z_ROOF + 0.06), (s * x, ceil_y(x) - 0.03, BACK + 0.02), 0.10, 0.16, BEAM, bev)
+        if fine:  # a flat lath over the edge of the main roof's barge board, which peeps through the ceiling
+            m.beam((0.0, ceil_y(0) - 0.01, -3.47), (s * 2.86, ceil_y(2.86) - 0.01, -3.47), 0.09, 0.025, LIGHT, 0.0)
         for x in (0.75, 2.3) if fine else ():  # beams one sees inside
             m.beam((s * x, ceil_y(x) - 0.045, AZ), (s * x, ceil_y(x) - 0.045, FRONT - 0.01), 0.10, 0.11, BEAM, bev)
         for z in (-6.40, -3.85) if fine else ():  # rafters
