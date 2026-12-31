@@ -11,10 +11,10 @@ namespace Wildbrush.MapTool
         public static WorldData Valley()
         {
             var world = new WorldData(815);
-            for (int cz = 0; cz < WorldData.Size; cz++)
-            for (int cx = 0; cx < WorldData.Size; cx++)
+            for (int cz = 0; cz < world.Size; cz++)
+            for (int cx = 0; cx < world.Size; cx++)
             {
-                float x = cx + .5f - WorldData.Half, z = cz + .5f - WorldData.Half;
+                float x = cx + .5f - world.Half, z = cz + .5f - world.Half;
                 float ragged = (Noise.Fbm(x * .03f, z * .03f) - .5f) * 34f;
                 float side = Noise.Smooth(34f, 100f, Math.Abs(x + 14f * (float)Math.Sin(z * .022f)) + ragged);
                 float peaks = 0f;
@@ -27,9 +27,9 @@ namespace Wildbrush.MapTool
                     peaks = Math.Max(peaks, high * (float)Math.Exp(-d / (wide * wide)));
                 }
                 float high2 = side * (7f + 5f * Noise.Fbm(x * .025f + 3f, z * .025f)) + peaks;
-                world.Land[WorldData.Cell(cx, cz)] = (short)((int)(high2 * 4f) * 4);
+                world.Land[world.Cell(cx, cz)] = (short)((int)(high2 * 4f) * 4);
                 if (side > .9f && peaks > 12f && Noise.Fbm(x * .05f, z * .05f) > .46f)
-                    world.Maps[(int)Layer.Ground][WorldData.Cell(cx, cz)] = GroundPaint.Pack(GroundKind.Rock, 55);
+                    world.Maps[(int)Layer.Ground][world.Cell(cx, cz)] = GroundPaint.Pack(GroundKind.Rock, 55);
             }
             var brush = new Painting(world);
             Stroke(brush, Tool.Water, 25f, -12f, 76f, 4f, 84f, 14f, 90f);
@@ -64,13 +64,13 @@ namespace Wildbrush.MapTool
             Stroke(brush, Tool.Water, 13f, -52f, 36f, -44f, 33f);
             Stroke(brush, Tool.Water, 9f, 44f, -28f, 46f, -27f);
             Stroke(brush, Tool.Water, 5f, -120f, 96f, -84f, 72f, -66f, 48f, -54f, 40f);
-            for (int cz = 0; cz < WorldData.Size; cz++)
-            for (int cx = 0; cx < WorldData.Size; cx++)
+            for (int cz = 0; cz < world.Size; cz++)
+            for (int cx = 0; cx < world.Size; cx++)
             {
-                float x = cx + .5f - WorldData.Half, z = cz + .5f - WorldData.Half;
+                float x = cx + .5f - world.Half, z = cz + .5f - world.Half;
                 float Top(float px, float pz, float high, float wide) => high * (float)Math.Exp(-((x - px) * (x - px) + (z - pz) * (z - pz)) / (wide * wide));
                 float h = Math.Max(Top(20f, 96f, 16f, 30f), Top(-20f, -96f, 12f, 26f));
-                world.Land[WorldData.Cell(cx, cz)] += (short)((int)(h * 4f) * 4);
+                world.Land[world.Cell(cx, cz)] += (short)((int)(h * 4f) * 4);
             }
             world.Cabins.Add(new Cabin { X = 34f, Z = -12f, Yaw = 10f });
             return world;

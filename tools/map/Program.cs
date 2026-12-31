@@ -21,12 +21,6 @@ namespace Wildbrush.MapTool
     {
         public static int Main(string[] args)
         {
-            // page OUT.html [WIDTH HEIGHT]: a picture of the game's map page, laid out by the same code.
-            if (args.Length >= 2 && args[0] == "page")
-            {
-                Mock(args[1], args.Length > 3 ? int.Parse(args[2]) : 1280, args.Length > 3 ? int.Parse(args[3]) : 720);
-                return 0;
-            }
             // lakes OUTDIR: a lake drawn on ground at 3, 8 and 20 m, its map and its side view.
             if (args.Length == 2 && args[0] == "lakes")
             {
@@ -60,14 +54,14 @@ namespace Wildbrush.MapTool
                     case "--size": options.Width = (int)Number(++i); break;
                     case "--half": options.Half = Number(++i); break;
                     case "--centre": options.CentreX = Number(++i); options.CentreZ = Number(++i); break;
-                    case "--all": options.CentreX = options.CentreZ = 0f; options.Half = 176f; break;
+                    case "--all": options.CentreX = options.CentreZ = 0f; options.Half = world.Half; break;
                     case "--bare": bare = true; break;
                     case "--time": time = true; break;
                     case "--seen":
                         float r = Number(++i);
                         options.Seen = (x, z) =>
                         {
-                            float wx = (x + .5f) * 8f - WorldData.Half - options.CentreX, wz = (z + .5f) * 8f - WorldData.Half - options.CentreZ;
+                            float wx = (x + .5f) * 8f - world.Half - options.CentreX, wz = (z + .5f) * 8f - world.Half - options.CentreZ;
                             return wx * wx + wz * wz < r * r;
                         };
                         break;
@@ -114,9 +108,9 @@ namespace Wildbrush.MapTool
             foreach (float high in new[] { 3f, 8f, 20f })
             {
                 var world = new WorldData(5);
-                for (int z = 0; z < WorldData.Size; z++)
-                for (int x = 0; x < WorldData.Size; x++)
-                    world.Land[WorldData.Cell(x, z)] = (short)((int)Math.Round((high - world.Base(x + .5f - WorldData.Half, z + .5f - WorldData.Half)) * 4f) * 4);
+                for (int z = 0; z < world.Size; z++)
+                for (int x = 0; x < world.Size; x++)
+                    world.Land[world.Cell(x, z)] = (short)((int)Math.Round((high - world.Base(x + .5f - world.Half, z + .5f - world.Half)) * 4f) * 4);
                 var before = new float[401];
                 for (int i = 0; i <= 400; i++) before[i] = world.Height(i * .5f - 100f, 0f);
                 var stroke = new MapStroke(new Painting(world));
@@ -154,57 +148,6 @@ namespace Wildbrush.MapTool
             }
             on.Flush();
             Save(sides, Path.Combine(folder, "lake-side-views.png"));
-        }
-
-        private static string Data(byte[] rgba, int width, int height)
-        {
-            using var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul));
-            Marshal.Copy(rgba, 0, bitmap.GetPixels(), rgba.Length);
-            using var image = SKImage.FromBitmap(bitmap);
-            using var data = image.Encode(SKEncodedImageFormat.Png, 100);
-            return "data:image/png;base64," + Convert.ToBase64String(data.ToArray());
-        }
-
-        private static string Font(string name) =>
-            "data:font/ttf;base64," + Convert.ToBase64String(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fonts", name + ".ttf")));
-
-        private static void Mock(string path, int width, int height)
-        {
-            MapLayout page = MapLayout.Of(width, height, false);
-            WorldData world = Bay.Make();
-            var painter = new MapPainter(world, new MapOptions { Width = (int)page.Sheet.W, Names = world.Names, Lettering = MapLayout.Lettering });
-            painter.Paint();
-            using var bitmap = new SKBitmap(new SKImageInfo(painter.Width, painter.Height, SKColorType.Rgba8888, SKAlphaType.Opaque));
-            Marshal.Copy(painter.Pixels, 0, bitmap.GetPixels(), painter.Pixels.Length);
-            using (var canvas = new SKCanvas(bitmap)) Letter(canvas, painter.Labels);
-            var sheet = new byte[painter.Pixels.Length];
-            Marshal.Copy(bitmap.GetPixels(), sheet, 0, sheet.Length);
-
-            var html = new System.Text.StringBuilder();
-            string N(float v) => v.ToString("0.#", CultureInfo.InvariantCulture);
-            string At(PageRect r) => $"position:absolute;left:{N(r.X)}px;top:{N(r.Y)}px;width:{N(r.W)}px;height:{N(r.H)}px";
-            float u = page.Unit;
-            html.Append("<!doctype html><meta charset=utf-8><style>@font-face{font-family:F;src:url(" + Font("Fraunces-Light") + ")}@font-face{font-family:G;src:url(" + Font("Figtree-Medium") + ")}");
-            html.Append($"body{{margin:0;width:{width}px;height:{height}px;overflow:hidden;position:relative;background:radial-gradient(#33445c,#141b2e);color:#f3ead9;font-family:G}}div{{text-align:center}}</style>");
-            html.Append($"<img style='{At(page.Sheet)};filter:drop-shadow(0 10px 22px #0009)' src='{Data(sheet, painter.Width, painter.Height)}'>");
-            string ring = Data(MapIcons.Ring(), MapIcons.Side, MapIcons.Side), stroke = Data(MapIcons.Stroke(), MapIcons.StrokeWide, MapIcons.StrokeHigh);
-            foreach ((World.MapTool tool, string words, string key, PageRect at) in page.Tools)
-            {
-                bool chosen = tool == World.MapTool.Woods;
-                html.Append($"<div style='{At(at)};font-size:{N(14 * u)}px;text-shadow:0 1px 3px #000'>");
-                if (chosen) html.Append($"<img style='position:absolute;left:{N(6 * u)}px;top:0;width:{N(64 * u)}px' src='{ring}'>");
-                html.Append($"<img style='position:absolute;left:{N(10 * u)}px;top:{N(4 * u)}px;width:{N(56 * u)}px' src='{Data(MapIcons.Tool(tool), MapIcons.Side, MapIcons.Side)}'>");
-                html.Append($"<span style='position:absolute;left:-10px;right:-10px;top:{N(66 * u)}px;color:{(chosen ? "#f7cf8b" : "#f3ead9")}'>{words}</span></div>");
-            }
-            void Words(PageRect at, string words, bool marked)
-            {
-                html.Append($"<div style='{At(at)};font:{N(22 * u)}px/{N(at.H)}px F;{(marked ? $"background:url({stroke}) center/100% 100%;color:#2a211a" : "text-shadow:0 1px 3px #000")}'>{words}</div>");
-            }
-            Words(page.Undo, "Undo", false);
-            Words(page.Redo, "Redo", false);
-            Words(page.NewWorld, "New world", false);
-            Words(page.Explore, "Explore", true);
-            File.WriteAllText(path, html.ToString());
         }
 
         private static void Time(MapPainter painter)
