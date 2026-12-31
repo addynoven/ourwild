@@ -22,6 +22,7 @@ namespace Wildbrush.Adventure.Play
         private AdventureState last;
         private Texture2D picture;
         private readonly NewChoice choice = new NewChoice();
+        private readonly PersonRow people = new PersonRow();
         private string said = "";
         private float opened;
         private LandMaking making;
@@ -73,7 +74,8 @@ namespace Wildbrush.Adventure.Play
             return new Rect(sheet.x + x * u, sheet.y + y * u, w * u, h * u);
         }
 
-        private static Rect GoOn(Rect sheet) => Box(sheet, 90f, 420f, 300f, 60f);
+        private static Rect GoOn(Rect sheet) => Box(sheet, 90f, 326f, 300f, 52f);
+        private static Rect People(Rect sheet) => Box(sheet, 40f, 416f, 420f, 114f);
         private static Rect New_(Rect sheet) => Box(sheet, 540f, 40f, NewChoice.Wide, NewChoice.High);
 
         public bool Tick(Keyboard keys, Mouse mouse)
@@ -89,6 +91,7 @@ namespace Wildbrush.Adventure.Play
             var at = new Vector2(p.x, Screen.height - p.y);
             Rect sheet = Paper.Middle(Wide, High);
             bool setOut = choice.Click(New_(sheet), at);
+            if (people.Click(People(sheet), at)) return true;
             if (last != null && GoOn(sheet).Contains(at))
             {
                 try
@@ -165,25 +168,27 @@ namespace Wildbrush.Adventure.Play
         private void Choose(Rect sheet, float u)
         {
             Ui.Fill(Box(sheet, Wide * .5f - 1f, 50f, 2f, 470f), Paper.Fold);
-            Paper.Write(Box(sheet, 40f, 40f, 420f, 60f), "Go on", 40f, Paper.Ink, TextAnchor.MiddleCenter, true);
+            Paper.Write(Box(sheet, 40f, 26f, 420f, 50f), "Go on", 40f, Paper.Ink, TextAnchor.MiddleCenter, true);
             if (last == null)
             {
-                Paper.Draw(Box(sheet, 160f, 170f, 180f, 180f), Paper.Drawing("Cabin", false));
-                Paper.Write(Box(sheet, 40f, 370f, 420f, 40f), "No adventure yet.", 24f, Paper.Pencil);
+                Paper.Draw(Box(sheet, 160f, 106f, 180f, 180f), Paper.Drawing("Cabin", false));
+                Paper.Write(Box(sheet, 40f, 296f, 420f, 34f), "No adventure yet.", 24f, Paper.Pencil);
             }
             else
             {
-                Rect frame = Box(sheet, 100f, 120f, 280f, 180f);
+                Rect frame = Box(sheet, 118f, 92f, 244f, 156f);
                 if (picture != null)
                 {
                     Ui.Panel(new Rect(frame.x - 6f * u, frame.y - 6f * u, frame.width + 12f * u, frame.height + 12f * u), Color.white, 4f * u);
                     Ui.Picture(frame, picture, Color.white);
                 }
-                else Paper.Draw(Box(sheet, 150f, 120f, 180f, 180f), Paper.Drawing("Cabin", true));
-                Paper.Write(Box(sheet, 40f, 315f, 420f, 34f), "Day " + last.Day + ", " + JournalRules.Hours(last.Played), 28f, Paper.Ink);
-                Paper.Write(Box(sheet, 40f, 355f, 420f, 30f), last.Code, 20f, Paper.Pencil);
+                else Paper.Draw(Box(sheet, 162f, 92f, 156f, 156f), Paper.Drawing("Cabin", true));
+                Paper.Write(Box(sheet, 40f, 260f, 420f, 32f), "Day " + last.Day + ", " + JournalRules.Hours(last.Played), 28f, Paper.Ink);
+                Paper.Write(Box(sheet, 40f, 292f, 420f, 26f), last.Code, 20f, Paper.Pencil);
                 Paper.Word(GoOn(sheet), "Go on", 34f, true);
             }
+            Paper.Write(Box(sheet, 40f, 388f, 420f, 26f), "who you are", 22f, Paper.Pencil);
+            people.Draw(People(sheet));
 
             choice.Draw(New_(sheet));
         }
