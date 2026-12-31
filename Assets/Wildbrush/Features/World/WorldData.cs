@@ -145,6 +145,8 @@ namespace Wildbrush.World
         public readonly HashSet<long> Felled = new HashSet<long>();
         /// <summary>Counts the changes of <see cref="Felled"/>, and where the last one was: what keeps trees looks again.</summary>
         public int FelledTurn;
+        /// <summary>Where something lies flat on the ground that grass must not hide: the adventure's paw prints.</summary>
+        public readonly System.Collections.Generic.List<(float X, float Z)> Trodden = new System.Collections.Generic.List<(float, float)>();
         public Area FelledArea;
         /// <summary>The time of day, 0 to 24, and whether the clock stands.</summary>
         public float Hour = DayClock.Start;
