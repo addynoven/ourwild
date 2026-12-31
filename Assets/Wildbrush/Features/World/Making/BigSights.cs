@@ -78,11 +78,14 @@ namespace Wildbrush.World
                 return best != No;
             }
 
-            /// <summary>Where the valley's giant stands: chosen before anything grows, so that the woods leave it room.</summary>
+            /// <summary>Where the valley's giant stands, 0 for none. Chosen once, when the woods are cleared about it.</summary>
+            private int giantX, giantZ;
+
             private bool Giant(out int x, out int z)
             {
-                if (!Spot(11, 250, 4000, 80, 220, true, out x, out z)) return false;
-                return true;
+                if (giantX == 0 && Spot(11, 250, 4000, 80, 220, true, out x, out z)) (giantX, giantZ) = (x, z);
+                (x, z) = (giantX, giantZ);
+                return giantX != 0;
             }
         }
     }
