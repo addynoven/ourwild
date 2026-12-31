@@ -25,7 +25,8 @@ BIRDS = {
         shoulder=(.065, .205), arm=.19, chord=.11, flight=dict(sec=.14, prim=.23, wsec=.062, wprim=.048),
         folded=dict(arm=((.09, .208), (-.075, .185), .115), sec=((.04, .19), (-.14, .17), .06),
                     prim=((-.03, .19), (-.25, .205), .048)),
-        wing_colours=("75655a", "2b3fb8", "463b33", "f2eee4"),
+        # the secondaries are the folded wing's own brown: a blue one stood out over the back between body and wings
+        wing_colours=("75655a", "5f4e40", "463b33", "f2eee4"),
         tail=dict(root=(-.195, .185), tip=(-.30, .215), width=.05, colour="e9e5da", spread=30),
         leg=dict(hip=(-.01, .075), foot=(.005, .008), x=.052, r=.0095, toe=.06, colour="ee7d18", web=True),
         pitch=6, flap=46, fly_frames=12, rise=.10, move="Swim"),
