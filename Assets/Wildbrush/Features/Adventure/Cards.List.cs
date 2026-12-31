@@ -30,7 +30,7 @@ namespace Wildbrush.Adventure
                 N("wood", 12), N("moss", 10), N("feather", 4));
             Card("pier", 1, "A few boards on the water", "Deep enough for bigger fish.", "plan_pier", Ids(),
                 Ids("bait_minnow"),
-                N("wood", 18), N("stone", 10), N("rope", 5));
+                N("wood", 18), N("stone", 10), N("rope", 4));
             Card("greenhouse", 1, "Glass against the wind", "Two beds, and the first green in rows.", "plan_greenhouse", Ids("kitchen_1", "workshop_1"),
                 Ids("seed_carrot", "seed_potato"),
                 N("plank", 12), N("glass", 6), N("clay", 4));
@@ -47,7 +47,7 @@ namespace Wildbrush.Adventure
                 N("clay", 10), N("plank", 16), N("nail", 12), N("herb_mint", 6));
             Card("pier", 2, "A pier with a bench", "Feet over the water, a lamp for late evenings.", null, Ids("pier_1", "workshop_1"),
                 Ids("bait_feather"),
-                N("plank", 22), N("nail", 12), N("rope", 7), N("lamp_oil", 2));
+                N("plank", 22), N("nail", 12), N("rope", 5), N("lamp_oil", 2));
             Card("reading", 2, "Shelves up to the ceiling", "Books, ink, and room to spread out a map.", null, Ids("reading_1", "workshop_1"),
                 Ids("compass", "draw_plans"),
                 N("plank", 16), N("cloth", 2), N("mush_ink", 4), N("nail", 6));
@@ -67,7 +67,7 @@ namespace Wildbrush.Adventure
                 N("plank", 30), N("nail", 18), N("clay", 8), N("crystal", 3), N("mush_fly", 4));
             Card("pier", 3, "Lights along the water", "The fish come to look. So does the fox.", null, Ids("pier_2"),
                 Ids("bait_glow"),
-                N("plank", 40), N("lamp_oil", 5), N("mush_glow", 8), N("rope", 10), N("nail", 24));
+                N("plank", 40), N("lamp_oil", 5), N("mush_glow", 8), N("rope", 8), N("nail", 24));
             Card("greenhouse", 3, "A garden under glass", "Six beds, warm all year, a vine along the ridge.", "plan_glasshouse", Ids("greenhouse_2"),
                 Ids("grow_warm"),
                 N("glass", 21), N("plank", 20), N("nail", 12), N("crystal", 3), N("herb_yarrow", 6));
@@ -110,7 +110,7 @@ namespace Wildbrush.Adventure
             ["telescope"] = "See far places from the window, and the stars"
         };
 
-        private const double Richer = 1.5;
+        private const double Richer = 2;
         private static readonly string[] scarce = { "iron", "crystal", "reed", "clay", "mush_glow" };
 
         /// <summary>Which knowledge makes which thing come easier, and by how much.</summary>
