@@ -408,6 +408,31 @@ def open_door():
             (1.65, pose(move(reach, (0, -0.02, 0)), REST, lean=0.06)), (2.0, pose())]
 
 
+# The old car's wheel (tools/models/car) as the driver's eye sees it: its middle below and ahead, leaning back
+# 30 degrees. The game turns the wheel by WHEEL_TURN at full lock and picks the moment of this action to match.
+WHEEL_AT = (-0.43, 0.38)  # up, forward of the eye
+WHEEL_R = 0.19
+WHEEL_TURN = 50.0
+
+
+def drive(t, n):
+    """Both hands on the rim at ten and two: the first moment is full left, the middle straight, the last full
+    right. Not a loop in time."""
+    turned = (2 * t / n - 1) * WHEEL_TURN
+    up = (0.0, math.cos(math.radians(30)), math.sin(math.radians(30)))  # out, up, forward
+    hands = []
+    for side, clock in ((1, 70.0), (-1, -70.0)):  # right, left
+        a = math.radians(clock + turned)
+        # "out" is towards the hand's own side
+        x, y = side * WHEEL_R * math.sin(a), WHEEL_R * math.cos(a)
+        at = (x, WHEEL_AT[0] + y * up[1], WHEEL_AT[1] + y * up[2])
+        # the rim's own way there, towards the top of this hand's side
+        sx, sy = -side * side * math.cos(a), side * math.sin(a)
+        way = (sx, sy * up[1], sy * up[2])
+        hands.append(hand(at, way, (0.90, 0.20, -0.38), "axe", pole=(0.8, -0.7, 0.0), tool=True))
+    return pose(*hands, lean=0.10, slack=0.93)
+
+
 # name, function or key list, seconds, loops
 ACTIONS = [
     ("Idle", idle, 4.0, True), ("Walk", walk, 1.1, True), ("Run", run, 0.7, True),
@@ -419,6 +444,7 @@ ACTIONS = [
     ("Row", row, 2.0, True), ("HoldMap", hold_map, 4.0, True), ("Eat", keyed(eat, True), 3.6, True),
     ("Pet", keyed(pet, True), 2.0, True), ("Mine", keyed(mine, True), 1.4, True),
     ("Water", keyed(water), 3.2, False), ("Knock", keyed(knock), 1.45, False), ("Stoke", keyed(stoke), 1.7, False),
+    ("Drive", drive, 2.0, False),
 ]
 
 

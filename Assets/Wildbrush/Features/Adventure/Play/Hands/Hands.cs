@@ -19,6 +19,8 @@ namespace Wildbrush.Adventure.Play
         private const float LooksAhead = .6f, AsksEvery = .2f, Walks = .5f;
         private static readonly Key[] Digits = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5 };
         private static readonly string[] Rows = { "Row" };
+        private static readonly string[] Drives = { "Drive" };
+        private float driveLength;
         private static readonly Color Flame = new Color(1f, .62f, .30f), Starlight = new Color(.45f, .60f, 1f);
 
         private readonly HandWork work = new HandWork();
@@ -66,6 +68,7 @@ namespace Wildbrush.Adventure.Play
             foreach (string id in Tools.Order) Bring(id);
             Bring("map");
             if (arms.Actions.TryGetValue(Rows[0], out AnimationClip row)) rowLength = row.length;
+            if (arms.Actions.TryGetValue(Drives[0], out AnimationClip drive)) driveLength = drive.length;
             tools.Load();
             work.Met += Met;
             if (Spots.First(Play.World, PlaceType.Cabin, out MapPlace cabin)) home = new Vector3(cabin.X, 0f, cabin.Z);
@@ -193,7 +196,11 @@ namespace Wildbrush.Adventure.Play
             clothes.Wear(Person);
 
             bool boat = walker.Rowing > 0, oars = boat && walker.Pull > .05f;
-            work.Tick(step, oars ? null : Held, body.Speed > Walks && !boat);
+            float turn = 0f;
+            Quaternion car = Quaternion.identity;
+            bool wheel = Play.Get<IWheel>()?.Holding(out turn, out car) ?? false;
+            // At the wheel the tool goes down, as at the oars.
+            work.Tick(step, oars || wheel ? null : Held, body.Speed > Walks && !boat && !wheel);
             // Somebody else who holds the walker still (a room that is being built) also lets go himself.
             if (work.Rooted && !walker.Rooted) walker.Rooted = rooted = true;
             else if (!work.Rooted && rooted) walker.Rooted = rooted = false;
@@ -208,6 +215,7 @@ namespace Wildbrush.Adventure.Play
             Transform eye = Play.Camera.transform;
             Nod(eye, step);
             HandPose pose = Pose(walker, eye, oars, step);
+            if (wheel && work.Shown == null && !work.Busy) Wheel(ref pose, turn, car);
             body.Follow(walker, eye, pose, step);
             if (pose.Item != null && meals.TryGetValue(pose.Item, out Meal laid)) laid.Place(eye, gripLeft, gripRight);
             Lights(walker, step);
@@ -254,6 +262,16 @@ namespace Wildbrush.Adventure.Play
             pose.Offset += there.normalized * aim.z;
             pose.Turn += new Vector3(aim.x, aim.y, 0f);
             return pose;
+        }
+
+        /// <summary>Both hands on the rim: the action runs from full left to full right, and the turn picks the moment.</summary>
+        private void Wheel(ref HandPose pose, float turn, Quaternion car)
+        {
+            pose = new HandPose
+            {
+                Raised = 1f, Act = Drives, ActWeight = 1f, Held = car,
+                ActTime = Mathf.Clamp01(turn * .5f + .5f) * driveLength,
+            };
         }
 
         /// <summary>The lantern lights nine metres. Without it a little starlight stays round the walker at night.</summary>

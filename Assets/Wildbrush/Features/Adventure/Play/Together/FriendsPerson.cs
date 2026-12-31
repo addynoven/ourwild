@@ -251,18 +251,34 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>After <see cref="Place"/>, sitting: the hips come down on this cushion, leaning as the car does.</summary>
-        public void Seat(Vector3 cushion, Quaternion lean, Vector3 eye)
+        public void Seat(in Sitter sits, Vector3 eye)
         {
+            Vector3 cushion = sits.Cushion;
+            Quaternion lean = sits.Turn;
             Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
             if (hips == null) return;
             root.transform.rotation = lean;
             root.transform.position += cushion + lean * Vector3.up * (.09f * size) - hips.position;
             shade.SetActive(false);
+            // The sitting clip is made for a chair higher than these seats: feet up onto the floor, and the driver's hands to the wheel.
+            Set(HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, sits.FootL);
+            Set(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, sits.FootR);
+            if (sits.Drives)
+            {
+                Set(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, sits.HandL);
+                Set(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, sits.HandR);
+            }
             Transform head = animator.GetBoneTransform(HumanBodyBones.Head);
             Hidden = head != null && (head.position - eye).sqrMagnitude < Inside * Inside * .5f;
             float distance = Vector3.Distance(eye, cushion);
             foreach (Renderer renderer in renderers)
                 renderer.enabled = !Hidden && (renderer != near || distance <= Sums.Far) && (renderer != far || distance > Sums.Far);
+        }
+
+        private void Set(HumanBodyBones upper, HumanBodyBones lower, HumanBodyBones end, Vector3 to)
+        {
+            Transform last = animator.GetBoneTransform(end);
+            if (last != null) Reach(upper, lower, last, to);
         }
 
         /// <summary>Their arms are not ours: whatever the clip does on this body, the fist stays before the face.</summary>

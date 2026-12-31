@@ -253,7 +253,7 @@ namespace Wildbrush.Explore
             bool rod = held != null && held.Long;
             float down = (1f - raised) * sunk;
             Quaternion sink = Quaternion.Euler(down * (rod ? LongSinkTurn : SinkTurn), 0f, 0f);
-            arms.rotation = Quaternion.Slerp(level, before, raised) * sink;
+            arms.rotation = pose.Held ?? Quaternion.Slerp(level, before, raised) * sink;
             Vector3 hangs = walker.Position + Vector3.up * (Explorer.EyeHeight - walker.Lower - (1f - raised) * sunk * (rod ? LongSinkBy : SinkBy));
             // Running and looking down the fists pump close under the eye and fill the picture: held back and lower.
             float looks = held == null ? Mathf.InverseLerp(10f, 60f, walker.Pitch) * gait.Run * (1f - raised) : 0f;
