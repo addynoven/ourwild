@@ -194,6 +194,14 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void EatingIsCalmAndASpoonIsOnlyForWhatNeedsOne()
+        {
+            Assert.That(Deed.Of("eat").Length, Is.InRange(3f, 4f));
+            Assert.IsTrue(Meal.Spooned("mushroom_soup"));
+            Assert.IsFalse(Meal.Spooned("grilled_fish"));
+        }
+
+        [Test]
         public void StrokingTouchesOnceAndKnockingThreeTimes()
         {
             foreach ((string id, int times) in new[] { ("pet", 1), ("pickup", 1), ("water", 1), ("opendoor", 1), ("castrod", 1), ("knock", 3), ("mine", 3) })

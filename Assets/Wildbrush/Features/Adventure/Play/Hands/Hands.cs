@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Wildbrush.Explore;
@@ -26,6 +27,8 @@ namespace Wildbrush.Adventure.Play
         private readonly bool[] owned = new bool[Tools.Order.Length];
 
         private WalkerBody body;
+        private readonly Dictionary<string, Meal> meals = new Dictionary<string, Meal>(StringComparer.Ordinal);
+        private Transform gripLeft, gripRight;
         private PersonClothes clothes;
         private float rowLength, rowing;
         private string told;
@@ -53,6 +56,11 @@ namespace Wildbrush.Adventure.Play
             Model arms = Get("PlayerArms", "arms"), own = Get("PlayerBody", "body");
             GameObject armsShape = Models.Spawn(arms, body.transform, true), ownShape = Models.Spawn(own, body.transform);
             body.Make(armsShape, arms.Actions, ownShape, own.Actions);
+            foreach (Transform bone in armsShape.GetComponentsInChildren<Transform>())
+            {
+                if (bone.name == "GripL") gripLeft = bone;
+                if (bone.name == "GripR") gripRight = bone;
+            }
             clothes = new PersonClothes(armsShape, ownShape);
             clothes.Wear(Person);
             foreach (string id in Tools.Order) Bring(id);
@@ -79,7 +87,15 @@ namespace Wildbrush.Adventure.Play
             // Nobody modelled a watering can: water comes out of the mug.
             Model model = id == Deed.Can ? Get("Mug", "mug") : Get(Items.Of(id).Model, id == "pick" ? "axe" : Array.IndexOf(Tools.Order, id) >= 0 ? id : "mug");
             (Carry how, string[] holds, float round) = Tools.Carried(id);
-            body.Item(id, Models.Spawn(model, body.transform, true), model.Bounds, how, holds, round);
+            GameObject shape = Models.Spawn(model, body.transform, true);
+            if (how == Carry.Dish && gripLeft != null && gripRight != null)
+            {
+                // A meal is not in one fist: the body holds an empty thing, and the meal is laid on both hands.
+                var meal = new Meal(id, shape, model.Bounds, body.transform);
+                meals[id] = meal;
+                (shape, how) = (meal.Root, Carry.Upright);
+            }
+            body.Item(id, shape, model.Bounds, how, holds, round);
         }
 
         private bool InBag(string id) => id != null && Play.Me.Bag.Count(id) > 0;
@@ -191,7 +207,9 @@ namespace Wildbrush.Adventure.Play
 
             Transform eye = Play.Camera.transform;
             Nod(eye, step);
-            body.Follow(walker, eye, Pose(walker, eye, oars, step), step);
+            HandPose pose = Pose(walker, eye, oars, step);
+            body.Follow(walker, eye, pose, step);
+            if (pose.Item != null && meals.TryGetValue(pose.Item, out Meal laid)) laid.Place(eye, gripLeft, gripRight);
             Lights(walker, step);
         }
 
@@ -257,6 +275,7 @@ namespace Wildbrush.Adventure.Play
         {
             if (rooted && Play.Walker != null) Play.Walker.Rooted = false;
             clothes?.Destroy();
+            foreach (Meal meal in meals.Values) meal.Destroy();
         }
     }
 }

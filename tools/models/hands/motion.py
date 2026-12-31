@@ -325,15 +325,17 @@ read_map = hold_map
 
 
 def eat():
-    food = hand((0.13, -0.23, 0.36), (-0.55, 0.45, 0.70), (0.80, -0.20, 0.55), "bite")
-    mouth = hand((0.02, -0.11, 0.19), (-0.72, 0.62, 0.32), (0.35, -0.10, 0.93), "bite", pole=(0.8, -0.6, 0))
-    other = REST
-    return [(0.0, pose(food, other)), (0.12, pose(move(food, (0.005, -0.014, 0)), other)),
-            (0.55, pose(mouth, other, lean=0.05), "stop"),
-            (0.66, pose(mouth, other, lean=0.055, eyez=-0.008)),
-            (0.82, pose(move(mouth, (0.01, -0.025, 0.02)), other, lean=0.02, eyez=-0.012), "stop"),
-            (1.00, pose(move(mouth, (0.012, -0.022, 0.025)), other, lean=0.01)),
-            (1.55, pose(move(food, (0, -0.012, 0)), other)), (1.80, pose(food, other), "stop")]
+    """A calm meal: the left hand holds the dish low all along, the right brings a bite up, twice. The mouth is
+    under the picture, and no wrist comes nearer to the eye than a third of a metre."""
+    dish = hand((0.10, -0.245, 0.38), (-0.55, 0.05, 0.83), (0.45, -0.89, 0.0), "flat", pole=(0.9, -0.5, 0.0))
+    food = hand((0.15, -0.225, 0.34), (-0.60, 0.35, 0.72), (0.80, 0.30, 0.30), "bite")
+    dip = move(food, (-0.035, -0.012, 0.025))
+    mouth = hand((0.050, -0.250, 0.270), (-0.65, 0.45, 0.61), (0.60, 0.35, 0.72), "bite", pole=(0.8, -0.6, 0))
+    held = move(dish, (0, 0.008, -0.004))  # the dish comes a little to meet the bite
+    return [(0.0, pose(food, dish), "stop"), (0.45, pose(dip, dish), "stop"),
+            (1.20, pose(mouth, held, lean=0.012), "stop"), (1.45, pose(mouth, held, lean=0.012), "stop"),
+            (2.15, pose(dip, dish), "stop"), (2.80, pose(mouth, held, lean=0.012), "stop"),
+            (3.00, pose(mouth, held, lean=0.012), "stop"), (3.60, pose(food, dish), "stop")]
 
 
 def pet():
@@ -414,7 +416,7 @@ ACTIONS = [
     ("HoldLantern", hold_lantern, 3.0, True), ("HoldAxe", hold_axe, 4.0, True),
     ("HoldPick", hold_pick, 4.0, True), ("Chop", keyed(chop, True), 1.6, True), ("HoldMug", hold_mug, 5.0, True),
     ("WarmHands", warm_hands, 4.0, True), ("OpenDoor", keyed(open_door), 2.0, False), ("ReadMap", read_map, 4.0, True),
-    ("Row", row, 2.0, True), ("HoldMap", hold_map, 4.0, True), ("Eat", keyed(eat, True), 2.0, True),
+    ("Row", row, 2.0, True), ("HoldMap", hold_map, 4.0, True), ("Eat", keyed(eat, True), 3.6, True),
     ("Pet", keyed(pet, True), 2.0, True), ("Mine", keyed(mine, True), 1.4, True),
     ("Water", keyed(water), 3.2, False), ("Knock", keyed(knock), 1.45, False), ("Stoke", keyed(stoke), 1.7, False),
 ]

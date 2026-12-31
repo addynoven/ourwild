@@ -1,4 +1,5 @@
 using System;
+using UnityEngine;
 
 namespace Wildbrush.Adventure.Play
 {
@@ -60,7 +61,7 @@ namespace Wildbrush.Adventure.Play
                 case "pet": return (PickUp, 1.55f, false);
                 case "castrod":
                 case "reelrod": return (Fish, 1f, true);
-                case "eat": return (Eat, .9f, false);
+                case "eat": return (Eat, .57f, false); // their two seconds over one's own three and a half
                 case "drink": return (Drink, 1f, false);
                 case "knock": return (Knock, 1f, false);
                 case null:
@@ -76,6 +77,18 @@ namespace Wildbrush.Adventure.Play
             if ((flags & (TogetherFlags.Sitting | TogetherFlags.Boat)) != 0) return Sit;
             int move = Deed(deed).Move;
             return move >= 0 ? move : held == "rod" ? Fish : Stand;
+        }
+
+        /// <summary>
+        /// Where a fist at <paramref name="grip"/> may be beside a head whose middle is at <paramref name="head"/>:
+        /// there, or pushed straight out until it is <paramref name="keep"/> metres off.
+        /// </summary>
+        public static Vector3 KeptOff(Vector3 grip, Vector3 head, float keep, Vector3 front)
+        {
+            Vector3 off = grip - head;
+            float far = off.magnitude;
+            if (far >= keep) return grip;
+            return head + (far > .001f ? off / far : front) * keep;
         }
 
         /// <summary>Metres over the feet at which the name stands.</summary>

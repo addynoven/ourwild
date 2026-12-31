@@ -245,8 +245,19 @@ namespace Wildbrush.Adventure.Play
                 renderer.enabled = !Hidden && (renderer != near || distance <= Sums.Far) && (renderer != far || distance > Sums.Far);
             Shade(at, !Hidden && !asleep && !boat, ground);
             if (asleep) return;
+            if (mouth && head != null) OffTheFace(head.position);
             if (head != null) head.rotation = Quaternion.AngleAxis(Mathf.Clamp(pitch, -35f, 35f), root.transform.right) * head.rotation;
             if (!sits && distance <= 30f) Stand(at, ground);
+        }
+
+        /// <summary>Their arms are not ours: whatever the clip does on this body, the fist stays before the face.</summary>
+        private void OffTheFace(Vector3 head)
+        {
+            Transform hand = animator.GetBoneTransform(HumanBodyBones.RightHand);
+            if (hand == null) return;
+            // The head bone sits at the top of the neck; the skull's middle is above it.
+            Vector3 grip = Grip(true), kept = Sums.KeptOff(grip, head + Vector3.up * (.08f * size), .15f * size, Turn * Vector3.forward);
+            if (kept != grip) Reach(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, hand, hand.position + (kept - grip));
         }
 
         /// <summary>The soft shade on the ground, cast a little away from the sun; on a floor it lies at the feet.</summary>
@@ -283,6 +294,7 @@ namespace Wildbrush.Adventure.Play
             Reach(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, right, r + Vector3.up * down);
         }
 
+        /// <summary>A leg or an arm bent and turned so that its end comes to the target.</summary>
         private void Reach(HumanBodyBones upperBone, HumanBodyBones lowerBone, Transform foot, Vector3 target)
         {
             Transform upper = animator.GetBoneTransform(upperBone), lower = animator.GetBoneTransform(lowerBone);
