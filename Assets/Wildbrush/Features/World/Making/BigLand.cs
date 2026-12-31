@@ -556,6 +556,8 @@ namespace Wildbrush.World
                         if (d >= wide + 9) continue;
                         int floor = was[At(gx + (wx * s + wz * bend) / 1024, gz + (wz * s - wx * bend) / 1024)] - (Smooth(half, 22, Math.Abs(s)) * deep * M >> 10);
                         int i = z * C + x;
+                        // The new lands lie low in places: there the way through must not dig down to water.
+                        if (kind != LandKind.Valley) floor = Math.Max(floor, 0);
                         h[i] = Mix(h[i], Math.Min(h[i], floor), Smooth(wide + 9, wide, d));
                     }
                     if (z % 16 == 0) yield return z;

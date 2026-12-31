@@ -67,7 +67,8 @@ namespace Wildbrush.Tests
                 if (boats.Count == 0) wrong.Add($"{who}: no boat");
                 foreach (Thing boat in boats)
                     if (!Things.Floats(world, boat.X, boat.Z, boat.Yaw)) wrong.Add($"{who}: boat aground at {boat.X}, {boat.Z}");
-                if (boats.Count > 0 && !boats.Any(b => Near(afoot, b.X, b.Z, 4f))) wrong.Add($"{who}: no boat one can get to on foot");
+                // 2.8 m is how far Explorer reaches for a boat; a cell of the walk is 2 m.
+                if (boats.Count > 0 && !boats.Any(b => Near(afoot, b.X, b.Z, 4f))) wrong.Add($"{who}: no boat one can get to on foot, the first at {boats[0].X}, {boats[0].Z}, cabin {cabin.X}, {cabin.Z}");
 
                 if (Spots.First(world, PlaceType.Lighthouse, out MapPlace light) && !Near(afoot, light.X, light.Z, light.Radius + 4f))
                 {
@@ -75,7 +76,7 @@ namespace Wildbrush.Tests
                     Thing home = boats.Where(b => Near(afoot, b.X, b.Z, 4f)).OrderBy(b => Math.Abs(b.X - cabin.X) + Math.Abs(b.Z - cabin.Z)).FirstOrDefault();
                     bool[] water = Flood(height, home.X, home.Z, true), ashore = Flood(height, light.X, light.Z, false);
                     if (!boats.Any(b => Near(water, b.X, b.Z, 4f) && Near(ashore, b.X, b.Z, 4f)))
-                        wrong.Add($"{who}: the lighthouse cannot be reached");
+                        wrong.Add($"{who}: the lighthouse at {light.X}, {light.Z} cannot be reached");
                 }
                 TestContext.Progress.WriteLine($"{who}: {took} ms");
             }

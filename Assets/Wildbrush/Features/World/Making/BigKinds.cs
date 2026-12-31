@@ -77,9 +77,9 @@ namespace Wildbrush.World
                     // The light's own rock: only a boat goes there.
                     From(290, flip * dice.Between(20, 90), out int lx, out int lz);
                     islands.Add((lx, lz, 62));
-                    From(90, -flip * 30, out bayX, out bayZ);
+                    From(120, -flip * 30, out bayX, out bayZ);
                     waters.Add(Round(bayX, bayZ, 78));
-                    From(-30, -flip * 30, out nearX, out nearZ);
+                    From(0, -flip * 30, out nearX, out nearZ);
                 }
                 else if (kind == LandKind.Mountains)
                 {
@@ -258,8 +258,13 @@ namespace Wildbrush.World
                     {
                         // A long climb from the tarn, rock walls on both sides, and a step below the cabin's shelf.
                         int along = Along(x, z), aside = Math.Abs(Aside(x, z));
-                        int high = land / 2 + Smooth(-260, 320, along) * 30 * M / 1024 + Smooth(230, 520, aside) * 24 * M / 1024;
-                        return high;
+                        int high = land / 2 + Smooth(-260, 320, along) * 26 * M / 1024 + Smooth(330, 560, aside) * 14 * M / 1024;
+                        // Two long rock walls, broken in places, that shut the high valley in.
+                        int ridge = Smooth(130, 165, aside) * Smooth(300, 235, aside) >> 10;
+                        ridge = ridge * Smooth(1500, 2100, Drift(x, z, 150, salt + 66)) >> 10;
+                        if (Far(x, z, homeX, homeZ) < 100) ridge = 0;
+                        if (ridge > 80 && ridge < 960) crag[At(x, z)] = true;
+                        return high + ridge * 22 * M / 1024;
                     }
                     case LandKind.River:
                         return land * 2 / 5;
@@ -325,14 +330,44 @@ namespace Wildbrush.World
             /// <summary>A rowing boat by the cabin, and one by the lighthouse if water lies between.</summary>
             private void Boats(WorldData world)
             {
-                Moor(world, homeX, homeZ);
+                bool[] open = Salt ? OpenSea() : null;
+                Moor(world, homeX, homeZ, open);
                 foreach (MapPlace p in spots)
                     if (p.Type == PlaceType.Lighthouse && walk[At((int)p.X + Mid, (int)p.Z + Mid)] == Never)
-                        Moor(world, (int)p.X + Mid, (int)p.Z + Mid);
+                        Moor(world, (int)p.X + Mid, (int)p.Z + Mid, open);
+            }
+
+            /// <summary>The water one can row to from the edge of the world: no pool shut in by the land.</summary>
+            private bool[] OpenSea()
+            {
+                var open = new bool[Field.Cells];
+                var next = new Stack<int>();
+                void Try(int c)
+                {
+                    if (open[c] || lake[c] > -10) return;
+                    open[c] = true;
+                    next.Push(c);
+                }
+                for (int i = 0; i < C; i++)
+                {
+                    Try(i);
+                    Try((C - 1) * C + i);
+                    Try(i * C);
+                    Try(i * C + C - 1);
+                }
+                while (next.Count > 0)
+                {
+                    int c = next.Pop(), x = c % C;
+                    if (x > 0) Try(c - 1);
+                    if (x < C - 1) Try(c + 1);
+                    if (c >= C) Try(c - C);
+                    if (c < Field.Cells - C) Try(c + C);
+                }
+                return open;
             }
 
             /// <summary>A boat on the water nearest to here that lies by ground one can walk to (or stands on, on the light's rock).</summary>
-            private void Moor(WorldData world, int px, int pz)
+            private void Moor(WorldData world, int px, int pz, bool[] open)
             {
                 bool cutOff = walk[At(px, pz)] == Never && Far(px, pz, homeX, homeZ) > 40;
                 var near = new List<(int far, int c)>();
@@ -340,7 +375,7 @@ namespace Wildbrush.World
                 for (int x = 4; x < C - 4; x++)
                 {
                     int c = z * C + x, e = lake[c];
-                    if (e > -14 || e < -60) continue;
+                    if (e > 20 || e < -60) continue;
                     // Not under the house's own deck.
                     if (Built(Middle(x), Middle(z))) continue;
                     near.Add((Far(Middle(x), Middle(z), px, pz), c));
@@ -353,14 +388,35 @@ namespace Wildbrush.World
                     for (int dz = -2; dz <= 2 && !land; dz++)
                     for (int dx = -2; dx <= 2 && !land; dx++)
                         land = walk[c + dz * C + dx] != Never && lake[c + dz * C + dx] < 60;
-                    if (!land) continue;
+                    bool out_ = open == null;
+                    for (int dz = -1; dz <= 1 && !out_; dz++)
+                    for (int dx = -1; dx <= 1 && !out_; dx++)
+                        out_ = open[c + dz * C + dx];
+                    if (!land || !out_) continue;
                     Front(Middle(x), Middle(z), out int fx, out int fz);
                     // It lies along the shore.
-                    var boat = new Thing { Kind = ThingKind.Boat, X = Middle(x) - Mid, Z = Middle(z) - Mid, Yaw = Field.Yaw(fz, -fx) };
-                    if (!Things.Floats(world, boat.X, boat.Z, boat.Yaw)) continue;
-                    world.Things.Add(boat);
-                    return;
+                    var boat = new Thing { Kind = ThingKind.Boat, Yaw = Field.Yaw(fz, -fx) };
+                    for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        boat.X = Middle(x) + dx - Mid;
+                        boat.Z = Middle(z) + dz - Mid;
+                        if (!Things.Floats(world, boat.X, boat.Z, boat.Yaw) || !Boardable(world, boat)) continue;
+                        world.Things.Add(boat);
+                        return;
+                    }
                 }
+            }
+
+            /// <summary>Is there dry ground to get in from? Explorer reaches 2.8 m.</summary>
+            private static bool Boardable(WorldData world, in Thing boat)
+            {
+                for (int turn = 0; turn < 16; turn++)
+                {
+                    Way(turn, out int wx, out int wz);
+                    if (world.Height(boat.X + wx * 2.5f / 1024f, boat.Z + wz * 2.5f / 1024f) > WorldData.WaterLevel + .03f) return true;
+                }
+                return false;
             }
         }
     }

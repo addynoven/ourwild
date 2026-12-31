@@ -289,6 +289,7 @@ namespace Wildbrush.World
                 }
                 const int whole = 3072, fine = 8;
                 var land = new int[size];
+                var beach = new bool[size];
                 for (int z = 0; z < size; z++)
                 {
                     int k = 2 * z - 3 + 8, i0 = k / 8 - 1, a = k % 8;
@@ -318,6 +319,7 @@ namespace Wildbrush.World
                         int c = z * size + x;
                         land[x] = Value(0);
                         int e = Value(1);
+                        beach[x] = Salt && e < 160;
                         if (e < 25) (Salt ? sea : wet)[c] = (byte)Math.Min(255, (25 - e) * 255 / 35);
                         int bare = Value(2);
                         if (bare >= 14) ground[c] = GroundPaint.Pack(GroundKind.Rock, bare);
@@ -330,6 +332,9 @@ namespace Wildbrush.World
                         }
                     }
                     Level(world, z, land);
+                    // Near the sea the game lays these heights on its beach: below zero they would dig pools behind it.
+                    for (int x = 0; x < size; x++)
+                        if (beach[x] && land[x] < 0) land[x] = 0;
                     for (int x = 0; x < size; x++) world.Land[z * size + x] = (short)Shaping.Mark(land[x] + 8 >> 4);
                     if (z % 5 == 4) yield return z;
                 }
