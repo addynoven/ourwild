@@ -24,8 +24,10 @@ namespace Wildbrush.Adventure.Play
         private float now, from, length, fog;
         private bool first = true;
 
-        /// <summary>The fog this chapter wants: 0 as ever, 1 closed, below 0 lifted. It comes over some seconds.</summary>
-        internal float Fog { get; set; }
+        /// <summary>The fog on the way: 1 closed, 0 when on no way. It comes over some seconds.</summary>
+        internal float Way { get; set; }
+        /// <summary>What the lit lamps take away here, below 0: it holds whenever one is on no way.</summary>
+        internal float Lift { get; set; }
 
         /// <summary>Is she still talking?</summary>
         internal bool Talking => line != null || words.Count > 0;
@@ -59,7 +61,7 @@ namespace Wildbrush.Adventure.Play
         public override void Tick(float step)
         {
             now += step;
-            Fog = 0f;
+            Way = Lift = 0f;
             foreach (LightChapter chapter in chapters)
             {
                 chapter.Tick(step);
@@ -67,7 +69,8 @@ namespace Wildbrush.Adventure.Play
                 if (!chapter.Done) break;
             }
             // A game that is taken up again does not watch the fog come or go a second time.
-            fog = first ? Fog : Mathf.MoveTowards(fog, Fog, step * (Fog < 0f ? Lifting : Thickening));
+            float wanted = Way > 0f ? Way : Lift;
+            fog = first ? wanted : Mathf.MoveTowards(fog, wanted, step * (wanted < 0f ? Lifting : Thickening));
             first = false;
             Atmosphere.Closed(fog);
 
