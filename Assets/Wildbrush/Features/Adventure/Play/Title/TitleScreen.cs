@@ -68,6 +68,7 @@ namespace Wildbrush.Adventure.Play
         private float[] warm;
         private int at;
         private bool shown;
+        private (int mask, CameraClearFlags clear, Color back)? seeing;
         private string said = "";
 
         /// <summary>The title is up, or on its way out.</summary>
@@ -117,7 +118,30 @@ namespace Wildbrush.Adventure.Play
             });
             Say(kept);
             studio.Show(() => new Page(this));
+            if (!ShaderWarm.Done) Blind();
         }
+
+        /// <summary>
+        /// While the shaders are built the camera draws nothing: what it would draw lies under the dark, and its
+        /// first frame would build all of them at once.
+        /// </summary>
+        private void Blind()
+        {
+            Camera camera = studio.View3;
+            seeing = (camera.cullingMask, camera.clearFlags, camera.backgroundColor);
+            camera.cullingMask = 0;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(.02f, .02f, .06f);
+        }
+
+        private void See()
+        {
+            if (!seeing.HasValue) return;
+            Camera camera = studio.View3;
+            if (camera != null) (camera.cullingMask, camera.clearFlags, camera.backgroundColor) = seeing.Value;
+            seeing = null;
+        }
+
 
         private void Say(bool kept)
         {
@@ -190,7 +214,7 @@ namespace Wildbrush.Adventure.Play
                 studio.View3.fieldOfView = Field;
             }
             // Seen only when the land stands; the first frame after a change still counts none as waiting.
-            if (since < .1f || studio.View.Waiting > 0 && night >= 1f) return;
+            if (since < .1f || (studio.View.Waiting > 0 || !ShaderWarm.Done) && night >= 1f) return;
             if (night >= 1f) Mark("world shown");
             night = Mathf.MoveTowards(night, 0f, Mathf.Min(Time.unscaledDeltaTime, .05f) / Dark);
         }
@@ -199,6 +223,16 @@ namespace Wildbrush.Adventure.Play
         private void PageTick(Keyboard keys, Mouse mouse)
         {
             if (frames++ == 0) Mark("first look");
+            // Not in the first frame: the words stand before anything is built.
+            else if (!ShaderWarm.Done)
+            {
+                ShaderWarm.Step();
+                if (ShaderWarm.Done)
+                {
+                    Mark("shaders built");
+                    See();
+                }
+            }
             Come();
             if (leaveFor != null) return;
             if (friends != null)
@@ -356,6 +390,8 @@ namespace Wildbrush.Adventure.Play
 
         private void Exchange()
         {
+            // Whoever does not wait for the shaders gets the picture with what is built.
+            See();
             Action then = leaveFor;
             leaveFor = null;
             making = null;
@@ -418,6 +454,7 @@ namespace Wildbrush.Adventure.Play
 
         private void OnDestroy()
         {
+            See();
             // Stepped aside, another title may stand already.
             if (!steppedAside) Up = false;
             friends?.Close();
