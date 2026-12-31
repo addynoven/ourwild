@@ -16,14 +16,12 @@ namespace Wildbrush.Adventure.Play
         private const byte Version = 1;
         private const int MostDrops = 5000;
         private const float LookEvery = .1f, GlintReach = 28f;
-        /// <summary>This one hint was given (State.Numbers).</summary>
-        private const string DeadOnly = "gather.deadwood";
-
         private readonly Picks picks = new Picks();
         private readonly List<Dropped> drops = new List<Dropped>();
         private readonly GatherNotes notes = new GatherNotes();
         private readonly GatherSolids solids = new GatherSolids();
         private readonly List<Plant> living = new List<Plant>();
+        private Growth growth;
         private readonly List<Lying> glinting = new List<Lying>();
         private GatherView view;
         private GatherChips chips;
@@ -39,7 +37,8 @@ namespace Wildbrush.Adventure.Play
         {
             aim = Play.Aim;
             chips = new GatherChips(Play.Random);
-            view = new GatherView(new Growth(Play.World), picks, drops) { Ground = Play.World.Height, Cracks = Cracks, Lands = Lands };
+            growth = new Growth(Play.World);
+            view = new GatherView(growth, picks, drops) { Ground = Play.World.Height, Cracks = Cracks, Lands = Lands };
             Play.Walker.Add(solids);
             Morning();
         }
@@ -54,6 +53,7 @@ namespace Wildbrush.Adventure.Play
             view.Day = Play.State.Day;
             view.Rain = Growth.LastRain(Play.World.Seed, view.Day, Play.State.Number("rain"));
             picks.Tidy(view.Day);
+            Refell();
             view.Reset(Play.Walker.Position);
         }
 
@@ -130,7 +130,10 @@ namespace Wildbrush.Adventure.Play
 
         private void Look(Vector3 feet)
         {
-            Lying best = work != null || (Play.Get<ICabin>()?.Inside ?? false) && !AnyDropNear(feet) ? null : view.Best(feet, aim, out _);
+            string held = Play.Get<IHands>()?.Held;
+            bool hasAxe = Has("axe"), inHand = hasAxe && (held == null ? Play.Get<IHands>() == null : held == "axe");
+            if (inHand) view.WakeTrees(feet);
+            Lying best = work != null || (Play.Get<ICabin>()?.Inside ?? false) && !AnyDropNear(feet) ? null : view.Best(feet, aim, out _, inHand, hasAxe);
             if (best != looked)
             {
                 if (looked != null) view.Look(looked, false);
@@ -142,7 +145,6 @@ namespace Wildbrush.Adventure.Play
             view.Solids(feet, solids.Near);
             glinting.Clear();
             if (Play.Kind("eyes") > 0f) view.Eatable(feet, GlintReach, glinting);
-            if (looked == null) LivingTree(feet);
         }
 
         private bool AnyDropNear(Vector3 feet)
@@ -151,29 +153,6 @@ namespace Wildbrush.Adventure.Play
                 if ((drop.At - feet).sqrMagnitude < 9f)
                     return true;
             return false;
-        }
-
-        /// <summary>With the axe before a living tree, once in an adventure: that is not what it is for.</summary>
-        private void LivingTree(Vector3 feet)
-        {
-            if (Play.State.Number(DeadOnly) > 0 || Play.Get<IHands>()?.Held != "axe") return;
-            Vector3 ahead = feet + Quaternion.Euler(0f, Play.Walker.Yaw, 0f) * Vector3.forward * 1.3f;
-            living.Clear();
-            Scatter.Trees(Play.World, ahead.x - 3.5f, ahead.z - 3.5f, 7f, living);
-            foreach (Plant tree in living)
-                if (new Vector2(tree.X - ahead.x, tree.Z - ahead.z).sqrMagnitude < 1.2f)
-                {
-                    TellDeadOnly();
-                    return;
-                }
-        }
-
-        private bool TellDeadOnly()
-        {
-            if (Play.State.Number(DeadOnly) > 0) return false;
-            Play.State.Numbers[DeadOnly] = 1;
-            Play.Say("Dead wood only. The living trees stay.", 3.5f);
-            return true;
         }
 
         // ---- E ----
@@ -204,6 +183,7 @@ namespace Wildbrush.Adventure.Play
 
         private string Words(Lying one)
         {
+            if (one.Living) return one.Felled ? "chop the trunk" : "fell the tree";
             if (one.By == GrownBy.Axe) return Has("axe") ? "chop dead wood" : "look at the dead wood";
             if (one.By == GrownBy.Pick) return Has("pick") ? "break stone" : "look at the boulder";
             return PickWords(one.Item, one.Count, one.Drop != null);
@@ -314,6 +294,7 @@ namespace Wildbrush.Adventure.Play
 
         /// <summary>For the test player's film.</summary>
         internal Lying StandingDead(Vector3 from) => view?.StandingDead(from);
+        internal Lying StandingLiving(Vector3 from) => view?.StandingLiving(from);
 
         // ---- playing together ----
 
@@ -324,6 +305,7 @@ namespace Wildbrush.Adventure.Play
             Picked = key =>
             {
                 Lying one = view?.Took(key);
+                if (Growth.IsTree(key)) Refell();
                 if (one == null || !one.Empty) return;
                 if (looked == one) looked = null;
                 solids.Near.Remove(one);
@@ -340,6 +322,7 @@ namespace Wildbrush.Adventure.Play
                 looked = null;
                 work = null;
                 glinting.Clear();
+                Refell();
                 view?.Reset(Play.Walker.Position);
             }
         };
@@ -387,10 +370,13 @@ namespace Wildbrush.Adventure.Play
                     Id = i + 1, Item = from.ReadString(), Count = Math.Max(1, from.ReadInt32()),
                     At = new Vector3(from.ReadSingle(), from.ReadSingle(), from.ReadSingle()), Yaw = from.ReadSingle()
                 });
+            Refell();
         }
 
         public override void End()
         {
+            // The painter shows the woods whole.
+            Fell(new HashSet<long>());
             chips?.Free();
             view?.Free();
         }

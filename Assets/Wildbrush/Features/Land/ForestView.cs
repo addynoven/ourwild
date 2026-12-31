@@ -104,9 +104,42 @@ namespace Wildbrush.Land
             grass.RemoveRange(kept, grass.Count - kept);
         }
 
+        private int felledSeen;
+
+        /// <summary>
+        /// A tree came down: what <see cref="Touch(Area)"/> took down round it stands again in this same frame,
+        /// so that the woods do not blink.
+        /// </summary>
+        private void Anew(Vector3 focus)
+        {
+            felledSeen = world.FelledTurn;
+            if (making != null) GiveUp();
+            Anew(trees, focus, 2f * WoodStep);
+            Anew(mid, focus, 4f);
+            Anew(floor, focus, 4f);
+        }
+
+        private void Anew(Ring ring, Vector3 focus, float spill)
+        {
+            Area area = world.FelledArea;
+            Vector2Int from = ring.Shown.Key(area.MinX - spill, area.MinZ - spill), to = ring.Shown.Key(area.MaxX + spill, area.MaxZ + spill);
+            for (int z = from.y; z <= to.y; z++)
+            for (int x = from.x; x <= to.x; x++)
+            {
+                var key = new Vector2Int(x, z);
+                // Far ones can take their time.
+                if (ring.Made.Contains(key) || ring.Distance(key, focus) > 80f) continue;
+                making = ring;
+                makingAt = key;
+                piece = 0;
+                while (making != null) Step(focus);
+            }
+        }
+
         public void Load(WorldData next)
         {
             world = next;
+            felledSeen = next.FelledTurn;
             Places();
             Clear(trees);
             Clear(mid);
@@ -185,6 +218,7 @@ namespace Wildbrush.Land
                 Clear(floor);
                 lawn.Clear();
             }
+            if (felledSeen != world.FelledTurn) Anew(focus);
             double until = all ? double.MaxValue : clock.Elapsed.TotalMilliseconds + Budget;
             long from = LandCost.Start();
             while (Step(focus) && clock.Elapsed.TotalMilliseconds < until) { }

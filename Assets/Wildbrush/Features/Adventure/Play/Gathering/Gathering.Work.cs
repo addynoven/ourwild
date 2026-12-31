@@ -35,7 +35,6 @@ namespace Wildbrush.Adventure.Play
                 Play.Say(tool == "axe" ? "Dry and dead. An axe would do it." : "Too big to carry. A pick would split it.", 3f);
                 return;
             }
-            if (one.By == GrownBy.Axe) TellDeadOnly();
             var hands = Play.Get<IHands>();
             if (hands != null && hands.Held != tool) hands.Hold(tool);
             work = new Job { On = one, Used = one.Used };
@@ -119,13 +118,15 @@ namespace Wildbrush.Adventure.Play
                     if (looked == one) looked = null;
                     solids.Near.Remove(one);
                     view.Fall(one, true);
+                    // In the same frame the forest lets go of it.
+                    if (one.Living) Refell();
                 }
             }
             else
             {
                 Vector3 along = Quaternion.Euler(0f, one.FallYaw, 0f) * Vector3.forward, side = Vector3.Cross(Vector3.up, along);
                 if (Vector3.Dot(side, back) < 0f) side = -side;
-                int pieces = Mathf.Max(1, Mathf.FloorToInt(DeadTree.Wood(one.Count, Perks.Yield(Play.State, one.Item)) + (float)Play.Random.NextDouble()));
+                int pieces = Mathf.Max(1, Mathf.FloorToInt(DeadTree.Wood(one.Count, Perks.Yield(Play.State, one.Item)) * (one.Young ? .5f : 1f) + (float)Play.Random.NextDouble()));
                 for (int i = 0; i < pieces; i++)
                 {
                     Vector3 to = at + side * (.75f + .3f * (i % 2)) + along * ((i - (pieces - 1) / 2f) * .3f);

@@ -25,6 +25,9 @@ namespace Wildbrush.Adventure.Play
         public GrownBy By;
         /// <summary>How often it gives before it is used up.</summary>
         public int Times;
+        /// <summary>A living tree of the woods: the forest draws it while it stands. Its height in metres.</summary>
+        public bool Living, Young;
+        public float Tall;
     }
 
     /// <summary>
@@ -42,7 +45,7 @@ namespace Wildbrush.Adventure.Play
         private enum Slot
         {
             Stick, Bolete, Chanterelle, Fly, Resin, Feather, RedBerry, BlueBerry, Mint, Yarrow, BlueFlower,
-            WhiteFlower, Reed, Moss, Clay, Stone, Morel, Ink, DeadWood, Boulder, Home, TreeMoss
+            WhiteFlower, Reed, Moss, Clay, Stone, Morel, Ink, DeadWood, Boulder, Home, TreeMoss, Living
         }
 
         private readonly WorldData world;
@@ -96,6 +99,8 @@ namespace Wildbrush.Adventure.Play
                 case Slot.DeadWood:
                 case Slot.Boulder:
                     return 5;
+                case Slot.Living:
+                    return 8;
                 default:
                     return 3;
             }
@@ -132,7 +137,8 @@ namespace Wildbrush.Adventure.Play
             }
             trees.Clear();
             rocks.Clear();
-            Scatter.Trees(world, x0, z0, CellSize, trees);
+            // All of them, felled or not: things are numbered by their order.
+            Scatter.Trees(world, x0, z0, CellSize, trees, true);
             Scatter.Rocks(world, x0, z0, CellSize, rocks);
 
             Wood(cx, cz, into);
@@ -145,6 +151,38 @@ namespace Wildbrush.Adventure.Play
             // Last, as they move with the rain and must not push the others about.
             for (int i = 0; i < trees.Count && i < PerSlot; i++) Mushrooms(trees[i], i, cx, cz, rain, into);
             foreach (Wild wild in AfterRain) Points(wild, cx, cz, rain, into);
+            // After all the rest, and not through Put: a standing tree takes no other thing's place.
+            for (int i = 0; i < trees.Count && i < PerSlot; i++) Living(trees[i], i, into);
+        }
+
+        private void Living(in Plant tree, int i, List<Grown> into)
+        {
+            float edge = ForestRules.EdgeAt(world, tree.X, tree.Z);
+            ForestTree look = ForestRules.Tree(tree.Look, tree.Height, edge, tree.Id);
+            // What lies already is not there to be felled.
+            if (look == ForestTree.PineFallen) return;
+            into.Add(new Grown
+            {
+                Item = "wood", Model = ForestRules.TreeNames[(int)look], Count = 3, Times = DeadTree.Standing + DeadTree.Lying - 1, By = GrownBy.Axe,
+                Number = Number(Slot.Living, i), X = tree.X, Y = tree.Y, Z = tree.Z, Yaw = ForestRules.Unit(tree.Id, 6) * 360f, Scale = 1f,
+                Living = true, Young = look == ForestTree.PineYoungA || look == ForestTree.PineYoungB,
+                Tall = ForestRules.Tall(look, tree.Height, edge, tree.Id)
+            });
+        }
+
+        public static bool IsTree(int key) => (key & 0xFFF) / PerSlot == (int)Slot.Living;
+
+        /// <summary>The tree of this name in a save, also when it is felled.</summary>
+        public bool TreeOf(int key, out Plant tree)
+        {
+            tree = default;
+            if (!IsTree(key)) return false;
+            trees.Clear();
+            Scatter.Trees(world, (((key >> 12) & 0xFF) - 128) * CellSize, ((key >> 20) - 128) * CellSize, CellSize, trees, true);
+            int i = (key & 0xFFF) % PerSlot;
+            if (i >= trees.Count) return false;
+            tree = trees[i];
+            return true;
         }
 
         // ---- the land ----

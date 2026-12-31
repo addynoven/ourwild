@@ -26,6 +26,7 @@ namespace Wildbrush.Explore
         private readonly WorldData world;
         private readonly List<Plant> trunks = new List<Plant>();
         private Vector2Int trunkCell = new Vector2Int(int.MinValue, 0);
+        private int trunkTurn;
         private Pilot pilot;
         private CliffWalls walls;
         private Vector3 feet, flight;
@@ -313,9 +314,11 @@ namespace Wildbrush.Explore
             // In a cave no tree of the hill above is in the way.
             if (Hollowed(p.x, p.z)) return p;
             var cell = new Vector2Int(Mathf.FloorToInt(p.x / 8f), Mathf.FloorToInt(p.z / 8f));
-            if (cell != trunkCell)
+            // Also when a tree has come down or grown back.
+            if (cell != trunkCell || trunkTurn != world.FelledTurn)
             {
                 trunkCell = cell;
+                trunkTurn = world.FelledTurn;
                 trunks.Clear();
                 Scatter.Trees(world, (cell.x - 1) * 8f, (cell.y - 1) * 8f, 24f, trunks);
             }

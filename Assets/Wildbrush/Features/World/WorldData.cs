@@ -134,6 +134,11 @@ namespace Wildbrush.World
         public int Seed;
         /// <summary>Not part of the painting: undo leaves it alone and <see cref="SameAs"/> ignores it.</summary>
         public Departure? Left;
+        /// <summary>Trees cut down, by <see cref="Plant.Id"/>: the game that fells them keeps them, not the world's file.</summary>
+        public readonly HashSet<long> Felled = new HashSet<long>();
+        /// <summary>Counts the changes of <see cref="Felled"/>, and where the last one was: what keeps trees looks again.</summary>
+        public int FelledTurn;
+        public Area FelledArea;
         /// <summary>The time of day, 0 to 24, and whether the clock stands.</summary>
         public float Hour = DayClock.Start;
         public bool Stopped;
