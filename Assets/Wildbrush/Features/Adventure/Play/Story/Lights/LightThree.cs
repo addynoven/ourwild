@@ -165,6 +165,12 @@ namespace Wildbrush.Adventure.Play
             if (line != null) DeedsPart.Stretch(line, Has("rope"), post + Vector3.up * .8f, lamp - Vector3.up * .5f);
         }
 
+        protected override void Stands()
+        {
+            Show();
+            Guideline();
+        }
+
         protected override void Burn()
         {
             Show();

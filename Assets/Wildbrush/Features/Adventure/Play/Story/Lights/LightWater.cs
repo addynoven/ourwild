@@ -133,6 +133,20 @@ namespace Wildbrush.Adventure.Play
             }
         }
 
+        /// <summary>For a lamp ashore: the first such place one can stand at, none on a lake's bed.</summary>
+        public static bool Dry(WorldData world, out MapPlace dry, params PlaceType[] types)
+        {
+            foreach (PlaceType type in types)
+            foreach (MapPlace place in Spots.Of(world, type))
+                if (world.Height(place.X, place.Z) > WorldData.WaterLevel + .2f)
+                {
+                    dry = place;
+                    return true;
+                }
+            dry = default;
+            return false;
+        }
+
         /// <summary>The nearest dry ground.</summary>
         public static Vector3 Shore(WorldData world, Vector3 from)
         {

@@ -29,8 +29,7 @@ namespace Wildbrush.Adventure.Play
             else
             {
                 MapPlace place;
-                if (!Spots.First(world, PlaceType.Pier, out place) && !Spots.First(world, PlaceType.Lake, out place)
-                    && !Spots.First(world, PlaceType.Clearing, out place))
+                if (!LightWater.Dry(world, out place, PlaceType.Pier, PlaceType.Clearing, PlaceType.Camp))
                 {
                     goal = default;
                     return false;
@@ -110,6 +109,8 @@ namespace Wildbrush.Adventure.Play
                 Better(ref offer, lamp, "light the lamp", () => Set("lit"), Alongside, true);
             return offer.Do != null;
         }
+
+        protected override void Stands() => Show();
 
         protected override void Burn()
         {

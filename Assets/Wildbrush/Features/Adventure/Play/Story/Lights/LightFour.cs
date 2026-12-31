@@ -38,8 +38,7 @@ namespace Wildbrush.Adventure.Play
             else
             {
                 MapPlace place;
-                if (!Spots.First(world, PlaceType.Lake, out place) && !Spots.First(world, PlaceType.Clearing, out place)
-                    && !Spots.First(world, PlaceType.Camp, out place))
+                if (!LightWater.Dry(world, out place, PlaceType.Clearing, PlaceType.Camp, PlaceType.Ruin))
                 {
                     goal = default;
                     return false;
@@ -131,6 +130,8 @@ namespace Wildbrush.Adventure.Play
             Radio.Sound(bell, .35f);
             Radio.Say("Oh. I heard that. I had forgotten how it sounds.");
         }
+
+        protected override void Stands() => Show();
 
         protected override void Burn()
         {
