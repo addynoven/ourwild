@@ -4,7 +4,8 @@ Keeps a valley that up to four friends share, and says whose game leads it. The 
 [`docs/adventure-valley.md`](../../docs/adventure-valley.md). A Cloudflare Worker with one SQLite Durable
 Object for each valley, hibernating WebSockets. It passes messages on and does not understand the game.
 
-It is **not** online.
+It is online at `https://wildbrush-valley.wildbrush-share.workers.dev` on the Cloudflare Free plan
+(WebSocket: `wss://wildbrush-valley.wildbrush-share.workers.dev/valley/CODE/play`).
 
 ## Run it on this computer
 
@@ -65,14 +66,17 @@ at least 90 such valleys fit. A valley with 1 MB of land and states of 300 KB ho
 
 When a limit is used up, calls fail until midnight UTC; games already in cannot save.
 
-## To put it online, later
+## Deploying and stopping
 
 1. A Cloudflare account on the Free plan, `npx wrangler login`.
 2. `npx wrangler deploy`. The first deploy makes the Durable Object class (`migrations` in `wrangler.jsonc`).
    No secrets and no database to set up. `LIMIT_NEW` and `LIMIT_GUESS` need ids (`7401`, `7402`) that no
    other Worker of the account uses.
-3. Give the game the address (`https://…` for HTTP, `wss://…/valley/CODE/play`).
+3. The game uses `https://wildbrush-valley.wildbrush-share.workers.dev` for HTTP and
+   `wss://wildbrush-valley.wildbrush-share.workers.dev/valley/CODE/play` for WebSocket.
 4. Leave `observability` off: request logs would hold addresses.
+
+To stop and remove the online server, run `npx wrangler delete --name wildbrush-valley` in this folder.
 
 A deploy cuts every open line; the games come back by themselves and the first one in leads.
 

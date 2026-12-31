@@ -39,7 +39,7 @@ namespace Wildbrush.Adventure.Play
 
         public void Send(ArraySegment<byte> bytes)
         {
-            if (id != 0) WildWireSend(id, bytes.Array, bytes.Offset, bytes.Count, 0);
+            if (id != 0 && bytes.Array != null) WildWireSend(id, bytes.Array, bytes.Offset, bytes.Count, 0);
         }
 
         public bool Take(out string text, out byte[] bytes)

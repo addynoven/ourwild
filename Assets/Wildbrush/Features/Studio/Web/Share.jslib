@@ -21,6 +21,9 @@ mergeInto(LibraryManager.library, {
   WildOwn: function (painted, kept) {
     if (window.wildbrush) window.wildbrush.own(painted !== 0, kept !== 0);
   },
+  WildMayShare: function (may) {
+    if (window.wildbrush) window.wildbrush.mayShare(may !== 0);
+  },
   WildKept: function () {
     FS.syncfs(false, function (error) {
       if (error) console.warn('Could not keep the world in browser storage: ' + error);

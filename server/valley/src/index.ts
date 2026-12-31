@@ -13,6 +13,13 @@ export interface Env {
 
 const refusal = (status: number, error: string) => Response.json({ error }, { status });
 
+const ALLOWED_ORIGINS = ["https://addynoven.github.io"];
+
+function allowed(origin: string): boolean {
+  if (ALLOWED_ORIGINS.includes(origin)) return true;
+  return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+}
+
 /** Where a request comes from, only to tell places apart. An IPv6 home has a whole /64. */
 function place(request: Request): string {
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
@@ -83,12 +90,30 @@ async function route(request: Request, env: Env): Promise<Response> {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    try {
-      return await route(request, env);
-    } catch {
-      // A used-up daily allowance ends up here. Nothing of the request is written anywhere.
-      console.error("valley request failed");
-      return refusal(503, "busy");
+    const origin = request.headers.get("Origin");
+    const ours = origin !== null && allowed(origin);
+    let response: Response;
+    // Refuse foreign pages (including WebSocket upgrades) before any limit or Durable Object is touched.
+    if (origin !== null && !ours) response = refusal(403, "not-for-you");
+    else if (request.method === "OPTIONS") response = new Response(null, { status: 204 });
+    else {
+      try {
+        response = await route(request, env);
+      } catch {
+        // A used-up daily allowance ends up here. Nothing of the request is written anywhere.
+        console.error("valley request failed");
+        response = refusal(503, "busy");
+      }
     }
+    if (response.status === 101) return response;
+    response = new Response(response.body, response);
+    response.headers.set("Vary", "Origin");
+    if (ours) {
+      response.headers.set("Access-Control-Allow-Origin", origin);
+      response.headers.set("Access-Control-Allow-Methods", "GET, POST, PUT");
+      response.headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
+      response.headers.set("Access-Control-Max-Age", "86400");
+    }
+    return response;
   },
 };

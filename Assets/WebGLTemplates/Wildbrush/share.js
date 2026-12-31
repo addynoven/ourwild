@@ -25,7 +25,7 @@ window.wildshare = function (stage, canvas, server) {
   var bay = id === null && query.get('world') === 'lighthouse-bay';
   var visiting = id !== null || bay;
   var home = location.origin + location.pathname;
-  var game = null, started = false, walking = false, stepped = false;
+  var game = null, started = false, walking = false, stepped = false, mayShare = true;
   var world = null, about = bay ? { name: 'Lighthouse Bay' } : null, file = null, waiting = false, ownWorld = false, keptWorld = false;
   var gathered = null, keeping = null, box = null, offering = null;
 
@@ -91,7 +91,7 @@ window.wildshare = function (stage, canvas, server) {
   function arrange() {
     corner.hidden = !started || document.pointerLockElement === canvas;
     corner.classList.toggle('walking', walking); // above the game's line of keys
-    shareButton.hidden = visiting;
+    shareButton.hidden = visiting || !mayShare;
     mineButton.hidden = !visiting;
     reportButton.hidden = !visiting || bay;
     oldButton.hidden = visiting || !keptWorld;
@@ -143,7 +143,7 @@ window.wildshare = function (stage, canvas, server) {
   }
 
   function openShare() {
-    if (visiting) return;
+    if (visiting || !mayShare) return;
     var shares = stored('shares', []);
     var name = element('input', { maxLength: 40, placeholder: 'optional', id: 'world-name' });
     var maker = element('input', { maxLength: 40, placeholder: 'optional', id: 'maker-name', value: stored('maker', '') });
@@ -436,6 +436,10 @@ window.wildshare = function (stage, canvas, server) {
     own: function (painted, kept) {
       ownWorld = painted;
       keptWorld = kept;
+      arrange();
+    },
+    mayShare: function (may) {
+      mayShare = may;
       arrange();
     },
     kept: function (ok) {
