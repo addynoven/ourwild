@@ -27,7 +27,7 @@ namespace Wildbrush.Editor
 
         private bool Ours => assetPath.StartsWith(Folder, System.StringComparison.Ordinal);
 
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 3;
 
         private void OnPreprocessModel()
         {
@@ -99,14 +99,25 @@ namespace Wildbrush.Editor
             picture.isReadable = false;
             picture.wrapMode = TextureWrapMode.Clamp;
             picture.textureCompression = TextureImporterCompression.Compressed;
+            bool isIcon = System.IO.Path.GetFileName(assetPath).StartsWith("Icon", System.StringComparison.Ordinal);
             foreach ((string platform, TextureImporterFormat format) in new[]
                      { ("WebGL", TextureImporterFormat.DXT5Crunched), ("Standalone", TextureImporterFormat.BC7) })
             {
                 TextureImporterPlatformSettings own = picture.GetPlatformTextureSettings(platform);
                 own.overridden = true;
-                own.maxTextureSize = 1024;
-                own.format = format;
-                own.compressionQuality = 75;
+                if (platform == "WebGL")
+                {
+                    own.maxTextureSize = isIcon ? 256 : 1024;
+                    own.format = format;
+                    own.crunchedCompression = true;
+                    own.compressionQuality = isIcon ? 50 : 75;
+                }
+                else
+                {
+                    own.maxTextureSize = 1024;
+                    own.format = format;
+                    own.compressionQuality = 75;
+                }
                 picture.SetPlatformTextureSettings(own);
             }
         }
