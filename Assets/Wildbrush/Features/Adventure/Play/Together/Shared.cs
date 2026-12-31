@@ -9,7 +9,7 @@ namespace Wildbrush.Adventure.Play
     /// <summary>The kinds of the parts' messages.</summary>
     public static class SharedKind
     {
-        public const byte Things = 32, Animals = 33, AnimalWish = 34, Line = 35, AnimalNews = 36, Hole = 37, Car = 38;
+        public const byte Things = 32, Animals = 33, AnimalWish = 34, Line = 35, AnimalNews = 36, Hole = 37, Car = 38, Deed = 39;
     }
 
     /// <summary>One shared thing: which list of its part, and its number or name there.</summary>

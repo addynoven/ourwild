@@ -71,8 +71,8 @@ namespace Wildbrush.Editor
         }
 
         /// <summary>
-        /// The browser's own settings for every sound, the other builds keep theirs: half the quality, and the long
-        /// ones stay packed in memory (unpacked, a minute takes some ten megabytes).
+        /// The browser's own settings for every sound, the other builds keep theirs: lower AAC quality (and
+        /// 22.05 kHz on long loops), and the long ones stay packed in memory (unpacked, a minute takes some ten megabytes).
         /// </summary>
         private static void WebSounds()
         {
@@ -83,10 +83,13 @@ namespace Wildbrush.Editor
                 var importer = AssetImporter.GetAtPath(path) as AudioImporter;
                 var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
                 if (importer == null || clip == null) continue;
+                bool longClip = clip.length > Long;
                 AudioImporterSampleSettings web = importer.defaultSampleSettings;
                 web.compressionFormat = AudioCompressionFormat.AAC; // what a browser plays
-                web.quality = .5f;
-                web.loadType = clip.length > Long ? AudioClipLoadType.CompressedInMemory : AudioClipLoadType.DecompressOnLoad;
+                web.quality = longClip ? .2f : .35f;
+                web.sampleRateSetting = longClip ? AudioSampleRateSetting.OverrideSampleRate : AudioSampleRateSetting.OptimizeSampleRate;
+                web.sampleRateOverride = 22050;
+                web.loadType = longClip ? AudioClipLoadType.CompressedInMemory : AudioClipLoadType.DecompressOnLoad;
                 if (importer.ContainsSampleSettingsOverride("WebGL") && importer.GetOverrideSampleSettings("WebGL").Equals(web)) continue;
                 importer.SetOverrideSampleSettings("WebGL", web);
                 importer.SaveAndReimport();

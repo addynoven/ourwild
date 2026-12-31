@@ -8,6 +8,9 @@ namespace Wildbrush.Land
     /// <summary>The placed things on stage; how each kind looks is in its <see cref="ThingLook"/>.</summary>
     public sealed class ThingsView
     {
+        /// <summary>Set while a boat may lie or be carried on land: its height, by its number; NaN floats as always.</summary>
+        public static System.Func<int, Thing, float> BoatHeight;
+
         private readonly Stage stage = new Stage();
         private readonly Transform root;
         private readonly List<Shown> shown = new List<Shown>();

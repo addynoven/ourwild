@@ -47,7 +47,9 @@ namespace Wildbrush.Adventure.Play
         public static readonly IReadOnlyList<Func<LightChapter>> All = new Func<LightChapter>[]
         {
             () => new LightOne(),
-            // 2: the Ferry Light (named at the end of the first). 3 to 5 follow it.
+            () => new LightTwo(),
+            () => new LightThree(),
+            // 4 and 5 follow.
         };
     }
 }
