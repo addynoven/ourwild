@@ -62,7 +62,8 @@ namespace Wildbrush.Adventure.Play
         /// <summary>From OnGUI: the tools one has, the one in the hand ringed.</summary>
         public void Draw(string held, IReadOnlyList<bool> owned)
         {
-            if (since >= Stays) return;
+            // Only pictures and words, nothing to press: the layout pass has no use for them.
+            if (since >= Stays || Event.current.type != EventType.Repaint) return;
             float come = Mathf.SmoothStep(0f, 1f, Ui.Come(since, Comes)), go = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Stays - since) / Goes));
             float side = Mathf.Max(34f, Screen.height / 18f), gap = side * .5f, was = Ui.Alpha;
             int count = 0;

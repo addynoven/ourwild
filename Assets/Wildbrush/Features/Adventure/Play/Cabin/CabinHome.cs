@@ -414,7 +414,9 @@ namespace Wildbrush.Adventure.Play
                     inside = now;
                     Play.Tell(now ? "entered" : "left", "cabin", 1f, me);
                 }
-                if (inner.gameObject.activeSelf != near < 140f) inner.gameObject.SetActive(near < 140f);
+                // A phone leaves the furniture out from further off: a few points behind a pane.
+                float shownWithin = PhoneLook.On ? PhoneDetail.Inside(PhoneDetail.Tier) : 140f;
+                if (inner.gameObject.activeSelf != near < shownWithin) inner.gameObject.SetActive(near < shownWithin);
             }
             if (growing != null || holding) Growing(step, me);
             if (near > 120f) return;
@@ -655,7 +657,7 @@ namespace Wildbrush.Adventure.Play
         /// <summary>The soft dark while a room comes.</summary>
         public override void Draw()
         {
-            if (!there || !growth.Holds || near > 60f) return;
+            if (!there || !growth.Holds || near > 60f || Event.current.type != EventType.Repaint) return;
             float veil = growth.Veil;
             if (veil > 0f) Ui.Fill(new Rect(-64f, -64f, 8192f, 8192f), new Color(.06f, .045f, .035f, veil * .94f));
         }

@@ -68,6 +68,8 @@ namespace Wildbrush.Tests
             var battery = new PhonePace(FrameRate.SaveBattery);
             Assert.That((battery.Step, battery.Target), Is.EqualTo((0, 30)));
             battery.Measured(22f);
+            Assert.That(battery.Step, Is.EqualTo(0), "one slow stretch is not five seconds");
+            battery.Measured(22f);
             Assert.That((battery.Step, battery.Target), Is.EqualTo((1, 30)));
         }
     }

@@ -119,7 +119,9 @@ namespace Wildbrush.Adventure.Play
         {
             var random = new Lcg(53);
             int[] counts = { Strokes, Curtains, Drops };
-            int n = Strokes + Curtains + Drops;
+            if (PhoneLook.On)
+                for (int k = 0; k < counts.Length; k++) counts[k] = PhoneDetail.Rain(counts[k]);
+            int n = counts[0] + counts[1] + counts[2];
             var seeds = new Vector3[n * 4];
             var corners = new Vector2[n * 4];
             var kinds = new Vector2[n * 4];
