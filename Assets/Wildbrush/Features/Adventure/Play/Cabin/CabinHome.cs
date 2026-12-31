@@ -20,7 +20,8 @@ namespace Wildbrush.Adventure.Play
         private static void Join() => Parts.Add("cabin", 20, () => new CabinHome());
 
         private const float Girth = .3f;
-        private static readonly Color Warm = new Color(1f, .52f, .2f);
+        /// <summary>Of fire, and of lamps: warm, but wood, sofa and plants keep colours of their own in it.</summary>
+        private static readonly Color Warm = new Color(1f, .52f, .2f), Bulb = new Color(1f, .78f, .52f);
         private static readonly Need[] OneLog = { new Need("wood", 1) };
 
         private sealed class Lamp
@@ -503,7 +504,7 @@ namespace Wildbrush.Adventure.Play
         }
 
         private void Shine(Lamp lamp) =>
-            Play.Lamps.Shine(lamp.At, Warm, lamp.Fire ? 6.5f : 4.5f, (lamp.Fire ? 1.5f : .9f) * lamp.Glow, lamp.Fire);
+            Play.Lamps.Shine(lamp.At, lamp.Fire ? Warm : Bulb, lamp.Fire ? 6.5f : 4.5f, (lamp.Fire ? 1.5f : .9f) * lamp.Glow, lamp.Fire);
 
         /// <summary>The soft glow round every lit lamp, and the smoke over the chimney. Made again only when a light changed.</summary>
         private void Wisps()

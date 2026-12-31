@@ -22,11 +22,12 @@ float3 SpotGlow(float3 w, float3 n)
     return sum;
 }
 
-// Light that never burns out: many lamps close together come softly up to one and a third, and keep their colour.
+// Light that never burns out: many lamps close together come softly up to one and a third and get a little whiter.
 float3 SoftLight(float3 light)
 {
     float most = max(light.r, max(light.g, light.b));
-    return light * (1.33 * (1. - exp(-most / 1.33)) / max(most, 1e-3));
+    float3 soft = light * (1.33 * (1. - exp(-most / 1.33)) / max(most, 1e-3));
+    return lerp(soft, max(soft.r, max(soft.g, soft.b)), .15 * saturate(most));
 }
 
 #endif
