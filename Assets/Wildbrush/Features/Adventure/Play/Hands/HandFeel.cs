@@ -59,7 +59,7 @@ namespace Wildbrush.Adventure.Play
             // The hands have weight: a sudden change of the way up or down (a landing, a stair) leaves them behind.
             float was = climb;
             climb = Ease(climb, Mathf.Clamp(rise, -9f, 9f), 25f);
-            dipping -= Mathf.Clamp((climb - was) * .09f, -.5f, .5f);
+            dipping -= Mathf.Clamp((climb - was) * .09f, -.9f, .9f);
             for (float left = Mathf.Min(step, .25f); left > 0f; left -= Part)
             {
                 float part = Mathf.Min(left, Part);
