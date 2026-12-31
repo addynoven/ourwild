@@ -3,15 +3,19 @@ using UnityEngine;
 namespace Wildbrush.Adventure.Play
 {
     /// <summary>
-    /// How what is held moves with the walker: it sways with the step, lags behind a turn, goes lower when one
-    /// runs, draws back from a wall, and a lantern swings. Only numbers in, only numbers out.
+    /// How what is held moves with the walker: it sways with the step, lags behind a turn and settles, gives
+    /// with a landing and a stair, goes lower and pumps when one runs, draws back from a wall, and a lantern swings. Only numbers in, only numbers out.
     /// </summary>
     public sealed class HandFeel
     {
         private const float Sideways = .012f, Lift = .012f, Lag = .02f, MostLag = 6f, Longest = 1f / 30f;
         private const float Gravity = 45f, Calms = 2.6f, MostSwing = 32f;
 
+        /// <summary>Springs are moved in parts no longer than this, so that they swing alike at any frame rate.</summary>
+        private const float Part = 1f / 120f;
+
         private float walk, run, wall, turnRight, turnDown, fall, breath;
+        private float turningRight, turningDown, climb, dip, dipping;
         private Vector2 swing, swinging;
         private float lastYaw, lastPitch, lastSpeed;
         private bool known;
@@ -28,7 +32,9 @@ namespace Wildbrush.Adventure.Play
         /// <param name="rise">Metres a second up or down.</param>
         /// <param name="free">Metres to the next wall ahead.</param>
         /// <param name="still">0 as always to 1: a deed is done, the hand keeps to its thing.</param>
-        public void Tick(float step, float speed, float stride, float yaw, float pitch, float rise, float free, float still)
+        /// <param name="grounded">On one's feet: a rise is a stair or a landing then, not a fall.</param>
+        public void Tick(float step, float speed, float stride, float yaw, float pitch, float rise, float free, float still,
+            bool grounded = false)
         {
             if (step <= 0f) return;
             if (!known)
@@ -48,18 +54,33 @@ namespace Wildbrush.Adventure.Play
             walk = Ease(walk, Mathf.Clamp01(speed / 2.8f), 8f);
             run = Ease(run, Mathf.Clamp01((speed - 3.4f) / 1.8f), 6f);
             wall = Ease(wall, Mathf.Clamp01(1f - free / .55f), 7f);
-            turnRight = Ease(turnRight, Mathf.Clamp(-right / step * Lag, -MostLag, MostLag), 9f);
-            turnDown = Ease(turnDown, Mathf.Clamp(-down / step * Lag, -MostLag, MostLag), 9f);
-            fall = Ease(fall, Mathf.Clamp(rise * -.012f, -.05f, .05f), 8f);
+            float wantRight = Mathf.Clamp(-right / step * Lag, -MostLag, MostLag), wantDown = Mathf.Clamp(-down / step * Lag, -MostLag, MostLag);
+            fall = Ease(fall, grounded ? 0f : Mathf.Clamp(rise * -.012f, -.05f, .05f), 8f);
+            // The hands have weight: a sudden change of the way up or down (a landing, a stair) leaves them behind.
+            float was = climb;
+            climb = Ease(climb, Mathf.Clamp(rise, -9f, 9f), 25f);
+            dipping -= Mathf.Clamp((climb - was) * .09f, -.5f, .5f);
+            for (float left = Mathf.Min(step, .25f); left > 0f; left -= Part)
+            {
+                float part = Mathf.Min(left, Part);
+                // Behind a turn, then a little past it and back.
+                turningRight += ((wantRight - turnRight) * 130f - turningRight * 16f) * part;
+                turnRight += turningRight * part;
+                turningDown += ((wantDown - turnDown) * 130f - turningDown * 16f) * part;
+                turnDown += turningDown * part;
+                dipping += (-dip * 140f - dipping * 15f) * part;
+                dip += dipping * part;
+            }
+            dip = Mathf.Clamp(dip, -.06f, .04f);
             breath += step;
 
             float side = Mathf.Sin(stride), up = side * side, loose = 1f - .8f * still, lively = 1f + .7f * run;
             Offset = new Vector3(
                 side * Sideways * walk * lively + turnRight * .0025f - .02f * run,
-                -up * Lift * walk * lively + Mathf.Sin(breath * 1.4f) * .0025f + fall - .085f * run - .05f * wall,
-                -.05f * run - .17f * wall) * loose;
+                -up * Lift * walk * lively + Mathf.Sin(breath * 1.4f) * .0035f + fall + dip - .085f * run - .05f * wall,
+                -.05f * run + side * .03f * run - .17f * wall) * loose;
             Turn = new Vector3(
-                turnDown + up * 1.2f * walk + 13f * run - 8f * wall,
+                turnDown + up * 1.2f * walk + Mathf.Sin(breath * 1.4f - .6f) * .25f * (1f - walk) + 13f * run - dip * 90f - 8f * wall,
                 turnRight + side * .9f * walk - 7f * wall,
                 -turnRight * .5f - side * 1.1f * walk) * loose;
 

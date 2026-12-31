@@ -127,7 +127,7 @@ def walk(t, n):
 
 
 def run(t, n):
-    base = hand((0.25, -0.29, 0.34), (0, 0, 1), (0.9, 0.35, 0.1), "fist")
+    base = hand((0.25, -0.24, 0.36), (0, 0, 1), (0.9, 0.35, 0.1), "fist")
     return gait(t, n, 0.80, 0.20, 0.13, 0.07, 0.055, base, 0.17, 0.40)
 
 
@@ -212,6 +212,21 @@ def two_handed(at, way, back, **body):
     right = hand(at, way, back, "axe", pole=(0.9, -0.45, 0.0), tool=True)
     left = hand(at, way, (0.35, 0.55, -0.75), "axe", pole=(0.85, -0.5, 0.0), tool=True)
     return pose(right, left, two=1.0, gap=body.pop("gap", 0.17), **body)
+
+
+def carried(way, back):
+    """A haft carried in the right hand alone, low at the side of the view; it breathes and settles."""
+    def at(t, n):
+        b, late = wave(t, n), wave(t, n, shift=-0.18)
+        right = hand((0.23, -0.225, 0.40), way, back, "axe", pole=(0.9, -0.45, 0.0), tool=True)
+        return pose(move(right, (0.004 * late, 0.007 * b, 0.002 * late)),
+                    move(REST, (0.02, -0.10 + 0.005 * wave(t, n, shift=-0.3), 0)),
+                    drop=0.003 * (1 - b), lean=0.008 * b, eyez=0.0025 * b)
+    return at
+
+
+hold_axe = carried((-0.34, 0.80, 0.50), (0.95, 0.15, 0.20))
+hold_pick = carried((-0.24, 0.88, 0.40), (0.95, 0.15, 0.15))
 
 
 def chop():
@@ -346,7 +361,8 @@ ACTIONS = [
     ("Idle", idle, 4.0, True), ("Walk", walk, 1.1, True), ("Run", run, 0.7, True),
     ("Crouch", keyed(crouch), 0.8, False), ("PickUp", keyed(pick_up), 2.4, False), ("HoldRod", hold_rod, 3.0, True),
     ("CastRod", keyed(cast_rod), 2.2, False), ("ReelRod", reel_rod, 0.8, True),
-    ("HoldLantern", hold_lantern, 3.0, True), ("Chop", keyed(chop, True), 1.6, True), ("HoldMug", hold_mug, 5.0, True),
+    ("HoldLantern", hold_lantern, 3.0, True), ("HoldAxe", hold_axe, 4.0, True),
+    ("HoldPick", hold_pick, 4.0, True), ("Chop", keyed(chop, True), 1.6, True), ("HoldMug", hold_mug, 5.0, True),
     ("WarmHands", warm_hands, 4.0, True), ("OpenDoor", keyed(open_door), 2.0, False), ("ReadMap", read_map, 4.0, True),
     ("Row", row, 2.0, True), ("HoldMap", hold_map, 4.0, True), ("Eat", keyed(eat, True), 2.0, True),
     ("Pet", keyed(pet, True), 2.0, True), ("Mine", keyed(mine, True), 1.4, True),
