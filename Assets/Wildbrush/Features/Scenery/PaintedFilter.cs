@@ -11,6 +11,9 @@ namespace Wildbrush.Scenery
         /// <summary>To compare pictures with and without the filter.</summary>
         public static bool Off;
 
+        /// <summary>The "light" picture: the painting's colours in one pass, as on a phone.</summary>
+        public static bool Plain;
+
         /// <summary>0 as ever; more and the painting fades out near the eye, so that outlines there stay sharp.</summary>
         public static float NearClear;
 
@@ -20,7 +23,7 @@ namespace Wildbrush.Scenery
         /// <summary>How much more they lift while the eye looks down at its own feet, where all the picture is foreground.</summary>
         public static float DownOpen;
 
-        private static bool Depth => !PhoneLook.On && Application.platform != RuntimePlatform.WebGLPlayer;
+        private static bool Depth => !PhoneLook.On && !Plain && Application.platform != RuntimePlatform.WebGLPlayer;
 
         private readonly Material material;
 
@@ -72,7 +75,7 @@ namespace Wildbrush.Scenery
             desc.wrapMode = TextureWrapMode.Clamp;
 
             // A phone cannot afford the painting's many reads a pixel: one pass for its colours.
-            if (PhoneLook.On)
+            if (PhoneLook.On || Plain)
             {
                 desc.name = "_PaintResult";
                 TextureHandle result = graph.CreateTexture(desc);

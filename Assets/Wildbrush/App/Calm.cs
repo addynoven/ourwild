@@ -1,8 +1,6 @@
 using System;
 using UnityEngine;
-using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.Controls;
-using UnityEngine.InputSystem.Utilities;
+using UnityEngine.Rendering;
 using Wildbrush.Adventure.Play;
 using Wildbrush.Scenery;
 using Wildbrush.Studio;
@@ -10,125 +8,137 @@ using Wildbrush.Studio;
 namespace Wildbrush.App
 {
     /// <summary>
-    /// Lets a laptop stay cooler: lowers the frame rate to 30 on an idle page or title after 3 seconds,
-    /// and to 15 when the window is not in front (30 while together with friends, since messages run in Update).
-    /// Any input brings the normal rate back on the next frame.
+    /// Asks no more of the computer than is seen. Title, menus and pages run at 30 frames a second. A window not
+    /// in front, minimised, or a hidden tab draws nothing at all, and runs at 15 (30 while together with friends,
+    /// since messages go in Update). A page over an adventure stands before a held picture of the land, taken
+    /// anew once a second.
     /// </summary>
     internal sealed class Calm : MonoBehaviour
     {
-        private const int CalmFps = 30, AwayFps = 15;
-        private const float IdleSeconds = 3f, FindEvery = .25f, StickDeadzone = .1f;
-        private static readonly string[] Scripted =
+        private const int PageFps = 30, AwayFps = 15, Never = 1000000;
+        private const float FindEvery = .25f, HeldFor = 1f;
+        private static readonly string[] ByItself =
         {
             "-auto", "-walk", "-look", "-chop", "-ways", "-pair", "-lead", "-trial",
             "-title", "-titleviews", "-tour", "-stills", "-seastills", "-film",
-            "-shots", "-pages", "-worlds", "-map", "-seasons", "-proof", "-fps"
+            "-shots", "-pages", "-worlds", "-map", "-seasons", "-proof", "-fps", "-sights"
         };
+
+        /// <summary>Set by -measure: as if another window were in front.</summary>
+        public static bool PretendAway;
 
         private StudioScreen studio;
         private int normalFps = 60;
-        private float lastTouched, nextFind;
-        private bool wasFocused = true;
+        private float nextFind, shotAt;
+        private RenderTexture held;
+        private Camera holding;
+        private int mask;
+        private bool shown;
 
-        /// <summary>Adds this component only on desktop play, never in scripted runs, phones, or the browser.</summary>
-        public static void Attach(GameObject host, int normalFps)
-        {
-            if (Application.isMobilePlatform || WebPage.InBrowser || Bypassed()) return;
-            Calm calm = host.AddComponent<Calm>();
-            calm.normalFps = normalFps > 0 ? normalFps : 60;
-        }
-
-        private static bool Bypassed()
+        /// <summary>A run that plays or takes pictures by itself: no limits of the player's apply to it.</summary>
+        public static bool Scripted()
         {
             string[] args = Environment.GetCommandLineArgs();
-            for (int i = 0; i < Scripted.Length; i++)
-                if (Array.IndexOf(args, Scripted[i]) >= 0) return true;
+            for (int i = 0; i < ByItself.Length; i++)
+                if (Array.IndexOf(args, ByItself[i]) >= 0) return true;
             return false;
         }
 
-        private void Awake()
+        /// <summary>Not in scripted runs, nor on a phone, which stops by itself when put away.</summary>
+        public static void Attach(GameObject host, int normalFps)
         {
-            lastTouched = Time.unscaledTime;
-            wasFocused = Application.isFocused;
+            if (Application.platform == RuntimePlatform.Android || Scripted()) return;
+            Calm calm = host.AddComponent<Calm>();
+            calm.normalFps = normalFps > 0 ? normalFps : 60;
         }
 
         private void Update()
         {
             float now = Time.unscaledTime;
-            bool focused = Application.isFocused;
-            if (focused && !wasFocused) lastTouched = now;
-            wasFocused = focused;
-
             if (studio == null && now >= nextFind)
             {
                 studio = FindAnyObjectByType<StudioScreen>();
                 nextFind = now + FindEvery;
             }
-            bool loading = TitleScreen.Up && !ShaderWarm.Done || studio != null && studio.Settling;
+            bool loading = TitleScreen.Up && !ShaderWarm.Done || studio != null && studio.Settling && !studio.Backdrop;
+            bool away = !loading && (!Application.isFocused || PretendAway);
+            bool page = TitleScreen.Up || studio != null && studio.PageOpen;
 
-            int wanted;
-            if (loading) wanted = normalFps;
-            else if (!focused)
+            int wanted = loading ? normalFps : page ? PageFps : normalFps;
+            if (away)
             {
-                // Friends' messages are sent in Update, so stay at 30 while in a valley.
                 // Valley.Session is internal to Wildbrush.Adventure.Play; Phase covers active sessions.
                 bool together = Valley.Phase != ValleyPhase.None && Valley.Phase != ValleyPhase.Over;
-                wanted = together ? CalmFps : AwayFps;
+                wanted = together ? PageFps : AwayFps;
             }
-            else
-            {
-                if (Touched()) lastTouched = now;
-                bool page = TitleScreen.Up || studio != null && studio.PageOpen;
-                bool walking = studio != null && studio.Walker != null && !page;
-                wanted = !walking && page && now - lastTouched >= IdleSeconds ? CalmFps : normalFps;
-            }
-
+            wanted = Mathf.Min(wanted, PictureChoice.Frames, PictureChoice.Cap);
             if (Application.targetFrameRate != wanted) Application.targetFrameRate = wanted;
+
+            // The editor and runs without a window are never "in front": they go on drawing.
+            bool still = away && (PretendAway || !Application.isEditor && !Application.isBatchMode);
+            OnDemandRendering.renderFrameInterval = still ? Never : 1;
+
+            bool hold = !away && !loading && !TitleScreen.Up && studio != null && studio.PageOpen && studio.Walker != null;
+            if (hold) Hold(now);
+            else LetGo();
+            PictureChoice.Resting = still || shown;
         }
 
-        private static bool Touched()
+        /// <summary>The land is drawn once into a picture, and then not at all until the next.</summary>
+        private void Hold(float now)
         {
-            Keyboard keys = Keyboard.current;
-            if (keys != null && Pressed(keys.anyKey)) return true;
-
-            Mouse mouse = Mouse.current;
-            if (mouse != null)
+            Camera camera = holding != null ? holding : Camera.main;
+            if (camera == null) return;
+            if (holding == null)
             {
-                if (mouse.delta.ReadValue().sqrMagnitude > 0f || mouse.scroll.ReadValue().sqrMagnitude > 0f) return true;
-                if (Pressed(mouse.leftButton) || Pressed(mouse.rightButton) || Pressed(mouse.middleButton)
-                    || Pressed(mouse.forwardButton) || Pressed(mouse.backButton))
-                    return true;
+                holding = camera;
+                mask = camera.cullingMask;
+                shotAt = 0f;
             }
-
-            Touchscreen touch = Touchscreen.current;
-            if (touch != null)
+            if (held == null || held.width != Screen.width || held.height != Screen.height)
             {
-                ReadOnlyArray<TouchControl> touches = touch.touches;
-                for (int i = 0; i < touches.Count; i++)
-                {
-                    TouchControl finger = touches[i];
-                    if (Pressed(finger.press) || finger.delta.ReadValue().sqrMagnitude > 0f) return true;
-                }
+                if (held != null) held.Release();
+                held = new RenderTexture(Screen.width, Screen.height, 24);
+                shotAt = 0f;
             }
-
-            ReadOnlyArray<Gamepad> pads = Gamepad.all;
-            for (int i = 0; i < pads.Count; i++)
-                if (PadTouched(pads[i])) return true;
-            return false;
+            bool shoot = now - shotAt >= HeldFor;
+            if (shoot) shotAt = now;
+            camera.targetTexture = shoot ? held : null;
+            camera.cullingMask = shoot ? mask : 0;
+            PaintedFilter.Off = !shoot;
+            shown = true;
         }
 
-        private static bool PadTouched(Gamepad pad)
+        private void LetGo()
         {
-            const float deadSqr = StickDeadzone * StickDeadzone;
-            if (pad.leftStick.ReadValue().sqrMagnitude > deadSqr || pad.rightStick.ReadValue().sqrMagnitude > deadSqr) return true;
-            if (pad.dpad.ReadValue().sqrMagnitude > 0f) return true;
-            if (pad.leftTrigger.ReadValue() > StickDeadzone || pad.rightTrigger.ReadValue() > StickDeadzone) return true;
-            return Pressed(pad.buttonSouth) || Pressed(pad.buttonNorth) || Pressed(pad.buttonEast) || Pressed(pad.buttonWest)
-                || Pressed(pad.leftShoulder) || Pressed(pad.rightShoulder)
-                || Pressed(pad.leftStickButton) || Pressed(pad.rightStickButton)
-                || Pressed(pad.startButton) || Pressed(pad.selectButton);
+            if (holding != null)
+            {
+                holding.targetTexture = null;
+                holding.cullingMask = mask;
+                PaintedFilter.Off = false;
+                holding = null;
+            }
+            if (held != null)
+            {
+                held.Release();
+                Destroy(held);
+                held = null;
+            }
+            shown = false;
         }
 
-        private static bool Pressed(ButtonControl button) => button.isPressed || button.wasPressedThisFrame;
+        private void OnGUI()
+        {
+            if (!shown || held == null || Event.current.type != EventType.Repaint) return;
+            // Behind every page.
+            GUI.depth = 1000;
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), held, ScaleMode.StretchToFill, false);
+        }
+
+        private void OnDestroy()
+        {
+            LetGo();
+            OnDemandRendering.renderFrameInterval = 1;
+        }
     }
 }

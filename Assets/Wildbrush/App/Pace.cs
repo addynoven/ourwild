@@ -1,50 +1,125 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using Wildbrush.Adventure.Play;
 using Wildbrush.Scenery;
 using Wildbrush.Studio;
 
 namespace Wildbrush.App
 {
     /// <summary>
-    /// In the browser: at most 60 frames a second, and on a slow machine a coarser picture first, then
-    /// grass that stops sooner. On a phone: 60 where it can be held, else a steady 30 (Scenery/PhonePace.cs).
+    /// How fine the game draws. On a PC by the graphics card's own time for a frame (Scenery/DeskPace.cs); in the
+    /// browser, which does not tell it, by the frame rate; on a phone 60 where it can be held, else a steady 30
+    /// (Scenery/PhonePace.cs). "Graphics: light" and "fine" in the settings hold one picture.
     /// </summary>
     internal sealed class Pace : MonoBehaviour
     {
-        private const float Window = 2.5f, Slow = 36f, Quick = 55f;
-        private static readonly (float scale, float grass, int quality)[] Steps =
+        private const float Window = 2f;
+        private static readonly (float scale, float grass, int quality)[] WebSteps =
         {
             (1f, 62f, 3), (.85f, 62f, 3), (.72f, 62f, 2), (.6f, 62f, 1), (.6f, 44f, 1), (.5f, 34f, 0), (.42f, 26f, 0)
         };
+        private const int WebLight = 5;
 
         private StudioScreen studio;
-        private float since, settle = 4f;
-        private int frames, step, good;
-        private bool coarse;
-        private int asked;
+        private float since, settle = 4f, cardSum;
+        private int drawn, cards, step, good;
+        private bool coarse, titled, started;
+        private Picture asked;
+        private int askedFrames, lines;
+        private DeskPace desk = new DeskPace();
         private PhonePace phone = new PhonePace();
+        private readonly FrameTiming[] timing = new FrameTiming[1];
+        /// <summary>The pipeline as it was, put back at the end: in the editor the asset would keep what was set.</summary>
+        private UniversalRenderPipelineAsset pipeline;
+        private float wasScale, wasShadow;
+        private int wasSamples;
+
         private static bool Phone => Application.platform == RuntimePlatform.Android;
+        private static bool Web => Application.platform == RuntimePlatform.WebGLPlayer;
 
         private void Start()
         {
             studio = FindAnyObjectByType<StudioScreen>();
-            if (!Phone) return;
-            asked = Quality.Wanted;
-            phone = new PhonePace((FrameRate)asked);
+            pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            if (pipeline != null) (wasScale, wasShadow, wasSamples) = (pipeline.renderScale, pipeline.shadowDistance, pipeline.msaaSampleCount);
+            Choose();
+        }
+
+        private void OnDestroy()
+        {
+            if (pipeline != null) (pipeline.renderScale, pipeline.shadowDistance, pipeline.msaaSampleCount) = (wasScale, wasShadow, wasSamples);
+            Atmosphere.Layers = true;
+            PaintedFilter.Plain = false;
+        }
+
+        /// <summary>The settings as they now stand, measured afresh.</summary>
+        private void Choose()
+        {
+            started = true;
+            asked = PictureChoice.Wanted;
+            askedFrames = PictureChoice.Frames;
+            desk = new DeskPace();
+            if (Phone)
+                phone = new PhonePace(askedFrames == 30 ? FrameRate.SaveBattery
+                    : asked == Picture.Auto ? FrameRate.Automatic : FrameRate.Smooth);
+            step = asked == Picture.Light ? WebLight : coarse && asked == Picture.Auto ? 2 : 0;
+            settle = 4f;
+            since = cardSum = 0f;
+            drawn = cards = good = 0;
             Apply();
         }
 
         /// <summary>Draw as this component last chose (after the speed test has had its turn).</summary>
         public void Apply()
         {
-            if (!Phone)
+            if (!started) return;
+            PictureChoice.Cap = 60;
+            if (Phone)
             {
-                Set(step);
-                return;
+                Application.targetFrameRate = titled ? Mathf.Min(30, phone.Target) : phone.Target;
+                int at = asked == Picture.Light ? PhonePace.Steps.Length - 1 : phone.Step;
+                (int rows, float grass, int quality) = PhonePace.Steps[at];
+                Show(rows, 1f, grass, quality);
+                Log($"step {at}, aiming {phone.Target}");
             }
-            Application.targetFrameRate = phone.Target;
-            Draw(phone.Step);
+            else if (Web)
+            {
+                (float scale, float grass, int quality) = WebSteps[step];
+                Show(DeskPace.FineLines, scale, grass, quality);
+                Log($"step {step}");
+            }
+            else
+            {
+                var picture = asked == Picture.Light ? DeskPace.Light : DeskPace.Steps[asked == Picture.Fine ? 0 : desk.Step];
+                if (asked == Picture.Auto) PictureChoice.Cap = desk.Frames;
+                if (pipeline != null)
+                {
+                    pipeline.shadowDistance = picture.shadow;
+                    pipeline.msaaSampleCount = asked == Picture.Light ? 1 : wasSamples;
+                }
+                Atmosphere.Layers = picture.layers;
+                Show(asked == Picture.Light ? DeskPace.LightLines : DeskPace.FineLines, picture.scale, picture.grass, picture.quality);
+                Log($"step {desk.Step}, {PictureChoice.Graphics}, at most {Mathf.Min(askedFrames, PictureChoice.Cap)} frames");
+            }
+        }
+
+        private void Log(string what) => Debug.Log($"pace: {what}, {PictureChoice.Wide} x {PictureChoice.High}");
+
+        /// <param name="most">No more lines than this are drawn, however many the screen has.</param>
+        private void Show(int most, float scale, float grass, int quality)
+        {
+            lines = Mathf.Max(1, Mathf.Min(Screen.width, Screen.height));
+            scale = Mathf.Max(.1f, scale * Mathf.Min(1f, most / (float)lines));
+            PaintedFilter.Plain = asked == Picture.Light;
+            if (pipeline != null) pipeline.renderScale = scale;
+            PictureChoice.Wide = Mathf.RoundToInt(Screen.width * scale);
+            PictureChoice.High = Mathf.RoundToInt(Screen.height * scale);
+            PictureChoice.Step = Web ? step : Phone ? phone.Step : desk.Step;
+            // A visited world opens late, after the page has fetched it.
+            if (studio == null) studio = FindAnyObjectByType<StudioScreen>();
+            if (studio != null) studio.View.GrassFar = grass;
+            Quality.Set(quality);
         }
 
         private void Update()
@@ -53,26 +128,22 @@ namespace Wildbrush.App
             if (!Phone && !coarse && StudioScreen.OnPhone)
             {
                 coarse = true;
-                Set(Mathf.Max(step, 2));
+                Choose();
             }
-            // A choice from the settings holds; "auto" goes back to measuring.
-            if (Quality.Wanted != asked)
+            if (PictureChoice.Wanted != asked || PictureChoice.Frames != askedFrames) Choose();
+            else if (Mathf.Min(Screen.width, Screen.height) != lines) Apply();
+            if (Phone && TitleScreen.Up != titled)
             {
-                asked = Quality.Wanted;
-                if (Phone)
-                {
-                    phone = new PhonePace((FrameRate)asked);
-                    Debug.Log($"pace: chosen {(FrameRate)asked}");
-                    Apply();
-                }
-                else if (asked != 0) Set(asked == 1 ? 4 : 1);
-                settle = 4f;
-                since = 0f;
-                frames = 0;
+                titled = TitleScreen.Up;
+                Application.targetFrameRate = titled ? Mathf.Min(30, phone.Target) : phone.Target;
             }
-            // A phone measures whatever is chosen: each choice has its own aim.
-            if (asked != 0 && !Phone) return;
-            // Not while the land is still being built, and not across a hidden tab.
+            FrameTimingManager.CaptureFrameTimings();
+            // Not while the land is built, a picture is held or nothing is drawn, and not across a hidden tab.
+            if (PictureChoice.Resting || titled || studio != null && studio.Settling && !studio.Backdrop)
+            {
+                settle = Mathf.Max(settle, 1f);
+                return;
+            }
             if (settle > 0f)
             {
                 settle -= Time.unscaledDeltaTime;
@@ -80,52 +151,52 @@ namespace Wildbrush.App
             }
             if (Time.unscaledDeltaTime > 2f) return;
             since += Time.unscaledDeltaTime;
-            frames++;
+            if (OnDemandRendering.willCurrentFrameRender) drawn++;
+            if (FrameTimingManager.GetLatestTimings(1, timing) > 0 && timing[0].gpuFrameTime > 0d)
+            {
+                cardSum += (float)timing[0].gpuFrameTime;
+                cards++;
+            }
             if (since < Window) return;
-            float rate = frames / since;
-            Debug.Log(Phone ? $"pace: {rate:F0} fps at step {phone.Step}, aiming {phone.Target}" : $"pace: {rate:F0} fps at step {step}");
-            since = 0f;
-            frames = 0;
+            float rate = drawn / since, card = cards > 0 ? cardSum / cards : -1f;
+            PictureChoice.Rate = rate;
+            PictureChoice.CardShare = card < 0f ? -1f : Mathf.Min(1f, card * rate / 1000f);
+            since = cardSum = 0f;
+            drawn = cards = 0;
+            Debug.Log($"pace: {rate:F0} fps, card {(card < 0f ? "not told" : card.ToString("F1") + " ms")}");
+            Weigh(card, rate);
+        }
+
+        private void Weigh(float card, float rate)
+        {
+            float aim = Application.targetFrameRate > 0 ? Application.targetFrameRate : 60f;
             if (Phone)
             {
-                if (phone.Measured(rate))
+                if (asked != Picture.Light && phone.Measured(rate))
                 {
                     Apply();
                     settle = 1f;
                 }
                 return;
             }
-            good = rate > Quick ? good + 1 : 0;
-            if (rate < Slow && step < Steps.Length - 1) Set(step + 1);
+            if (asked != Picture.Auto) return;
+            if (!Web)
+            {
+                if (desk.Measured(card, rate, aim, askedFrames, Time.unscaledTime))
+                {
+                    Apply();
+                    settle = 1f;
+                }
+                return;
+            }
+            good = rate > aim * .92f ? good + 1 : 0;
+            if (rate < aim * .6f && step < WebSteps.Length - 1) step++;
             // Finer again only after a long quick stretch, so that it does not swing to and fro.
-            else if (good >= 6 && step > 0) Set(step - 1);
-        }
-
-        private void Draw(int at)
-        {
-            (int rows, float grass, int quality) = PhonePace.Steps[at];
-            float scale = Mathf.Min(1f, rows / (float)Mathf.Max(1, Mathf.Min(Screen.width, Screen.height)));
-            Show(scale, grass, quality);
-            Debug.Log($"pace: step {at}, render scale {scale:F2}, grass {grass}, aiming {phone.Target}");
-        }
-
-        private void Show(float scale, float grass, int quality)
-        {
-            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
-                pipeline.renderScale = scale;
-            // A visited world opens late, after the page has fetched it.
-            if (studio == null) studio = FindAnyObjectByType<StudioScreen>();
-            if (studio != null) studio.View.GrassFar = grass;
-            Quality.Set(quality);
-        }
-
-        private void Set(int next)
-        {
-            step = next;
+            else if (good >= 8 && step > 0) step--;
+            else return;
             good = 0;
             settle = 1f;
-            Show(Steps[step].scale, Steps[step].grass, Steps[step].quality);
-            Debug.Log($"pace: step {step}, render scale {Steps[step].scale}, grass {Steps[step].grass}");
+            Apply();
         }
     }
 }

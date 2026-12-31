@@ -49,13 +49,11 @@ namespace Wildbrush.Studio
         private readonly Dictionary<int, Vector2> looks = new Dictionary<int, Vector2>();
         private PaintGesture brush;
         private int thumb = -1, sizing = -1, pointing = -1;
-        private bool menu, more, asking, settings, about;
+        private bool menu, more, asking, settings, about, uses;
         /// <summary>Set in a test build: the settings page then has "Speed test".</summary>
         public static Action SpeedTest;
         /// <summary>The speed test draws one stretch without the interface.</summary>
         public static bool Hidden;
-        private const string QualityKey = "rate";
-        private static readonly string[] Qualities = { "automatic", "smooth (60)", "save battery (30)" };
         /// <summary>The world behind a menu or a question, softened, and the picture of it beside the menu.</summary>
         private RenderTexture soft, still;
         private float opened;
@@ -72,7 +70,6 @@ namespace Wildbrush.Studio
             var overlay = new GameObject("Touch").AddComponent<TouchOverlay>();
             overlay.studio = studio;
             overlay.sharing = sharing;
-            Quality.Wanted = PlayerPrefs.GetInt(QualityKey, 0);
             sharing.Overlay = overlay;
             studio.Touch("on 1 " + (Screen.dpi > 0f ? Screen.dpi / 160f : 2f).ToString(System.Globalization.CultureInfo.InvariantCulture) + " 1");
             return overlay;
@@ -109,7 +106,7 @@ namespace Wildbrush.Studio
                 foreach (Key key in held.Values) key.Up?.Invoke();
                 held.Clear();
                 looks.Clear();
-                menu = more = asking = settings = about = false;
+                menu = more = asking = settings = about = uses = false;
                 Shut();
                 mode = state.mode;
             }
@@ -129,7 +126,8 @@ namespace Wildbrush.Studio
         private void Back()
         {
             if (sharing.Back()) return;
-            if (menu && about) about = false;
+            if (menu && uses) uses = false;
+            else if (menu && about) about = false;
             else if (menu && settings) settings = false;
             else if (menu || more) menu = more = false;
             else if (asking) asking = false;
@@ -369,7 +367,7 @@ namespace Wildbrush.Studio
             }
             if (walk || state.mode == "paint")
             {
-                Key list = Add(new Rect(left + 14f, top + 8f, 56f, 56f), "", () => { menu = true; settings = about = more = false; }, "menu");
+                Key list = Add(new Rect(left + 14f, top + 8f, 56f, 56f), "", () => { menu = true; settings = about = uses = more = false; }, "menu");
                 // The time and the season are not one's to set in an adventure.
                 Key skies = state.adventure ? null : Add(new Rect(right - 134f, top + 8f, 56f, 56f), "", () => { more = false; studio.Touch("sky"); }, state.night ? "moon" : "sky");
                 // In an adventure the map is in the list with the bag and the book.
@@ -419,6 +417,14 @@ namespace Wildbrush.Studio
         {
             var list = new List<(string words, Action run, bool? on)>();
             void Entry(string what, Action run) => list.Add((what, () => { menu = false; run(); }, null));
+            if (uses)
+            {
+                string[] said = PictureChoice.Uses();
+                for (int i = 0; i < said.Length; i++)
+                    Words(new Rect(safe.center.x - 260f, safe.center.y - 160f + i * 40f, 520f, 38f), said[i], () => { }, 20f, true);
+                Words(new Rect(safe.center.x - 60f, safe.yMax - 66f, 120f, 52f), "Back", () => uses = false, 22f, true);
+                return;
+            }
             if (about)
             {
                 Words(new Rect(safe.center.x - 60f, safe.yMax - 66f, 120f, 52f), "Back", () => about = false, 22f, true);
@@ -429,12 +435,9 @@ namespace Wildbrush.Studio
                 list.Add(("Sound", () => studio.Touch("sound"), !state.muted));
                 list.Add(("Soft fog", () => Atmosphere.SoftFog = !Atmosphere.SoftFog, Atmosphere.SoftFog));
                 list.Add(("Always show controls", () => studio.Touch("always"), state.always));
-                list.Add(("Frame rate: " + Qualities[Quality.Wanted], () =>
-                {
-                    Quality.Wanted = (Quality.Wanted + 1) % Qualities.Length;
-                    PlayerPrefs.SetInt(QualityKey, Quality.Wanted);
-                    PlayerPrefs.Save();
-                }, null));
+                list.Add((PictureChoice.Graphics, PictureChoice.NextPicture, null));
+                list.Add(("Frames: " + PictureChoice.Frames, PictureChoice.NextFrames, null));
+                list.Add(("What the game uses", () => uses = true, null));
                 list.Add(("About and privacy", () => about = true, null));
                 if (SpeedTest != null) list.Add(("Speed test", () => { menu = settings = false; SpeedTest(); }, null));
                 list.Add(("Back", () => settings = false, null));

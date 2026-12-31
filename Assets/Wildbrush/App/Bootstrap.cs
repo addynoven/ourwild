@@ -131,11 +131,13 @@ namespace Wildbrush.App
                 if (!straight) TitleScreen.Open(app);
                 yield break;
             }
+            if (!Calm.Scripted()) gameObject.AddComponent<Pace>();
+            string measure = Argument("-measure");
             string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film"), coast = Argument("-seastills"), shots = Argument("-shots"), pages = Argument("-pages"), worlds = Argument("-worlds"), map = Argument("-map"), seasons = Argument("-seasons"), titles = Argument("-title"), views = Argument("-titleviews"), sights = Argument("-sights");
             string auto = adventure ? Argument("-auto") : null, look = adventure ? Argument("-look") : null, walk = adventure ? Argument("-walk") : null, ways = adventure ? Argument("-ways") : null, pair = adventure ? Argument("-pair") : null, chop = adventure ? Argument("-chop") : null;
             string mode = auto != null ? "auto" : look != null ? "look" : walk != null ? "walk" : ways != null ? "ways" : pair != null ? "pair" : chop != null ? "chop" : null, run = auto ?? look ?? walk ?? ways ?? pair ?? chop;
             // A scripted run has a world file of its own, never the player's.
-            string scripted = tour ?? stills ?? coast ?? shots ?? pages ?? worlds ?? map ?? seasons ?? titles ?? views ?? sights ?? run ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);
+            string scripted = tour ?? stills ?? coast ?? shots ?? pages ?? worlds ?? map ?? seasons ?? titles ?? views ?? sights ?? measure ?? run ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);
             string save = Argument("-world") ?? (scripted != null
                 ? Path.Combine(scripted, "scripted.world")
                 : Path.Combine(Application.persistentDataPath, "world.wild"));
@@ -170,6 +172,7 @@ namespace Wildbrush.App
             else if (worlds != null) WorldStills.Start(studio, Path.GetFullPath(worlds));
             else if (map != null) MapStills.Start(studio, Path.GetFullPath(map));
             else if (seasons != null) SeasonStills.Start(studio, Path.GetFullPath(seasons));
+            else if (measure != null) Measure.Start(studio, kit, Path.GetFullPath(measure));
             else if (titles != null) TitleShots.Start(studio, Path.GetFullPath(titles));
             else if (views != null) TitleShots.Start(studio, Path.GetFullPath(views), true);
             else if (sights != null) {

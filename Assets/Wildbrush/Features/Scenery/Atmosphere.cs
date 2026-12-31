@@ -20,6 +20,9 @@ namespace Wildbrush.Scenery
 
         private const string SoftKey = "look.softfog";
 
+        /// <summary>The fog's layers and the sunbeams; the paced picture leaves them out on a slow card.</summary>
+        public static bool Layers = true;
+
         /// <summary>"Soft fog" in the settings: the dreamy look, on unless the player says otherwise.</summary>
         public static bool SoftFog
         {
@@ -206,11 +209,11 @@ namespace Wildbrush.Scenery
             WindowWarm = Look.Mood("window", moods) * ground;
             // Phones and the browser draw one sheet of fog less.
             bool few = PhoneLook.On || Application.platform == RuntimePlatform.WebGLPlayer;
-            Shader.SetGlobalVector("_DreamAir", new Vector4(Look.Mood("fogLayers", moods) * ground,
+            Shader.SetGlobalVector("_DreamAir", new Vector4(Layers ? Look.Mood("fogLayers", moods) * ground : 0f,
                 Look.Mood("fogGlow", moods) * (Plain ? 0f : ground + .25f * above), dream * ground, few ? 1f : 0f));
             // Seen from above: the land clear, soft banks of mist in the low places, moonlight by night.
             Shader.SetGlobalFloat("_DreamHigh", dream * above);
-            Beams = Look.Mood("beams", moods) * ground;
+            Beams = Layers ? Look.Mood("beams", moods) * ground : 0f;
             // Rooms: the same seen from the ground and from above.
             RoomGlow = Plain ? 0f : Mathf.Lerp(Look.Get("room.glassDay"), Look.Get("room.glass"), Dusk);
             Shader.SetGlobalVector("_RoomDay", new Vector4(Look.Get("room.day", 0), Look.Get("room.day", 1), Look.Get("room.day", 2), 0f));

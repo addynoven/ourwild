@@ -23,6 +23,7 @@ namespace Wildbrush.Studio
         public bool PageOpen => page != null;
         /// <summary>The Esc page, for pictures by script.</summary>
         public void PictureMenu() => Show(EscapePage?.Invoke() is IStudioPage made ? () => made : null);
+        public void ShutPictureMenu() => ShutPage();
         /// <summary>The one brush of this world, with its undo: pages paint with it too.</summary>
         public Painting Brush => brush;
 
