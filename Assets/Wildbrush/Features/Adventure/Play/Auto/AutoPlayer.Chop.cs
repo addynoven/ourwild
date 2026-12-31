@@ -56,9 +56,15 @@ namespace Wildbrush.Adventure.Play
             // From the first stroke to the last log: the notch, the crack, the fall, the thump, the two lying presses.
             filming = true;
             StartCoroutine(Film(living ? "living-" : ""));
+            bool by = false;
             for (int round = 0; round < 8 && !tree.Empty; round++)
             {
-                if (tree.Felled) yield return ByTheTrunk(tree);
+                // Once, and then on without a step: the logs at the feet must not get in the axe's way.
+                if (tree.Felled && !by)
+                {
+                    by = true;
+                    yield return ByTheTrunk(tree);
+                }
                 yield return FaceAt(tree.Point(Walker.Position));
                 yield return Wait(.3f);
                 int was = tree.Used;

@@ -16,8 +16,6 @@ namespace Wildbrush.Adventure.Play
     {
         public const int Standing = 3, Lying = 2;
         public const int Gone = 255;
-        /// <summary>A trunk that lay already, after the first of its two presses.</summary>
-        public const int Once = Base + Standing * Ways;
         private const int Base = 10, Ways = 60, OldTimes = 4;
         private const float Step = 360f / Ways;
 
