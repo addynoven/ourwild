@@ -124,6 +124,8 @@ namespace Wildbrush.Adventure.Play
         private bool unsure, lost;
         /// <summary>Something was done without a line and may not be safe yet: it is kept on disk as well.</summary>
         private bool carrying, fileRead;
+        /// <summary>A guest's last list that was not empty: the file keeps it, with the bag as it is now.</summary>
+        private (List<TogetherNow> changes, TogetherAsks parts) filed;
         private float through;
         /// <summary>A guest deletes its file only this long after all was answered: the leader has saved by then.</summary>
         private const float ThroughFor = 30f;
@@ -942,10 +944,16 @@ namespace Wildbrush.Adventure.Play
             TogetherAsks parts = Carried ?? PartsUnsent?.Invoke();
             if (changes.Count == 0 && (parts == null || parts.Asks.Count == 0))
             {
-                // A guest keeps it a while longer: see Through.
-                if (IsHost) files.DropOffline(Code);
-                return;
+                if (IsHost)
+                {
+                    files.DropOffline(Code);
+                    return;
+                }
+                // A guest keeps it a while longer (see Through), never with an older bag.
+                if (filed.changes == null) return;
+                (changes, parts) = filed;
             }
+            else filed = (changes, parts);
             var bytes = new MemoryStream();
             using (var to = new BinaryWriter(bytes))
             {
@@ -987,7 +995,7 @@ namespace Wildbrush.Adventure.Play
                     if (TogetherMessages.TryNow(Block(), out TogetherNow now) && now.From >= 0 && now.From < 4 && Undone(now))
                     {
                         Again_(now);
-                        undone = true;
+                        undone |= now.From == Slot;
                     }
                 var parts = new TogetherAsks { Who = from.ReadInt32(), Number = from.ReadInt32() };
                 for (int i = from.ReadInt32(); i > 0; i--)
