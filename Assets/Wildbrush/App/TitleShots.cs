@@ -63,6 +63,7 @@ namespace Wildbrush.App
                 Destroy(shot);
                 title.PictureBuild();
                 while (TitleScreen.Up) yield return null;
+                if (studio.PageOpen || studio.Visiting) Debug.Log("TITLE FAILED: one's own world did not come back");
             }
             Application.Quit();
         }

@@ -63,9 +63,10 @@ namespace Wildbrush.Studio
             View.Light(at);
         }
 
-        /// <summary>The player's own world again, seen from where they saw it last.</summary>
+        /// <summary>The page before it goes, and the player's own world is there again, seen from where they saw it last.</summary>
         public void EndView()
         {
+            ShutPage();
             if (!Visiting || Adventure != null) return;
             Visiting = false;
             Walker = null;

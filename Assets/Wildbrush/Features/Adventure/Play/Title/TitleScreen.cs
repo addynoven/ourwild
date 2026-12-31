@@ -358,7 +358,6 @@ namespace Wildbrush.Adventure.Play
         private void End()
         {
             making = null;
-            if (!shown) return;
             shown = false;
             studio.EndView();
         }
