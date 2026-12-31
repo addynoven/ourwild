@@ -889,11 +889,10 @@ namespace Wildbrush.Adventure.Play
                 TogetherShared before = host.Agreed;
                 TogetherChanges changes = host.Compare(State);
                 if (changes != null) Publish(before, changes, Slot, ++number, State.Players.Count, null);
-                foreach ((float _, TogetherNow now) in past)
-                    if (now.Version > keptVersion)
-                        Again_(now);
             }
-            else if (guest != null)
+            // All that was told here, mine and heard: the loaded state says by the wish numbers what it has already.
+            foreach ((float _, TogetherNow now) in past) Again_(now);
+            if (host == null && guest != null)
             {
                 guest.Compare(State);
                 foreach (TogetherWish wish in guest.Pending)
@@ -906,7 +905,6 @@ namespace Wildbrush.Adventure.Play
             State = null;
             incoming = null;
             early.Clear();
-            past.Clear();
             Phase = TogetherPhase.Loading;
             Arrived_(save, passed);
         }
