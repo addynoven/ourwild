@@ -137,7 +137,7 @@ namespace Wildbrush.Adventure.Play
         {
             land.World.Season = season;
             Directory.CreateDirectory(Path.GetDirectoryName(Kept));
-            if (File.Exists(Kept)) File.Copy(Kept, Kept + ".old", true);
+            Keeping.KeepAside(Kept);
             AdventurePlay.New(studio, KitOf(studio), land.World, land.Code, 1, Kept);
             // Written down soon, so that it is there to go on with.
             studio.KeepSoon();

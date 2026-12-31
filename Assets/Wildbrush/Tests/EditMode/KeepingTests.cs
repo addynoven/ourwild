@@ -55,6 +55,18 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void AnAdventureKeptAsideOutlivesEverySaveOfTheNextOne()
+        {
+            Keeping.KeepAside(own); // none there: nothing to do
+            WorldData first = Painted(11, -30f), second = Painted(22, 40f);
+            WorldStore.Save(first, own);
+            Keeping.KeepAside(own);
+            for (int i = 0; i < 3; i++) WorldStore.Save(second, own);
+            Assert.IsTrue(WorldStore.Load(Keeping.Aside(own)).SameAs(first));
+            Assert.IsTrue(WorldStore.Load(own).SameAs(second));
+        }
+
+        [Test]
         public void TakingAWorldKeepsTheOwnOneAndBringsItBack()
         {
             WorldData mine = Painted(11, -30f), theirs = Painted(22, 40f);

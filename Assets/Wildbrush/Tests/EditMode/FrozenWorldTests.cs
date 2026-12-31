@@ -192,11 +192,31 @@ namespace Wildbrush.Tests
                 zip.Write(bytes, 0, length);
         }
 
+        // The last digit of a height depends on who compiled the code: the editor and the check outside it
+        // (tools/check.sh) round differently, so each has prints of its own, .txt and .outside.txt. A harmless change
+        // can move one of them (a constant that became a property did, when worlds got two sizes) and never both: then
+        // WritePrints on the old and the new code, in the same place, says whether anything really moved.
+        private static void Unchanged(WorldData world, string name, string editor, string outside) =>
+            Assert.That(Fingerprint(world), Is.EqualTo(File.ReadAllText(editor)).Or.EqualTo(File.ReadAllText(outside)), name);
+
+        /// <summary>The prints of the code as it is, both kinds of each world, into the folder FROZEN_PRINTS.</summary>
+        [Test, Explicit]
+        public void WritePrints()
+        {
+            string to = Environment.GetEnvironmentVariable("FROZEN_PRINTS");
+            if (string.IsNullOrEmpty(to)) Assert.Ignore("Set FROZEN_PRINTS to a folder.");
+            foreach (var w in Worlds)
+            {
+                File.WriteAllText(Path.Combine(to, w.name + ".txt"), Fingerprint(WorldStore.Load(File_(w.name, ".wild"))));
+                File.WriteAllText(Path.Combine(to, w.name + ".strokes.txt"), Fingerprint(Painted(w.seed, w.paint)));
+            }
+        }
+
         [Test]
         public void SavedWorldsOfEarlierVersionsAreUnchanged()
         {
             foreach (var w in Worlds)
-                Assert.That(Fingerprint(WorldStore.Load(File_(w.name, ".wild"))), Is.EqualTo(File.ReadAllText(File_(w.name, ".txt"))), w.name);
+                Unchanged(WorldStore.Load(File_(w.name, ".wild")), w.name, File_(w.name, ".txt"), File_(w.name, ".outside.txt"));
         }
 
         // Water painted on high ground now brings the land round it down into a valley (World/Shores.cs), so these
@@ -210,7 +230,7 @@ namespace Wildbrush.Tests
         public void TheSameStrokesStillGiveTheSameWorlds()
         {
             foreach (var w in Worlds)
-                Assert.That(Fingerprint(Painted(w.seed, w.paint)), Is.EqualTo(File.ReadAllText(Strokes(w.name))), w.name);
+                Unchanged(Painted(w.seed, w.paint), w.name, Strokes(w.name), File_(w.name, ".strokes.outside.txt"));
         }
 
         [Test]

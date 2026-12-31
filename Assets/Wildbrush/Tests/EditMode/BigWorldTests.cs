@@ -83,6 +83,39 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void WrittenBesideTheGameItIsTheWorldOfThatMoment()
+        {
+            WorldData world = Painted();
+            world.Spots.Add(new MapPlace { Type = PlaceType.Ruin, X = 30f, Z = 40f, Radius = 9f });
+            world.Blocks["game"] = new byte[] { 1, 2, 3 };
+            world.MadeFrom = "still-river-7";
+            world.Hour = 17.25f;
+            world.Stopped = true;
+            world.Season = Season.Autumn;
+            WorldStore.Save(world, path);
+            byte[] then = File.ReadAllBytes(path);
+
+            WorldData beside = world.Beside();
+            Assert.AreSame(world.Land, beside.Land, "no copy of the big maps");
+            // The walk goes on while the thread writes.
+            world.Left = new Departure { X = 1f, Y = 2f, Z = 3f };
+            world.See(-600f, 200f);
+            world.Things[0] = new Thing { Kind = ThingKind.Boat, X = 5f, Z = 5f, Size = 1f };
+            world.Things.Add(new Thing { Kind = ThingKind.Rock, X = 6f, Z = 6f, Size = 1f });
+            world.Cabins.Clear();
+            world.Names.Clear();
+            world.Spots.Clear();
+            world.Blocks["game"] = new byte[] { 9 };
+            world.Blocks["other"] = new byte[] { 9 };
+            world.MadeFrom = "";
+            world.Hour = 3f;
+            world.Stopped = false;
+            world.Season = Season.Winter;
+            WorldStore.Save(beside, path);
+            CollectionAssert.AreEqual(then, File.ReadAllBytes(path));
+        }
+
+        [Test]
         public void EmptyLandCostsAlmostNothing()
         {
             WorldStore.Save(Big(), path);
