@@ -28,7 +28,7 @@ namespace Wildbrush.Adventure.Play
 
         private static Rect CodeLine(Rect at) => Box(at, 60f, 120f, 300f, 40f);
         private static Rect SeasonWord(Rect at, int i) => Box(at, 30f + i * 92f, 320f, 92f, 34f);
-        private static Rect SetOut(Rect at) => Box(at, 60f, 400f, 300f, 60f);
+        public static Rect SetOut(Rect at) => Box(at, 60f, 400f, 300f, 60f);
 
         /// <summary>A click on the sheet at <paramref name="at"/>. True when it was on "Set out".</summary>
         public bool Click(Rect at, Vector2 point)
@@ -106,10 +106,12 @@ namespace Wildbrush.Adventure.Play
         }
     }
 
-    /// <summary>An adventure's land being made, one step a frame, while a line of ink draws itself.</summary>
+    /// <summary>An adventure's land being made, a few steps a frame, while a line of ink draws itself.</summary>
     internal sealed class LandMaking
     {
         private const float Drawn = .55f;
+        /// <summary>Milliseconds of a frame for it. There are almost a thousand steps: one a frame took 16 seconds.</summary>
+        private const double Share = 10;
 
         public readonly WorldData World;
         public readonly string Code;
@@ -123,11 +125,15 @@ namespace Wildbrush.Adventure.Play
             steps = AdventureMaker.Make(number, 1, World).GetEnumerator();
         }
 
-        /// <summary>One step. True when the land is made and the line is drawn.</summary>
+        /// <summary>The land is made, whether or not the line is drawn.</summary>
+        public bool Made => share >= 1f;
+
+        /// <summary>Some steps. True when the land is made and the line is drawn.</summary>
         public bool Step(float seconds)
         {
-            if (share < 1f && steps.MoveNext()) share = Mathf.Max(share, steps.Current);
-            else share = 1f;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (share < 1f && clock.Elapsed.TotalMilliseconds < Share)
+                share = steps.MoveNext() ? Mathf.Min(.999f, Mathf.Max(share, steps.Current)) : 1f;
             inked = Mathf.MoveTowards(inked, share, seconds * Drawn);
             return share >= 1f && inked >= 1f;
         }

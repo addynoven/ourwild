@@ -55,7 +55,7 @@ namespace Wildbrush.Adventure.Play
         private Action leaveFor;
         private Texture2D fall;
         private Vector3 cabin, stand, aside, forward;
-        private float yaw, since, veil = 1f, veilTo, choosing, sinking = -1f;
+        private float yaw, since, veil = 1f, veilTo = 1f, choosing, sinking = -1f;
         /// <summary>The walker whose eyes the camera is sinking into; and that a word led to one.</summary>
         private Explorer into;
         private bool toWalker;
@@ -197,7 +197,10 @@ namespace Wildbrush.Adventure.Play
         {
             if (!live)
             {
-                if (behind != null && behind.Step(Time.unscaledDeltaTime))
+                // Nobody sees this one being made: no waiting for its line of ink.
+                if (behind == null) return;
+                behind.Step(Time.unscaledDeltaTime);
+                if (behind.Made)
                 {
                     behind.Stop();
                     WorldData world = behind.World;
@@ -301,6 +304,12 @@ namespace Wildbrush.Adventure.Play
 
         /// <summary>For pictures by script: what a player's keys would do.</summary>
         public void PictureNew() => Take(TitleWord.NewAdventure);
+
+        /// <summary>For tests by script: words are up and take clicks; and where the pointer must go for two of them.</summary>
+        public bool PictureReady => live && veil <= 0f;
+        public Vector2 PictureNewAt => Pointer(WordAt(words.IndexOf(TitleWord.NewAdventure)));
+        public Vector2 PictureSetOutAt => Pointer(NewChoice.SetOut(Choice()));
+        private static Vector2 Pointer(Rect at) => new Vector2(at.center.x, Screen.height - at.center.y);
 
         public void PictureSetOut()
         {

@@ -2,6 +2,8 @@
 using System.Collections;
 using System.IO;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using Wildbrush.Adventure.Play;
 using Wildbrush.Studio;
 
@@ -38,11 +40,26 @@ namespace Wildbrush.App
             Destroy(shot);
         }
 
-        /// <summary>Until the land behind the title is there, or a minute has gone.</summary>
-        private IEnumerator Land()
+        private Mouse mouse;
+
+        /// <summary>Until the title takes clicks, or a minute has gone; how long that was goes to the log.</summary>
+        private static IEnumerator Ready(TitleScreen title, string what, float from)
         {
-            float until = Time.realtimeSinceStartup + 60f;
-            while (studio.Adventure == null && Time.realtimeSinceStartup < until) yield return null;
+            while (!title.PictureReady && Time.realtimeSinceStartup < from + 60f) yield return null;
+            float took = Time.realtimeSinceStartup - from;
+            Debug.Log((took > 8f ? "TITLE FAILED: " : "TITLE: ") + what + $" takes clicks after {took:F1} s");
+        }
+
+        private IEnumerator Click(Vector2 at)
+        {
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = at, delta = Vector2.one });
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = at }.WithButton(MouseButton.Left));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = at });
+            yield return null;
         }
 
         private IEnumerator Start()
@@ -55,12 +72,20 @@ namespace Wildbrush.App
             File.Delete(kept);
 
             TitleScreen title = TitleScreen.Open(studio);
-            yield return Land();
+            float opened = Time.realtimeSinceStartup;
+            yield return Ready(title, "the first title", opened);
             yield return Picture("1-title-first-time");
 
             // Set out from it once, so that there is an adventure to go on with.
-            title.PictureSetOut();
-            while (TitleScreen.Up) yield return null;
+            // By the pointer, as a player does.
+            mouse = InputSystem.AddDevice<Mouse>();
+            yield return Click(title.PictureNewAt);
+            yield return new WaitForSecondsRealtime(1f);
+            float set = Time.realtimeSinceStartup;
+            yield return Click(title.PictureSetOutAt);
+            while (TitleScreen.Up && Time.realtimeSinceStartup < set + 60f) yield return null;
+            Debug.Log(TitleScreen.Up ? "TITLE FAILED: the clicks did not set out" : $"TITLE: set out by clicks in {Time.realtimeSinceStartup - set:F1} s");
+            if (TitleScreen.Up) { Application.Quit(1); yield break; }
             yield return new WaitForSecondsRealtime(3f);
             studio.PictureMenu();
             yield return Picture("4-esc-page");
@@ -70,7 +95,7 @@ namespace Wildbrush.App
             studio.EndAdventure();
             studio.Quiet = false;
             title = TitleScreen.Open(studio);
-            yield return Land();
+            yield return Ready(title, "the title with an adventure kept", Time.realtimeSinceStartup);
             yield return Picture("2-title-kept");
             title.PictureNew();
             yield return Picture("3-title-new-adventure");
