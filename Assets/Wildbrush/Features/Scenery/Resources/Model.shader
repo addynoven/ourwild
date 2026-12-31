@@ -81,9 +81,9 @@ Shader "Wildbrush/Model"
                     if (own < winter * (_Floor > 2.5 ? .65 : .45)) o.w = foot - float3(0., .1, 0.);
                     else o.w.y = lerp(o.w.y, foot.y, winter * .4);
                 }
-                // Ferns and flowers: few are left in the snow.
+                // Ferns and flowers: none are left in the deep snow.
                 else if (_Tree > 2.5 && SeasonAny()
-                    && frac(sin(dot(foot.xz, float2(39.346, 11.135))) * 24634.6345) < SeasonAt(foot.xz).y * .88) o.w = foot - float3(0., .1, 0.);
+                    && frac(sin(dot(foot.xz, float2(39.346, 11.135))) * 24634.6345) < SeasonAt(foot.xz).y * 1.15) o.w = foot - float3(0., .1, 0.);
                 // The season of the whole crown is that at its foot; and one number of its own.
                 if (_Tree > .5) o.ground = float3(foot.xz, frac(sin(dot(foot.xz, float2(12.9898, 78.233))) * 43758.5453));
                 // The floor's growth leans away from the walker's feet.
