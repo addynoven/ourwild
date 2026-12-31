@@ -77,7 +77,21 @@ namespace Wildbrush.Land
         public int Calls => trees.Shown.Calls + mid.Shown.Calls + floor.Shown.Calls + floor.Grass.Calls;
 
         // Its finer level reaches to 15 m: where it gives way to the coarser one a tuft is too small to be seen changing.
-        public ForestView() => floor.Grass = new Instances(floor.Cell) { Fade = ForestRules.FloorFade, Detail = .65f };
+        public ForestView()
+        {
+            floor.Grass = new Instances(floor.Cell) { Fade = ForestRules.FloorFade, Detail = .65f };
+            trees.Shown.Finest = ForestRules.TreeFine;
+        }
+
+        private static readonly int FogStart = Shader.PropertyToID("_FogStart"), FogDensity = Shader.PropertyToID("_FogDensity"),
+            Weather = Shader.PropertyToID("_Weather"), SkyLook = Shader.PropertyToID("_SkyLook");
+
+        /// <summary>
+        /// How far the air of this frame lets one see. In the open that is the far fog of the hour; in a
+        /// cave it is a few steps, so of the woods only what shows in the mouth is drawn, and nothing deeper in.
+        /// </summary>
+        private static float Veil() => ForestRules.FogReach(Shader.GetGlobalFloat(FogStart), Shader.GetGlobalFloat(FogDensity),
+            Shader.GetGlobalVector(Weather).x * Shader.GetGlobalVector(SkyLook).y);
 
         /// <summary>
         /// The grass cards of one lawn as they stand on foot: none in the trodden middle of the way or under
@@ -184,6 +198,7 @@ namespace Wildbrush.Land
                 Sweep(mid, focus);
                 Sweep(floor, focus);
             }
+            trees.Shown.Veil = mid.Shown.Veil = floor.Shown.Veil = floor.Grass.Veil = Veil();
             trees.Shown.Draw(camera);
             mid.Shown.Draw(camera);
             floor.Shown.Draw(camera);

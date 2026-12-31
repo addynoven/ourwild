@@ -32,8 +32,9 @@ namespace Wildbrush.Scenery
             public Model Model;
             /// <summary>Grass stands in the ground's own colour whoever draws it (Model.shader, _Floor).</summary>
             public bool Grass;
-            public Bounds Bounds;
-            public bool Any;
+            /// <summary>Each level has its own box: the near ones lie near, so they are drawn before the far.</summary>
+            public readonly Bounds[] Box = new Bounds[Instances.Levels];
+            public readonly bool[] Has = new bool[Instances.Levels];
             public readonly List<Matrix4x4>[] Levels = { new List<Matrix4x4>(), new List<Matrix4x4>(), new List<Matrix4x4>(), new List<Matrix4x4>() };
         }
 
@@ -48,6 +49,8 @@ namespace Wildbrush.Scenery
         {
             public Bounds Bounds;
             public float Reach;
+            /// <summary>How far from the eye, squared, when the cells were last put in order.</summary>
+            public float Far;
             public bool Filled;
             public readonly Dictionary<Model, Kind> Kinds = new Dictionary<Model, Kind>();
         }
@@ -60,6 +63,12 @@ namespace Wildbrush.Scenery
         private readonly Stack<Cell> spare = new Stack<Cell>();
         private readonly Plane[] planes = new Plane[6];
         private readonly Matrix4x4[] batch = new Matrix4x4[Batch];
+        // The cells from the nearest to the furthest: what stands in front is drawn first and hides the rest.
+        private readonly List<Cell> order = new List<Cell>();
+        private static readonly Comparison<Cell> Nearer = (a, b) => a.Far.CompareTo(b.Far);
+        private Vector3 orderedAt;
+        private bool mixed;
+        private int waited;
 
         public Instances(float cell = CellSize) => size = cell;
 
@@ -76,6 +85,12 @@ namespace Wildbrush.Scenery
         public float Detail { get; set; } = 1f;
         /// <summary>What the shader is told about all copies drawn here (the floor's growth says so).</summary>
         public MaterialPropertyBlock Props { get; set; }
+        /// <summary>The finest level stands only this near, in metres at a normal view. 0: as far as its size asks.</summary>
+        public float Finest { get; set; }
+        /// <summary>Beyond this far the air hides everything (<see cref="ForestRules.FogReach"/>): it is not drawn.</summary>
+        public float Veil { get; set; } = float.MaxValue;
+        /// <summary>False: nothing is left out for the air and the finest level goes as far as it did. For weighing.</summary>
+        public static bool Sparing = true;
 
         public static Vector2Int CellOf(float x, float z) => new Vector2Int(Mathf.FloorToInt(x / CellSize), Mathf.FloorToInt(z / CellSize));
 
@@ -93,6 +108,13 @@ namespace Wildbrush.Scenery
             return Mathf.Clamp(level, 0, Mathf.Max(0, levels - 1));
         }
 
+        /// <summary>The same, with the finest level kept to what stands nearer than <paramref name="finest"/> metres.</summary>
+        public static int Level(float distance, float size, int levels, float metres, float finest)
+        {
+            int level = Level(distance, size, levels);
+            return level == 0 && levels > 1 && finest > 0f && metres >= finest ? 1 : level;
+        }
+
         /// <summary>One more copy. <paramref name="reach"/>: beyond this far it is not drawn.</summary>
         public void Add(Model model, Vector3 at, float yaw, float scale, float reach = 400f) => Add(Key(at.x, at.z), model, at, yaw, scale, reach);
 
@@ -100,7 +122,12 @@ namespace Wildbrush.Scenery
         public void Add(Vector2Int key, Model model, Vector3 at, float yaw, float scale, float reach = 400f)
         {
             if (model == null) return;
-            if (!cells.TryGetValue(key, out Cell cell)) cells[key] = cell = spare.Count > 0 ? spare.Pop() : new Cell();
+            if (!cells.TryGetValue(key, out Cell cell))
+            {
+                cells[key] = cell = spare.Count > 0 ? spare.Pop() : new Cell();
+                order.Add(cell);
+                mixed = true;
+            }
             if (!cell.Kinds.TryGetValue(model, out Kind kind))
             {
                 if (!seen.TryGetValue(model, out Seen all))
@@ -125,6 +152,7 @@ namespace Wildbrush.Scenery
         {
             if (!cells.TryGetValue(key, out Cell cell)) return;
             cells.Remove(key);
+            order.Remove(cell);
             Empty(cell);
         }
 
@@ -133,6 +161,22 @@ namespace Wildbrush.Scenery
         {
             foreach (Cell cell in cells.Values) Empty(cell);
             cells.Clear();
+            order.Clear();
+        }
+
+        /// <summary>
+        /// Near before far, roughly: put in order again when the eye has gone a quarter of a cell, and now
+        /// and then while new cells come.
+        /// </summary>
+        private void Order(Vector3 eye)
+        {
+            bool moved = (eye - orderedAt).sqrMagnitude > size * size * .0625f;
+            if (!moved && !(mixed && ++waited >= 20)) return;
+            mixed = false;
+            waited = 0;
+            orderedAt = eye;
+            for (int i = 0; i < order.Count; i++) order[i].Far = order[i].Bounds.SqrDistance(eye);
+            order.Sort(Nearer);
         }
 
         private void Empty(Cell cell)
@@ -153,27 +197,37 @@ namespace Wildbrush.Scenery
             GeometryUtility.CalculateFrustumPlanes(camera, planes);
             Vector3 eye = camera.transform.position;
             // A narrow view makes things large: they keep their detail further off.
-            float zoom = Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2f) / Mathf.Tan(Mathf.PI / 6f) * Mathf.Max(.1f, Detail);
+            float view = Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2f) / Mathf.Tan(Mathf.PI / 6f);
+            float zoom = view * Mathf.Max(.1f, Detail);
             float fade = Mathf.Clamp01(Fade);
+            float veil = Sparing ? Mathf.Max(0f, Veil) : float.MaxValue, finest = Sparing ? Finest : 0f;
+            float veil2 = veil < 1e18f ? veil * veil : float.MaxValue;
             Drawn = 0;
             Calls = 0;
-            foreach (Cell cell in cells.Values)
+            Order(eye);
+            for (int c = 0; c < order.Count; c++)
             {
-                if (!cell.Filled || cell.Bounds.SqrDistance(eye) > cell.Reach * cell.Reach || !GeometryUtility.TestPlanesAABB(planes, cell.Bounds)) continue;
+                Cell cell = order[c];
+                if (!cell.Filled) continue;
+                float least = cell.Bounds.SqrDistance(eye);
+                if (least > cell.Reach * cell.Reach || least > veil2 || !GeometryUtility.TestPlanesAABB(planes, cell.Bounds)) continue;
                 foreach (Kind kind in cell.Kinds.Values)
                 {
                     List<One> ones = kind.Ones;
                     if (ones.Count == 0) continue;
                     Seen all = kind.Seen;
                     int count = Mathf.Min(Levels, all.Model.Lods.Count);
-                    float tall = all.Model.Bounds.size.y;
-                    bool any = false;
+                    Bounds box = all.Model.Bounds;
+                    float tall = box.size.y;
+                    // A copy is gone into the air when even its nearest side is.
+                    float round = veil2 < float.MaxValue ? box.center.magnitude + box.extents.magnitude : 0f;
+                    int hit = 0;
                     for (int i = 0; i < ones.Count; i++)
                     {
                         One one = ones[i];
                         float far = Vector3.Distance(eye, one.At);
                         float reach = one.Reach, full = reach * (1f - fade);
-                        if (far >= reach) continue;
+                        if (far >= reach || far - round * one.Scale >= veil) continue;
                         if (far > full)
                         {
                             // Grown from its own foot: nothing appears from one frame to the next.
@@ -183,29 +237,30 @@ namespace Wildbrush.Scenery
                             one.Place.m01 *= k; one.Place.m11 *= k; one.Place.m21 *= k;
                             one.Place.m02 *= k; one.Place.m12 *= k; one.Place.m22 *= k;
                         }
-                        all.Levels[Level(far * zoom, tall * one.Scale, count)].Add(one.Place);
-                        any = true;
+                        int level = Level(far * zoom, tall * one.Scale, count, far * view, finest);
+                        all.Levels[level].Add(one.Place);
+                        hit |= 1 << level;
                     }
-                    if (!any) continue;
-                    if (all.Any) all.Bounds.Encapsulate(cell.Bounds);
-                    else all.Bounds = cell.Bounds;
-                    all.Any = true;
+                    for (int level = 0; hit != 0 && level < count; level++)
+                    {
+                        if ((hit & 1 << level) == 0) continue;
+                        if (all.Has[level]) all.Box[level].Encapsulate(cell.Bounds);
+                        else all.Box[level] = cell.Bounds;
+                        all.Has[level] = true;
+                    }
                 }
             }
+            // The finest level of every model first: it stands nearest.
+            for (int level = 0; level < Levels; level++)
             for (int m = 0; m < models.Count; m++)
             {
                 Seen all = models[m];
-                if (!all.Any) continue;
-                all.Any = false;
-                int count = Mathf.Min(Levels, all.Model.Lods.Count);
-                for (int level = 0; level < count; level++)
-                {
-                    List<Matrix4x4> places = all.Levels[level];
-                    if (places.Count == 0) continue;
-                    Drawn += places.Count;
-                    Send(all.Model.Lods[level], places, all.Bounds, camera, Props ?? (all.Grass ? GrassProps() : null));
-                    places.Clear();
-                }
+                if (!all.Has[level]) continue;
+                all.Has[level] = false;
+                List<Matrix4x4> places = all.Levels[level];
+                Drawn += places.Count;
+                Send(all.Model.Lods[level], places, all.Box[level], camera, Props ?? (all.Grass ? GrassProps() : null));
+                places.Clear();
             }
         }
 
@@ -272,6 +327,24 @@ namespace Wildbrush.Scenery
         public const float TreeFade = .16f, MidFade = .22f, FloorFade = .22f;
         /// <summary>A grown tree stands this tall, so that one feels small under it.</summary>
         public const float TallMin = 14f, TallMax = 26f;
+        /// <summary>A tree stands in its finest level only this near: beyond, no eye tells it from the next.</summary>
+        public const float TreeFine = 25f;
+        /// <summary>What the far air leaves of a thing when it is no longer drawn: 3 in 100.</summary>
+        public const float FogLeft = .03f;
+
+        /// <summary>
+        /// How far a thing is seen through the air, in metres: where the far colour has taken all but
+        /// <paramref name="left"/> of it. The numbers are the air's own of this hour and place (Air.hlsl,
+        /// HazeSlow: 1 - exp(-((d - start) * density * (1 + rain)) ^ 1.15)), so a cave's thick air ends the
+        /// woods a few steps behind its mouth. No end where there is no fog.
+        /// </summary>
+        public static float FogReach(float start, float density, float rain = 0f, float left = FogLeft)
+        {
+            float thick = density * (1f + Math.Max(0f, rain));
+            if (!(thick > 1e-6f) || !(left > 0f) || left >= 1f) return float.MaxValue;
+            return start + (float)Math.Pow(-Math.Log(left), 1.0 / 1.15) / thick;
+        }
+
         /// <summary>The share of the grown trees that stand all the way to the far fog.</summary>
         public const float FarShare = .28f;
         /// <summary>What Scatter made lower than this is a young tree in a gap.</summary>

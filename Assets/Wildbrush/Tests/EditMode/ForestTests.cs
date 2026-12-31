@@ -116,6 +116,41 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void TheFinestLevelOfATreeStandsOnlyNear()
+        {
+            for (float tall = ForestRules.TallMin; tall <= ForestRules.TallMax; tall += 3f)
+            for (float d = 0f; d < ForestRules.TreeFar; d += 1f)
+            {
+                int old = Instances.Level(d * 1.4f, tall, 4), now = Instances.Level(d * 1.4f, tall, 4, d, ForestRules.TreeFine);
+                if (d < ForestRules.TreeFine) Assert.AreEqual(old, now, "near by nothing changes");
+                else Assert.AreEqual(Math.Max(1, old), now, "beyond, the finest gives way to the next and no other level moves");
+            }
+            // A model with one level only keeps it, and so does everything that names no such distance.
+            Assert.AreEqual(0, Instances.Level(200f, 20f, 1, 200f, ForestRules.TreeFine));
+            Assert.AreEqual(Instances.Level(30f, 20f, 4), Instances.Level(30f, 20f, 4, 30f, 0f));
+        }
+
+        [Test]
+        public void WhatTheAirHidesIsNotDrawnAndNothingSooner()
+        {
+            // The air's own rule (Air.hlsl, HazeSlow), for several hours, with and without rain.
+            foreach ((float start, float density, float rain) in new[] { (60f, .012f, 0f), (95f, .008f, 0f), (40f, .02f, .6f), (4f, .41f, 0f), (1f, 1.04f, 0f) })
+            {
+                float reach = ForestRules.FogReach(start, density, rain);
+                float Fog(float d) => 1f - (float)Math.Exp(-Math.Pow(Math.Max(d - start, 0f) * density * (1f + rain), 1.15));
+                Assert.AreEqual(1f - ForestRules.FogLeft, Fog(reach), .002f);
+                Assert.Less(Fog(reach - 1f), 1f - ForestRules.FogLeft, "nothing is left out that still shows");
+                Assert.Greater(reach, start);
+            }
+            // Deep in a cave the woods end within a few steps of the eye; in the open the near woods all stand.
+            Assert.Less(ForestRules.FogReach(4f, .41f), 15f);
+            Assert.Greater(ForestRules.FogReach(60f, .012f), ForestRules.MidFar);
+            // Thicker air, a shorter way; no fog, no end.
+            Assert.Less(ForestRules.FogReach(60f, .012f, 1f), ForestRules.FogReach(60f, .012f));
+            Assert.AreEqual(float.MaxValue, ForestRules.FogReach(60f, 0f));
+        }
+
+        [Test]
         public void CopiesGrowInOverTheLastPartOfTheirReach()
         {
             Assert.AreEqual(1f, ForestRules.Shown(10f, ForestRules.FloorFar, ForestRules.FloorFade));
