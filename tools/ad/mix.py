@@ -37,7 +37,9 @@ def bed(n,level,pts,lowcut=80,high=7000):
     y=x.copy()
     for _ in range(k): y=np.concatenate([y[:-X],y[-X:]*np.sqrt(1-f)+x[:X]*np.sqrt(f),x[X:]])
     y=filt(filt(y[:L],'high',lowcut),'low',high); return y/rms(y)*db(level)*env(pts)
-beds=bed('forest_loop',-44,[(0,.3),(3,.3),(4,.5),(6,1),(21,1),(22,.4),(27,.4),(30,0)],150,4200)
+# Air, not the game's forest_loop: its bird beeps at 4.7 and 7.7 kHz every three seconds.
+w=filt(filt(rng.standard_normal((L,2)),'low',420,1),'high',160); w*=1+.35*np.sin(2*np.pi*np.arange(L)/SR/7.3)[:,None]
+beds=w/rms(w)*db(-43)*env([(0,.3),(4,.4),(6,1),(21,1),(22,.4),(27,.4),(30,0)])
 beds+=bed('sea_loop',-33,[(0,0),(.8,1),(2.7,1),(3.9,0),(20.8,0),(22.2,.9),(24.6,.9),(25.2,.7),(27,.6),(30,0)],70,5000)
 beds+=bed('fire_loop',-32,[(0,0),(2.8,0),(3.5,1),(5.6,1),(6.4,0),(30,0)],120,6500)
 beds+=bed('river_loop',-35,[(0,0),(7.9,0),(8.7,1),(11,1),(11.9,0),(30,0)],100,4500)
