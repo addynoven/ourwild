@@ -108,6 +108,7 @@ namespace Wildbrush.App
             camera.cullingMask = shoot ? mask : 0;
             PaintedFilter.Off = !shoot;
             shown = true;
+            studio.Held = held;
         }
 
         private void LetGo()
@@ -126,14 +127,7 @@ namespace Wildbrush.App
                 held = null;
             }
             shown = false;
-        }
-
-        private void OnGUI()
-        {
-            if (!shown || held == null || Event.current.type != EventType.Repaint) return;
-            // Behind every page.
-            GUI.depth = 1000;
-            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), held, ScaleMode.StretchToFill, false);
+            if (studio != null) studio.Held = null;
         }
 
         private void OnDestroy()

@@ -108,6 +108,9 @@ namespace Wildbrush.Studio
             Soundscape.Typing = false;
         }
 
+        /// <summary>The picture of the land a page stands before while the land itself is not drawn (App/Calm.cs), or null.</summary>
+        public Texture Held { get; set; }
+
         /// <summary>Open, run and close pages. True while the keys and the pointer are a page's.</summary>
         private bool RunPage(Keyboard keys, Mouse mouse)
         {
@@ -165,6 +168,9 @@ namespace Wildbrush.Studio
                 page.Draw();
                 return true;
             }
+            // Drawn here and not in an OnGUI of its own: which of two comes first is not certain, and it once hid the pages.
+            if (Held != null && Event.current.type == EventType.Repaint)
+                GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Held, ScaleMode.StretchToFill, false);
             GUI.color = new Color(.05f, .07f, .17f, .6f);
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = Color.white;

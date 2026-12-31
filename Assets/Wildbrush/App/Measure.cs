@@ -157,6 +157,11 @@ namespace Wildbrush.App
                 Application.isFocused ? "yes" : "no"));
             // Written as it goes: a run cut short still tells what it saw.
             File.WriteAllLines(Path.Combine(folder, "measure.md"), lines);
+            // As a player sees it, with all that spares the card at work: runs that take pictures by themselves leave that out.
+            if (Calm.PretendAway) yield break;
+            ScreenCapture.CaptureScreenshot(Path.Combine(folder, name.Replace(' ', '-') + ".png"));
+            yield return null;
+            yield return null;
         }
     }
 }
