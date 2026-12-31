@@ -140,11 +140,25 @@ namespace Wildbrush.Scenery
             kind.Reach = Mathf.Max(kind.Reach, reach);
             cell.Reach = Mathf.Max(cell.Reach, reach);
             kind.Ones.Add(new One { Place = Matrix4x4.TRS(at, Quaternion.Euler(0, yaw, 0), Vector3.one * scale), At = at, Scale = scale, Reach = reach });
-            var box = new Bounds(at + model.Bounds.center * scale, model.Bounds.size * scale * 1.5f);
+            Bounds box = Around(model.Bounds, at, yaw, scale);
             if (cell.Filled) cell.Bounds.Encapsulate(box);
             else cell.Bounds = box;
             cell.Filled = true;
             Count++;
+        }
+
+        /// <summary>
+        /// The box a copy stands in once it is turned, with some room for the wind. Turned with it, for a
+        /// model may lie far from its own foot: a cave's rock begins ten metres away and was left out of the
+        /// picture whenever the box stood on the wrong side of the hill.
+        /// </summary>
+        public static Bounds Around(Bounds own, Vector3 at, float yaw, float scale)
+        {
+            float sin = Mathf.Sin(yaw * Mathf.Deg2Rad), cos = Mathf.Cos(yaw * Mathf.Deg2Rad);
+            Vector3 c = own.center * scale, size = own.size * scale;
+            float s = Mathf.Abs(sin), k = Mathf.Abs(cos);
+            return new Bounds(at + new Vector3(c.x * cos + c.z * sin, c.y, c.z * cos - c.x * sin),
+                new Vector3((size.x * k + size.z * s) * 1.1f, size.y * 1.5f, (size.x * s + size.z * k) * 1.1f) + Vector3.one * .3f);
         }
 
         /// <summary>Forget a whole cell (it has gone out of the walker's reach).</summary>
