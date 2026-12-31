@@ -168,7 +168,18 @@ namespace Wildbrush.Tests
         {
             var fire = new StoveFire();
             Assert.IsFalse(fire.Burning);
-            Assert.IsTrue(fire.Add() && fire.Add() && fire.Add());
+            Assert.IsTrue(fire.Sunk, "a log on a cold stove lights it");
+            Assert.IsTrue(fire.Add());
+            Assert.IsFalse(fire.Sunk, "the next is just a log");
+            var pot = new StoveFire();
+            pot.Kindle();
+            Assert.IsTrue(pot.Burning, "something cooks on it: it burns");
+            fire.Kindle();
+            Assert.That(fire.Wood, Is.EqualTo(StoveFire.Log), "a burning one gets nothing from it");
+            var kept = new StoveFire(StoveFire.Log);
+            kept.Low();
+            Assert.IsTrue(kept.Burning && kept.Sunk, "the embers of the morning");
+            Assert.IsTrue(fire.Add() && fire.Add());
             Assert.IsFalse(fire.Add(), "three logs fill it");
             float last = fire.Glow;
             for (float t = 0f; t < StoveFire.Most + 30f; t += .1f)

@@ -244,31 +244,33 @@ namespace Wildbrush.Adventure.Play
             view?.Put(drop, from);
         }
 
-        public bool Nearest(string item, Vector3 from, float within, out Vector3 at)
+        public bool Take(string item, Vector3 at)
         {
-            if (view == null || !view.Nearest(item, from, within, out at))
-            {
-                at = default;
-                return NearestDrop(item, from, ref within, ref at);
-            }
-            within = new Vector2(at.x - from.x, at.z - from.z).magnitude;
-            NearestDrop(item, from, ref within, ref at);
+            Dropped drop = Dropped.TakeOne(drops, item, at);
+            if (drop == null) return false;
+            if (looked != null && looked.Drop == drop && drop.Count <= 0) looked = null;
+            view?.Less(drop);
+            Play.Studio.KeepSoon();
             return true;
         }
 
-        private bool NearestDrop(string item, Vector3 from, ref float within, ref Vector3 at)
+        public bool Nearest(string item, Vector3 from, float within, out Vector3 at, bool dropped = false)
         {
-            bool found = false;
-            foreach (Dropped drop in drops)
+            if (dropped || view == null || !view.Nearest(item, from, within, out at))
             {
-                if (drop.Item != item) continue;
-                float far = new Vector2(drop.At.x - from.x, drop.At.z - from.z).magnitude;
-                if (far >= within) continue;
-                within = far;
-                at = drop.At;
-                found = true;
+                at = default;
+                return NearestDrop(item, from, within, ref at);
             }
-            return found;
+            within = new Vector2(at.x - from.x, at.z - from.z).magnitude;
+            NearestDrop(item, from, within, ref at);
+            return true;
+        }
+
+        private bool NearestDrop(string item, Vector3 from, float within, ref Vector3 at)
+        {
+            Dropped drop = Dropped.Nearest(drops, item, from, within);
+            if (drop != null) at = drop.At;
+            return drop != null;
         }
 
         // ---- the rest ----

@@ -74,11 +74,16 @@ namespace Wildbrush.Tests
             Assert.IsTrue(JournalRules.Pages(state).Find(s => s.Id == "Ruin").Found);
             state.Note("place_2");
             Assert.AreEqual(3, JournalRules.Marks(state, world).Count);
+            // Seen from the mended tower: with its name, without having been there.
+            world.Spots.Add(new MapPlace { Type = PlaceType.Camp, X = 0f, Z = 95f, Radius = 8f });
+            state.Known.Add("seen_" + (world.Spots.Count - 1));
+            Assert.AreEqual(4, JournalRules.Marks(state, world).Count);
+            Assert.IsFalse(JournalRules.Marks(state, world)[3].faint);
             world.Spots.Add(new MapPlace { Type = PlaceType.Quarry, X = -90f, Radius = 8f });
             state.Known.Add("map_wide");
             var wide = JournalRules.Marks(state, world);
-            Assert.AreEqual(4, wide.Count);
-            Assert.IsTrue(wide[3].faint);
+            Assert.AreEqual(5, wide.Count);
+            Assert.IsTrue(wide[4].faint);
         }
 
         [Test]

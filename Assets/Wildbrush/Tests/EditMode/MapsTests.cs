@@ -5,6 +5,7 @@ using System.IO;
 using System.Text;
 using NUnit.Framework;
 using Wildbrush.Adventure;
+using Wildbrush.Core;
 using Wildbrush.World;
 
 namespace Wildbrush.Tests
@@ -28,6 +29,160 @@ namespace Wildbrush.Tests
 
         [Test]
         public void EveryFurtherMapHasAllItNeedsWithinReach() => AllRight(21, 40);
+
+        [Test]
+        public void OneSetsOutWithTheLitCabinAcrossTheWaterAndAPathLeadingThere()
+        {
+            var wrong = new List<string>();
+            for (int seed = 1; seed <= 20; seed++) wrong.AddRange(FirstView(AdventureMaker.Whole(seed * 6007), out _));
+            Assert.IsEmpty(wrong, string.Join("\n", wrong));
+        }
+
+        /// <summary>From the cabin's own metres (CabinPlan.json: door in the right wall, lake ahead) to the map's.</summary>
+        private static (float x, float z) Out(MapPlace place, float right, float ahead)
+        {
+            double turn = place.Yaw * Math.PI / 180;
+            float sin = (float)Math.Sin(turn), cos = (float)Math.Cos(turn);
+            return (place.X + right * cos + ahead * sin, place.Z + ahead * cos - right * sin);
+        }
+
+        private static float Turned(float yaw, float from) => ((yaw - from) % 360f + 540f) % 360f - 180f;
+        private static float YawTo(float x, float z, (float x, float z) to) => (float)(Math.Atan2(to.x - x, to.z - z) * 180 / Math.PI);
+
+        /// <summary>What is wrong with the first picture of a map; and where the sun stands in it, in degrees from its middle.</summary>
+        private static List<string> FirstView(WorldData world, out float sun)
+        {
+            var wrong = new List<string>();
+            void Check(bool right, string what)
+            {
+                if (!right) wrong.Add($"seed {world.Seed}: {what}");
+            }
+            Spots.First(world, PlaceType.Cabin, out MapPlace cabin);
+            Spots.First(world, PlaceType.Start, out MapPlace start);
+            float far = Far(start, cabin.X, cabin.Z);
+            Check(far >= 50f && far <= 85f, $"the start is {far:F1} m from the cabin");
+            float dx = (cabin.X - start.X) / far, dz = (cabin.Z - start.Z) / far;
+            // The lit glass front looks this way.
+            float front = Math.Abs(Turned(YawTo(cabin.X, cabin.Z, (start.X, start.Z)), cabin.Yaw));
+            Check(front < 72f, $"one sees the front of the cabin from {front:F0} degrees aside");
+            float place = Turned(YawTo(start.X, start.Z, (cabin.X, cabin.Z)), start.Yaw);
+            Check(place > 1f && place < 8f, $"the cabin stands {place:F0} degrees right of the middle");
+            sun = Turned(-23f + (world.Hour - DayClock.Start) * 15f, start.Yaw);
+            Check(world.Hour == 17.5f && !world.Stopped, $"the clock says {world.Hour}");
+
+            float ground = world.Height(start.X, start.Z), low = ground, high = ground, eye = ground + 1.65f, floor = world.Height(cabin.X, cabin.Z);
+            for (int k = 0; k < 8; k++)
+            {
+                float h = world.Height(start.X + 2f * (float)Math.Sin(k * Math.PI / 4), start.Z + 2f * (float)Math.Cos(k * Math.PI / 4));
+                low = Math.Min(low, h);
+                high = Math.Max(high, h);
+            }
+            Check(high - low < .7f && low > WorldData.WaterLevel + .1f, $"the ground at the start goes from {low:F2} to {high:F2}");
+            int wet = 0, all = 0;
+            for (float d = 1f; d < far - 7f; d += 1f, all++)
+            {
+                float x = start.X + dx * d, z = start.Z + dz * d;
+                if (world.Underwater(x, z)) wet++;
+                else if (world.Height(x, z) > eye + (floor + 1f - eye) * d / far) Check(false, $"the land hides the cabin {d:F0} m ahead");
+            }
+            Check(wet * 3 >= all, $"only {wet} of {all} m to the cabin are water");
+
+            // All that grows between here and there.
+            var plants = new List<Plant>();
+            var rocks = new List<Rock>();
+            float midX = (start.X + cabin.X) / 2f, midZ = (start.Z + cabin.Z) / 2f;
+            Scatter.Plants(world, midX - 75f, midZ - 75f, 150f, plants);
+            plants.RemoveAll(p => p.Kind != PlantKind.Bush && p.Height < .8f);
+            Scatter.Trees(world, midX - 75f, midZ - 75f, 150f, plants);
+            Scatter.Rocks(world, midX - 75f, midZ - 75f, 150f, rocks);
+            rocks.RemoveAll(p => p.Sy < .4f);
+            void Hides(string what, float x, float z, float half, float top)
+            {
+                float ox = x - start.X, oz = z - start.Z, ahead = ox * dx + oz * dz, beside = Math.Abs(ox * dz - oz * dx), gap = (float)Math.Sqrt(ox * ox + oz * oz) - half;
+                if (gap < 6f && ahead > beside * .6f) Check(false, $"{what} {gap:F1} m before the eye");
+                else if (ahead > 0f && ahead < far - 9f && top > eye + (floor + 1f - eye) * ahead / far && beside - half < .5f + 4f * ahead / far) Check(false, $"{what} in the line to the cabin, {ahead:F0} of {far:F0} m ahead, {beside - half:F1} m beside it, {top - eye - (floor + 1f - eye) * ahead / far:F1} m too high");
+            }
+            foreach (Plant p in plants) Hides(p.Kind.ToString(), p.X, p.Z, p.Kind == PlantKind.Pine ? .3f : p.Width / 2f, p.Y + p.Height);
+            foreach (Rock p in rocks) Hides("a rock", p.X, p.Z, Math.Max(p.Sx, p.Sz) / 2f, p.Y + p.Sy);
+
+            float walked = Footpath(world, start, Out(cabin, 4.7f, -1.2f), plants, rocks);
+            if (walked < 0f)
+            {
+                string why = "";
+                foreach (string but in new[] { "things on it", "gaps", "water", "cliffs" })
+                    why += $" {but}: {Footpath(world, start, Out(cabin, 4.7f, -1.2f), plants, rocks, but):F0}";
+                Check(false, "no trodden and open way from the start to the steps of the deck; without" + why);
+            }
+            Check(walked <= 122f, $"the way to the deck is {walked:F0} m long");
+
+            // Ruins, camps and towers are seen from the way in.
+            foreach (MapPlace p in world.Spots)
+            {
+                if (p.Type != PlaceType.Ruin && p.Type != PlaceType.Camp && p.Type != PlaceType.RadioTower && p.Type != PlaceType.Lighthouse) continue;
+                for (float d = 4f; d < p.Radius + 18f; d += 3f)
+                {
+                    (float x, float z) = Out(p, 0f, d);
+                    if (world.Cover(x, z) > .2f) wrong.Add($"seed {world.Seed}: trees {d:F0} m before {p.Type} at {p.X}, {p.Z}");
+                }
+            }
+            return wrong;
+        }
+
+        /// <summary>
+        /// How long the trodden way is from the start to a spot, or -1: never more than a step from worn ground, never
+        /// deeper than the knee, no cliff, and nothing on it that one runs into.
+        /// </summary>
+        private static float Footpath(WorldData world, MapPlace start, (float x, float z) to, List<Plant> plants, List<Rock> rocks, string but = null)
+        {
+            const int half = 110, wide = 2 * half + 1;
+            var shut = new bool[wide * wide];
+            var worn = new bool[wide * wide];
+            void Mark(bool[] where, float x, float z, float reach)
+            {
+                int cx = (int)Math.Round(x - start.X) + half, cz = (int)Math.Round(z - start.Z) + half, r = (int)reach + 1;
+                for (int iz = Math.Max(0, cz - r); iz <= Math.Min(wide - 1, cz + r); iz++)
+                for (int ix = Math.Max(0, cx - r); ix <= Math.Min(wide - 1, cx + r); ix++)
+                {
+                    float ox = ix - half + start.X - x, oz = iz - half + start.Z - z;
+                    if (ox * ox + oz * oz <= reach * reach) where[iz * wide + ix] = true;
+                }
+            }
+            foreach (Plant p in plants) if (p.Kind == PlantKind.Pine) Mark(shut, p.X, p.Z, .6f);
+            foreach (Rock p in rocks) Mark(shut, p.X, p.Z, Math.Max(p.Sx, p.Sz) / 2f + .2f);
+            var heights = new float[wide * wide];
+            for (int z = 0; z < wide; z++)
+            for (int x = 0; x < wide; x++)
+            {
+                float wx = x - half + start.X, wz = z - half + start.Z;
+                heights[z * wide + x] = world.Height(wx, wz);
+                if (GroundPaint.Kind(world.GroundCell(wx, wz)) == GroundKind.Sand) Mark(worn, wx, wz, 1.5f);
+            }
+            var far = new float[wide * wide];
+            for (int i = 0; i < far.Length; i++) far[i] = float.MaxValue;
+            var open = new SortedSet<(float far, int cell)>();
+            int goalX = (int)Math.Round(to.x - start.X) + half, goalZ = (int)Math.Round(to.z - start.Z) + half;
+            far[half * wide + half] = 0f;
+            open.Add((0f, half * wide + half));
+            while (open.Count > 0)
+            {
+                (float gone, int c) = open.Min;
+                open.Remove(open.Min);
+                int x = c % wide, z = c / wide;
+                if (Math.Abs(x - goalX) <= 1 && Math.Abs(z - goalZ) <= 1) return gone;
+                for (int sz = -1; sz <= 1; sz++)
+                for (int sx = -1; sx <= 1; sx++)
+                {
+                    int nx = x + sx, nz = z + sz, n = nz * wide + nx;
+                    if (nx < 0 || nz < 0 || nx >= wide || nz >= wide || shut[n] && but != "things on it" || !worn[n] && but != "gaps" || heights[n] < WorldData.WaterLevel - .4f && but != "water") continue;
+                    float step = (float)Math.Sqrt(sx * sx + sz * sz), next = gone + step;
+                    if (next >= far[n] || Math.Abs(heights[n] - heights[c]) > .75f * step && but != "cliffs") continue;
+                    open.Remove((far[n], n));
+                    far[n] = next;
+                    open.Add((next, n));
+                }
+            }
+            return -1f;
+        }
 
         /// <summary>After a change to the maker: maps it was not made with in mind.</summary>
         [Test, Explicit]
@@ -119,9 +274,6 @@ namespace Wildbrush.Tests
             Check(towers >= 1 && towers <= 2, $"{towers} lookouts");
 
             Spots.First(world, PlaceType.Cabin, out MapPlace cabin);
-            Spots.First(world, PlaceType.Start, out MapPlace start);
-            float From(MapPlace p) => Far(p, cabin.X, cabin.Z);
-            Check(From(start) >= 60f && From(start) <= 90f, $"the start is {From(start):F0} m from the cabin");
             Spots.Nearest(world, PlaceType.Cave, cabin.X, cabin.Z, out MapPlace cave, out float near);
             Check(near >= 150f && near <= 300f && cave.Look != 0, $"the nearest cave is {near:F0} m away, look {cave.Look}");
             Spots.Nearest(world, PlaceType.BearDen, cabin.X, cabin.Z, out _, out near);
@@ -132,11 +284,11 @@ namespace Wildbrush.Tests
             for (int b = 0; b < a; b++)
             {
                 MapPlace p = world.Spots[a], q = world.Spots[b];
-                if (p.Type == PlaceType.Lake || q.Type == PlaceType.Lake) continue;
+                if (p.Type == PlaceType.Lake || q.Type == PlaceType.Lake || p.Type == PlaceType.Start || q.Type == PlaceType.Start) continue;
                 Check(Far(p, q.X, q.Z) >= p.Radius + q.Radius + 20f, $"{p.Type} and {q.Type} are too near");
             }
 
-            // The cabin: level ground under house and deck, water before it, and between it and the start.
+            // The cabin: level ground under house and deck, water before it.
             double turn = cabin.Yaw * Math.PI / 180;
             float fx = (float)Math.Sin(turn), fz = (float)Math.Cos(turn);
             float At(float side, float ahead) => world.Height(cabin.X + fx * ahead + fz * side, cabin.Z + fz * ahead - fx * side);
@@ -151,11 +303,6 @@ namespace Wildbrush.Tests
             Check(high - low < .3f && floor > WorldData.WaterLevel + .3f, $"the ground under the cabin goes from {low:F2} to {high:F2}");
             for (float ahead = 12f; ahead <= 40f; ahead += 4f)
                 Check(At(0f, ahead) < WorldData.WaterLevel - .3f, $"no water {ahead:F0} m before the cabin");
-            int wet = 0;
-            for (int k = 1; k < 20; k++)
-                if (world.Underwater(start.X + (cabin.X - start.X) * k / 20f, start.Z + (cabin.Z - start.Z) * k / 20f)) wet++;
-            Check(wet >= 10, $"only {wet} of 19 steps from the start to the cabin are water");
-
             // Behind a cave the land hides the tunnel.
             foreach (MapPlace p in Spots.Of(world, PlaceType.Cave))
             {
@@ -243,14 +390,14 @@ namespace Wildbrush.Tests
             return steps;
         }
 
-        /// <summary>For the eye: top views of six maps and what is on them. tools/check.sh --only PicturesOfSixMaps</summary>
+        /// <summary>For the eye: top views of some maps and what is on them. tools/check.sh --only PicturesOfSomeMaps</summary>
         [Test, Explicit]
-        public void PicturesOfSixMaps()
+        public void PicturesOfSomeMaps()
         {
             const string folder = "/storage/tmp-wildbrush/maps";
             Directory.CreateDirectory(folder);
             var words = new StringBuilder();
-            foreach (int seed in new[] { 1, 2, 3, 77, 4821, 99 })
+            foreach (int seed in new[] { 77, 1, 2, 3 })
             {
                 var watch = Stopwatch.StartNew();
                 var world = new WorldData(seed, WorldData.BigSize);
@@ -262,15 +409,22 @@ namespace Wildbrush.Tests
                 }
                 words.AppendLine($"{seed} {AdventureMaker.Code(seed)}: {last:F0} ms, longest step {longest:F1} ms, {world.Spots.Count} places");
                 foreach (MapPlace p in world.Spots) words.AppendLine($"  {p.Type} {p.X:F0} {p.Z:F0} yaw {p.Yaw:F0} r {p.Radius:F0} look {p.Look} height {world.Height(p.X, p.Z):F1}");
+                List<string> seen = FirstView(world, out float sun);
+                foreach (string fault in seen) words.AppendLine("  FAULT " + fault);
+                words.AppendLine($"  the sun stands {sun:F0} degrees from the middle of the first picture");
                 foreach (string fault in Faults(world)) words.AppendLine("  FAULT " + fault);
                 Picture(world, $"{folder}/{seed}.ppm", 0f, 0f, WorldData.BigSize);
                 Spots.First(world, PlaceType.Cabin, out MapPlace home);
-                Picture(world, $"{folder}/{seed}-home.ppm", home.X, home.Z, 300f);
+                Picture(world, $"{folder}/{seed}-home.ppm", home.X, home.Z, 120f);
                 Spots.First(world, PlaceType.Start, out MapPlace start);
                 Look(world, $"{folder}/{seed}-look.ppm", start.X, start.Z, start.Yaw, 1.65f);
-                foreach (MapPlace tower in world.Spots)
-                    if (tower.Type == PlaceType.RadioTower || tower.Type == PlaceType.Lighthouse)
-                        Look(world, $"{folder}/{seed}-tower.ppm", tower.X, tower.Z, tower.Yaw, 15f);
+                int n = 0;
+                foreach (MapPlace p in world.Spots)
+                {
+                    if (n >= 3 || p.Type != PlaceType.Ruin && p.Type != PlaceType.Camp && p.Type != PlaceType.RadioTower) continue;
+                    (float x, float z) = Out(p, 0f, p.Radius + 14f);
+                    Look(world, $"{folder}/{seed}-place{++n}.ppm", x, z, p.Yaw + 180f, 1.65f);
+                }
             }
             File.WriteAllText(folder + "/maps.txt", words.ToString());
         }
@@ -348,21 +502,35 @@ namespace Wildbrush.Tests
         /// <summary>What one sees from a spot, roughly: land, woods as a rough roof of trees, the cabin a red box, mist.</summary>
         private static void Look(WorldData world, string path, float x, float z, float yaw, float eye)
         {
-            const int width = 640, height = 300;
+            const int width = 640, height = 360;
             var pixels = new byte[width * height * 3];
             float from = Math.Max(world.Height(x, z), WorldData.WaterLevel) + eye;
             Spots.First(world, PlaceType.Cabin, out MapPlace cabin);
+            float sin = (float)Math.Sin(cabin.Yaw * Math.PI / 180), cos = (float)Math.Cos(cabin.Yaw * Math.PI / 180), floor = world.Height(cabin.X, cabin.Z);
+            float sun = Turned(-15.5f, yaw);
+            int sunAt = Math.Abs(sun) < 60f ? width / 2 + (int)(Math.Tan(sun * Math.PI / 180) * 312) : -999, sunHigh = height / 2 - 50;
             for (int column = 0; column < width; column++)
             {
-                double turn = yaw * Math.PI / 180 + Math.Atan((column - width / 2) / 420.0);
+                double turn = yaw * Math.PI / 180 + Math.Atan((column - width / 2) / 312.0);
                 float dx = (float)Math.Sin(turn), dz = (float)Math.Cos(turn);
                 int top = height;
-                for (float d = 1f; d < 900f && top > 0; d += .4f + d * .006f)
+                for (float d = 1f; d < 900f && top > 0; d += .06f + d * .008f)
                 {
                     float wx = x + dx * d, wz = z + dz * d, at = world.Height(wx, wz);
                     (float r, float g, float b) = Ground(world, wx, wz);
-                    if (at < WorldData.WaterLevel) (at, r, g, b) = (WorldData.WaterLevel, 90f, 130f, 160f);
-                    else if (Far(cabin, wx, wz) < 4f) (at, r, g, b) = (at + 5f, 170f, 60f, 40f);
+                    float ox = wx - cabin.X, oz = wz - cabin.Z, right = ox * cos - oz * sin, ahead = ox * sin + oz * cos;
+                    bool house = Math.Abs(right) < 4.03f && Math.Abs(ahead) < 3.03f;
+                    MapPlace stands = world.Spots.Find(p => Far(p, wx, wz) < 2f && p.Type != PlaceType.Start && p.Type != PlaceType.Lake);
+                    if (house)
+                    {
+                        // Red the walls, yellow the door, orange the front to the lake, dark the back.
+                        bool door = right > 3.8f && ahead > 1.5f && ahead < 2.45f;
+                        (at, r, g, b) = door ? (floor + 2.7f, 255f, 220f, 120f) : ahead > 2.8f ? (floor + 4.95f - .3f * Math.Abs(right), 240f, 150f, 70f)
+                            : ahead < -2.8f ? (floor + 4.95f - .3f * Math.Abs(right), 70f, 40f, 40f) : (floor + 4.95f - .3f * Math.Abs(right), 150f, 70f, 50f);
+                    }
+                    else if (right > -4.2f && right < 5.4f && ahead < 6.8f && (ahead > 3f || right > 4f && ahead > .3f)) (at, r, g, b) = (floor + .56f, 205f, 170f, 125f);
+                    else if (at < WorldData.WaterLevel) (at, r, g, b) = (WorldData.WaterLevel, 90f, 130f, 160f);
+                    else if (stands.Radius > 0f) (at, r, g, b) = (at + (stands.Type == PlaceType.RadioTower ? 25f : 4f), 150f, 80f, 200f);
                     else
                     {
                         float wood = Math.Max(world.Sample("forest", wx, wz), Math.Max(world.Sample("old-wood", wx, wz), world.Sample("birch-wood", wx, wz)));
@@ -371,7 +539,7 @@ namespace Wildbrush.Tests
                         float mx = wx / 4f - (float)Math.Floor(wx / 4f) - .5f, mz = wz / 4f - (float)Math.Floor(wz / 4f) - .5f;
                         if (hash < wood * .8f) at += Math.Max(0f, (10f + hash % 9) * (1f - 2.2f * (float)Math.Sqrt(mx * mx + mz * mz)));
                     }
-                    int y = (int)(height * .55f - (at - from) / d * 420f);
+                    int y = (int)(height * .5f - (at - from) / d * 312f);
                     if (y >= top) continue;
                     float mist = 1f - (float)Math.Exp(-d / 420f);
                     for (int row = Math.Max(0, y); row < top; row++)
@@ -386,7 +554,8 @@ namespace Wildbrush.Tests
                 for (int row = 0; row < top; row++)
                 {
                     int i = (row * width + column) * 3;
-                    (pixels[i], pixels[i + 1], pixels[i + 2]) = (244, 224, 206);
+                    bool disc = (column - sunAt) * (column - sunAt) + (row - sunHigh) * (row - sunHigh) < 200;
+                    (pixels[i], pixels[i + 1], pixels[i + 2]) = disc ? ((byte)255, (byte)250, (byte)200) : ((byte)244, (byte)224, (byte)206);
                 }
             }
             Keep(path, pixels, width, height);

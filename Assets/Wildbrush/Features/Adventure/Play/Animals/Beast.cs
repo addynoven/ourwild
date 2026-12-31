@@ -131,7 +131,9 @@ namespace Wildbrush.Adventure.Play.Wild
         public Vector3 At;
         /// <summary>1 untouched to 0 eaten.</summary>
         public float Left = 1f;
-        /// <summary>Put there by the walker, not grown there.</summary>
+        /// <summary>Left there for them with E; else it is a thing that lies on the ground for anyone.</summary>
         public bool Given = true;
+        /// <summary>An animal ate it, it was not only given up or picked up again.</summary>
+        public bool Eaten;
     }
 }

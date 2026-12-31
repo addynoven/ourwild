@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 using Wildbrush.Scenery;
 using Wildbrush.Studio;
@@ -17,6 +18,7 @@ namespace Wildbrush.Adventure.Play.Wild
         };
         private static readonly string[] fish = { "fish_minnow", "fish_perch", "fish_trout", "fish_pike", "fish_char", "fish_eel" };
         private static readonly string[] berries = { "berry_red", "berry_blue" };
+        private static readonly string[] eatable = fish.Concat(berries).ToArray();
         private const float FallAsleep = 1.4f, Darkens = 1.5f;
 
         private Wilds wilds;
@@ -30,7 +32,7 @@ namespace Wildbrush.Adventure.Play.Wild
 
         private Vector3 was;
         private float speed, ripple, asksFood, hinted = -99f, dark, sleptAt = -1f;
-        private int nextFish, metDay, met;
+        private int nextFood, metDay, met;
         private readonly float[] looked = new float[Enum.GetValues(typeof(Species)).Length];
         private bool carried, fetched;
         private readonly Queue<(string words, float seconds)> words = new Queue<(string, float)>();
@@ -264,29 +266,40 @@ namespace Wildbrush.Adventure.Play.Wild
 
         // ---- food ----
 
-        /// <summary>What lies there for them: put down here, or a fish that somebody dropped.</summary>
+        /// <summary>What lies there for them: put down here, or a fish or berries that somebody dropped.</summary>
         private void Food_()
         {
             asksFood -= Time.deltaTime;
             if (asksFood <= 0f)
             {
                 asksFood = .25f;
-                nextFish = (nextFish + 1) % fish.Length;
+                nextFood = (nextFood + 1) % eatable.Length;
                 IPlants plants = Play.Get<IPlants>();
                 if (plants != null)
                     foreach (Beast b in wilds.Beasts)
                     {
                         if (b.Species != Species.Fox && b.Species != Species.Bear) continue;
-                        // Berries grow everywhere; only fish on dry land must have been put there.
-                        if (!plants.Nearest(fish[nextFish], b.At, 40f, out Vector3 at)) continue;
+                        if (!plants.Nearest(eatable[nextFood], b.At, 40f, out Vector3 at, true)) continue;
+                        // Berries on the deck are for whoever lives here: a gift of the fox, or of a morning.
+                        if (Array.IndexOf(berries, eatable[nextFood]) >= 0 && wilds.Footing.Deck(at.x, at.z)) continue;
+                        // Down in a cave it is out of their reach.
+                        if (at.y < Play.World.Height(at.x, at.z) - 1f) continue;
                         bool known = false;
                         foreach (Food food in wilds.Foods) known |= (food.At - at).sqrMagnitude < .09f;
-                        if (!known) wilds.Foods.Add(new Food { Item = fish[nextFish], At = at, Given = false });
+                        if (!known) wilds.Foods.Add(new Food { Item = eatable[nextFood], At = at, Given = false });
                     }
                 // One that was picked up again is gone.
                 foreach (Food food in wilds.Foods)
-                    if (!food.Given && food.Left > 0f && (plants == null || !plants.Nearest(food.Item, food.At, .4f, out _)))
+                    if (!food.Given && food.Left > 0f && (plants == null || !plants.Nearest(food.Item, food.At, .4f, out _, true)))
                         food.Left = 0f;
+            }
+            // What lay there for anyone is off the ground once it is eaten; of a heap the rest lies on.
+            for (int i = wilds.Foods.Count - 1; i >= 0; i--)
+            {
+                Food food = wilds.Foods[i];
+                if (food.Given || !food.Eaten) continue;
+                Play.Get<IPlants>()?.Take(food.Item, food.At);
+                wilds.Foods.RemoveAt(i);
             }
             foreach (KeyValuePair<Food, (Transform at, float since)> plate in plates)
             {
@@ -336,7 +349,8 @@ namespace Wildbrush.Adventure.Play.Wild
                 if (b.Mood == Mood.Eyes || b.Mood == Mood.Sleep || b.Mood == Mood.Eat || b.Mood == Mood.Flee || b.Mood == Mood.Curl) continue;
                 if (!bear && !wilds.Watched(b, 50f)) continue;
                 bool lies = false;
-                foreach (Food food in wilds.Foods) lies |= food.Left > 0f && (food.At - b.At).sqrMagnitude < 40f * 40f;
+                // Only what was left for it: berries on the deck, out of its reach, must not stand in the way.
+                foreach (Food food in wilds.Foods) lies |= food.Given && food.Left > 0f && (food.At - b.At).sqrMagnitude < 40f * 40f;
                 if (lies) continue;
                 feed = FoodFor(bear);
                 if (feed == null) continue;

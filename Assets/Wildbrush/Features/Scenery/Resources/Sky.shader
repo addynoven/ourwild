@@ -29,18 +29,28 @@ Shader "Wildbrush/Sky"
             {
                 float3 d = normalize(i.dir);
                 float3 c = SkyColor(d);
-                // Stars and the moon stand above the trees; the sun shows when it is up and clear of them.
-                if (_Night > .01 && d.y > .14)
+                // Stars and the moon stand behind the hills and the clouds; the sun shows when it is up and clear of them.
+                float open = _RidgeOpen * (1. - .9 * saturate(_Weather.z));
+                if (_Night > .01 && d.y > .1)
                 {
                     float2 at = float2(atan2(d.x, d.z) * 90., d.y * 150.);
                     float h = Hash21(int2(floor(at)));
-                    float2 off = frac(at) - .5;
+                    // Each has its own place in its square; most are faint points and a few are large. All
+                    // alike on a grid they looked like snow.
+                    float big = frac(h * 5171.9);
+                    big *= big * big;
+                    float2 off = frac(at) - .5 - (float2(frac(h * 913.7), frac(h * 371.3)) - .5) * .5;
+                    // Round, not wide: a square is wider than high near the horizon.
+                    float lean = sqrt(max(1. - d.y * d.y, .3));
+                    off *= float2(lean, .6 / lean);
+                    float size = lerp(.10, .26, big);
                     float twinkle = .75 + .25 * sin(_Now * 1.7 + h * 80.);
                     // On foot (Look.cs) there are more of them, and brighter.
-                    c += step(.975 - .012 * saturate(_LookAirWay.y), h) * smoothstep(.34, .05, length(off)) * _Night * (1. + _LookAirWay.y) * twinkle * smoothstep(.14, .3, d.y) * float3(.75, .8, .95);
+                    c += step(.962 - .012 * saturate(_LookAirWay.y), h) * smoothstep(size, size * .3, length(off)) * _Night * (1. + _LookAirWay.y) * twinkle
+                        * lerp(.35, 1., big) * open * smoothstep(.1, .28, d.y) * float3(.75, .8, .95);
                 }
                 float moon = dot(d, _MoonDisc.xyz);
-                c += (smoothstep(.99955, .9997, moon) * float3(.85, .88, .9) + pow(saturate(moon), 300.) * float3(.14, .18, .3)) * _MoonDisc.w;
+                c += (smoothstep(.99955, .9997, moon) * float3(.85, .88, .9) * open + pow(saturate(moon), 300.) * float3(.14, .18, .3)) * _MoonDisc.w;
                 float sun = dot(d, _SunDisc.xyz);
                 c = lerp(c, float3(1., .96, .82), smoothstep(.99945, .9996, sun) * _SunDisc.w);
                 c += pow(saturate(sun), 250.) * float3(.18, .13, .07) * _SunDisc.w;

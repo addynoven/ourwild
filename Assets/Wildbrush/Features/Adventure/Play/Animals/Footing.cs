@@ -71,6 +71,14 @@ namespace Wildbrush.Adventure.Play.Wild
 
         private static bool OnDeck(float x, float z) => x > -4.2f && x < 5.4f && z > 3.03f && z < 6.8f || x > 4.03f && x < 5.4f && z > .1f && z <= 3.03f;
 
+        /// <summary>Is this on the deck of the house?</summary>
+        public bool Deck(float x, float z)
+        {
+            if (!HasHome) return false;
+            InHome(x, z, out float lx, out float lz);
+            return OnDeck(lx, lz);
+        }
+
         /// <summary>The ground, or for a guest of the house its deck and the steps to it.</summary>
         public float Height(float x, float z, bool guest = false)
         {

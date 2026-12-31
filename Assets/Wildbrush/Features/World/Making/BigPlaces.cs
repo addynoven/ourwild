@@ -31,7 +31,9 @@ namespace Wildbrush.World
                 var ring = new List<int>[rings];
                 for (int i = 0; i < rings; i++) ring[i] = new List<int>();
                 for (int i = 0; i < Cells; i++) walk[i] = Never;
-                int home = At(homeX, homeZ), left = 1, taken = 0;
+                // Every way begins in the yard before the steps, and none leads through the house.
+                Yard(105, -25, out int yardX, out int yardZ);
+                int home = At(yardX / 10, yardZ / 10), left = 1, taken = 0;
                 walk[home] = 0;
                 back[home] = home;
                 ring[0].Add(home);
@@ -50,6 +52,7 @@ namespace Wildbrush.World
                             int nx = x + StepX[s], nz = z + StepZ[s], n = nz * C + nx, far = s < 4 ? 40 : 57;
                             if (nx < 2 || nz < 2 || nx >= C - 2 || nz >= C - 2 || shore[n] < 25) continue;
                             int rise = Math.Abs(h[n] - h[c]);
+                            if (House(Middle(nx), Middle(nz))) continue;
                             if (rise * 10 > far * Climb || Far(Middle(nx), Middle(nz), Mid, Mid) > 700) continue;
                             int cost = at + far + rise / 6 + rough;
                             if (cost >= walk[n]) continue;
@@ -62,6 +65,13 @@ namespace Wildbrush.World
                     }
                     now.Clear();
                 }
+            }
+
+            /// <summary>Within the house or so near it that no way leads there.</summary>
+            private bool House(int x, int z)
+            {
+                Indoors(x, z, out int right, out int ahead);
+                return right > -11 && right < 7 && ahead > -10 && ahead < 14;
             }
 
             /// <summary>Metres to the nearest place that is there already, lakes not counted; at most this many.</summary>
@@ -164,9 +174,9 @@ namespace Wildbrush.World
 
             public IEnumerable<int> Places()
             {
-                // The house itself: level ground half a metre above the lake, a little beyond its walls.
-                pads.Add(new Pad { X = homeX, Z = homeZ, Flat = 15, Soft = 36, Level = -65 });
-                pads.Add(new Pad { X = startX, Z = startZ, Flat = 2, Soft = 9, Level = Math.Max(-20, h[At(startX, startZ)] + Meadow) });
+                // The house itself: level ground half a metre above the lake, a little beyond its walls and its yard.
+                pads.Add(new Pad { X = homeX, Z = homeZ, Flat = 17, Soft = 40, Level = -65 });
+                pads.Add(new Pad { X = startX, Z = startZ, Flat = 5, Soft = 16, Level = Math.Max(-40, Math.Min(150, h[At(startX, startZ)] + Meadow)) });
                 int home = pads.Count;
 
                 if (Find(6, 86, 156, 60, (x, z, c, s) => Deep(x, z) - s * 4, out int fx, out int fz)) Put(PlaceType.FoxDen, fx, fz, DownYaw(fx, fz), 6, 0);
@@ -315,46 +325,114 @@ namespace Wildbrush.World
                 }
             }
 
-            /// <summary>Old footpaths: from the start to the cabin and on to what is near.</summary>
-            private void Ways()
+            /// <summary>Is this a place one comes upon, and that has a front to come to?</summary>
+            private static bool Faces(PlaceType type) =>
+                type == PlaceType.Ruin || type == PlaceType.Camp || type == PlaceType.RadioTower || type == PlaceType.Lighthouse;
+
+            /// <summary>
+            /// Turns ruins, camps and towers so that one comes upon their front, with something behind them: a lake if
+            /// there is one, else land that falls away. Yaw is the way in; one looks against it.
+            /// </summary>
+            private void Turn()
             {
-                Trail(startX, startZ);
-                int more = 5;
-                var near = new List<MapPlace>(spots);
-                near.Sort((a, b) => walk[At((int)a.X + Mid, (int)a.Z + Mid)].CompareTo(walk[At((int)b.X + Mid, (int)b.Z + Mid)]));
-                foreach (MapPlace p in near)
+                for (int i = 0; i < spots.Count; i++)
                 {
-                    bool worth = p.Type == PlaceType.Cave || p.Type == PlaceType.Ruin || p.Type == PlaceType.Camp
-                                 || p.Type == PlaceType.RadioTower || p.Type == PlaceType.Lighthouse;
-                    if (!worth || more-- <= 0) continue;
-                    // To the front of it, not over its roof.
-                    Trail((int)p.X + Mid, (int)p.Z + Mid);
+                    MapPlace p = spots[i];
+                    int x = (int)p.X + Mid, z = (int)p.Z + Mid, c = At(x, z);
+                    if (!Faces(p.Type) || walk[c] == Never) continue;
+                    for (int far = 0; far < (int)p.Radius + 16 && back[c] != c; c = back[c]) far = Far(x, z, Middle(back[c] % C), Middle(back[c] / C));
+                    int cameX = Middle(c % C) - x, cameZ = Middle(c / C) - z, came = Math.Max(1, Far(0, 0, cameX, cameZ));
+                    int best = No, bestX = 0, bestZ = 1024;
+                    for (int turn = 0; turn < 16; turn++)
+                    {
+                        Way(turn, out int wx, out int wz);
+                        int met = (wx * cameX + wz * cameZ) / came;
+                        // At most 60 degrees aside from the way one comes.
+                        if (met < 500) continue;
+                        int view = 0;
+                        for (int far = 24; far <= 144; far += 20)
+                            if (lake[At(x - wx * far / 1024, z - wz * far / 1024)] < -10) view += 190;
+                        for (int far = 30; far <= 70; far += 20)
+                            view += Math.Max(-250, Math.Min(150, (h[At(x, z)] - h[At(x - wx * far / 1024, z - wz * far / 1024)]) / 10));
+                        if (Hidden(p, x, z, wx, wz)) view -= 900;
+                        if (met + view <= best) continue;
+                        best = met + view;
+                        bestX = wx;
+                        bestZ = wz;
+                    }
+                    if (best == No) continue;
+                    p.Yaw = Yaw(bestX, bestZ);
+                    spots[i] = p;
                 }
             }
 
-            private void Trail(int x, int z)
+            /// <summary>Does a hump of the land hide a place from someone fifteen metres before its rim?</summary>
+            private bool Hidden(MapPlace p, int x, int z, int wx, int wz)
             {
-                int c = At(x, z);
+                int rim = (int)p.Radius, far = rim + 15, foot = h[At(x, z)] + M / 2, eye = h[At(x + wx * far / 1024, z + wz * far / 1024)] + 420;
+                for (int s = rim; s < far; s += 3)
+                    if (h[At(x + wx * s / 1024, z + wz * s / 1024)] > foot + (eye - foot) * s / far) return true;
+                return false;
+            }
+
+            /// <summary>The front of a place, 1024 long, to the nearest degree or so.</summary>
+            private static void Front(MapPlace p, out int fx, out int fz)
+            {
+                double turn = p.Yaw * Math.PI / 180;
+                fx = (int)Math.Round(Math.Sin(turn) * 1024);
+                fz = (int)Math.Round(Math.Cos(turn) * 1024);
+            }
+
+            /// <summary>Old footpaths: from the yard to every place somebody once walked to. They share their first part.</summary>
+            private void Ways()
+            {
+                foreach (MapPlace p in spots)
+                    if (Faces(p.Type) || p.Type == PlaceType.Cave) Trail(p);
+            }
+
+            private void Trail(MapPlace p)
+            {
+                int x = (int)p.X + Mid, z = (int)p.Z + Mid, c = At(x, z), rim = (int)p.Radius + 5;
                 if (walk[c] == Never) return;
+                Front(p, out int fx, out int fz);
+                // It comes in from the front, whatever way it came till then.
+                var path = new List<(int x, int z)> { (x * 10 + fx * 30 / 1024, z * 10 + fz * 30 / 1024), (x * 10 + fx * rim * 10 / 1024, z * 10 + fz * rim * 10 / 1024) };
+                Follow(path, c, (rim + 3) * 10, 5);
+                Yard(105, -8, out int yardX, out int yardZ);
+                path.Add((yardX, yardZ));
+                trails.Add(path);
+            }
+
+            /// <summary>The way of Walks from a square to the yard, softened, from so far (tenths of a metre) round the last point of the path.</summary>
+            private void Follow(List<(int x, int z)> path, int c, int from, int sway)
+            {
+                (int fromX, int fromZ) = path[0];
+                int had = path.Count;
                 var steps = new List<(int x, int z)>();
                 for (; back[c] != c; c = back[c]) steps.Add((Middle(c % C) * 10, Middle(c / C) * 10));
-                var path = new List<(int x, int z)>();
                 const int soft = 5;
                 for (int k = 0; k < steps.Count; k++)
                 {
-                    int sx = 0, sz = 0;
-                    for (int j = -soft; j <= soft; j++)
+                    if (path.Count == had && Far(steps[k].x, steps[k].z, fromX, fromZ) < from) continue;
+                    // Near the yard it is not softened: the corner of the house is near.
+                    int sx, sz, wide = Math.Min(soft, steps.Count - 1 - k);
+                    for (;; wide--)
                     {
-                        (int px, int pz) = steps[Math.Max(0, Math.Min(steps.Count - 1, k + j))];
-                        sx += px;
-                        sz += pz;
+                        sx = sz = 0;
+                        for (int j = -wide; j <= wide; j++)
+                        {
+                            (int px, int pz) = steps[Math.Max(0, k + j)];
+                            sx += px;
+                            sz += pz;
+                        }
+                        sx /= 2 * wide + 1;
+                        sz /= 2 * wide + 1;
+                        // Nor where it would cut through a bay or the house.
+                        if (wide <= 0 || shore[At(sx / 10, sz / 10)] >= 40 && !House(sx / 10, sz / 10)) break;
                     }
-                    // It wanders a little more, but ends where it should.
-                    int sway = Math.Min(8, Math.Min(k, steps.Count - 1 - k)) * 3;
-                    path.Add((sx / (2 * soft + 1) + (Noise(k, x, 9, salt + 72) - 2048) * sway / 2048,
-                        sz / (2 * soft + 1) + (Noise(k, z, 9, salt + 73) - 2048) * sway / 2048));
+                    // It wanders a little more; two paths that run together wander together.
+                    path.Add((sx + (Noise(sx, sz, 340, salt + 72) - 2048) * wide * sway / 2048, sz + (Noise(sx, sz, 340, salt + 73) - 2048) * wide * sway / 2048));
                 }
-                trails.Add(path);
             }
         }
     }

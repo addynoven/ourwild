@@ -70,8 +70,10 @@ namespace Wildbrush.Adventure.Play
     {
         /// <summary>Put something down that can be picked up (a chopped log, a catch, a find).</summary>
         void Drop(string item, int count, Vector3 at);
-        /// <summary>The nearest of this kind within this far.</summary>
-        bool Nearest(string item, Vector3 from, float within, out Vector3 at);
+        /// <summary>The nearest of this kind within this far. <paramref name="dropped"/>: only what was put down, not what grew.</summary>
+        bool Nearest(string item, Vector3 from, float within, out Vector3 at, bool dropped = false);
+        /// <summary>One of what was put down here is gone for good: an animal ate it. False: nothing of the kind lies here.</summary>
+        bool Take(string item, Vector3 at);
     }
 
     /// <summary>The animals (order 40).</summary>

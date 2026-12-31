@@ -56,7 +56,7 @@ namespace Wildbrush.Adventure.Play
             State = state;
             parts = Parts.Make();
             foreach (Part part in parts) part.Play = this;
-            foreach (KeyValuePair<string, (Key key, Pages.Maker make)> page in Pages.All)
+            foreach (KeyValuePair<string, (Key key, Pages.Maker make, bool turns)> page in Pages.All)
                 if (page.Value.key != Key.None)
                     pageKeys.Add((page.Key, page.Value.key));
         }
@@ -101,8 +101,8 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Open one of <see cref="Pages"/>. <paramref name="about"/>: a <see cref="Station"/> for "craft", an id for others.</summary>
         public bool Open(string page, object about = null)
         {
-            if (Studio.PageOpen || Studio.Asleep || !Pages.All.TryGetValue(page, out (Key key, Pages.Maker make) one)) return false;
-            Studio.Show(() => one.make(this, about), one.key);
+            if (Studio.PageOpen || Studio.Asleep || !Pages.All.TryGetValue(page, out (Key key, Pages.Maker make, bool turns) one)) return false;
+            Studio.Show(() => one.make(this, about), one.turns ? Key.None : one.key);
             Tell("opened", page);
             return true;
         }
@@ -253,7 +253,7 @@ namespace Wildbrush.Adventure.Play
             waiting.Clear();
             foreach (Happening one in now)
             {
-                if (one.What == "lit") State.Numbers["fire"] = 1;
+                if (one.What == "lit" || one.What == "stoked") State.Numbers["fire"] = 1;
                 Goals.Heard(State, World, one.What, one.Which, one.At.x, one.At.z);
                 for (int i = 0; i < parts.Count; i++)
                 {
@@ -347,6 +347,8 @@ namespace Wildbrush.Adventure.Play
             // Else the last lamps and warm rooms stay lit in the next world, and the holes of its caves stay open.
             Shader.SetGlobalFloat("_SpotCount", 0f);
             Shader.SetGlobalFloat("_RoomCount", 0f);
+            Shader.SetGlobalVector("_SpotsAll", Vector4.zero);
+            Shader.SetGlobalVector("_RoomsAll", Vector4.zero);
             Shader.SetGlobalFloat("_HoleCount", 0f);
             Current = null;
         }

@@ -14,7 +14,7 @@ namespace Wildbrush.Adventure.Play
     /// about, ready examples, and a walk to try it all. The words are on the left, the land is the rest:
     /// a click there puts down what is in the hand.
     /// </summary>
-    internal sealed class CardsPage : IStudioPage
+    internal sealed class CardsPage : IStudioPage, ITouchTyping
     {
         private enum Tab { Posts, Finds, Examples }
         private enum Aim { Nothing, NewPost, MovePost, Thing, Find, Example }
@@ -46,6 +46,19 @@ namespace Wildbrush.Adventure.Play
         private static void Fill() => StudioPages.Cards = () => new CardsPage();
 
         public bool Typing => typing;
+
+        // On a phone the line up top opens its keyboard.
+        string ITouchTyping.Field => Editable && tab == Tab.Posts && card != null ? "Card name" : null;
+        string ITouchTyping.FieldValue => card?.Name ?? "";
+        float ITouchTyping.FieldLine => 0f;
+
+        void ITouchTyping.Typed(string words)
+        {
+            if (card == null) return;
+            card.Name = CardBook.Short(words);
+            Store();
+        }
+
         private CardStep Step => card == null || card.Steps.Count == 0 ? null : card.Steps[Mathf.Clamp(at, 0, card.Steps.Count - 1)];
         private static string WalkPath => Path.Combine(Application.persistentDataPath, WalkName);
         private bool Editable => !book.Foreign;
@@ -315,13 +328,17 @@ namespace Wildbrush.Adventure.Play
             Event e = Event.current;
             if (e.type == EventType.MouseDown && !box.Contains(e.mousePosition) || e.type == EventType.KeyDown && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter))
                 GUI.FocusControl(null);
-            GUI.SetNextControlName(NameBox);
-            string name = Ui.Field(box, now.Name, CardBook.LongestName, size * 1.2f);
-            typing = GUI.GetNameOfFocusedControl() == NameBox;
-            if (name != now.Name)
+            if (StudioScreen.Touching) Ui.Word(box, now.Name.Length > 0 ? now.Name : "Card", size * 1.2f, false, TextAnchor.MiddleLeft);
+            else
             {
-                now.Name = name;
-                Store();
+                GUI.SetNextControlName(NameBox);
+                string name = Ui.Field(box, now.Name, CardBook.LongestName, size * 1.2f);
+                typing = GUI.GetNameOfFocusedControl() == NameBox;
+                if (name != now.Name)
+                {
+                    now.Name = name;
+                    Store();
+                }
             }
             y += size * 2.4f;
             for (int i = 0; i < now.Steps.Count; i++)

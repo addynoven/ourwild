@@ -387,6 +387,31 @@ namespace Wildbrush.Tests
             return trodden;
         }
 
+        private sealed class Fragile : Part
+        {
+            public int Kept = 1;
+            public override void Read(BinaryReader from)
+            {
+                Kept = from.ReadInt32();
+                if (Kept != 7) throw new InvalidDataException("of another time");
+            }
+        }
+
+        [Test]
+        public void APartWithABrokenBlockBeginsAnew()
+        {
+            Parts.Add("fragile", 999, () => new Fragile());
+            Parts.Without.Add("fragile"); // never in a game
+            var part = new Fragile { Name = "fragile" };
+            Assert.AreSame(part, Parts.Read(part, BitConverter.GetBytes(7)));
+            foreach (byte[] block in new[] { BitConverter.GetBytes(8), new byte[1] })
+            {
+                var fresh = (Fragile)Parts.Read(new Fragile { Name = "fragile" }, block);
+                Assert.AreEqual(1, fresh.Kept);
+                Assert.AreEqual("fragile", fresh.Name);
+            }
+        }
+
         [Test]
         public void EveryMapHasFindsEnoughForTheSketchbook()
         {
