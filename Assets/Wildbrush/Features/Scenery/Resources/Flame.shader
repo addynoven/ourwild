@@ -1,4 +1,5 @@
-// Painted flames: tongues of noise rising in a soft shape, added to what is behind.
+// Painted flames: tongues of noise rising in a soft shape. They glow over what is dark and cover what is bright,
+// so a fire also shows by day before pale stones.
 Shader "Wildbrush/Flame"
 {
     Properties { _Flare ("Fresh log", Float) = 0 }
@@ -10,7 +11,7 @@ Shader "Wildbrush/Flame"
             Tags { "LightMode" = "UniversalForward" }
             Cull Off
             ZWrite Off
-            Blend SrcAlpha One
+            Blend One OneMinusSrcAlpha
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex Vert
@@ -43,7 +44,7 @@ Shader "Wildbrush/Flame"
                 float a = smoothstep(.12, .55, shape * (tongue + .65 - y * .85));
                 float3 c = lerp(float3(.95, .20, .03), float3(1., .58, .10), smoothstep(.2, .75, a));
                 c = lerp(c, float3(1., .9, .55), smoothstep(.7, 1., a) * (1. - y));
-                return float4(c, a * .8);
+                return float4(c * a * .85, a * .7);
             }
             ENDHLSL
         }

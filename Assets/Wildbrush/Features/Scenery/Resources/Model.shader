@@ -173,7 +173,7 @@ Shader "Wildbrush/Model"
                 // In the dark front an edge keeps its light, so shapes stay readable: warm from the low sun,
                 // pale from the moon, which also lies on what looks up at it.
                 // Lamps and fires light the thing's own colour, however dark the hour has made it.
-                if (_Hand < .5) done = Fronted(done, i.w) + Firelight(c, i.w, n) * (1. - room.x) + c * (rim * 2. * _LookRim.rgb + (rim * 2. + saturate(n.y) * .6) * _LookMoon.rgb) * (1. - room.x);
+                if (_Hand < .5) done = WithFire(Fronted(done, i.w), Firelight(c, i.w, n) * (1. - room.x)) + c * (rim * 2. * _LookRim.rgb + (rim * 2. + saturate(n.y) * .6) * _LookMoon.rgb) * (1. - room.x);
                 else done = done * lerp(float3(.72, .80, .95), float3(1, 1, 1), room.x) + c * SoftLight(lamps) * (1. - room.x);
                 // Ferns and flowers of the floor rise out of the ground's own colour and keep theirs above the foot.
                 if (_Floor > 1.5) done = lerp(Foreground(i.ground, i.w), done, smoothstep(0., .45, i.color.a));
