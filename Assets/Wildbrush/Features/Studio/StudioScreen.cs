@@ -298,6 +298,7 @@ namespace Wildbrush.Studio
             View.Things(low ? Walker.Rowing : 0, low ? Walker.Stroke : 0f, low ? Walker.Pull : 0f);
             Ripples();
             Hint(Time.unscaledDeltaTime);
+            sounds.OwnOwls = Adventure != null;
             sounds.Tick(Time.deltaTime, focus, low ? Walker.Yaw : Orbit.Yaw, Walker, life, Atmosphere.Night);
             Tracks();
             creatures.Show(low);
