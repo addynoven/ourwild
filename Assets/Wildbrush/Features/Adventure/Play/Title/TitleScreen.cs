@@ -114,6 +114,8 @@ namespace Wildbrush.Adventure.Play
         {
             studio.Frozen = true;
             live = true;
+            // Nothing in the hands: an axe or a lantern would hang before the camera.
+            if (AdventurePlay.Current != null) AdventurePlay.Current.Me.Held = null;
             WorldData world = studio.World;
             world.Hour = TitleRules.Hour(since);
             Spots.First(world, PlaceType.Cabin, out MapPlace home);
@@ -344,6 +346,8 @@ namespace Wildbrush.Adventure.Play
         private void LateUpdate()
         {
             if (sinking < 0f || into == null || studio.Walker != into || into.Indoors) return;
+            // What is held was already set at the eyes, and would be seen to float there.
+            if (!string.IsNullOrEmpty(AdventurePlay.Current?.Me.Held)) return;
             float left = 1f - Mathf.SmoothStep(0f, 1f, sinking);
             Vector3 back = Quaternion.Euler(0f, into.Yaw, 0f) * Vector3.back;
             studio.View3.transform.SetPositionAndRotation(into.Eye + (Vector3.up * Above + back * Behindhand) * left,
