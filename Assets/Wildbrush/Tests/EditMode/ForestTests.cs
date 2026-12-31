@@ -1,5 +1,6 @@
 using System;
 using NUnit.Framework;
+using UnityEngine;
 using Wildbrush.Scenery;
 using Wildbrush.World;
 
@@ -14,6 +15,26 @@ namespace Wildbrush.Tests
             world.Spots.Add(new MapPlace { Type = PlaceType.Start, X = 90, Z = 20, Radius = 2 });
             world.Spots.Add(new MapPlace { Type = PlaceType.Lake, X = -80, Z = -40, Radius = 30 });
             return world;
+        }
+
+        /// <summary>A cave's rock lies far from its own foot: its box has to turn with it, or it is not drawn.</summary>
+        [Test]
+        public void ACopysBoxTurnsWithIt()
+        {
+            var own = new Bounds(new Vector3(3.6f, -4f, -17f), new Vector3(14f, 4.4f, 9.5f));
+            var at = new Vector3(-16f, 19f, 447f);
+            foreach (float yaw in new[] { 0f, 37f, 90f, 163f, 200f, 271f, 340f })
+            {
+                Bounds box = Instances.Around(own, at, yaw, 1.3f);
+                float sin = Mathf.Sin(yaw * Mathf.Deg2Rad), cos = Mathf.Cos(yaw * Mathf.Deg2Rad);
+                for (int i = 0; i < 8; i++)
+                {
+                    var p = new Vector3((i & 1) == 0 ? own.min.x : own.max.x, (i & 2) == 0 ? own.min.y : own.max.y, (i & 4) == 0 ? own.min.z : own.max.z) * 1.3f;
+                    var stands = at + new Vector3(p.x * cos + p.z * sin, p.y, p.z * cos - p.x * sin);
+                    Vector3 off = stands - box.center, room = box.extents;
+                    Assert.That(Mathf.Abs(off.x) <= room.x && Mathf.Abs(off.y) <= room.y && Mathf.Abs(off.z) <= room.z, $"turned by {yaw}, corner {i} is outside its box");
+                }
+            }
         }
 
         [Test]
@@ -265,9 +286,14 @@ namespace Wildbrush.Tests
             Assert.IsTrue(ForestRules.Roofed(world, 40f, 2.5f), "in the old house");
             Assert.IsFalse(ForestRules.Roofed(world, 40f, -2.8f), "behind the old house");
             Assert.IsFalse(ForestRules.Roofed(world, 0f, 60f), "a well stands in the grass");
+            // The hole before a cave runs back into the hill, here towards -x.
+            world.Spots.Add(new MapPlace { Type = PlaceType.Cave, X = 0, Z = -60, Yaw = 90, Radius = 9 });
+            Assert.IsTrue(ForestRules.Roofed(world, -4f, -60f), "in the mouth");
+            Assert.IsFalse(ForestRules.Roofed(world, 3f, -60f), "before the cave");
+            Assert.IsFalse(ForestRules.Roofed(world, -4f, -56f), "beside the mouth");
             var houses = new System.Collections.Generic.List<HouseFloor>();
             ForestRules.Houses(world, houses);
-            Assert.AreEqual(2, houses.Count);
+            Assert.AreEqual(3, houses.Count);
         }
 
         [Test]

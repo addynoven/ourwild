@@ -42,6 +42,8 @@ namespace Wildbrush.Adventure.Play
             public Vector3[] GlowAt;
             public Color[] GlowColour;
             public float[] GlowReach;
+            /// <summary>Where it is hollow, slice by slice (<see cref="CavePlan.Hollow"/>): only there the day goes out.</summary>
+            public readonly Vector4[] Hollow = new Vector4[CavePlan.Slices];
             public bool Greeted, Warned, Sat;
         }
 
@@ -76,7 +78,7 @@ namespace Wildbrush.Adventure.Play
 
         private static readonly int HoleBoxes = Shader.PropertyToID("_HoleBoxes"), HoleTurns = Shader.PropertyToID("_HoleTurns"),
             HoleCount = Shader.PropertyToID("_HoleCount"), CaveAt = Shader.PropertyToID("_CaveAt"),
-            CaveTurn = Shader.PropertyToID("_CaveTurn"), CaveBox = Shader.PropertyToID("_CaveBox"),
+            CaveTurn = Shader.PropertyToID("_CaveTurn"), CaveBox = Shader.PropertyToID("_CaveBox"), CaveHollow = Shader.PropertyToID("_CaveHollow"),
             CaveDay = Shader.PropertyToID("_CaveDay");
         /// <summary>From how far the dark in a mouth is drawn.</summary>
         private const float LitWithin = 180f;
@@ -137,6 +139,11 @@ namespace Wildbrush.Adventure.Play
             if (plan.HasWater) Play.Props.Add(Models.Get(name + "Water"), at, place.Yaw, 1f, 140f);
             WorldData world = Play.World;
             var cave = new Cave { Index = index, Building = new CaveBuilding(plan, at, place.Yaw, world.Height) };
+            for (int i = 0; i < CavePlan.Slices; i++)
+            {
+                plan.Hollow(i, out float left, out float right, out float over);
+                cave.Hollow[i] = new Vector4(left, right, over);
+            }
             int count = plan.Glows.Count;
             cave.GlowAt = new Vector3[count];
             cave.GlowColour = new Color[count];
@@ -432,18 +439,20 @@ namespace Wildbrush.Adventure.Play
             if (lantern > .01f && Depth > 0f)
             {
                 Transform eye = Play.Camera.transform;
-                Play.Lamps.Shine(eye.position + eye.forward * .5f - eye.up * .35f, Warm, CaveLight.LanternThrow * (1f + more), CaveLight.LanternStrength * lantern * Depth, true);
+                // The hall of the lake is thrice as wide as any other: there the light carries further over the water.
+                float hall = near.Building.Plan.HasWater ? CaveLight.OverWater : 1f;
+                Play.Lamps.Shine(eye.position + eye.forward * .5f - eye.up * .35f, Warm, CaveLight.LanternThrow * hall * (1f + more), CaveLight.LanternStrength * lantern * Depth, true);
             }
             for (int i = 0; i < near.GlowAt.Length; i++)
                 if ((near.GlowAt[i] - feet).sqrMagnitude < 40f * 40f)
                     Play.Lamps.Shine(near.GlowAt[i], near.GlowColour[i], near.GlowReach[i], .9f);
-            // Still water glows a little by itself and lights the rock round it.
+            // Still water glows a little by itself and lights the rock round it, up to the walls of its hall.
             CavePlan plan = near.Building.Plan;
             if (plan.HasWater)
             {
                 float wide = Mathf.Max(plan.WaterX1 - plan.WaterX0, plan.WaterZ1 - plan.WaterZ0);
                 Vector3 over = near.Building.Out(new Vector3((plan.WaterX0 + plan.WaterX1) * .5f, plan.WaterY + .8f, (plan.WaterZ0 + plan.WaterZ1) * .5f));
-                if ((over - feet).sqrMagnitude < 40f * 40f) Play.Lamps.Shine(over, Still, Mathf.Clamp(wide * .5f + 3f, 5f, 10f), .7f);
+                if ((over - feet).sqrMagnitude < 40f * 40f) Play.Lamps.Shine(over, Still, Mathf.Clamp(wide * .5f + 6f, 5f, 20f), .8f);
             }
             if (Inside && Depth > .6f && lantern < .5f && !near.Warned)
             {
@@ -551,6 +560,7 @@ namespace Wildbrush.Adventure.Play
         /// </summary>
         private void Dim()
         {
+            Play.Lamps.Under = Off ? 0f : CaveLight.Shade(Depth);
             // Only near one: from further off its mouth is a few points, and every model would pay for it.
             if (near == null || Off || walker == null || (near.Building.At - walker.Position).sqrMagnitude > LitWithin * LitWithin)
             {
@@ -563,6 +573,7 @@ namespace Wildbrush.Adventure.Play
             Shader.SetGlobalVector(CaveAt, new Vector4(cave.At.x, cave.At.y, cave.At.z, 1f));
             Shader.SetGlobalVector(CaveTurn, new Vector4(Mathf.Cos(turn), Mathf.Sin(turn), CaveLight.Fall, CaveLight.Shade(Depth)));
             Shader.SetGlobalVector(CaveBox, new Vector4(middle, half, ends, top));
+            Shader.SetGlobalVectorArray(CaveHollow, near.Hollow);
             Shader.SetGlobalFloat(CaveDay, 1f - Atmosphere.Night);
         }
 

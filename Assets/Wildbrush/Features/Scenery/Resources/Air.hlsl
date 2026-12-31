@@ -97,6 +97,7 @@ float4 RoomAt(float3 w)
     float3 off = w - _RoomsAll.xyz;
     int rooms = _RoomsAll.w > 0. && dot(off, off) > _RoomsAll.w ? 0 : (int)_RoomCount;
     float4 best = 0;
+    float deep = -.6; // where two rooms meet, the one that has the point deeper in
     for (int r = 0; r < rooms; r++)
     {
         float3 p = w - _Rooms[r].xyz;
@@ -109,7 +110,7 @@ float4 RoomAt(float3 w)
         // Where two faces meet, a corner or the foot of a wall, the light is less.
         float two = in3.x + in3.y + in3.z - max(in3.x, max(in3.y, in3.z));
         float open = lerp(1., smoothstep(-.1, 1.1, two), _RoomWarm.a);
-        if (about > best.w) best = float4(inside, _Rooms[r].w, open, about);
+        if (least > deep) { deep = least; best = float4(inside, _Rooms[r].w, open, about); }
     }
     return best;
 }
@@ -567,13 +568,20 @@ float3 ForestFloor(float3 c, float3 w, float wet)
     float3 f = lerp(c, needles, under * smoothstep(.22, .55, big + (fine - .5) * .25) * .85);
     float3 moss = lerp(float3(.15, .29, .12), float3(.35, .45, .16), fine);
     f = lerp(f, moss, smoothstep(.50, .66, mid + (fine - .5) * .22) * (.3 + .55 * under) * _LookFloor.y);
-    // Close by the earth is strokes of a brush, not a blur; they are gone before they would shimmer far off.
+    // Close by the earth is dabs of a flat brush that follow each other's way, not a blur; gone before they would shimmer.
     float close = saturate(1.5 - WB_FWIDTH(p.x) * 45.);
     if (close > 0.)
     {
-        float2 bent = p + ns(p * .7) * 1.3;
-        float stroke = ns(float2(bent.x * 21., bent.y * 5.5)) * .55 + ns(float2(bent.y * 13. + 5., bent.x * 37.)) * .45;
-        f *= 1. + (stroke - .5) * .55 * close;
+        float way = fb(p * .23 + 60.) * 14.;
+        for (int j = 0; j < 3; j++)
+        {
+            float2 net = p * (2.3 + j * 1.45) + j * 9.1 + 31., to = frac(net) - .5;
+            float mine = Hash21(int2(floor(net)) + int2(j * 31, 5)), si, co;
+            to += (float2(frac(mine * 23.7), frac(mine * 61.3)) - .5) * .5;
+            sincos(way + (mine - .5) * 1.4, si, co);
+            to = float2(to.x * co - to.y * si, to.x * si + to.y * co);
+            f *= 1. + smoothstep(.19, .15, abs(to.y) * 1.25 + to.x * to.x * .75) * (frac(mine * 37.1) - .48) * .42 * close;
+        }
         // Leaves: pointed ovals of a hand's width, each turned its own way, many where they have drifted together.
         float drift = smoothstep(.42, .68, fb(p * .21 + 40.)) * (.35 + .65 * under);
         for (int k = 0; k < 2; k++)

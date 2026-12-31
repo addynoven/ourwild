@@ -140,11 +140,25 @@ namespace Wildbrush.Scenery
             kind.Reach = Mathf.Max(kind.Reach, reach);
             cell.Reach = Mathf.Max(cell.Reach, reach);
             kind.Ones.Add(new One { Place = Matrix4x4.TRS(at, Quaternion.Euler(0, yaw, 0), Vector3.one * scale), At = at, Scale = scale, Reach = reach });
-            var box = new Bounds(at + model.Bounds.center * scale, model.Bounds.size * scale * 1.5f);
+            Bounds box = Around(model.Bounds, at, yaw, scale);
             if (cell.Filled) cell.Bounds.Encapsulate(box);
             else cell.Bounds = box;
             cell.Filled = true;
             Count++;
+        }
+
+        /// <summary>
+        /// The box a copy stands in once it is turned, with some room for the wind. Turned with it, for a
+        /// model may lie far from its own foot: a cave's rock begins ten metres away and was left out of the
+        /// picture whenever the box stood on the wrong side of the hill.
+        /// </summary>
+        public static Bounds Around(Bounds own, Vector3 at, float yaw, float scale)
+        {
+            float sin = Mathf.Sin(yaw * Mathf.Deg2Rad), cos = Mathf.Cos(yaw * Mathf.Deg2Rad);
+            Vector3 c = own.center * scale, size = own.size * scale;
+            float s = Mathf.Abs(sin), k = Mathf.Abs(cos);
+            return new Bounds(at + new Vector3(c.x * cos + c.z * sin, c.y, c.z * cos - c.x * sin),
+                new Vector3((size.x * k + size.z * s) * 1.1f, size.y * 1.5f, (size.x * s + size.z * k) * 1.1f) + Vector3.one * .3f);
         }
 
         /// <summary>Forget a whole cell (it has gone out of the walker's reach).</summary>
@@ -650,11 +664,14 @@ namespace Wildbrush.Scenery
         }
     }
 
-    /// <summary>A floor nothing grows through: the cabin's with its rooms, or what a ruin has left of its own.</summary>
+    /// <summary>
+    /// A floor nothing grows through: the cabin's with its rooms, what a ruin has left of its own, or the hole in
+    /// the land before a cave, where a lawn would hang in the air.
+    /// </summary>
     public readonly struct HouseFloor
     {
         private readonly float x, z, cos, sin;
-        private readonly int kind; // 0 the cabin, 1 the chapel, 2 the old house
+        private readonly int kind; // 0 the cabin, 1 the chapel, 2 the old house, 3 a cave's mouth
 
         public HouseFloor(float x, float z, float yaw, int kind)
         {
@@ -669,14 +686,16 @@ namespace Wildbrush.Scenery
         /// <summary>The floor of this place, if it has one: a wall, an arch, a ring of stones and a well have none.</summary>
         public static bool Of(in MapPlace place, out HouseFloor floor)
         {
-            bool ruin = place.Type == PlaceType.Ruin && place.Look >= 0 && place.Look <= 1;
-            floor = ruin || place.Type == PlaceType.Cabin ? new HouseFloor(place.X, place.Z, place.Yaw, ruin ? 1 + place.Look : 0) : default;
-            return ruin || place.Type == PlaceType.Cabin;
+            int kind = place.Type == PlaceType.Cabin ? 0 : place.Type == PlaceType.Cave ? 3
+                : place.Type == PlaceType.Ruin && place.Look >= 0 && place.Look <= 1 ? 1 + place.Look : -1;
+            floor = kind >= 0 ? new HouseFloor(place.X, place.Z, place.Yaw, kind) : default;
+            return kind >= 0;
         }
 
         /// <summary>
         /// The cabin's measures are those of adventure-parts.md (house, rooms and deck in one box, the pier before
-        /// it), a ruin's those of the slabs in RuinChapel and RuinHouse.
+        /// it), a ruin's those of the slabs in RuinChapel and RuinHouse, a cave's those of the hole in its plan with
+        /// room for a tuft beside it.
         /// </summary>
         public bool Under(float px, float pz)
         {
@@ -685,6 +704,7 @@ namespace Wildbrush.Scenery
             float lx = dx * cos - dz * sin, lz = dx * sin + dz * cos;
             if (kind == 1) return lx > -3.7f && lx < 3.7f && lz > -5.7f && lz < 5.7f;
             if (kind == 2) return lx > -3.25f && lx < 3.25f && lz > -2.38f && lz < 2.9f;
+            if (kind == 3) return lx > -2.5f && lx < 2.5f && lz > -8f && lz < .5f;
             return lx > -8.4f && lx < 5.9f && lz > -7.4f && lz < 7.2f || lx > -3.4f && lx < 3.6f && lz >= 7.2f && lz < 14.4f;
         }
     }

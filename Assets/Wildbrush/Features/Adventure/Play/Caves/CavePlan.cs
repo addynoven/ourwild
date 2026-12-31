@@ -184,6 +184,38 @@ namespace Wildbrush.Adventure.Play
             top = Highest + 1.5f;
         }
 
+        /// <summary>Cave.hlsl keeps to where it is hollow in so many slices, each so many metres further in.</summary>
+        public const int Slices = 16;
+        public const float SliceDeep = 3f;
+
+        /// <summary>
+        /// From where to where it is hollow in one slice, and up to where, with a little rock round it. The wood that
+        /// stands beside it and over it keeps the day. Half of the next slices counts too, so that no seam is seen.
+        /// </summary>
+        public void Hollow(int slice, out float left, out float right, out float top)
+        {
+            float from = (slice - .5f) * SliceDeep, to = (slice + 1.5f) * SliceDeep;
+            left = float.MaxValue;
+            right = top = float.MinValue;
+            for (int iz = 0; iz < Nz; iz++)
+            {
+                float into = -(Z0 + iz * Step);
+                if (into < from || into > to) continue;
+                for (int ix = 0; ix < Nx; ix++)
+                {
+                    float ceiling = Ceiling[iz * Nx + ix];
+                    if (float.IsNaN(Floor[iz * Nx + ix]) || float.IsNaN(ceiling)) continue;
+                    left = Math.Min(left, X0 + ix * Step);
+                    right = Math.Max(right, X0 + ix * Step);
+                    top = Math.Max(top, ceiling);
+                }
+            }
+            bool none = right < left;
+            left = none ? 0f : left - 2f;
+            right = none ? 0f : right + 2f;
+            top = none ? -1000f : top + 1.4f;
+        }
+
         /// <summary>At most so many things that only stand there, in one cave.</summary>
         public const int MostDress = 25;
         /// <summary>None in the first metres behind the threshold; a stalactite only over this much room.</summary>

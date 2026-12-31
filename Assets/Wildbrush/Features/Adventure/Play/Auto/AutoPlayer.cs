@@ -50,7 +50,7 @@ namespace Wildbrush.Adventure.Play
             end = Now + Longest;
             Application.runInBackground = true;
             QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = 120;
+            Application.targetFrameRate = 60; // as the game itself; more only heats the PC
             // Only these keys count, so a hand on the real keyboard cannot disturb the run.
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             foreach (InputDevice device in InputSystem.devices.ToArray()) InputSystem.DisableDevice(device);

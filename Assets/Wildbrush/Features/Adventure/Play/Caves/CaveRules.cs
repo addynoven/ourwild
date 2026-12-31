@@ -15,12 +15,14 @@ namespace Wildbrush.Adventure.Play
         /// Daylight falls off over ten metres from the threshold. The lantern is seen to about nine: its light ends
         /// softly at twelve.
         /// </summary>
-        public const float Fall = 10f, LanternReach = 9f, LanternThrow = 12f, LanternStrength = 1.3f;
+        public const float Fall = 10f, LanternReach = 9f, LanternThrow = 12f, LanternStrength = 1.9f;
+        /// <summary>How much further the lantern throws its light in the hall of the lake.</summary>
+        public const float OverWater = 1.6f;
         /// <summary>
         /// What stays of a thing's day brightness where no daylight comes (a little less at the far end), the
         /// brightness of the cave's air and how thick it is a metre.
         /// </summary>
-        public const float Gloom = .2f, FarGloom = .65f, FarAfter = 40f, Air = .035f, AirThick = .028f;
+        public const float Gloom = .27f, FarGloom = .65f, FarAfter = 40f, Air = .035f, AirThick = .028f;
 
         /// <summary>How much of the day is gone this many metres into the hill, 0 to 1.</summary>
         public static float Gone(float into) => Shade(into / Fall);

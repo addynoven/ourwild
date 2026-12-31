@@ -245,7 +245,7 @@ namespace Wildbrush.Tests
                 Assert.Greater(bright, .07f, $"never black, at {into} m");
                 last = bright;
             }
-            Assert.That(CaveLight.Bright(20f, 3f, 0f), Is.InRange(.12f, .2f));
+            Assert.That(CaveLight.Bright(20f, 3f, 0f), Is.InRange(.16f, .26f));
             Assert.Greater(CaveLight.Bright(80f, 15f, 0f), .05f, "the far wall of a hall is still a shape");
             // The lantern: the rock round the walker in its light, less with every metre, nothing at once.
             Assert.Greater(CaveLight.Bright(20f, 2f, 1f), .6f);
@@ -259,6 +259,15 @@ namespace Wildbrush.Tests
                 Assert.Less(step, .09f, $"no hard edge at {away} m");
             }
             Assert.LessOrEqual(CaveLight.Lantern(0f), 1.33f, "nothing burns out");
+        }
+
+        /// <summary>By day a lamp is small in the sun; under a hill the hour outside is nothing to it.</summary>
+        [Test]
+        public void ALampInACaveKnowsNoDay()
+        {
+            Assert.AreEqual(.3f, Lamps.Hour(.3f, 0f), 1e-5f, "outside it goes by the sky");
+            Assert.AreEqual(Lamps.Hour(0f, 1f), Lamps.Hour(1f, 1f), 1e-5f, "in a cave noon and midnight are the same");
+            Assert.That(Lamps.Hour(0f, 1f), Is.InRange(.4f, .7f), "an evening's light: more than by day, not a night lamp in the eyes");
         }
 
         [Test]

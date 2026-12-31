@@ -55,8 +55,8 @@ namespace Wildbrush.Adventure.Play
             yield return Step("tools and pages", 30f, ToolsAndPages());
             yield return Step("sticks and berries", 70f, Gather());
             yield return Step("light the fire", 60f, Light());
-            yield return Step("fish", 70f, Fish());
-            yield return Step("cook", 90f, Cook());
+            yield return Step("fish", 90f, Fish());
+            yield return Step("cook", 120f, Cook());
             yield return Step("build kitchen", 25f, BuildKitchen());
             yield return Step("rooms", 45f, Rooms());
             yield return Step("sleep", 40f, SleepOneNight());
@@ -200,7 +200,7 @@ namespace Wildbrush.Adventure.Play
             }
             shore += towards * .5f;
             carried = null;
-            yield return GoTo(Ground(shore.x, shore.y), 1f, 25f, "the shore");
+            yield return GoTo(Ground(shore.x, shore.y), 1f, 40f, "the shore");
             var water = new Vector3(lake.X, Water, lake.Z);
             yield return FaceAt(water);
             yield return Wait(1f);
@@ -234,7 +234,12 @@ namespace Wildbrush.Adventure.Play
             if (Play.State.Have(Play.Me, "fish_perch") + Play.State.Have(Play.Me, "fish_minnow") + Play.State.Have(Play.Me, "fish_trout") == 0)
                 Supply("cooking", false, new Need("fish_perch", 1));
             List<Vector3> spots = FireSpots();
-            if (fire.HasValue) spots.Insert(0, fire.Value);
+            if (fire.HasValue)
+            {
+                // From the shore it is further than one walk of a search.
+                spots.Insert(0, fire.Value);
+                yield return GoTo(fire.Value, 1f, 30f, "the fire");
+            }
             yield return Seek(spots, "cook");
             bool offered = used;
             yield return Wait(.5f);

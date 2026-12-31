@@ -146,17 +146,18 @@ def mug(m, lod=0):
             [0.0062, 0.0056, 0.0052, 0.0052, 0.0056, 0.0064], blue, 8 if lod == 0 else 5, flat=1.45, spread=0.06)
 
 
-def basket(m):
-    """A woven basket, for its picture only."""
+def basket(m, lod=0):
+    """A woven basket: its picture and what one holds. It stands on y = 0."""
     a, b = rgb("#c99048"), rgb("#8a5a28")
+    n = 20 if lod == 0 else 10
     prof = [(0.11, 0.0), (0.135, 0.028), (0.15, 0.056), (0.162, 0.084), (0.172, 0.112), (0.176, 0.14)]
-    m.lathe(prof, lambda k, i: step(a if (i + k) % 2 else b, 0.06), 20, caps=(True, False), cap_col=(b, b),
+    m.lathe(prof if lod == 0 else prof[::5], lambda k, i: step(a if (i + k) % 2 else b, 0.06), n, caps=(True, False), cap_col=(b, b),
             shape=lambda k, i, t: 1.035 if (i + k) % 2 else 0.99)
-    m.lathe([(0.166, 0.138), (0.14, 0.06), (0.1, 0.02)], b, 20, caps=(False, True), cap_col=(None, rgb("#5a3818")))
-    start = m.mark()
-    ring_loop(m, (0, 0.142, 0), 0.174, 0.012, rgb("#e0ac62"), "xz", 24, 6)
-    arc = [(0.17 * math.cos(math.pi * i / 10), 0.14 + 0.14 * math.sin(math.pi * i / 10), 0) for i in range(11)]
-    m.sweep(arc, 0.0115, rgb("#b07c3a"), 6, twist=0.6, spread=0.16)
+    m.lathe([(0.166, 0.138), (0.14, 0.06), (0.1, 0.02)], b, n, caps=(False, True), cap_col=(None, rgb("#5a3818")))
+    ring_loop(m, (0, 0.142, 0), 0.174, 0.012, rgb("#e0ac62"), "xz", 24 if lod == 0 else 10, 6 if lod == 0 else 3)
+    turns = 10 if lod == 0 else 5
+    arc = [(0.17 * math.cos(math.pi * i / turns), 0.14 + 0.14 * math.sin(math.pi * i / turns), 0) for i in range(turns + 1)]
+    m.sweep(arc, 0.0115, rgb("#b07c3a"), 6 if lod == 0 else 3, twist=0.6, spread=0.16)
 
 
-HELD = {"FishingRod": fishing_rod, "Axe": axe, "Lantern": lantern, "Mug": mug}
+HELD = {"FishingRod": fishing_rod, "Axe": axe, "Lantern": lantern, "Mug": mug, "Basket": basket}

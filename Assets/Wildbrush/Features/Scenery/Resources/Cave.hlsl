@@ -8,11 +8,12 @@
 float4 _CaveAt;   // xyz = the threshold, w = 1 while a cave is near
 float4 _CaveTurn; // x = cos and y = sin of its turn, z = metres over which the daylight falls off, w = how deep the eye is, 0 to 1
 float4 _CaveBox;  // in the cave's own frame: x = middle and y = half of its width, z = how far in it ends, w = its highest ceiling over the threshold
+float4 _CaveHollow[16]; // every 3 m further in: x to y = where it is hollow, z = up to where (CavePlan.Hollow)
 
 // The dimness that is left where no daylight comes: cool, a little more from above, a little less far in.
-// Never black: shapes stay readable to bare eyes. The colours here are in gamma space, so a fifth of a rock's
-// colour is about a sixth of what the day shows of it and still clearly more than nothing on a screen.
-#define CAVE_GLOOM float3(.14, .2, .32)
+// Never black: shapes stay readable to bare eyes. The colours here are in gamma space, so a quarter of a rock's
+// colour is about a fifth of what the day shows of it and still clearly more than nothing on a screen.
+#define CAVE_GLOOM float3(.19, .27, .42)
 // Its air: a dark blue haze with the distance in place of the day's mist.
 #define CAVE_AIR float3(.02, .032, .06)
 #define CAVE_AIR_THICK .028
@@ -23,7 +24,8 @@ float2 CaveIn(float3 w)
     float3 d = w - _CaveAt.xyz;
     float lx = d.x * _CaveTurn.x - d.z * _CaveTurn.y, into = -(d.x * _CaveTurn.y + d.z * _CaveTurn.x);
     // Under its rock only: the hill over it and the wood beside it keep the day.
-    float under = saturate(min(min(_CaveBox.y - abs(lx - _CaveBox.x), _CaveBox.z - into), _CaveBox.w - d.y));
+    float4 hollow = _CaveHollow[(int)clamp(into / 3., 0., 15.)];
+    float under = saturate(min(min(min(lx - hollow.x, hollow.y - lx), _CaveBox.z - into), hollow.z - d.y));
     return float2(smoothstep(0., max(_CaveTurn.z, 1.), into) * under * _CaveAt.w, max(into, 0.));
 }
 

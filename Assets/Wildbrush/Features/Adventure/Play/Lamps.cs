@@ -28,6 +28,15 @@ namespace Wildbrush.Adventure.Play
 
         internal Lamps(Transform root) => this.root = root;
 
+        /// <summary>
+        /// How far in the dark under a hill the walker is, 0 to 1 (Caves). In there a lamp is as strong as in the
+        /// evening whatever the hour outside: by day it would be the small thing it is in the sun.
+        /// </summary>
+        public float Under { get; set; }
+
+        /// <summary>The hour the lamps go by: that of the sky, or under a hill always the same evening.</summary>
+        public static float Hour(float outside, float under) => Mathf.Lerp(outside, .55f, Mathf.Clamp01(under));
+
         /// <summary>A lamp here in this frame. <paramref name="reach"/> in metres; <paramref name="fire"/> flickers.</summary>
         public void Shine(Vector3 at, Color colour, float reach, float strength = 1f, bool fire = false) =>
             wishes.Add(new Wish { At = at, Colour = colour, Reach = reach, Strength = strength, Fire = fire });
@@ -192,7 +201,7 @@ namespace Wildbrush.Adventure.Play
         {
             Look look = Atmosphere.Look;
             // By day a lamp is a small thing; from dusk on it carries the picture.
-            float dark = Mathf.Lerp(.55f, 1f, Atmosphere.Night), lamp = Mathf.Lerp(look.Get("lamps.day"), look.Get("lamps.lamp"), Atmosphere.Dusk);
+            float dark = Mathf.Lerp(.55f, 1f, Hour(Atmosphere.Night, Under)), lamp = Mathf.Lerp(look.Get("lamps.day"), look.Get("lamps.lamp"), Hour(Atmosphere.Dusk, Under));
             int n = 0;
             for (int i = 0; i < wishes.Count && n < Painted; i++)
             {
