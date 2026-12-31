@@ -76,6 +76,9 @@ namespace Wildbrush.Adventure.Play
             yield return Scene("frozen-lake", valley, Season.Winter, 11f, () => Place(PlaceType.Lake, 1.3f, 5f));
             yield return Scene("bear-den", valley, Season.Summer, 12f, () => Place(PlaceType.BearDen, 1f, 2f));
 
+            // The big country last: it is the longest to make.
+            yield return Scene("big-country-4km-from-a-hill", valley, Season.Summer, 11f, FromAHill, true);
+
             File.WriteAllLines(Path.Combine(folder, "sights.log"), log);
             Application.logMessageReceived -= Heard;
             Application.Quit();
@@ -90,7 +93,10 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>One scene. Whatever it throws is noted and the tour goes on.</summary>
-        private IEnumerator Scene(string name, int number, Season season, float hour, Action view, params string[] flags)
+        private IEnumerator Scene(string name, int number, Season season, float hour, Action view, params string[] flags) =>
+            Scene(name, number, season, hour, view, false, flags);
+
+        private IEnumerator Scene(string name, int number, Season season, float hour, Action view, bool huge, params string[] flags)
         {
             if (Time.realtimeSinceStartup > Most)
             {
@@ -98,7 +104,7 @@ namespace Wildbrush.Adventure.Play
                 yield break;
             }
             // A scene with flags of its own starts from a new adventure.
-            if (!Try(name, () => Open(number, season, hour, flags.Length > 0))) yield break;
+            if (!Try(name, () => Open(number, season, hour, flags.Length > 0 || huge, huge))) yield break;
             yield return Stands();
             if (!Try(name, () =>
             {
@@ -134,12 +140,12 @@ namespace Wildbrush.Adventure.Play
             }
         }
 
-        private void Open(int number, Season season, float hour, bool anew)
+        private void Open(int number, Season season, float hour, bool anew, bool huge)
         {
             if (anew || play == null || open != (number, season))
             {
                 play = null;
-                WorldData world = AdventureMaker.Whole(number, 1);
+                WorldData world = huge ? Country(number) : AdventureMaker.Whole(number, 1);
                 world.Season = season;
                 world.Hour = hour;
                 world.Stopped = true;
@@ -148,6 +154,26 @@ namespace Wildbrush.Adventure.Play
             }
             World.Hour = hour;
             World.Stopped = true;
+        }
+
+        private static WorldData Country(int number)
+        {
+            var making = new LandMaking(number, AdventureMaker.Code(number), true);
+            float until = Time.realtimeSinceStartup + 60f;
+            while (!making.Made && Time.realtimeSinceStartup < until) making.Step(1f);
+            if (!making.Made) throw new TimeoutException("the big country was not made in a minute");
+            return making.World;
+        }
+
+        private void FromAHill()
+        {
+            Vector3 top = Ground(0f, 0f, 0f);
+            for (float x = -900f; x <= 900f; x += 60f)
+            for (float z = -900f; z <= 900f; z += 60f)
+                if (World.Height(x, z) > top.y)
+                    top = Ground(x, z, 0f);
+            MapPlace home = Home();
+            Look(top + Vector3.up * 14f, Ground(home.X, home.Z, 0f));
         }
 
         private IEnumerator Stands()
