@@ -77,7 +77,7 @@ def meshes_of(path):
         tris, corners = [], []
         for s, e in zip(starts, ends):
             # fan triangulation of each polygon; the corner numbers are the positions in PolygonVertexIndex
-            for k in range(1, e - s - 1):
+            for k in range(1, e - s):
                 tris.append((corner_vertex[s], corner_vertex[s + k], corner_vertex[s + k + 1]))
                 corners.append((s, s + k, s + k + 1))
         if not tris:

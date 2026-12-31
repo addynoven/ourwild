@@ -12,17 +12,19 @@ namespace Wildbrush.Adventure.Play
     {
         /// <summary>How far one sees it.</summary>
         private const float Seen = 40f;
-        private const int Depths = 12, Across = 8, Sides = 24;
+        private const int Depths = 12, Across = 18, Sides = 72;
 
         /// <summary>
-        /// How far the bark of PineBroken reaches out round that height, every 15 degrees of the model, ridges
+        /// How far the bark of PineBroken reaches out round that height, every 5 degrees of the model, ridges
         /// included. The game cannot read the mesh itself, so this is measured from the FBX; one thickness for
         /// all sides had the notch lie hidden under the ridges.
         /// </summary>
         private static readonly float[] Bark =
         {
-            .62f, .62f, .61f, .70f, .76f, .76f, .64f, .73f, .73f, .72f, .67f, .67f,
-            .67f, .67f, .60f, .65f, .72f, .72f, .62f, .64f, .65f, .62f, .58f, .60f
+            .59f, .60f, .61f, .62f, .60f, .59f, .59f, .59f, .61f, .64f, .67f, .71f, .74f, .74f, .68f, .64f, .63f, .64f,
+            .61f, .61f, .63f, .66f, .70f, .69f, .73f, .70f, .64f, .63f, .62f, .62f, .62f, .62f, .62f, .62f, .63f, .60f,
+            .57f, .66f, .66f, .62f, .60f, .57f, .54f, .54f, .56f, .58f, .61f, .66f, .68f, .70f, .66f, .61f, .59f, .58f,
+            .56f, .56f, .58f, .59f, .61f, .63f, .64f, .64f, .61f, .59f, .58f, .58f, .57f, .57f, .58f, .58f, .59f, .59f
         };
 
         private readonly Dictionary<int, Mesh> meshes = new Dictionary<int, Mesh>();
@@ -48,9 +50,9 @@ namespace Wildbrush.Adventure.Play
 
         private static Mesh Make(float depth, float side)
         {
-            float half = .05f + .15f * depth, wide = (30f + 55f * depth) * Mathf.Deg2Rad;
+            float half = .05f + .13f * depth, wide = (24f + 26f * depth) * Mathf.Deg2Rad;
             // Lips at the bark's ridges, the back of the wedge as deep as it goes without hiding in the trunk.
-            float lip = .02f + .04f * depth, back = .005f;
+            float lip = .012f + .014f * depth, back = .004f;
             Color light = Colour(.86f, .66f, .42f), shade = Colour(.62f, .43f, .25f);
             var points = new Vector3[Across * 12];
             var colours = new Color[points.Length];

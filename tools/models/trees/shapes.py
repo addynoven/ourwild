@@ -589,6 +589,10 @@ def clip(m, floor, core):
     return out, sorted(rim)
 
 
+# The cut end nearly always lies in its own shade: painted like the stump's sunlit top it was a black hole.
+FRESH = 2.6
+
+
 def felled():
     """PineBroken as it lies once it is down: the same tree from the cut up, closed underneath with light wood."""
     tr = Trunk(random.Random(53), 30.0, 0.55, 0.05, 0.14, roots=6)  # as broken() makes it
@@ -613,18 +617,11 @@ def felled():
                 inner.append(m.v(p, 0))
             for k in range(n):
                 j = (k + 1) % n
-                m.face([outer[j], outer[k], inner[k], inner[j]], shade(BARK, 1.6) if k_col is None else shade(WOOD, k_col))
+                m.face([outer[j], outer[k], inner[k], inner[j]], shade(BARK, 1.6) if k_col is None else shade(WOOD, FRESH * k_col))
             outer = inner
         mid = m.v(hub + Vector((0.02, 0, .19)), 0)
         for k in range(n):
-            m.face([outer[(k + 1) % n], outer[k], mid], shade(WOOD, 0.6))
-        # the hinge that held to the last: a strip of splinters across one side, torn out of the wood
-        count = (7, 5, 3)[lod]
-        for k in range(count):
-            y = (k / (count - 1) - 0.5) * 0.62
-            base = hub + Vector((-0.26 + rng.uniform(-.04, .04), y, rng.uniform(.19, .24)))
-            tip = Vector((base.x + rng.uniform(-.03, .03), base.y, CUT + rng.uniform(0, .05)))
-            tube(m, [base, tip], [(0.07, 0.09, 0.13)[lod], 0], 3, shade(WOOD, 0.8 + 0.2 * (k % 2)), [0, 0], cap=False)
+            m.face([outer[(k + 1) % n], outer[k], mid], shade(WOOD, FRESH * 0.6))
         lods.append(m)
     return lods
 
