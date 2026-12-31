@@ -5,15 +5,23 @@ using Wildbrush.World;
 
 namespace Wildbrush.Adventure.Play
 {
+    /// <summary>Where a friend sits, for the one who draws friends.</summary>
+    internal interface ISeats
+    {
+        /// <summary>The top of the friend's cushion and how the car stands; false when not in the car.</summary>
+        bool Seat(int slot, out Vector3 cushion, out Quaternion turn);
+    }
+
     /// <summary>
     /// One old 4x4, broken in the woods until it is mended in three steps. Then E gets in and out; one drives and
     /// up to three ride along. Where it is and how far it is mended are numbers of the state, so they are saved
     /// and shared as all numbers are.
     /// </summary>
-    public sealed class CarPart : Part, IJoinsRoom
+    public sealed class CarPart : Part, IJoinsRoom, ISeats
     {
-        private const string Mended = "car.mended", AtX = "car.x", AtZ = "car.z", AtYaw = "car.yaw";
-        private const float Reach = 3.6f, HeadOverSeat = .75f, TellEvery = .1f, StillEvery = 2f;
+        private const string Mended = "car.mended", AtX = "car.x", AtZ = "car.z", AtYaw = "car.yaw", Loaded = "car.logs";
+        private const string Wood = "wood";
+        private const float Reach = 3.6f, HeadOverSeat = .72f, TellEvery = .1f, StillEvery = 2f;
 
         private CarLand land;
         private CarView view;
@@ -30,10 +38,11 @@ namespace Wildbrush.Adventure.Play
         private int toldSeat = -1;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void Join() => Parts.Add("car", 45, () => new CarPart());
+        private static void Join() => Parts.Add("car", 9, () => new CarPart());
 
         private int Step => (int)Play.State.Number(Mended);
         private bool Runs => Step >= CarRepair.Steps;
+        private int Logs => Mathf.Clamp((int)Play.State.Number(Loaded), 0, CarView.Logs);
         private bool Follows => Play.Get<Together>()?.Follows ?? false;
 
         public override void Begin()
@@ -49,6 +58,8 @@ namespace Wildbrush.Adventure.Play
             }
             view = new CarView(Play.Root);
             view.Place(land, car, 0f);
+            view.Hinges(!Runs, 0f);
+            view.Load(Logs);
             engine = new CarEngine(view.Root);
         }
 
@@ -66,8 +77,11 @@ namespace Wildbrush.Adventure.Play
                 else car.Speed = 0f;
             }
             view.Place(land, car, step);
+            view.Hinges(!Runs, step);
+            view.Load(Logs);
             if (seat >= 0) Ride();
-            else if (Runs && Play.Keys != null && Play.Keys.fKey.wasPressedThisFrame && driver == null && Near() < Reach) Push();
+            else KeepOut();
+            if (seat < 0 && Runs && Play.Keys != null && Play.Keys.fKey.wasPressedThisFrame && driver == null && Near() < Reach) Push();
 
             if ((keepIn -= step) <= 0f)
             {
@@ -81,7 +95,7 @@ namespace Wildbrush.Adventure.Play
         {
             if (!used || !Play.Night) return;
             foreach (Vector3 lamp in view.Lamps)
-                Play.Lamps.Shine(view.Root.TransformPoint(lamp + Vector3.forward * 1.5f), new Color(1f, .88f, .62f), 11f, 1f);
+                Play.Lamps.Shine(view.Root.TransformPoint(lamp + Vector3.forward * .15f), new Color(1f, .88f, .62f), 11f, 1f);
         }
 
         private void Drive(float step)
@@ -94,7 +108,7 @@ namespace Wildbrush.Adventure.Play
                 stick.y = Axis(keys.wKey.isPressed || keys.upArrowKey.isPressed, keys.sKey.isPressed || keys.downArrowKey.isPressed);
             }
             // The thumb stick says how much; the W it types along would say all or nothing.
-            if (StudioScreen.Touching) stick = Play.Studio.Stick;
+            if (StudioScreen.Touching) stick = Play.Studio.PageOpen ? Vector2.zero : Play.Studio.Stick;
             CarState next = CarRules.Step(land, car, stick.y, stick.x, Mathf.Min(step, 1f / 30f));
             stuck = stick.y != 0f && next.Speed == 0f;
             float turned = next.Yaw - car.Yaw;
@@ -121,7 +135,38 @@ namespace Wildbrush.Adventure.Play
             Vector3 eye = view.Root.TransformPoint(view.Seats[seat] + Vector3.up * HeadOverSeat);
             Play.Walker.Put(eye - Vector3.up * Explore.Explorer.EyeHeight, Play.Walker.Yaw, Play.Walker.Pitch, false);
             Play.Walker.Rooted = true;
+            // Sitting, as in a chair: no legs of one's own stand through the floor, and friends hear of it.
+            Play.Walker.SitAt(eye, Play.Walker.Yaw, Play.Walker.Pitch, false);
             Play.Camera.transform.SetPositionAndRotation(Play.Walker.Eye, Quaternion.Euler(Play.Walker.Pitch, Play.Walker.Yaw, 0f));
+        }
+
+        /// <summary>Nobody walks through it: who is inside its outline is set just outside the nearest side.</summary>
+        private void KeepOut()
+        {
+            Explore.Explorer walker = Play.Walker;
+            if (walker.Seated || walker.Rowing > 0) return;
+            Vector3 feet = walker.Position;
+            float up = feet.y - view.Root.position.y;
+            if (up < -1.5f || up > 2f) return;
+            CarRules.Way(car.Yaw, out float ax, out float az);
+            float side = (feet.x - car.X) * az - (feet.z - car.Z) * ax;
+            float along = (feet.x - car.X) * ax + (feet.z - car.Z) * az;
+            const float wide = 1.15f, front = 2.25f, back = -2.4f;
+            if (Mathf.Abs(side) >= wide || along >= front || along <= back) return;
+            float out_ = wide - Mathf.Abs(side), ahead = front - along, behind = along - back;
+            if (out_ <= Mathf.Min(ahead, behind)) side = side < 0f ? -wide : wide;
+            else along = ahead < behind ? front : back;
+            float x = car.X + az * side + ax * along, z = car.Z - ax * side + az * along;
+            float y = walker.Grounded ? land.Height(x, z) : feet.y;
+            walker.Put(new Vector3(x, y, z), walker.Yaw, walker.Pitch, false);
+            Play.Camera.transform.position = walker.Eye;
+        }
+
+        private bool Behind()
+        {
+            CarRules.Way(car.Yaw, out float ax, out float az);
+            Vector3 feet = Play.Walker.Position;
+            return (feet.x - car.X) * ax + (feet.z - car.Z) * az < -1.9f;
         }
 
         public override bool Offers(out Offer offer)
@@ -134,6 +179,19 @@ namespace Wildbrush.Adventure.Play
                 return true;
             }
             if (Near() > Reach) return false;
+            // At the tailgate it is about the logs.
+            if (Behind())
+            {
+                bool room_ = Logs < CarView.Logs && Play.Me.Bag.Count(Wood) > 0;
+                if (room_ || Logs > 0)
+                {
+                    Vector3 tail = view.Root.TransformPoint(new Vector3(0f, 1.2f, -1.9f));
+                    float aim = Play.Aim(tail, Reach);
+                    if (float.IsInfinity(aim)) return false;
+                    offer = new Offer { At = tail, Words = room_ ? "load logs" : "unload logs", Do = room_ ? LoadLogs : (System.Action)UnloadLogs, Far = aim };
+                    return true;
+                }
+            }
             Vector3 at = Side();
             float far = Play.Aim(at, Reach);
             if (float.IsInfinity(far)) return false;
@@ -150,6 +208,20 @@ namespace Wildbrush.Adventure.Play
                 offer = new Offer { At = at, Words = free == 0 ? "drive" : "ride along", Do = GetIn, Far = far };
             }
             return true;
+        }
+
+        private void LoadLogs()
+        {
+            int laid = Play.Me.Bag.Take(Wood, CarView.Logs - Logs);
+            if (laid > 0) Play.State.Numbers[Loaded] = Logs + laid;
+        }
+
+        private void UnloadLogs()
+        {
+            // Back into the bag as they were: nothing new is gained.
+            int got = Play.Me.Bag.Add(Wood, Logs);
+            Play.State.Numbers[Loaded] = Logs - got;
+            if (Logs > 0) Play.Say("The bag is full");
         }
 
         private void Mend(int step)
@@ -174,6 +246,7 @@ namespace Wildbrush.Adventure.Play
             if (free < 0) return;
             seat = free;
             stuck = false;
+            view.Swing(seat);
             Play.Walker.Put(Play.Walker.Position, car.Yaw, 4f, false);
             Ride();
         }
@@ -192,6 +265,7 @@ namespace Wildbrush.Adventure.Play
                 break;
             }
             if (seat == 0) car.Speed = car.Steer = 0f;
+            view.Swing(seat);
             seat = -1;
             Play.Walker.Rooted = false;
             Play.Walker.Put(new Vector3(spot.x, land.Height(spot.x, spot.y), spot.y), Play.Walker.Yaw, Play.Walker.Pitch, false);
@@ -285,6 +359,16 @@ namespace Wildbrush.Adventure.Play
             return -1;
         }
 
+        bool ISeats.Seat(int slot, out Vector3 cushion, out Quaternion turn)
+        {
+            cushion = default;
+            turn = default;
+            if (view == null || slot < 0 || slot > 3 || Here(slot) == null || theirs[slot].Seat >= 4) return false;
+            cushion = view.Root.TransformPoint(view.Seats[theirs[slot].Seat]);
+            turn = view.Root.rotation;
+            return true;
+        }
+
         private void Stepped(float step)
         {
             if (view == null) return;
@@ -316,8 +400,10 @@ namespace Wildbrush.Adventure.Play
             if (payload.Length == 0 || payload[0] != SharedKind.Car || !SharedCar.Receive(room, from, payload, out SharedCar said)) return;
             SharedCar was = theirs[said.Slot];
             bool drove = heard[said.Slot] && was.Seat == 0;
+            int sat = heard[said.Slot] ? was.Seat : SharedCar.NoSeat;
             theirs[said.Slot] = said;
             heard[said.Slot] = true;
+            if (view != null && sat != said.Seat) view.Swing(said.Seat < 4 ? said.Seat : sat < 4 ? sat : 0);
             // The host keeps where a friend left it, or pushed it to.
             if (view == null || Follows || seat == 0) return;
             if (said.Seat == 0 || drove)

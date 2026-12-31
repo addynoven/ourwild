@@ -28,6 +28,10 @@ namespace Wildbrush.Adventure.Play
             public float Yaw, Level, Walked, Moving, Far;
             public TogetherFlags Flags;
             public string Deed = "";
+            /// <summary>In the old car: the top of the cushion and how the car stands.</summary>
+            public bool InCar;
+            public Vector3 Cushion;
+            public Quaternion Lean;
             public bool Seen;
         }
 
@@ -94,17 +98,25 @@ namespace Wildbrush.Adventure.Play
             One one = all[friend.Slot] ??= Make();
             Become(one, friend);
             var at = new Vector3(friend.X, friend.Y, friend.Z);
+            one.InCar = false;
+            if (Play.Get<ISeats>() is ISeats seats && seats.Seat(friend.Slot, out one.Cushion, out one.Lean))
+            {
+                one.InCar = true;
+                at = one.Cushion - Vector3.up * .45f;
+            }
             // Coming anew, or gone through a door or to bed: no walking there.
-            float walked = one.Level <= 0f || (at - one.At).sqrMagnitude > 25f ? 0f : new Vector2(at.x - one.At.x, at.z - one.At.z).magnitude;
+            float walked = one.InCar || one.Level <= 0f || (at - one.At).sqrMagnitude > 25f ? 0f : new Vector2(at.x - one.At.x, at.z - one.At.z).magnitude;
             one.Walked += walked;
             one.Moving = Mathf.MoveTowards(one.Moving, step > 0f ? Mathf.Clamp01(walked / step / 1.5f) : 0f, step * 3f);
             one.At = at;
             one.Yaw = friend.Yaw;
             one.Pitch = friend.Pitch;
-            one.Flags = friend.Flags;
+            one.Flags = one.InCar ? friend.Flags & ~TogetherFlags.Boat | TogetherFlags.Sitting : friend.Flags;
+            if (one.InCar) one.Yaw = one.Lean.eulerAngles.y;
             one.Name = friend.Name;
             one.Deed = friend.Deed;
-            Hold(one, friend.Held ?? "");
+            // Nothing in the hand in the car: an axe would stick through the roof.
+            Hold(one, one.InCar ? "" : friend.Held ?? "");
         }
 
         /// <summary>Which of the four a friend chose; the seat's number while nothing was said.</summary>
@@ -172,6 +184,7 @@ namespace Wildbrush.Adventure.Play
             {
                 one.Person.Show(true);
                 one.Person.Place(one.At, one.Yaw, one.Pitch, one.Flags, one.Deed, one.Held, eye, step, ground);
+                if (one.InCar) one.Person.Seat(one.Cushion, one.Lean, eye);
                 one.Light = asleep ? light : one.Person.Lantern();
                 // It hangs by its top from where it is held.
                 Hang(one.Lantern, one.LanternBox, one.Light - Vector3.up * (one.LanternBox.extents.y * size), hung, size * .8f);
