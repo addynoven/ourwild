@@ -96,7 +96,8 @@ namespace Wildbrush.World
                 if (version >= BigVersion) WriteGame(to, world);
             }
             // Only a whole file replaces the old one.
-            // Not File.Replace: the browser's file system does not have it.
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // The browser's file system has neither a flush to the disk nor File.Replace.
             if (File.Exists(path))
             {
                 string old = path + ".old";
@@ -106,6 +107,12 @@ namespace Wildbrush.World
                 File.Delete(old);
             }
             else File.Move(fresh, path);
+#else
+            // On the disk before the old one goes: else a power cut leaves a file of nothing.
+            using (var file = new FileStream(fresh, FileMode.Open, FileAccess.ReadWrite)) file.Flush(true);
+            if (File.Exists(path)) File.Replace(fresh, path, null);
+            else File.Move(fresh, path);
+#endif
         }
 
         private static void WriteWholeMaps(BinaryWriter to, WorldData world)

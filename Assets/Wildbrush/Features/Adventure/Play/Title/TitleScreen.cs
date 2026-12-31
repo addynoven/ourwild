@@ -185,11 +185,9 @@ namespace Wildbrush.Adventure.Play
             Say(kept);
             studio.Show(() => new Page(this));
             paged = studio.PageOpen;
-            if (Still || !ShaderWarm.Done)
-            {
-                Picture();
-                Blind();
-            }
+            // Also back from an adventure, where the world may take seconds: never an empty dark.
+            Picture();
+            if (Still || !ShaderWarm.Done) Blind();
         }
 
         /// <summary>A small world: on a phone made beside, in a browser a few steps a frame.</summary>
@@ -820,9 +818,9 @@ namespace Wildbrush.Adventure.Play
             }
             if (said.Length > 0)
             {
-                // Under fingers the words reach the foot of the screen: what is said stands to their right.
+                // Under fingers the words reach the foot of the screen: what is said stands between them and "Settings".
                 float line = Mathf.Max(30f * u, finger * .5f);
-                Rect at = touch ? new Rect(Room.center.x, Room.yMax - line, Room.width * .48f, line) : new Rect(x, Screen.height * .86f, 500f * u, line);
+                Rect at = touch ? new Rect(Corner.x - Room.width * .5f, Corner.center.y - line * .5f, Room.width * .5f, line) : new Rect(x, Screen.height * .86f, 500f * u, line);
                 Ui.Label(at, said, Mathf.Max(20f * u, finger * .36f), Ui.Cream, touch ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft);
             }
             if (friends != null)
