@@ -5,8 +5,8 @@ Writes post.json: the pictures and the film that may be posted, and why each oth
 import json, pathlib, subprocess, sys
 import cv2, numpy as np
 
-def look(path):
-    img = cv2.resize(cv2.imread(str(path)), (960, 540), interpolation=cv2.INTER_AREA)
+def look(img):
+    img = cv2.resize(img, (960, 540), interpolation=cv2.INTER_AREA)
     grey = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY); lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB).astype(np.float32)
     edge = np.abs(cv2.Laplacian(grey, cv2.CV_32F))
     # The lower two thirds in tiles of 60 x 60: how many are one flat thing (a wall, a trunk or a rock before the lens).
@@ -44,7 +44,7 @@ def film(path):
     for second in range(1, int(long), 2):
         cap.set(cv2.CAP_PROP_POS_MSEC, second * 1000); ok, frame = cap.read()
         if not ok: continue
-        cv2.imwrite('/dev/shm/wb-frame.png', frame); m = look('/dev/shm/wb-frame.png'); total += 1
+        m = look(frame); total += 1
         dull += bool([f for f in faults(m) if f != 'only fog'])
     if total and dull / total > .25: bad.append(f'{dull} of {total} looks into it are bad')
     return bad
@@ -53,7 +53,7 @@ def main():
     folder = pathlib.Path(sys.argv[1]); wanted = int(sys.argv[2]) if len(sys.argv) > 2 else 4
     day = json.loads((folder / 'day.json').read_text()); good, out = [], {}
     for p in day['pictures']:
-        m = look(folder / p['file']); bad = faults(m, p['faults'])
+        m = look(cv2.imread(str(folder / p['file']))); bad = faults(m, p['faults'])
         if bad: out[p['file']] = bad
         else: good.append((score(m, p['sees']), p, m))
     good.sort(key=lambda g: -g[0]); taken = []
