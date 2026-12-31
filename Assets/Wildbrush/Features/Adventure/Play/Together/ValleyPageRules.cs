@@ -64,7 +64,7 @@ namespace Wildbrush.Adventure.Play
         public const int CodeLength = 8;
         /// <summary>The sheet's width and the height it may have at most, in units (the screen is 720 high).</summary>
         public const float Wide = 520f, Inner = 460f, Most = 710f;
-        private const float Top = 16f, Bottom = 14f, Heading = 52f, EntryHigh = 92f, LandHigh = 470f, WhyHigh = 44f;
+        private const float Top = 16f, Bottom = 14f, Heading = 52f, EntryHigh = 81f, LandHigh = 470f, WhyHigh = 44f;
         /// <summary>The space between two lines. A thumb needs 8 units between two things it presses, so it is that.</summary>
         public const float Gap = 8f;
         private const int LongestTitle = 28, MostOnAPage = 4;
@@ -258,7 +258,7 @@ namespace Wildbrush.Adventure.Play
         /// <summary>
         /// Under a large finger a full sheet gives up, in this order: what names a line to write on (the empty line
         /// says it then), height of the portraits, the word on one's own adventure where another word must stand,
-        /// and the heading.
+        /// the heading, and beside a list of valleys the row "You are ...".
         /// </summary>
         private static void Squeeze(List<ValleyRow> rows)
         {
@@ -275,6 +275,8 @@ namespace Wildbrush.Adventure.Play
                 }
             if (Tall(rows) > Most && rows.FindAll(r => r.Kind == ValleyRowKind.Words).Count > 1) rows.RemoveAll(r => r.Text == Stays);
             if (Tall(rows) > Most) rows.RemoveAll(r => r.Kind == ValleyRowKind.Title);
+            // Who one is can be changed again once the word why is gone.
+            if (Tall(rows) > Most && rows.Exists(r => r.Kind == ValleyRowKind.Entry)) rows.RemoveAll(r => r.Kind == ValleyRowKind.Button && r.Button == ValleyButton.Who);
         }
 
         // ---- words ----

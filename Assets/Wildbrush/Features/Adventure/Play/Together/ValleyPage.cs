@@ -461,9 +461,9 @@ namespace Wildbrush.Adventure.Play
             bool over = mine || box.Contains(Event.current.mousePosition);
             Ui.Fill(new Rect(box.x, box.yMax, box.width, 2f * u), over ? Paper.Rust : Paper.Fold);
             Rect Part(float y, float high) => new Rect(box.x, box.y + y * u, box.width, high * u);
-            Paper.Write(Part(0f, 32f), ValleyPageRules.Short(now?.Title ?? valley.Title), 28f, over ? Paper.Rust : Paper.Ink);
-            Paper.Write(Part(32f, 38f), ValleyPageRules.Names(now?.Names ?? valley.Names), 16f, Paper.Ink);
-            Paper.Write(Part(70f, 22f), ValleyPageRules.When(now, valley.Played, DateTime.Now), 17f, Paper.Pencil);
+            Paper.Write(Part(0f, 31f), ValleyPageRules.Short(now?.Title ?? valley.Title), 28f, over ? Paper.Rust : Paper.Ink);
+            Paper.Write(Part(31f, 29f), ValleyPageRules.Names(now?.Names ?? valley.Names), 16f, Paper.Ink);
+            Paper.Write(Part(60f, 21f), ValleyPageRules.When(now, valley.Played, DateTime.Now), 17f, Paper.Pencil);
         }
 
         /// <summary>The four to choose from, the chosen one marked; a face without a picture is its name alone.</summary>
