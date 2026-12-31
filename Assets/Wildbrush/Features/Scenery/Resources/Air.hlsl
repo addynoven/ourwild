@@ -304,7 +304,7 @@ void HazeSlow(float3 w, out float4 distant, out float4 mist, out float layers)
     // In rain the air is thicker: the trees behind it stand paler.
     float f = 1. - exp(-pow(max(d - _FogStart, 0.) * _FogDensity * (1. + _Weather.x * _SkyLook.y), 1.15));
     // However soft the fog: at 60 m an animal still stands out, and only further off may it take all.
-    if (_DreamAir.z > 0.) f = min(f, lerp(1., lerp(.55, 1., smoothstep(60., 220., d)), _DreamAir.z));
+    if (_DreamAir.z > 0.) f = min(f, lerp(1., lerp(.55, 1., smoothstep(60., 86., d)), _DreamAir.z));
     // The last of the land always dissolves, so the world never shows an edge.
     if (_LandEnd.y > 0.) f = max(f, smoothstep(_LandEnd.x, _LandEnd.y, length(w.xz)));
     mist.a = smoothstep(10., 46., d - (_FogStart - 7.)) * min(.62 * _Haze, .9);
