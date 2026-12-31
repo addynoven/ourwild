@@ -76,7 +76,30 @@ namespace Wildbrush.Adventure.Play
         private static Rect GoOn(Rect sheet) => Box(sheet, 90f, 420f, 300f, 60f);
         private static Rect New_(Rect sheet) => Box(sheet, 540f, 40f, NewChoice.Wide, NewChoice.High);
 
+        /// <summary>Under fingers the page is the title's New adventure sheet, as large and with words as readable.
+        /// Call <see cref="Paper.Plain"/> after.</summary>
+        private Rect Lay()
+        {
+            choice.Compact = StudioScreen.Touching;
+            if (!choice.Compact) return Paper.Middle(Wide, High);
+            Paper.Big(NewChoice.CompactWide + 20f, NewChoice.CompactHigh + 20f);
+            return Paper.Middle(NewChoice.CompactWide + 20f, NewChoice.CompactHigh + 20f);
+        }
+
+        /// <summary>Where the choosing stands on the sheet; on a phone it is the whole of it.</summary>
+        private Rect Choosing(Rect sheet) =>
+            choice.Compact ? Box(sheet, 10f, 10f, NewChoice.CompactWide, NewChoice.CompactHigh) : New_(sheet);
+
+        /// <summary>On a phone "Go on" has the place the title gives to "Back".</summary>
+        private Rect GoOnAt(Rect sheet) => choice.Compact ? NewChoice.Back(Choosing(sheet)) : GoOn(sheet);
+
         public bool Tick(Keyboard keys, Mouse mouse)
+        {
+            try { return Take(keys, mouse); }
+            finally { Paper.Plain(); }
+        }
+
+        private bool Take(Keyboard keys, Mouse mouse)
         {
             if (making != null) return Make();
             if (choice.Typing && keys != null && (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame))
@@ -87,9 +110,9 @@ namespace Wildbrush.Adventure.Play
             if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return true;
             Vector2 p = mouse.position.ReadValue();
             var at = new Vector2(p.x, Screen.height - p.y);
-            Rect sheet = Paper.Middle(Wide, High);
-            bool setOut = choice.Click(New_(sheet), at);
-            if (last != null && GoOn(sheet).Contains(at))
+            Rect sheet = Lay();
+            bool setOut = choice.Click(Choosing(sheet), at);
+            if (last != null && GoOnAt(sheet).Contains(at))
             {
                 try
                 {
@@ -152,14 +175,33 @@ namespace Wildbrush.Adventure.Play
 
         public void Draw()
         {
-            float came = Ui.Come(Time.unscaledTime - opened, .25f), u = Paper.Unit;
-            Rect sheet = Paper.Middle(Wide, High);
+            float came = Ui.Come(Time.unscaledTime - opened, .25f);
+            Rect sheet = Lay();
+            float u = Paper.Unit;
             Ui.Alpha = came;
             Paper.Lay(sheet);
-            if (making != null) making.Draw(Box(sheet, 100f, 100f, Wide - 200f, 400f));
-            else Choose(sheet, u);
-            Paper.Write(Box(sheet, 100f, 540f, Wide - 200f, 34f), said.Length > 0 ? said : choice.Said, 22f, Paper.Rust);
+            if (choice.Compact) DrawCompact(sheet);
+            else
+            {
+                if (making != null) making.Draw(Box(sheet, 100f, 100f, Wide - 200f, 400f));
+                else Choose(sheet, u);
+                Paper.Write(Box(sheet, 100f, 540f, Wide - 200f, 34f), said.Length > 0 ? said : choice.Said, 22f, Paper.Rust);
+            }
             Ui.Alpha = 1f;
+            Paper.Plain();
+        }
+
+        private void DrawCompact(Rect sheet)
+        {
+            if (making != null)
+            {
+                making.Draw(Choosing(sheet));
+                return;
+            }
+            choice.Draw(Choosing(sheet));
+            if (last != null) Paper.Word(GoOnAt(sheet), "Go on, day " + last.Day, 24f, true);
+            // The choosing writes its own words on this line; the page's come when it has none.
+            if (choice.Said.Length == 0) Paper.Write(Box(Choosing(sheet), 0f, 276f, NewChoice.CompactWide, 34f), said, 16f, Paper.Rust);
         }
 
         private void Choose(Rect sheet, float u)
