@@ -482,7 +482,13 @@ namespace Wildbrush.Adventure.Play
             {
                 case TitleWord.GoOn:
                     choice = null;
-                    if (last == null) Leave(() => AdventurePlay.Continue(studio, StartPage.KitOf(studio), StartPage.Kept));
+                    if (last == null)
+                    {
+                        // A 4 km land is planned first, on the sheet a new one is drawn on.
+                        ahead = LandMaking.GoingOn(StartPage.Kept);
+                        if (ahead != null) choosing = 0f;
+                        else GoOn();
+                    }
                     else
                     {
                         OpenFriends();
@@ -569,10 +575,17 @@ namespace Wildbrush.Adventure.Play
         private void SetOut()
         {
             LandMaking land = ahead;
-            Season season = choice.Season;
             land.Stop();
+            if (land.World == null)
+            {
+                GoOn();
+                return;
+            }
+            Season season = choice.Season;
             Leave(() => StartPage.Begin(studio, land, season));
         }
+
+        private void GoOn() => Leave(() => AdventurePlay.Continue(studio, StartPage.KitOf(studio), StartPage.Kept));
 
         /// <summary>Into the dark, and there the land behind is exchanged for what comes (null: the studio).</summary>
         private void Leave(Action then)
@@ -789,7 +802,7 @@ namespace Wildbrush.Adventure.Play
                 friends.Draw();
                 return;
             }
-            if (choice == null) return;
+            if (choice == null && ahead == null) return;
             // The sheet turns up softly from below.
             choosing = Mathf.MoveTowards(choosing, 1f, Event.current.type == EventType.Repaint ? Time.unscaledDeltaTime * 3.5f : 0f);
             float come = 1f - (1f - choosing) * (1f - choosing);

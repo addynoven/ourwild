@@ -182,6 +182,18 @@ namespace Wildbrush.Adventure.Play
             steps = Steps(number, World).GetEnumerator();
         }
 
+        private LandMaking(int seed)
+        {
+            steps = BigMaker.Planning(seed).GetEnumerator();
+        }
+
+        /// <summary>
+        /// Before going on with a kept 4 km land: its plan, under the same line. Null when there is nothing to
+        /// wait for. It makes no <see cref="World"/>: the kept one is read when this is done.
+        /// </summary>
+        public static LandMaking GoingOn(string path) =>
+            WorldStore.PlanSeed(path) is int seed && !BigMaker.Planned(seed) ? new LandMaking(seed) : null;
+
         /// <summary>
         /// The land, and then what its first frame would else load all at once: the cabin, its plan, the player's
         /// own body and tools. One a step, so that the picture goes on moving.

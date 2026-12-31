@@ -212,6 +212,32 @@ namespace Wildbrush.World
             }
         }
 
+        /// <summary>
+        /// The seed of a huge world of the adventures' lands kept in this file, so that its plan can be made under
+        /// a bar before <see cref="Load"/> asks for it all at once. Null for any other file, or none.
+        /// </summary>
+        public static int? PlanSeed(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return null;
+                using (var file = File.OpenRead(path))
+                using (var zip = new GZipStream(file, CompressionMode.Decompress))
+                using (var from = new BinaryReader(zip))
+                {
+                    if (from.ReadInt32() != Magic || from.ReadInt32() != HugeVersion) return null;
+                    from.ReadInt32();
+                    int seed = from.ReadInt32();
+                    return from.ReadInt32() == WorldPlans.Lands ? seed : (int?)null;
+                }
+            }
+            // Load says what is wrong with it.
+            catch (Exception e) when (e is IOException || e is InvalidDataException || e is UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
         /// <summary>Was this file written by a later game than this one?</summary>
         public static bool IsNewer(string path)
         {
