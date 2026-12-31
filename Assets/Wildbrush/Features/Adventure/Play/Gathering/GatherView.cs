@@ -441,6 +441,17 @@ namespace Wildbrush.Adventure.Play
             Move(one);
         }
 
+        /// <summary>Some of this heap was eaten: what is left lies on, and with nothing left it goes.</summary>
+        public void Less(Dropped drop)
+        {
+            if (!patches.TryGetValue(Instances.CellOf(drop.At.x, drop.At.z), out Patch patch)) return;
+            Lying one = patch.All.Find(l => l.Drop == drop);
+            if (one == null) return;
+            one.Count = drop.Count;
+            if (drop.Count > 0) Shake(one, .6f);
+            else Leave(one, Leaving.Sinks, one.At);
+        }
+
         /// <summary>The nearest grown thing one can take, among the cells near the walker.</summary>
         public bool Nearest(string item, Vector3 from, float within, out Vector3 at)
         {

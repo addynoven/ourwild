@@ -273,6 +273,7 @@ namespace Wildbrush.Adventure.Play.Wild
                 meal.Left = Mathf.Max(0f, Mathf.Min(meal.Left, b.Timer / 8f));
                 if (b.Timer > 0f) return true;
                 meal.Left = 0f;
+                meal.Eaten = true;
                 den.Meal = null;
                 den.Full = 300f;
                 b.HasGoal = false;

@@ -189,6 +189,7 @@ namespace Wildbrush.Tests
             // Sitting right beside it, a stranger fox does not dare; from twelve metres off, crouching, it does.
             Run(wilds, 200f, t => At(wilds, -15f, 2f, -90f, 0f, true));
             Assert.That(food.Left, Is.EqualTo(0f));
+            Assert.That(food.Eaten);
             Assert.That(wilds.Friends.Trust, Is.GreaterThan(before + .09f));
         }
 

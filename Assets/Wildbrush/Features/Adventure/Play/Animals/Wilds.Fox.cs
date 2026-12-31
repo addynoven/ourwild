@@ -235,7 +235,11 @@ namespace Wildbrush.Adventure.Play.Wild
                 Rest(b, dt);
                 if (foxMeal != null) foxMeal.Left = Mathf.Min(foxMeal.Left, Mathf.Max(0f, b.Timer / 4.5f));
                 if (b.Timer > 0f) return true;
-                if (foxMeal != null) foxMeal.Left = 0f;
+                if (foxMeal != null)
+                {
+                    foxMeal.Left = 0f;
+                    foxMeal.Eaten = true;
+                }
                 foxMeal = null;
                 Friends.Fed();
                 foxStay = Mathf.Max(foxStay, 45f);
