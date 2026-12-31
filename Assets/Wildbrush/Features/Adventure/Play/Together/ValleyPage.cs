@@ -1,0 +1,460 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Wildbrush.Scenery;
+using Wildbrush.Studio;
+using Wildbrush.World;
+
+namespace Wildbrush.Adventure.Play
+{
+    /// <summary>
+    /// The sheet "Play with friends": on the title to go into a valley or start one, in the menu for the valley one
+    /// is in. The page that holds it (title or menu) runs and draws it; <see cref="Tick"/> is false when one goes back.
+    /// </summary>
+    internal sealed class ValleyPage
+    {
+        private const float AskEvery = 5f;
+
+        private readonly StudioScreen studio;
+        private readonly Kit kit;
+        private readonly bool inAdventure;
+        /// <summary>On the title: into the dark, and then what is given is done.</summary>
+        private readonly Action<Action> setOut;
+        private readonly NewChoice choice = new NewChoice { ForValley = true };
+        private readonly Dictionary<string, Seen> seen = new Dictionary<string, Seen>(StringComparer.Ordinal);
+        private readonly List<ValleyRow> rows = new List<ValleyRow>();
+        private readonly List<Rect> boxes = new List<Rect>();
+
+        private ValleyView chosen = ValleyView.List, view;
+        private ValleyRowKind? writing;
+        private string code = "", name = Together.PlayerName, said = "";
+        private LandMaking making;
+        private bool trying, copied, needsName;
+        private int page, at;
+        private float tried, asked = float.NegativeInfinity, askedList = float.NegativeInfinity, finger = 52f;
+        private Rect sheet;
+
+        public ValleyPage(StudioScreen studio, Kit kit, bool inAdventure, Action<Action> setOut = null, bool trying = false)
+        {
+            this.studio = studio;
+            this.kit = kit;
+            this.inAdventure = inAdventure;
+            this.setOut = setOut;
+            this.trying = trying;
+            tried = Time.unscaledTime;
+            needsName = TogetherPageRules.Name(name).Length == 0;
+        }
+
+        public bool Typing => writing.HasValue || view == ValleyView.Land && choice.Typing;
+
+        /// <summary>"Go on" on the title, when a valley was played last.</summary>
+        public void GoIn(string valley)
+        {
+            code = valley;
+            said = "";
+            writing = null;
+            if (needsName)
+            {
+                chosen = ValleyView.Code;
+                return;
+            }
+            Try();
+        }
+
+        private void Try()
+        {
+            trying = true;
+            tried = Time.unscaledTime;
+            writing = null;
+            said = "";
+            try { Valley.Enter(studio, kit, code, Together.PlayerName); }
+            catch (Exception e)
+            {
+                Debug.LogWarning("could not go into the valley: " + e.Message);
+                trying = false;
+                said = ValleyPageRules.Why("");
+            }
+        }
+
+        private bool Named()
+        {
+            if (TogetherPageRules.Name(name).Length == 0)
+            {
+                said = "Write your name first.";
+                return false;
+            }
+            Together.PlayerName = name;
+            return true;
+        }
+
+        // ---- the sheet, laid out anew for every look at it ----
+
+        private ValleyView Now()
+        {
+            ValleyPhase phase = Valley.Phase;
+            // A moment to begin with, before "not reached" is said.
+            if (trying && phase == ValleyPhase.None && Time.unscaledTime - tried < 1f) phase = ValleyPhase.Entering;
+            return ValleyPageRules.View(chosen, phase, trying, inAdventure, !string.IsNullOrEmpty(Valley.Code));
+        }
+
+        private void Lay()
+        {
+            float u = Paper.Unit;
+            finger = StudioScreen.Touching ? Mathf.Max(52f, TouchMath.Finger / u + 2f) : 52f;
+            ValleyView now = Now();
+            if (now != view)
+            {
+                view = now;
+                at = 0;
+                writing = null;
+            }
+            seen.TryGetValue(Valley.Code ?? "", out Seen mine);
+            var data = new ValleySheet
+            {
+                Count = inAdventure ? 0 : Valley.All.Count, Page = page, NeedsName = needsName, InAdventure = inAdventure,
+                HasOwn = File.Exists(StartPage.Kept), Copied = copied, Code = Valley.Code, Phase = Valley.Phase, Part = Valley.Part,
+                Why = view == ValleyView.Unreachable ? Valley.Why : said, Who = view == ValleyView.Inside ? ValleyPageRules.Who(mine) : null,
+            };
+            rows.Clear();
+            rows.AddRange(ValleyPageRules.Rows(view, data, finger));
+            sheet = Paper.Middle(ValleyPageRules.Wide, ValleyPageRules.Tall(rows));
+            boxes.Clear();
+            float y = 16f;
+            foreach (ValleyRow row in rows)
+            {
+                boxes.Add(new Rect(sheet.x + (ValleyPageRules.Wide - ValleyPageRules.Inner) / 2f * u, sheet.y + y * u,
+                    ValleyPageRules.Inner * u, row.High * u));
+                y += row.High + 4f;
+            }
+        }
+
+        private Rect Land()
+        {
+            for (int i = 0; i < rows.Count; i++)
+                if (rows[i].Kind == ValleyRowKind.Land)
+                    return new Rect(boxes[i].center.x - NewChoice.Wide * Paper.Unit / 2f, boxes[i].y, NewChoice.Wide * Paper.Unit, boxes[i].height);
+            return default;
+        }
+
+        /// <summary>Who is in, asked now and then while the sheet is open.</summary>
+        private void Ask()
+        {
+            float now = Time.unscaledTime;
+            if (view == ValleyView.List && now - askedList > AskEvery * 6f)
+            {
+                askedList = now;
+                IReadOnlyList<Known> all = Valley.All;
+                for (int i = 0; i < all.Count; i++) Ask(all[i].Code);
+            }
+            if (view == ValleyView.Inside && now - asked > AskEvery)
+            {
+                asked = now;
+                Ask(Valley.Code);
+            }
+        }
+
+        private void Ask(string valley)
+        {
+            if (string.IsNullOrEmpty(valley)) return;
+            Valley.Ask(valley, answer =>
+            {
+                if (answer != null) seen[valley] = answer;
+            });
+        }
+
+        // ---- what is done ----
+
+        /// <summary>False: back to where one came from.</summary>
+        private bool Press(ValleyButton button)
+        {
+            writing = null;
+            switch (button)
+            {
+                case ValleyButton.HaveCode:
+                    chosen = ValleyView.Code;
+                    said = "";
+                    // Under a finger the phone's box would be up before the sheet is seen.
+                    writing = StudioScreen.Touching ? (ValleyRowKind?)null : ValleyRowKind.CodeLine;
+                    // Lay() would forget the line when the view changes.
+                    view = ValleyView.Code;
+                    break;
+                case ValleyButton.Start:
+                    chosen = ValleyView.Start;
+                    said = "";
+                    break;
+                case ValleyButton.More: page = ValleyPageRules.NextPage(page, Valley.All.Count, finger); break;
+                case ValleyButton.GoIn:
+                    if (code.Length < ValleyPageRules.CodeLength) said = "The code has eight letters.";
+                    else if (Named()) Try();
+                    break;
+                case ValleyButton.Again:
+                    Valley.Leave();
+                    if (inAdventure) Make();
+                    else Try();
+                    break;
+                case ValleyButton.FromMine:
+                    if (Named()) setOut(FromMine);
+                    break;
+                case ValleyButton.NewOne:
+                    if (!Named()) break;
+                    chosen = ValleyView.Land;
+                    choice.Season = studio.World.Season;
+                    break;
+                case ValleyButton.Make:
+                    if (Named()) Make();
+                    break;
+                case ValleyButton.Copy:
+                    GUIUtility.systemCopyBuffer = ValleyPageRules.Invitation(Valley.Code);
+                    copied = true;
+                    break;
+                case ValleyButton.Leave:
+                    ValleyWatch.Leave(studio);
+                    return false;
+                default:
+                    return Back();
+            }
+            return true;
+        }
+
+        /// <summary>One step back. False: the sheet is closed.</summary>
+        public bool Back()
+        {
+            writing = null;
+            said = "";
+            GUI.FocusControl(null);
+            if (view == ValleyView.Coming || view == ValleyView.Unreachable)
+            {
+                // The way back: what was on its way is given up. In one's own adventure that is the sharing.
+                Valley.Leave();
+                trying = false;
+                return !inAdventure;
+            }
+            ValleyView? before = ValleyPageRules.Before(view, inAdventure);
+            if (before == null) return false;
+            chosen = before.Value;
+            making?.Stop();
+            making = null;
+            return true;
+        }
+
+        public void Close()
+        {
+            making?.Stop();
+            making = null;
+            writing = null;
+            GUI.FocusControl(null);
+        }
+
+        /// <summary>The adventure now being played becomes a valley.</summary>
+        private void Make()
+        {
+            trying = true;
+            tried = Time.unscaledTime;
+            ValleyWatch.Share(studio, Together.PlayerName);
+        }
+
+        private void FromMine()
+        {
+            AdventurePlay.Continue(studio, kit, StartPage.Kept);
+            SharedFromTitle(studio, Together.PlayerName);
+        }
+
+        /// <summary>Set out from the title, and the menu's sheet stands there to show the code.</summary>
+        private static void SharedFromTitle(StudioScreen studio, string name)
+        {
+            ValleyWatch.Share(studio, name);
+            studio.Show(() => new MenuPage(true));
+        }
+
+        private void NewLand()
+        {
+            LandMaking land = making;
+            making = null;
+            Season season = choice.Season;
+            land.Stop();
+            StudioScreen screen = studio;
+            string named = Together.PlayerName;
+            setOut(() =>
+            {
+                StartPage.Begin(screen, land, season, ValleyWatch.Copy);
+                SharedFromTitle(screen, named);
+            });
+        }
+
+        public bool Tick(Keyboard keys, Mouse mouse)
+        {
+            Lay();
+            Ask();
+            if (view == ValleyView.Land && making != null && making.Step(Time.unscaledDeltaTime))
+            {
+                NewLand();
+                return true;
+            }
+            var pressable = new List<int>();
+            for (int i = 0; i < rows.Count; i++)
+                if (rows[i].Kind == ValleyRowKind.Button || rows[i].Kind == ValleyRowKind.Entry)
+                    pressable.Add(i);
+            if (at >= pressable.Count) at = 0;
+
+            if (mouse != null)
+            {
+                Vector2 p = mouse.position.ReadValue();
+                var point = new Vector2(p.x, Screen.height - p.y);
+                bool clicked = mouse.leftButton.wasPressedThisFrame, moved = mouse.delta.ReadValue() != Vector2.zero;
+                if (moved || clicked)
+                    for (int i = 0; i < pressable.Count; i++)
+                        if (boxes[pressable[i]].Contains(point))
+                            at = i;
+                if (clicked)
+                {
+                    writing = null;
+                    if (view == ValleyView.Land && choice.Click(Land(), point)) SetOutNew();
+                    for (int i = 0; i < rows.Count; i++)
+                    {
+                        if (!boxes[i].Contains(point)) continue;
+                        if (rows[i].Kind == ValleyRowKind.Button) return Press(rows[i].Button);
+                        if (rows[i].Kind == ValleyRowKind.Entry) GoIn(Valley.All[rows[i].Index].Code);
+                        if (rows[i].Kind == ValleyRowKind.CodeLine || rows[i].Kind == ValleyRowKind.NameLine) writing = rows[i].Kind;
+                    }
+                    if (!writing.HasValue && !choice.Typing) GUI.FocusControl(null);
+                }
+            }
+            if (keys == null) return true;
+            bool enter = keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame;
+            if (view == ValleyView.Land)
+            {
+                if (enter) SetOutNew();
+                return true;
+            }
+            if (view == ValleyView.Code)
+            {
+                if (needsName && keys.tabKey.wasPressedThisFrame)
+                    writing = writing == ValleyRowKind.CodeLine ? ValleyRowKind.NameLine : ValleyRowKind.CodeLine;
+                return !enter || Press(ValleyButton.GoIn);
+            }
+            if (!writing.HasValue && pressable.Count > 0)
+            {
+                if (keys.downArrowKey.wasPressedThisFrame || keys.sKey.wasPressedThisFrame) at = (at + 1) % pressable.Count;
+                if (keys.upArrowKey.wasPressedThisFrame || keys.wKey.wasPressedThisFrame) at = (at + pressable.Count - 1) % pressable.Count;
+            }
+            if (!enter || pressable.Count == 0) return true;
+            ValleyRow row = rows[pressable[at]];
+            if (row.Kind == ValleyRowKind.Button) return Press(row.Button);
+            GoIn(Valley.All[row.Index].Code);
+            return true;
+        }
+
+        private void SetOutNew()
+        {
+            // Nothing is written over, so it is not asked twice.
+            if (making == null && choice.Ready(false, out int number, out string map)) making = new LandMaking(number, map);
+        }
+
+        public void Draw()
+        {
+            Lay();
+            Paper.Lay(sheet);
+            float u = Paper.Unit;
+            int press = 0;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                ValleyRow row = rows[i];
+                Rect box = boxes[i];
+                switch (row.Kind)
+                {
+                    case ValleyRowKind.Title: Paper.Write(box, row.Text, 36f, Paper.Ink, TextAnchor.MiddleCenter, true); break;
+                    case ValleyRowKind.Words: Paper.Write(box, row.Text, 22f, Paper.Ink); break;
+                    case ValleyRowKind.Small: Paper.Write(box, row.Text, 17f, Paper.Pencil); break;
+                    case ValleyRowKind.BigCode: Paper.Write(box, row.Text, 58f, Paper.Ink, TextAnchor.MiddleCenter, true); break;
+                    case ValleyRowKind.Button: Paper.Word(box, row.Text, 30f, press++ == at); break;
+                    case ValleyRowKind.Entry: Entry(box, row.Index, press++ == at, u); break;
+                    case ValleyRowKind.CodeLine: CodeLine(box, u); break;
+                    case ValleyRowKind.NameLine: name = Line(box, row.Kind, name, 28f, u, TogetherPageRules.Typed); break;
+                    case ValleyRowKind.Land:
+                        if (making != null) making.Draw(Land());
+                        else
+                        {
+                            choice.Draw(Land());
+                            Paper.Write(new Rect(box.x, box.yMax - 10f * u, box.width, 20f * u), choice.Said, 17f, Paper.Rust);
+                        }
+                        break;
+                }
+            }
+        }
+
+        private void Entry(Rect box, int index, bool mine, float u)
+        {
+            if (index >= Valley.All.Count) return;
+            Known valley = Valley.All[index];
+            seen.TryGetValue(valley.Code, out Seen now);
+            bool over = mine || box.Contains(Event.current.mousePosition);
+            Ui.Fill(new Rect(box.x, box.yMax, box.width, 2f * u), over ? Paper.Rust : Paper.Fold);
+            Rect Part(float y, float high) => new Rect(box.x, box.y + y * u, box.width, high * u);
+            Paper.Write(Part(0f, 32f), ValleyPageRules.Short(now?.Title ?? valley.Title), 28f, over ? Paper.Rust : Paper.Ink);
+            Paper.Write(Part(32f, 38f), ValleyPageRules.Names(now?.Names ?? valley.Names), 16f, Paper.Ink);
+            Paper.Write(Part(70f, 22f), ValleyPageRules.When(now, valley.Played, DateTime.Now), 17f, Paper.Pencil);
+        }
+
+        private void CodeLine(Rect box, float u)
+        {
+            string shown = ValleyPageRules.Shown(code);
+            string next = Line(box, ValleyRowKind.CodeLine, shown, 40f, u, s => ValleyPageRules.Shown(ValleyPageRules.Code(s)));
+            if (next != shown) code = ValleyPageRules.Code(next);
+        }
+
+        /// <summary>A line to write on, in ink.</summary>
+        private string Line(Rect box, ValleyRowKind kind, string text, float size, float u, Func<string, string> keep)
+        {
+            bool mine = writing == kind;
+            Ui.Fill(new Rect(box.x, box.yMax - 2f * u, box.width, 2f * u), mine ? Paper.Rust : Paper.Fold);
+            if (!mine)
+            {
+                Paper.Write(box, text, size, Paper.Ink);
+                return text;
+            }
+            var style = new GUIStyle
+            {
+                font = Resources.Load<Font>("Fonts/PatrickHand-Regular"), fontSize = Mathf.RoundToInt(size * u),
+                alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip,
+            };
+            style.normal.textColor = style.focused.textColor = style.hover.textColor = style.active.textColor = Paper.Ink;
+            Color caret = GUI.skin.settings.cursorColor;
+            GUI.skin.settings.cursorColor = Paper.Ink;
+            string control = "valley-" + kind;
+            GUI.SetNextControlName(control);
+            // Long enough for a whole invitation to be pasted: the code is found in it.
+            string next = GUI.TextField(box, text, 400, style);
+            GUI.FocusControl(control);
+            GUI.skin.settings.cursorColor = caret;
+            if (next == text) return text;
+            said = "";
+            return keep(next);
+        }
+
+        // ---- the phone's own box for writing ----
+
+        public string Field => writing == ValleyRowKind.CodeLine ? "The code" : writing == ValleyRowKind.NameLine ? "Your name" : null;
+
+        public string FieldValue => writing == ValleyRowKind.CodeLine ? ValleyPageRules.Shown(code) : name;
+
+        public float FieldLine
+        {
+            get
+            {
+                for (int i = 0; i < rows.Count; i++)
+                    if (rows[i].Kind == writing)
+                        return boxes[i].center.y / Screen.height;
+                return 0f;
+            }
+        }
+
+        public void Typed(string words)
+        {
+            said = "";
+            if (writing == ValleyRowKind.CodeLine) code = ValleyPageRules.Code(words);
+            else if (writing == ValleyRowKind.NameLine) name = TogetherPageRules.Typed(words);
+        }
+    }
+}

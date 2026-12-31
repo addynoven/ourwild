@@ -28,11 +28,11 @@ namespace Wildbrush.Adventure.Play
         {
             private readonly TitleScreen title;
             public Page(TitleScreen title) => this.title = title;
-            public bool Typing => title.friend != null ? title.friend.Typing : title.choice != null && title.choice.Typing;
-            string ITouchTyping.Field => title.friend?.Field;
-            string ITouchTyping.FieldValue => title.friend?.FieldValue ?? "";
-            float ITouchTyping.FieldLine => title.friend?.FieldLine ?? 0f;
-            void ITouchTyping.Typed(string words) => title.friend?.Typed(words);
+            public bool Typing => title.friends != null ? title.friends.Typing : title.choice != null && title.choice.Typing;
+            string ITouchTyping.Field => title.friends?.Field;
+            string ITouchTyping.FieldValue => title.friends?.FieldValue ?? "";
+            float ITouchTyping.FieldLine => title.friends?.FieldLine ?? 0f;
+            void ITouchTyping.Typed(string words) => title.friends?.Typed(words);
             public void Open(StudioScreen studio) { }
             public void Close() { }
             public bool Tick(Keyboard keys, Mouse mouse)
@@ -51,8 +51,10 @@ namespace Wildbrush.Adventure.Play
         private Task<AdventureState> reading;
         private TitleView view;
         private NewChoice choice;
-        /// <summary>The sheet "Join a friend", while it is open.</summary>
-        private TogetherPage friend;
+        /// <summary>The sheet "Play with friends", while it is open.</summary>
+        private ValleyPage friends;
+        /// <summary>The valley "Go on" leads to, or null for one's own adventure.</summary>
+        private Known last;
         private bool steppedAside;
         private List<TitleWord> words;
         private Action leaveFor;
@@ -86,13 +88,12 @@ namespace Wildbrush.Adventure.Play
             if (!string.IsNullOrEmpty(words)) said = words;
         }
 
-        /// <summary>The friend's valley has come: the title and all it made go before it is begun.</summary>
+        /// <summary>A valley has come and is begun: its land took the place of the world behind.</summary>
         private void StepAside()
         {
             steppedAside = true;
             Up = false;
-            friend = null;
-            End();
+            friends = null;
             Destroy(gameObject);
         }
 
@@ -120,7 +121,8 @@ namespace Wildbrush.Adventure.Play
 
         private void Say(bool kept)
         {
-            words = TitleRules.Words(kept, Together.Possible);
+            last = Last(kept);
+            words = TitleRules.Words(kept || last != null, Together.Possible);
 #if UNITY_WEBGL && !UNITY_EDITOR
             words.Remove(TitleWord.Leave); // a tab is left by closing it
 #endif
@@ -199,14 +201,10 @@ namespace Wildbrush.Adventure.Play
             if (frames++ == 0) Mark("first look");
             Come();
             if (leaveFor != null) return;
-            if (friend != null)
+            if (friends != null)
             {
-                if (keys != null && keys.escapeKey.wasPressedThisFrame)
-                {
-                    friend.Back();
-                    friend = null;
-                }
-                else if (!friend.Tick(keys, mouse)) friend = null;
+                bool back = keys != null && keys.escapeKey.wasPressedThisFrame;
+                if (!(back ? friends.Back() : friends.Tick(keys, mouse))) CloseFriends();
                 return;
             }
             if (ahead != null)
@@ -256,18 +254,21 @@ namespace Wildbrush.Adventure.Play
             {
                 case TitleWord.GoOn:
                     choice = null;
-                    Leave(() => AdventurePlay.Continue(studio, StartPage.KitOf(studio), StartPage.Kept));
+                    if (last == null) Leave(() => AdventurePlay.Continue(studio, StartPage.KitOf(studio), StartPage.Kept));
+                    else
+                    {
+                        OpenFriends();
+                        friends.GoIn(last.Code);
+                    }
                     break;
                 case TitleWord.NewAdventure:
                     if (choice != null) return;
                     choice = new NewChoice();
                     choosing = 0f;
                     break;
-                case TitleWord.JoinFriend:
+                case TitleWord.Friends:
                     choice = null;
-                    said = "";
-                    friend = new TogetherPage(studio, StartPage.KitOf(studio), false);
-                    Together.Arriving = StepAside;
+                    OpenFriends();
                     break;
                 case TitleWord.BuildWorld:
                     choice = null;
@@ -277,6 +278,27 @@ namespace Wildbrush.Adventure.Play
                     Application.Quit();
                     break;
             }
+        }
+
+        private void OpenFriends()
+        {
+            said = "";
+            friends = new ValleyPage(studio, StartPage.KitOf(studio), false, then => Leave(then));
+        }
+
+        private void CloseFriends()
+        {
+            friends.Close();
+            friends = null;
+        }
+
+        /// <param name="kept">One's own adventure is there and can be read.</param>
+        private static Known Last(bool kept)
+        {
+            if (!Together.Possible || Valley.All.Count == 0) return null;
+            long own = kept ? new DateTimeOffset(File.GetLastWriteTimeUtc(StartPage.Kept)).ToUnixTimeSeconds() : 0;
+            Known last = Valley.All[0];
+            return ValleyPageRules.GoesToValley(own, last.Played, Valley.All.Count) ? last : null;
         }
 
         /// <summary>For pictures by script: the adventure they keep is this file, not the player's.</summary>
@@ -350,6 +372,7 @@ namespace Wildbrush.Adventure.Play
             }
             ahead = null;
             choice = null;
+            if (friends != null) CloseFriends();
             into = toWalker ? studio.Walker : null;
             sinking = 0f;
             veilTo = 0f;
@@ -366,7 +389,9 @@ namespace Wildbrush.Adventure.Play
         private void Update()
         {
             veil = Mathf.MoveTowards(veil, veilTo, Mathf.Min(Time.unscaledDeltaTime, .05f) / Dark);
-            if (leaveFor != null && veil >= 1f) Exchange();
+            // Whatever brought the valley in, the title is not needed under it.
+            if (friends != null && leaveFor == null && sinking < 0f && AdventurePlay.Current != null) StepAside();
+            else if (leaveFor != null && veil >= 1f) Exchange();
             else if (sinking >= 0f)
             {
                 sinking = Mathf.Min(1f, sinking + Mathf.Min(Time.unscaledDeltaTime, .05f) / Sink);
@@ -390,11 +415,8 @@ namespace Wildbrush.Adventure.Play
         private void OnDestroy()
         {
             // Stepped aside, another title may stand already.
-            if (!steppedAside)
-            {
-                Up = false;
-                Together.Arriving = null;
-            }
+            if (!steppedAside) Up = false;
+            friends?.Close();
             ahead?.Stop();
             if (fall != null) Destroy(fall);
         }
@@ -440,14 +462,15 @@ namespace Wildbrush.Adventure.Play
                 Rect box = WordAt(i);
                 box.x += warm[i] * 8f * u;
                 Ui.Name(box, TitleRules.Text(words[i]), 33f * u, Color.Lerp(Ui.Cream, Ui.Gold, warm[i]), TextAnchor.MiddleLeft);
-                if (words[i] == TitleWord.GoOn && kept != null)
-                    Ui.Label(new Rect(box.x, box.yMax - 4f * u, box.width, 26f * u), TitleRules.Kept(kept.Day, kept.Played), 19f * u,
-                        Ui.Cream, TextAnchor.MiddleLeft);
+                if (words[i] != TitleWord.GoOn) continue;
+                string under = last != null ? ValleyPageRules.Short(last.Title) : kept != null ? TitleRules.Kept(kept.Day, kept.Played) : null;
+                if (under != null)
+                    Ui.Label(new Rect(box.x, box.yMax - 4f * u, box.width, 26f * u), under, 19f * u, Ui.Cream, TextAnchor.MiddleLeft);
             }
             if (said.Length > 0) Ui.Label(new Rect(x, Screen.height * .86f, 500f * u, 30f * u), said, 20f * u, Ui.Cream, TextAnchor.MiddleLeft);
-            if (friend != null)
+            if (friends != null)
             {
-                friend.Draw();
+                friends.Draw();
                 return;
             }
             if (choice == null) return;

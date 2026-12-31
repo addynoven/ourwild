@@ -83,10 +83,10 @@ namespace Wildbrush.Tests
         [Test]
         public void TheStartPageKeepsItsWordsAndGainsOne()
         {
-            CollectionAssert.AreEqual(new[] { TitleWord.NewAdventure, TitleWord.JoinFriend, TitleWord.BuildWorld, TitleWord.Leave }, TitleRules.Words(false, true));
+            CollectionAssert.AreEqual(new[] { TitleWord.NewAdventure, TitleWord.Friends, TitleWord.BuildWorld, TitleWord.Leave }, TitleRules.Words(false, true));
             Assert.AreEqual(5, TitleRules.Words(true, true).Count);
             Assert.AreEqual(TitleWord.GoOn, TitleRules.Words(true, true)[0]);
-            Assert.AreEqual("Join a friend", TitleRules.Text(TitleWord.JoinFriend));
+            Assert.AreEqual("Play with friends", TitleRules.Text(TitleWord.Friends));
         }
 
         [Test]

@@ -16,6 +16,8 @@ namespace Wildbrush.Adventure.Play
 
         public Season Season = Season.Autumn;
         public bool Typing;
+        /// <summary>On the sheet of a new valley: no words about who plays.</summary>
+        public bool ForValley;
         public string Said = "";
         private string typed = "";
         private bool sure;
@@ -66,13 +68,16 @@ namespace Wildbrush.Adventure.Play
         public void Draw(Rect at)
         {
             float u = Paper.Unit;
-            Paper.Write(Box(at, 0f, 0f, Wide, 60f), "New adventure", 40f, Paper.Ink, TextAnchor.MiddleCenter, true);
+            Paper.Write(Box(at, 0f, 0f, Wide, 60f), ForValley ? "A new valley" : "New adventure", 40f, Paper.Ink, TextAnchor.MiddleCenter, true);
             Paper.Write(Box(at, 30f, 80f, 360f, 30f), "map code, empty for a surprise", 20f, Paper.Pencil);
             Rect line = CodeLine(at);
             Ui.Fill(new Rect(line.x, line.yMax, line.width, 2f * u), Typing ? Paper.Rust : Paper.Fold);
             Code(line, u);
-            Paper.Write(Box(at, 30f, 190f, 360f, 34f), "1 player", 26f, Paper.Ink);
-            Paper.Write(Box(at, 30f, 222f, 360f, 30f), "friends can come along, from the menu", 20f, Paper.Pencil);
+            if (!ForValley)
+            {
+                Paper.Write(Box(at, 30f, 190f, 360f, 34f), "1 player", 26f, Paper.Ink);
+                Paper.Write(Box(at, 30f, 222f, 360f, 30f), "friends can come along, from the menu", 20f, Paper.Pencil);
+            }
             Paper.Write(Box(at, 30f, 285f, 360f, 30f), "season", 20f, Paper.Pencil);
             for (int i = 0; i < seasons.Length; i++)
                 Paper.Word(SeasonWord(at, i), seasons[i].ToString().ToLowerInvariant(), 24f, seasons[i] == Season);

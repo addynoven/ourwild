@@ -84,6 +84,18 @@ namespace Wildbrush.Studio
             if (left.HasValue) Walker.Back(left.Value);
         }
 
+        /// <summary>
+        /// The adventure kept in <paramref name="from"/> goes on in <paramref name="to"/> from now on: it is written
+        /// once more where it was, and that file is left alone after that. Nothing when it is kept elsewhere already.
+        /// </summary>
+        public void KeepAdventureIn(string from, string to)
+        {
+            if (Adventure == null || savePath != from) return;
+            PageHidden();
+            savePath = to;
+            Edited();
+        }
+
         /// <summary>Back to the player's own world, seen from above.</summary>
         public void EndAdventure()
         {
