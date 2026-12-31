@@ -175,15 +175,16 @@ namespace Wildbrush.World
             public IEnumerable<int> Places()
             {
                 // The house itself: level ground half a metre above the lake, a little beyond its walls and its yard.
-                pads.Add(new Pad { X = homeX, Z = homeZ, Flat = 17, Soft = 40, Level = -65 });
-                pads.Add(new Pad { X = startX, Z = startZ, Flat = 5, Soft = 16, Level = Math.Max(-40, Math.Min(150, h[At(startX, startZ)] + Meadow)) });
+                // Away from the water it stands on its own ground, however high.
+                pads.Add(new Pad { X = homeX, Z = homeZ, Flat = 17, Soft = 40, Level = dry ? h[At(homeX, homeZ)] + Meadow : -65 });
+                pads.Add(new Pad { X = startX, Z = startZ, Flat = 5, Soft = 16, Level = dry ? h[At(startX, startZ)] + Meadow : Math.Max(-40, Math.Min(150, h[At(startX, startZ)] + Meadow)) });
                 int home = pads.Count;
 
                 if (Find(6, 86, 156, 60, (x, z, c, s) => Deep(x, z) - s * 4, out int fx, out int fz)) Put(PlaceType.FoxDen, fx, fz, DownYaw(fx, fz), 6, 0);
                 yield return 1;
-                Caves();
+                Towers();
                 yield return 2;
-                Lookouts();
+                Caves();
                 yield return 3;
 
                 int dens = dice.Between(1, 3);
@@ -286,31 +287,6 @@ namespace Wildbrush.World
                     int share = Smooth(44, 20, aside) * Smooth(108, 84, behind) >> 10;
                     int wanted = level + Math.Min(behind, 40) * 44, i = z * C + x;
                     if (h[i] < wanted) h[i] = Mix(h[i], wanted, share);
-                }
-            }
-
-            /// <summary>A tower on one or two of the high places.</summary>
-            private void Lookouts()
-            {
-                int count = dice.Between(1, 2), kind = dice.Below(2);
-                foreach (int n in Shuffled(hills.Count))
-                {
-                    if (count == 0) return;
-                    Hill hill = hills[n];
-                    int best = No, bx = 0, bz = 0;
-                    for (int z = hill.Z - 44; z <= hill.Z + 44; z += Side)
-                    for (int x = hill.X - 44; x <= hill.X + 44; x += Side)
-                    {
-                        int c = At(x, z);
-                        if (walk[c] == Never || shore[c] < 250 || Slope(c) > 80 || !Room(x, z, 12) || h[c] - Slope(c) * 4 <= best) continue;
-                        best = h[c] - Slope(c) * 4;
-                        bx = x;
-                        bz = z;
-                    }
-                    if (best == No) continue;
-                    Put(kind == 0 ? PlaceType.RadioTower : PlaceType.Lighthouse, bx, bz, Yaw(homeX - bx, homeZ - bz), 12, 0);
-                    kind = 1 - kind;
-                    count--;
                 }
             }
 
