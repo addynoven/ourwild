@@ -18,7 +18,7 @@ export function spots(wide, high) {
   const at = (x, y) => ({ x: (wide - 1000 * unit) / 2 + x * unit, y: (high - 600 * unit) / 2 + y * unit });
   return {
     goOn: at(90 + 150, 420 + 30),
-    code: at(540 + 60 + 150, 40 + 120 + 20),
+    code: at(540 + 60 + 150, 40 + 96 + 20),
     setOut: at(540 + 60 + 150, 40 + 400 + 30)
   };
 }
