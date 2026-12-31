@@ -70,7 +70,7 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   // The picture behind the loading and then the title: title-1.jpg on, with the hour each one shows (the game keeps
   // the same list); only that one is fetched.
   (function () {
-    var hours = [17.5, 17.5, 17.5, 17.5], now = new Date(), hour = now.getHours() + now.getMinutes() / 60, last = 0;
+    var hours = [6, 8, 12, 15.5, 17.5, 19, 20.5, 23], now = new Date(), hour = now.getHours() + now.getMinutes() / 60, last = 0;
     try { last = Number(localStorage.getItem('wildbrush.title')) || 0; } catch (e) {}
     // One near the clock, midnight being no edge; not the last one while another is about as near.
     var off = hours.map(function (at) {
@@ -162,12 +162,12 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   });
 
   var script = document.createElement('script');
-  script.src = 'Build/c985f92c2f0a5e67047e8923bfbf02c9.loader.js';
+  script.src = 'Build/b439b71d097f656b5a59642eb9a69d0c.loader.js';
   script.onload = function () {
     createUnityInstance(canvas, {
-      dataUrl: 'Build/3b6858c3d54dfac2bf4cfe1d4d05cd02.data.unityweb',
+      dataUrl: 'Build/59500e04cdfcdf139dd73483fb9c9cac.data.unityweb',
       frameworkUrl: 'Build/c0fb38594b968508abdd59c2d41eb53e.framework.js.unityweb',
-      codeUrl: 'Build/afa66368d357e915faec18f332502a0d.wasm.unityweb',
+      codeUrl: 'Build/191255f98839890d8421ef9ff953aa80.wasm.unityweb',
       streamingAssetsUrl: 'StreamingAssets',
       companyName: 'Wildbrush Studio',
       productName: 'Wildbrush',
