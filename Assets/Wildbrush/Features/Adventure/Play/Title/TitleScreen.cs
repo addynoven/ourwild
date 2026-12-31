@@ -318,6 +318,10 @@ namespace Wildbrush.Adventure.Play
         public Vector2 PictureNewAt => Pointer(WordAt(words.IndexOf(TitleWord.NewAdventure)));
         public Vector2 PictureGoOnAt => Pointer(WordAt(words.IndexOf(TitleWord.GoOn)));
         public Vector2 PictureSetOutAt => Pointer(NewChoice.SetOut(Choice()));
+        public Vector2 PictureFriendsAt => Pointer(WordAt(words.IndexOf(TitleWord.Friends)));
+        /// <summary>On the sheet "Play with friends", of the title or the menu: this word, or its "code" or "name" line. Null when it is not there.</summary>
+        public static Vector2? PictureSheetAt(string words) => ValleyPage.Latest?.PictureAt(words);
+        public static void PictureName(string name) => Together.PlayerName = name;
         private static Vector2 Pointer(Rect at) => new Vector2(at.center.x, Screen.height - at.center.y);
 
         public void PictureSetOut()

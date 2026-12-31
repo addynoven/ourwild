@@ -31,7 +31,7 @@ namespace Wildbrush.Adventure.Play
             {
                 TitleView view = Any(world, random, low);
                 view.Where(world, out float x, out float y, out float z);
-                if (Free(world, x, y, z)) return view;
+                if (Free(world, x, y, z) && (!low || Clear(world, view))) return view;
             }
             // Over everything there is always room.
             return new TitleView { Yaw = Roll(random, 0f, 360f), Pitch = 40f, Distance = 200f };
@@ -60,6 +60,22 @@ namespace Wildbrush.Adventure.Play
             x -= (float)(Math.Sin(yaw) * Math.Cos(down)) * Distance;
             z -= (float)(Math.Cos(yaw) * Math.Cos(down)) * Distance;
             y = Math.Max(world.Height(X, Z), 0f) + (float)Math.Sin(down) * Distance;
+        }
+
+        /// <summary>On foot: no trunk so near before the eyes that it is all one sees.</summary>
+        public static bool Clear(WorldData world, TitleView view)
+        {
+            const float Near = 9f, Side = .75f; // cosine of some 41 degrees: the edge of the picture
+            double yaw = view.Yaw * Math.PI / 180;
+            float ahead = (float)Math.Sin(yaw), up = (float)Math.Cos(yaw);
+            var trees = new List<Plant>();
+            Scatter.Trees(world, view.X - Near, view.Z - Near, Near * 2f, trees);
+            foreach (Plant tree in trees)
+            {
+                float dx = tree.X - view.X, dz = tree.Z - view.Z, far = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (far < Near && dx * ahead + dz * up > far * Side) return false;
+            }
+            return true;
         }
 
         /// <summary>Not under the ground, in a rock, in a tree or in a house.</summary>

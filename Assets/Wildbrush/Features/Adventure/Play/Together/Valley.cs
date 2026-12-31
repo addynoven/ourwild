@@ -122,7 +122,7 @@ namespace Wildbrush.Adventure.Play
             Then(store.Ask("POST", "/valley?name=" + Uri.EscapeDataString(name) + "&title=" + Uri.EscapeDataString(title), null), made =>
             {
                 if (mine != tried) return;
-                string fresh = made.Status == 200 && WireText.Read(Encoding.UTF8.GetString(made.Body ?? new byte[0])) is Dictionary<string, object> said
+                string fresh = made.Status >= 200 && made.Status < 300 && WireText.Read(Encoding.UTF8.GetString(made.Body ?? new byte[0])) is Dictionary<string, object> said
                     ? WireText.Text(said, "code") : null;
                 if (fresh == null || AdventurePlay.Current != play)
                 {
