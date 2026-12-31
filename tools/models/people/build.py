@@ -32,6 +32,8 @@ if STYLE == "flat":  # fewer, so that the facets show
     TARGETS = {"face": 2000, "head": 1800, "lefthand": 800, "righthand": 800, "pack": 1100, "rest": 4200}
     if PERSON:  # no backpack to speak of
         TARGETS = {"face": 2000, "head": 2000, "lefthand": 800, "righthand": 800, "pack": 500, "rest": 4800}
+    if PERSON > 1:  # their straight hems and waists add facets
+        TARGETS["rest"] = 4100
 FAR = 2000
 NAMES = {"Spine02": "Spine", "Spine01": "Chest", "Spine": "UpperChest", "neck": "Neck"}
 for side in ("Left", "Right"):
@@ -201,7 +203,7 @@ def paint(body, path, rig):
     """The game's look: no picture, one colour of the palette to a facet with a small step of shade, hard edges,
     and eyes and brows of their own where his picture has them."""
     wrists = cuffs(body, rig)
-    for height, above, below in P["hems"]:
+    for height, above, below, *_ in P["hems"]:
         cut_level(body, height)
     image = bpy.data.images.load(path)
     wide, high = image.size
@@ -233,31 +235,42 @@ def paint(body, path, rig):
                 pick = P["beard"]
             if P["woman"] and abs(at.x) < 0.050 and mouth - 0.060 < at.z < EYE - 0.02:
                 pick = skin
-        if part in ("face", "head") and at.z < mouth - 0.035 and at.y < FACE_Y[0] + 0.1 and pick in P["hair"]:
+        if P["name"] != "Fisherman" and part in ("face", "head") and at.z < mouth - 0.035 and at.y < FACE_Y[0] + 0.1 \
+                and pick in P["hair"]:
             pick = skin  # the beard ends at the chin
         colours.append(pick)
-    # The cuffs: skin, a band, the sleeve, cut along straight lines.
+    # The cuffs: skin, a band, the sleeve, cut along straight lines. What flares out wider than a wrist is sleeve.
     fixed = set()
     for i, poly in enumerate(body.data.polygons):
         bone = top[poly.vertices[0]]
         for side, (joint, along) in wrists.items():
-            if bone in (side + "Hand", side + "LowerArm") and (poly.center - joint).length < 0.11:
-                _, past, bare, band, sleeve = P["cuff"]
-                d = (poly.center - joint).dot(along) - past
-                colours[i] = bare if d > 0 else band if d > -0.028 else sleeve
+            if bone not in (side + "Hand", side + "LowerArm"):
+                continue
+            joint_at, past, bare, band, sleeve = P["cuff"]
+            d = (poly.center - joint).dot(along) - past
+            near = (poly.center - joint).length < 0.11
+            wrist = rig.data.bones[side + "Hand"].head_local
+            arm = (wrist - rig.data.bones[side + "LowerArm"].head_local).normalized()
+            out = poly.center - wrist
+            wide = (out - arm * out.dot(arm)).length > 0.043 and out.dot(arm) < 0.02 and joint_at == "Hand"
+            if d > 0 and (poly.center - joint).length < 0.3:
+                colours[i] = band if wide else bare
+                fixed.add(i)
+            elif near:
+                colours[i] = band if d > -0.028 else sleeve
                 fixed.add(i)
     for i, poly in enumerate(body.data.polygons):
         for side in ("Left", "Right"):
             wrist = rig.data.bones[side + "Hand"].head_local
             along = (wrist - rig.data.bones[side + "LowerArm"].head_local).normalized()
-            if (poly.center - wrist).length < 0.24 and (poly.center - wrist).dot(along) > 0.012:
+            if (poly.center - wrist).length < 0.24 and (poly.center - wrist).dot(along) > 0.022:
                 colours[i] = P["skin"] if PERSON else "#d99a76"
                 fixed.add(i)
     # Hems and boot tops are straight lines.
     for i, poly in enumerate(body.data.polygons):
         at = poly.center
-        for height, above, below in P["hems"]:
-            if i not in fixed and abs(at.z - height) < 0.055 and abs(at.x) < 0.3 and "Arm" not in top[poly.vertices[0]]:
+        for height, above, below, *wide in P["hems"]:
+            if i not in fixed and abs(at.z - height) < 0.055 and abs(at.x) < (wide or [0.3])[0] and "Arm" not in top[poly.vertices[0]]:
                 colours[i] = above if at.z > height else below
                 fixed.add(i)
     # A facet unlike all its neighbours is a speck of the picture, not a shape.
@@ -270,6 +283,7 @@ def paint(body, path, rig):
             near = [colours[j] for key in poly.edge_keys for j in edges[key] if j != i]
             if i not in fixed and near and (near.count(colours[i]) == 0 or parts[i] == "face" and near.count(colours[i]) == 1 and len(set(near)) < len(near)):
                 colours[i] = max(set(near), key=near.count)
+    despeckle(colours, edges, body, parts, fixed)
     col = body.data.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
     for i, poly in enumerate(body.data.polygons):
         step = 1 + (-1.0, -0.5, 0.0, 0.5, 1.0)[(i * 7919) % 5] * (0.0 if parts[i] == "face" else 0.06)
@@ -338,6 +352,8 @@ def paint(body, path, rig):
         data.materials.append(body.data.materials[0])
         select(body, ob)
         bpy.ops.object.join()
+    if "bob" in P:
+        bob(body, rig, *P["bob"])
     material = flat("Solid")
     node = material.node_tree.nodes.new("ShaderNodeAttribute")
     node.attribute_name = "Col"
@@ -348,6 +364,128 @@ def paint(body, path, rig):
     for poly in body.data.polygons:
         poly.material_index = 0
     os.remove(path)
+
+
+def despeckle(colours, edges, body, parts, fixed, least=9):
+    """A patch of fewer than `least` facets takes the colour that most surrounds it. The face keeps its own."""
+    near = [[j for key in poly.edge_keys for j in edges[key] if j != i] for i, poly in enumerate(body.data.polygons)]
+    for _ in range(3):
+        seen = set()
+        for start in range(len(colours)):
+            if start in seen or parts[start] == "face":
+                continue
+            patch, todo = [], [start]
+            seen.add(start)
+            around = []
+            while todo:
+                i = todo.pop()
+                patch.append(i)
+                for j in near[i]:
+                    if colours[j] != colours[start]:
+                        around.append(colours[j])
+                    elif j not in seen and parts[j] != "face":
+                        seen.add(j)
+                        todo.append(j)
+            if len(patch) < least and around and not any(i in fixed for i in patch):
+                most = max(sorted(set(around)), key=around.count)
+                for i in patch:
+                    colours[i] = most
+
+
+def bob(body, rig, light, dark):
+    """A bob to the jaw, one closed shape out of her own hair: over the ears, against cheek and neck, full behind,
+    in the same flat facets; it moves with the head. Every point is found from the head under it."""
+    crown = [v.co for v in body.data.vertices if EYE + 0.01 < v.co.z < EYE + 0.05]
+    front, back = min(p.y for p in crown), max(p.y for p in crown)
+    wide = min(0.092, max(abs(p.x) for p in crown))
+    cy, deep = (front + back) / 2, min(0.110, (back - front) / 2)
+    # (height from the eyes, fullness against the head's oval, how far round to the front the edge comes, degrees)
+    rows = [(0.078, None, 42), (0.055, 0.98, 50), (0.022, 1.08, 64), (-0.015, 1.13, 74), (-0.050, 1.17, 68),
+            (-0.085, 1.18, 60), (-0.115, 1.03, 56)]
+    steps = 24
+
+    def under(a, z):
+        """The radius of her head (ears, cheek, neck, own hair) this way at this height."""
+        way = Vector((math.sin(a), -math.cos(a), 0))
+        axis = Vector((0, cy, z))
+        hit, where, _, _ = body.ray_cast(axis + way * 0.3, -way)
+        found = (where - axis).length if hit else 0.0
+        return way, axis, min(found, 0.135) if found > 0.02 else 0.06
+
+    points, faces, shades = [], [], []
+    across, down = steps + 1, len(rows)
+    radius = []
+    for r, (height, full, start) in enumerate(rows):
+        line = []
+        for k in range(across):
+            a = math.radians(start + (360 - 2 * start) * k / steps)
+            way, axis, skin = under(a, EYE + height)
+            oval = 1 / math.hypot(math.sin(a) / wide, math.cos(a) / deep)
+            if full is None:
+                line.append(skin - 0.007)  # the top starts inside her own hair
+                continue
+            hang = oval * full * (1 + 0.10 * max(0.0, -math.cos(a)))
+            if k in (0, steps):
+                hang = skin + 0.004  # the edge lies on the cheek
+            elif k in (1, steps - 1):
+                hang = (hang + skin + 0.008) / 2
+            line.append(max(hang, skin + 0.007))
+        radius.append(line)
+    for r, (height, full, start) in enumerate(rows):
+        for k in range(across):
+            a = math.radians(start + (360 - 2 * start) * k / steps)
+            line = radius[r]
+            near = [line[max(0, k - 1)], line[k], line[min(steps, k + 1)]]
+            d = max(line[k], sum(near) / 3) * (1 + (0.022 if k % 2 else -0.012) * (0 < r < down - 1 and 1 < k < steps - 1))
+            z = EYE + height - ((0.020 if k % 2 else 0.0) + 0.006 * (k % 3 == 0) if r == down - 1 else 0.0)
+            points.append(Vector((d * math.sin(a), cy - d * math.cos(a), z)))
+
+    def inside(r, k, up=0.0):
+        """The point under an edge, just inside the head: what closes the shape."""
+        height, _, start = rows[r]
+        a = math.radians(start + (360 - 2 * start) * k / steps)
+        way, axis, skin = under(a, EYE + height + up)
+        points.append(axis + way * (skin - 0.008))
+        return len(points) - 1
+
+    def quad(a, b, c, d, shade):
+        faces.extend([(a, b, c), (a, c, d)])
+        shades.extend([shade, shade])
+    for r in range(down - 1):
+        for k in range(steps):
+            a = r * across + k
+            quad(a, a + across, a + across + 1, a + 1, dark if k % 5 == 2 and r > 0 else light)
+    under_bottom = [inside(down - 1, k, 0.022) for k in range(across)]
+    for k in range(steps):
+        a = (down - 1) * across + k
+        quad(a, under_bottom[k], under_bottom[k + 1], a + 1, dark)
+    for k, turn in ((0, True), (steps, False)):
+        held = [inside(r, k) for r in range(down - 1)] + [under_bottom[k]]
+        for r in range(down - 1):
+            a = r * across + k
+            edge = (a, held[r], held[r + 1], a + across)
+            quad(*(reversed(edge) if turn else edge), light)
+    data = bpy.data.meshes.new("bob")
+    data.from_pydata(points, [], faces)
+    data.update()
+    middle = data.polygons[(down // 2 * steps + steps // 2) * 2]
+    if middle.normal.y < 0:  # it is at the back: outward is +y
+        data.flip_normals()
+    print("BOB facets", len(faces), "back normal y", round(middle.normal.y, 2))
+    ob = bpy.data.objects.new("bob", data)
+    bpy.context.collection.objects.link(ob)
+    ob.vertex_groups.new(name="Head").add(range(len(points)), 1.0, "REPLACE")
+    own = data.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+    data.uv_layers.new(name="UVMap")
+    for i, poly in enumerate(data.polygons):
+        step = 1 + (-1.0, -0.5, 0.0, 0.5, 1.0)[(i // 2 * 7919) % 5] * 0.06
+        rgb = [min(1.0, c * step) for c in linear(shades[i])]
+        for loop in poly.loop_indices:
+            own.data[loop].color = (*rgb, 0.0)
+            data.uv_layers[0].data[loop].uv = (0, 1)
+    data.materials.append(body.data.materials[0])
+    select(body, ob)
+    bpy.ops.object.join()
 
 
 # The colours a seat can change: part number -> the palette's colours of it, the first the main one.
@@ -1176,6 +1314,17 @@ def pictures(rig, body, actions):
         aim(rig, "RightUpperArm", "RightLowerArm", (-0.3, -1, 0.1))
         aim(rig, "RightLowerArm", "RightHand", (0.2, -0.1, 1))
         render("bend")
+    if "hair" in SHOTS:  # the head from the front, the side and behind
+        clear(rig)
+        ground.hide_render = True
+        stand(rig, 0.0)
+        head = rig.pose.bones["Head"].head
+        cam.data.ortho_scale = 0.46
+        for name, way in (("front", (0, -1, 0.05)), ("side", (-1, -0.02, 0.05)), ("back", (-0.3, 1, 0.08))):
+            d = Vector(way).normalized()
+            cam.location = head + Vector((0, 0, 0.07)) + d * 8
+            cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+            render(f"hair-{name}")
     if "face" in SHOTS:
         clear(rig)
         ground.hide_render = True
