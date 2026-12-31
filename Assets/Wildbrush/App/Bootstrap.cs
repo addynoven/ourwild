@@ -31,7 +31,7 @@ namespace Wildbrush.App
         {
             // A calm game has no use for more, and a laptop stays cooler. Scripted runs lift it again.
             QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = 60;
+            Application.targetFrameRate = int.TryParse(Argument("-fps"), out int fps) && fps > 0 ? fps : 60;
             bool phone = Application.platform == RuntimePlatform.Android;
             if (phone)
             {

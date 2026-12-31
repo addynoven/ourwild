@@ -1,7 +1,7 @@
 """CabinRoom (furniture, stairs, lamps) and the plan the game builds its walking rules from."""
 import math
 from geo import Model, rng, shade, add
-from shell import (DOOR_BENCH, WOOD_PILE, OPENINGS, PLUG_NAMES, F, LOFT, DECK_Y, DECK_STEPS, LIGHT, BEAM, METAL, FRAME, DOOR, DOOR_HINGE, ceil_y)
+from shell import (BEHIND, DOOR_BENCH, WOOD_PILE, OPENINGS, PLUG_NAMES, F, LOFT, DECK_Y, DECK_STEPS, LIGHT, BEAM, METAL, FRAME, DOOR, DOOR_HINGE, ceil_y)
 
 BLUE = (0.028, 0.060, 0.135)
 BLUE_D = (0.015, 0.028, 0.070)
@@ -531,6 +531,8 @@ def plan():
         plugs.append(dict(b, name=PLUG_NAMES[name], model=PLUG_NAMES[name], closes=name))
         floors.append(floor("sill_" + name, b["x0"], b["x1"], b["z0"] - 0.02, b["z1"] + 0.05 if wall == "back" else b["z1"], v0)
                       if wall == "back" else floor("sill_" + name, -4.05, -3.75, u0, u1, v0))
+    for name, x0, x1, y1, z0 in BEHIND:
+        plugs.append(dict(box("plug_%s_back" % name, x0, x1, 0.0, y1, z0, -3.03), model="CabinPlugBack", closes="kitchen"))
     return {
         "openings": openings, "plugs": plugs,
         "space": "Unity axes, metres, origin of CabinShell/CabinRoom/CabinDeck: x right, y up, z forward to the lake",

@@ -48,11 +48,16 @@ def catmull(keys, t):
 
 
 class Builder:
-    def __init__(self):
+    def __init__(self, shade=0.07):
+        """shade: the random step of shade between faces (birds have none: it reads as squares)."""
         self.verts, self.faces, self.colours, self.weights = [], [], [], []
+        self.shade = shade
 
-    def add(self, verts, faces, colour, weight):
-        """One closed shell. colour: rgb, list per face, or fn(centre, index); weight: bone or fn(co)."""
+    def add(self, verts, faces, colour, weight, corner=None):
+        """One closed shell. colour: rgb, list per face, or fn(centre, index); weight: bone or fn(co).
+
+        corner: fn(face index, vertex index) -> rgb, for colour that fades across faces.
+        """
         bm = bmesh.new()
         vs = [bm.verts.new(v) for v in verts]
         made = []
@@ -65,14 +70,17 @@ class Builder:
         for i, face in enumerate(made):
             idx = [v.index for v in face.verts]
             c = face.calc_center_median()
+            self.faces.append(tuple(base + j for j in idx))
+            if corner:
+                self.colours.append([corner(i, j) for j in idx])
+                continue
             if callable(colour):
                 col = colour(c, i)
             elif isinstance(colour, list):
                 col = colour[i]
             else:
                 col = colour
-            k = jitter(c, 0.07)
-            self.faces.append(tuple(base + j for j in idx))
+            k = jitter(c, self.shade)
             self.colours.append(tuple(min(1.0, x * k) for x in col))
         for v in verts:
             self.verts.append(Vector(v))
@@ -86,8 +94,8 @@ class Builder:
         me.update()
         col = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
         for poly, c in zip(me.polygons, self.colours):
-            for li in poly.loop_indices:
-                col.data[li].color = (*c, 0.0)
+            for n, li in enumerate(poly.loop_indices):
+                col.data[li].color = (*(c[n] if isinstance(c, list) else c), 0.0)
         me.color_attributes.active_color = col
         ob = bpy.data.objects.new(name, me)
         bpy.context.collection.objects.link(ob)

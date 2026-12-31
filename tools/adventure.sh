@@ -2,7 +2,7 @@
 # The adventure of a Linux build plays itself (auto), takes its fixed pictures (look) or crosses its map (walk).
 # Silent, and off the screen. Prints the head of report.md; exit 0 only when no error came.
 #   tools/adventure.sh Builds/next /storage/tmp-wildbrush/auto [auto|look|walk]
-# SEED=77 picks the map, WITHOUT=parts,left,out leaves parts out. Every run stops by itself after 10 minutes.
+# FPS=30 keeps the computer cool when speed is not what is looked at. SEED=77 picks the map, WITHOUT=parts,left,out leaves parts out. Every run stops by itself after 10 minutes.
 # The folder must not be in /tmp: that is memory and small.
 set -eu
 [ $# -ge 2 ] && [ $# -le 3 ] || { echo "usage: adventure.sh <build folder> <output folder> [auto|look|walk]" >&2; exit 2; }
@@ -19,7 +19,7 @@ rm -f "$out"/[0-9][0-9][0-9]-*.jpg "$out/report.md" "$out/adventure.wild"
 PULSE_SERVER=/dev/null PIPEWIRE_REMOTE=/dev/null SDL_AUDIODRIVER=dummy \
   taskset -c 0-3 nice -n 10 timeout 660 gamescope --backend headless -W 1920 -H 1080 -w 1920 -h 1080 -- \
   "$game" -screen-fullscreen 0 -screen-width 1920 -screen-height 1080 -logFile "$out/$mode.log" \
-  -adventure "${SEED:-77}" "-$mode" "$out" ${WITHOUT:+-without "$WITHOUT"} \
+  -adventure "${SEED:-77}" "-$mode" "$out" ${WITHOUT:+-without "$WITHOUT"} ${FPS:+-fps "$FPS"} -cost \
   </dev/null >"$out/$mode-gamescope.log" 2>&1 || echo "adventure: the run did not end cleanly, see $out/$mode.log" >&2
 
 if [ ! -f "$out/report.md" ]; then

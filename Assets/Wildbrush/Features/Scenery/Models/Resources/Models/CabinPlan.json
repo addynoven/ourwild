@@ -61,6 +61,28 @@
    "z1": -2.8,
    "model": "CabinPlugLoft",
    "closes": "bedroom"
+  },
+  {
+   "name": "plug_woodstack_back",
+   "x0": -3.72,
+   "x1": -2.06,
+   "y0": 0.0,
+   "y1": 1.62,
+   "z0": -3.5,
+   "z1": -3.03,
+   "model": "CabinPlugBack",
+   "closes": "kitchen"
+  },
+  {
+   "name": "plug_barrel_back",
+   "x0": 2.98,
+   "x1": 3.66,
+   "y0": 0.0,
+   "y1": 1.05,
+   "z0": -3.72,
+   "z1": -3.03,
+   "model": "CabinPlugBack",
+   "closes": "kitchen"
   }
  ],
  "space": "Unity axes, metres, origin of CabinShell/CabinRoom/CabinDeck: x right, y up, z forward to the lake",
