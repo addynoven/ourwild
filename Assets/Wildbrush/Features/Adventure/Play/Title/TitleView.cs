@@ -27,12 +27,23 @@ namespace Wildbrush.Adventure.Play
         public static TitleView Pick(WorldData world, Random random)
         {
             bool low = random.Next(2) == 0;
-            for (int i = 0; i < 200; i++)
+            // On foot a few places are looked through and the first good one, else the best, is taken.
+            TitleView best = default;
+            int least = int.MaxValue, looked = 0;
+            for (int i = 0; i < 200 && looked < Candidates; i++)
             {
                 TitleView view = Any(world, random, low);
                 view.Where(world, out float x, out float y, out float z);
-                if (Free(world, x, y, z) && (!low || Clear(world, view))) return view;
+                if (!Free(world, x, y, z) || (low && !Clear(world, view))) continue;
+                if (!low) return view;
+                int faults = Faults(world, view);
+                if (faults <= Good) return view;
+                looked++;
+                if (faults >= least) continue;
+                least = faults;
+                best = view;
             }
+            if (least < int.MaxValue) return best;
             // Over everything there is always room.
             return new TitleView { Yaw = Roll(random, 0f, 360f), Pitch = 40f, Distance = 200f };
         }
@@ -60,6 +71,48 @@ namespace Wildbrush.Adventure.Play
             x -= (float)(Math.Sin(yaw) * Math.Cos(down)) * Distance;
             z -= (float)(Math.Cos(yaw) * Math.Cos(down)) * Distance;
             y = Math.Max(world.Height(X, Z), 0f) + (float)Math.Sin(down) * Distance;
+        }
+
+        private const int Candidates = 24, Good = 2;
+
+        /// <summary>
+        /// How much is wrong with a view on foot, 0 for depth and sky: a slope or rock that fills the upper part,
+        /// ground right before the feet, a big rock close ahead. Rays over the heights of the land, five across.
+        /// </summary>
+        public static int Faults(WorldData world, TitleView view)
+        {
+            view.Where(world, out float x, out float y, out float z);
+            int faults = 0;
+            for (int i = -2; i <= 2; i++)
+            {
+                double yaw = (view.Yaw + i * 16f) * Math.PI / 180;
+                float ax = (float)Math.Sin(yaw), az = (float)Math.Cos(yaw);
+                // Pitch counts downwards.
+                if (Hit(world, x, y, z, ax, az, 18f - view.Pitch) < float.MaxValue) faults++;
+                float far = Hit(world, x, y, z, ax, az, 2f - view.Pitch);
+                if (far < 9f) faults += 2;
+                else if (far < 30f && (world.Stony(x + ax * far, z + az * far) || world.OnWall(x + ax * far, z + az * far))) faults++;
+            }
+            double turn = view.Yaw * Math.PI / 180;
+            float ahead = (float)Math.Sin(turn), up = (float)Math.Cos(turn);
+            var rocks = new List<Rock>();
+            Scatter.Rocks(world, view.X - 24f, view.Z - 24f, 48f, rocks);
+            foreach (Rock rock in rocks)
+            {
+                float dx = rock.X - view.X, dz = rock.Z - view.Z, far = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (far < 24f && rock.Sy > .25f * far && dx * ahead + dz * up > far * .7f) faults += 3;
+            }
+            return faults;
+        }
+
+        /// <summary>Metres to where a ray at this angle above level meets land or water; MaxValue within 60 m of sky.</summary>
+        private static float Hit(WorldData world, float x, float y, float z, float ax, float az, float degrees)
+        {
+            float rise = (float)Math.Tan(degrees * Math.PI / 180);
+            for (float far = 2f; far <= 60f; far *= 1.35f)
+                if (Math.Max(world.Height(x + ax * far, z + az * far), WorldData.WaterLevel) > y + rise * far)
+                    return far;
+            return float.MaxValue;
         }
 
         /// <summary>On foot: no trunk so near before the eyes that it is all one sees.</summary>
