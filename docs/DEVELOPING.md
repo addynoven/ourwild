@@ -68,22 +68,34 @@ that follow the walker, one 1536x1536 picture each for sea and painted ground, 4
 `WorldData.HugeSize` is 4096. `Land` and `Maps` are then empty; read `LandCell` and `MapCell`, or `Height` and
 `Sample` as always. The cells live in chunks of 128 m (`World/Chunks.cs`), laid from an `IWorldPlan` when first
 asked for, ahead of the walker a few rows a frame, and let go again when far off and unchanged.
-`world.Afar()` reads the coarse plan and lays nothing: the far land uses it. The file (version 10) keeps the seed,
-the maker's number and the changed chunks only. A maker that lays differently needs a new number.
-`World/StandInPlan.cs` is a stand-in. Time it with `tools/check.sh --only Timing`.
+`world.Afar()` reads the coarse plan and lays nothing: the far land, the shade and the sea pictures use it.
+
+- **Paint.** A chunk brings the plan's paint with it (`LandChunk.Paint`). The world's `PaintLayer`s read it through;
+  a tile that a player changes becomes the layer's own, whole, and only those go into the file.
+- **Shore.** `Coast` works it out a 128 m block at a time, from the far view, so it does not depend on where one
+  walks. `CoastView` shows 1 km round the walker at 2 m a texel.
+- **Writing.** Change cells with `Chunks.SetLand` and `SetMap`, paint with `PaintLayer.Set`. `Beside()` copies the
+  changed chunks, so a saving thread shares none with the game, which lays and lets go meanwhile.
+- **File** (version 10): seed, maker's number, changed chunks, changed paint tiles. A maker that lays differently
+  needs a new number.
+
+`World/StandInPlan.cs` is a stand-in. Walk in it with `-huge [seed]` (never saved). Time it with
+`tools/check.sh --only Timing`.
 
 Before a huge adventure can be set out:
 
-- **Brush paint in chunks.** `BigMaker` grows its woods and meadows with `PaintLayer`s, which are not chunked:
-  a chunk has no paint yet. Plan paint has to come with the chunk and from afar, and stay out of the file.
-- **BigMaker as an `IWorldPlan`.** `Field.N` is fixed at 384 squares of 4 m; make the size the plan's own, and
-  plan 4096 on coarser squares (at 4 m it is about 7 times today's work). `Lay` turns into `Rows`: land, water and
-  rock from the coarse fields, then only the pads, streams, trails and clay that touch the chunk.
-  `FirstLook` and the places run once at setting out.
-- **Paper map.** `World/Map` indexes `Land` and `Maps`; it has to read `world.Afar().LandCell` and `MapCell`,
-  and `MapStroke` must not hold a square for every metre.
-- **Sea, cliffs, painted ground.** `Coast` and `CoastView` keep one value a metre, so a huge world shows none.
-- **Painting and shaping** write the arrays; they have to use `Chunks.SetLand` and `SetMap`.
+- **BigMaker as an `IWorldPlan`** with its own number in `WorldPlans`:
+  - `Field.N` is fixed at 384 squares of 4 m: the plan needs its own size, and coarser squares at 4096 (at 4 m it
+    is about 7 times today's work).
+  - `Rows` for `Lay`: land, water, rock and the five brushes of the rows asked for, then only the pads, streams,
+    trails and clay that touch the chunk. Nothing may depend on what was laid before.
+  - `FarLand`, `FarMap`, `FarPaint` from the coarse fields; `FarMap(Sea)` must be the sea that is laid, as the
+    shore is worked out from it. `PaintWithin` and `SeaWithin` answer from the coarse fields, and may say yes too often.
+  - `Brushes`: at most `WorldData.MostPainted`. `FirstLook` and the places run once, at setting out.
+- **Paper map.** `World/Map` indexes `Land` and `Maps` and fails on a huge world (M in the `-huge` walk): read
+  `world.Afar().LandCell` and `MapCell`, and `MapStroke` must not hold a square for every metre.
+- **Surf.** `Spray` walks every shore of the map and is off for a huge world.
+- A button that sets one out.
 
 ## Sharing
 
@@ -122,6 +134,7 @@ The player takes these arguments:
   frame rates to the folder.
 - `-world file`: use another save file.
 - `-bay`: visit Lighthouse Bay.
+- `-huge [seed]`: a walk on the shore of the 4096 m stand-in world; nothing is saved.
 - `-seastills folder`: scripted pictures, checks and frame rate of a painted coast (with `-bay`, of the bay).
 - `-pages folder`: scripted pictures of the brush maker page and of our twelve brushes on the same land; silent.
 - `-worlds folder`: scripted pictures of six made worlds, from above and from the start; silent.

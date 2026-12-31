@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using NUnit.Framework;
 using Wildbrush.Adventure;
+using Wildbrush.Adventure.Play;
 using Wildbrush.Core;
 using Wildbrush.Land;
 using Wildbrush.Scenery;
@@ -208,6 +209,26 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void GatheringAndTheFarWoodsReadTheChunksPaint()
+        {
+            WorldData world = Huge();
+            var far = new List<Plant>();
+            Scatter.Trees(world.Afar(), -256f, -256f, 512f, far);
+            Assert.Greater(far.Count, 0);
+            Assert.AreEqual(0, world.Chunks.Laid, "far woods lay nothing");
+            var growth = new Wildbrush.Adventure.Play.Growth(world);
+            var grown = new List<Grown>();
+            int trees = 0;
+            for (int cx = -8; cx < 8; cx++)
+            for (int cz = -8; cz < 8; cz++)
+            {
+                growth.Fill(cx, cz, 0, grown);
+                trees += grown.FindAll(g => g.Living).Count;
+            }
+            Assert.Greater(trees, 0);
+        }
+
+        [Test]
         public void TheShoreOfAHugeWorldIsTheSameWhateverWasAskedBefore()
         {
             WorldData one = Huge(), other = Huge();
@@ -321,27 +342,6 @@ namespace Wildbrush.Tests
             world.Height(x - world.Half, z - world.Half);
             lines.Add($"4096: setting out (plan and {world.Chunks.Laid} chunks) {Clock(watch):0} ms");
 
-            var painted = new List<Plant>();
-            watch.Restart();
-            for (int i = 0; i < 64; i++) Scatter.Trees(world, -1500f + i * 32f, 0f, 32f, painted);
-            lines.Add($"4096: trees of one patch {Clock(watch) / 64:0.00} ms ({painted.Count} trees in 64)");
-            var usual = new List<Plant>();
-            WorldData whole = AdventureMaker.Whole(77);
-            watch.Restart();
-            for (int i = 0; i < 40; i++) Scatter.Trees(whole, -640f + i * 32f, 0f, 32f, usual);
-            lines.Add($"1536: trees of one patch {Clock(watch) / 40:0.00} ms ({usual.Count} trees in 40)");
-
-            watch.Restart();
-            for (int i = 0; i < 100000; i++) world.Cover(-200f + i % 300, i / 300 * .5f);
-            lines.Add($"4096: woods at a spot, 100000 times {Clock(watch):0} ms");
-            watch.Restart();
-            for (int i = 0; i < 100000; i++) whole.Cover(-200f + i % 300, i / 300 * .5f);
-            lines.Add($"1536: woods at a spot, 100000 times {Clock(watch):0} ms");
-
-            watch.Restart();
-            for (int i = 0; i < 20; i++) world.Shore(960f, -1900f + i * 128f);
-            lines.Add($"4096: the shore of one block on the coast {Clock(watch) / 20:0.00} ms");
-
             var each = new List<double>();
             IWorldPlan plan = world.Chunks.Plan;
             for (int cz = 0; cz < 32; cz++)
@@ -375,8 +375,41 @@ namespace Wildbrush.Tests
             WorldStore.Load(path);
             lines.Add($"4096: and read in {Clock(watch):0} ms");
 
+            Asking(lines);
             Directory.CreateDirectory("/storage/tmp-wildbrush");
             File.WriteAllLines("/storage/tmp-wildbrush/huge-timing.txt", lines);
+        }
+
+        /// <summary>What is asked of a world often, at 4096 beside 1536.</summary>
+        private static void Asking(List<string> lines)
+        {
+            WorldData world = Huge();
+            var watch = new Stopwatch();
+            var painted = new List<Plant>();
+            // Once unmeasured: the chunks are then laid.
+            for (int i = 0; i < 64; i++) Scatter.Trees(world, -1500f + i * 32f, 0f, 32f, painted);
+            painted.Clear();
+            watch.Restart();
+            for (int i = 0; i < 64; i++) Scatter.Trees(world, -1500f + i * 32f, 0f, 32f, painted);
+            lines.Add($"4096: trees of one patch {Clock(watch) / 64:0.00} ms ({painted.Count} trees in 64)");
+            var usual = new List<Plant>();
+            WorldData whole = AdventureMaker.Whole(77);
+            for (int i = 0; i < 40; i++) Scatter.Trees(whole, -640f + i * 32f, 0f, 32f, usual);
+            usual.Clear();
+            watch.Restart();
+            for (int i = 0; i < 40; i++) Scatter.Trees(whole, -640f + i * 32f, 0f, 32f, usual);
+            lines.Add($"1536: trees of one patch {Clock(watch) / 40:0.00} ms ({usual.Count} trees in 40)");
+
+            watch.Restart();
+            for (int i = 0; i < 100000; i++) world.Cover(-200f + i % 300, i / 300 * .5f);
+            lines.Add($"4096: woods at a spot, 100000 times {Clock(watch):0} ms");
+            watch.Restart();
+            for (int i = 0; i < 100000; i++) whole.Cover(-200f + i % 300, i / 300 * .5f);
+            lines.Add($"1536: woods at a spot, 100000 times {Clock(watch):0} ms");
+
+            watch.Restart();
+            for (int i = 0; i < 20; i++) world.Shore(960f, -1900f + i * 128f);
+            lines.Add($"4096: the shore of one block on the coast {Clock(watch) / 20:0.00} ms");
         }
     }
 }
