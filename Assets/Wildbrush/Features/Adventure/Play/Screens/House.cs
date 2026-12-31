@@ -105,6 +105,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
         /// <summary>Why this one cannot be begun yet, in words; null when it can.</summary>
         public static string Before(AdventureState state, UpgradeCard card)
         {
+            if (state.Pierless(card)) return "No water lies before this house.";
             foreach (string id in card.After)
                 if (!state.Built.Contains(id))
                 {
