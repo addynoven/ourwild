@@ -162,5 +162,70 @@ namespace Wildbrush.Tests
             Assert.AreEqual("GrassShort", ForestRules.Grass(.9f, .8f, 12));
             StringAssert.StartsWith("GrassTall", ForestRules.Grass(.9f, 0f, 12));
         }
+
+        [Test]
+        public void TallGrassIsKneeHighAndStandsThickAtEdgesAndWater()
+        {
+            for (long id = 1; id < 2000; id++) Assert.That(ForestRules.TuftTall(id), Is.InRange(.25f, ForestRules.KneeHigh));
+            float open = ForestRules.Tufts(0f, false), edge = ForestRules.Tufts(.2f, false);
+            Assert.That(open, Is.InRange(.05f, .25f), "few in the open middle");
+            Assert.Greater(edge, 3f * open, "thick under the first trees");
+            Assert.GreaterOrEqual(ForestRules.Tufts(0f, true), .7f, "thick at the water");
+            Assert.AreEqual(0f, ForestRules.Tufts(.9f, false), "none deep under old trees");
+            float last = open;
+            for (float wood = 0f; wood <= 1f; wood += .02f)
+            {
+                float now = ForestRules.Tufts(wood, false);
+                Assert.Less(Math.Abs(now - last), .2f, "no hard line where the woods begin");
+                last = now;
+            }
+        }
+
+        [Test]
+        public void TheCarpetIsWholeInTheOpenThinUnderOldTreesAndGoneOnTheWay()
+        {
+            Assert.AreEqual(1f, ForestRules.Carpet(0f, float.MaxValue));
+            Assert.AreEqual(1f, ForestRules.Carpet(.3f, 3f));
+            Assert.AreEqual(.2f, ForestRules.Carpet(.9f, float.MaxValue), 1e-4f);
+            Assert.AreEqual(0f, ForestRules.Carpet(0f, 0f));
+            Assert.AreEqual(0f, ForestRules.Carpet(0f, ForestRules.WayBare));
+            Assert.That(ForestRules.Carpet(0f, 1.5f), Is.InRange(.2f, .8f));
+        }
+
+        [Test]
+        public void NothingGrowsUpThroughTheCabinsBoards()
+        {
+            var world = new WorldData(5);
+            // Turned a quarter: its front, the deck and the pier look to +x.
+            world.Spots.Add(new MapPlace { Type = PlaceType.Cabin, X = 10, Z = 20, Yaw = 90, Radius = 10 });
+            Assert.IsTrue(ForestRules.Roofed(world, 10f, 20f), "the house");
+            Assert.IsTrue(ForestRules.Roofed(world, 15f, 20f), "the deck");
+            Assert.IsTrue(ForestRules.Roofed(world, 22f, 20f), "the pier");
+            Assert.IsTrue(ForestRules.Roofed(world, 5f, 26f), "a room behind");
+            Assert.IsFalse(ForestRules.Roofed(world, 10f, 13f), "beside the house");
+            Assert.IsFalse(ForestRules.Roofed(world, 1f, 20f), "behind the rooms");
+            Assert.IsFalse(ForestRules.Roofed(world, 22f, 26f), "beside the pier");
+            var houses = new System.Collections.Generic.List<Cabin>();
+            ForestRules.Houses(world, houses);
+            Assert.AreEqual(1, houses.Count);
+            for (float x = -10f; x < 30f; x += 1.5f)
+            for (float z = 0f; z < 40f; z += 1.5f)
+                Assert.AreEqual(ForestRules.Roofed(world, x, z), ForestRules.Roofed(houses, x, z));
+        }
+
+        [Test]
+        public void TheCarpetIsClosedRoundTheWalkerAndHasNoEdge()
+        {
+            foreach (float grassFar in new[] { 62f, 48f, 36f, 24f })
+            {
+                ForestRules.CarpetEdge(grassFar, out float whole, out float gone, out float spread);
+                Assert.Greater(whole - spread, 0f, "closed round the feet");
+                Assert.Greater(gone - whole, 4f, "it thins out, it does not stop");
+                // A lawn of 16 m is switched on by its middle: its nearest card is 11.4 m nearer and must be gone by then.
+                Assert.LessOrEqual(gone + 11.4f, grassFar, "a lawn that comes or goes shows nothing");
+            }
+            ForestRules.CarpetEdge(62f, out float full, out float _, out float apart);
+            Assert.GreaterOrEqual(full - apart, 18f, "whole in the first 18 to 25 m");
+        }
     }
 }
