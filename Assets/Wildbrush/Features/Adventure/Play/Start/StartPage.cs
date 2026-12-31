@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using UnityEngine;
@@ -17,35 +16,31 @@ namespace Wildbrush.Adventure.Play
     /// </summary>
     internal sealed class StartPage : IStudioPage
     {
-        private const float Wide = 1000f, High = 600f, Drawn = .55f;
-        private static readonly Season[] seasons = { Season.Spring, Season.Summer, Season.Autumn, Season.Winter };
+        private const float Wide = 1000f, High = 600f;
 
         private StudioScreen studio;
         private AdventureState last;
         private Texture2D picture;
-        private string typed = "", said = "";
-        private Season season = Season.Autumn;
-        private bool typing, sure, close;
+        private readonly NewChoice choice = new NewChoice();
+        private string said = "";
         private float opened;
-
-        private IEnumerator<float> making;
-        private WorldData made;
-        private string code;
-        private float share, inked;
+        private LandMaking making;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Join() => StudioPages.Adventure = () => new StartPage();
 
         /// <summary>The one adventure that is kept, beside the studio's own world.</summary>
-        public static string Kept => Path.Combine(Application.persistentDataPath, "adventure.wild");
+        public static string Kept => KeptElsewhere ?? Path.Combine(Application.persistentDataPath, "adventure.wild");
+        /// <summary>A run by itself keeps its adventure in its own folder, never the player's.</summary>
+        public static string KeptElsewhere;
 
-        public bool Typing => typing;
+        public bool Typing => choice.Typing;
 
         public void Open(StudioScreen screen)
         {
             studio = screen;
             opened = Time.unscaledTime;
-            season = screen.World.Season;
+            choice.Season = screen.World.Season;
             if (!File.Exists(Kept)) return;
             try
             {
@@ -66,7 +61,7 @@ namespace Wildbrush.Adventure.Play
 
         public void Close()
         {
-            making?.Dispose();
+            making?.Stop();
             making = null;
             if (picture != null) UnityEngine.Object.Destroy(picture);
             GUI.FocusControl(null);
@@ -79,15 +74,12 @@ namespace Wildbrush.Adventure.Play
         }
 
         private static Rect GoOn(Rect sheet) => Box(sheet, 90f, 420f, 300f, 60f);
-        private static Rect CodeLine(Rect sheet) => Box(sheet, 590f, 160f, 300f, 40f);
-        private static Rect SeasonWord(Rect sheet, int i) => Box(sheet, 560f + i * 92f, 360f, 92f, 34f);
-        private static Rect Begin(Rect sheet) => Box(sheet, 590f, 440f, 300f, 60f);
+        private static Rect New_(Rect sheet) => Box(sheet, 540f, 40f, NewChoice.Wide, NewChoice.High);
 
         public bool Tick(Keyboard keys, Mouse mouse)
         {
             if (making != null) return Make();
-            if (close) return false;
-            if (typing && keys != null && (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame))
+            if (choice.Typing && keys != null && (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame))
             {
                 New();
                 return true;
@@ -96,10 +88,7 @@ namespace Wildbrush.Adventure.Play
             Vector2 p = mouse.position.ReadValue();
             var at = new Vector2(p.x, Screen.height - p.y);
             Rect sheet = Paper.Middle(Wide, High);
-            typing = CodeLine(sheet).Contains(at);
-            for (int i = 0; i < seasons.Length; i++)
-                if (SeasonWord(sheet, i).Contains(at))
-                    season = seasons[i];
+            bool setOut = choice.Click(New_(sheet), at);
             if (last != null && GoOn(sheet).Contains(at))
             {
                 try
@@ -113,50 +102,26 @@ namespace Wildbrush.Adventure.Play
                     said = "That adventure cannot be read.";
                 }
             }
-            else if (Begin(sheet).Contains(at)) New();
+            else if (setOut) New();
             return true;
         }
 
         private void New()
         {
-            typing = false;
-            if (!StartRules.Read(typed, UnityEngine.Random.Range(1, int.MaxValue), out int number, out code))
-            {
-                said = "That is not a map's code. Leave it empty for a surprise.";
-                return;
-            }
-            // There is one adventure: a new one is only begun when it is meant.
-            if (File.Exists(Kept) && !sure)
-            {
-                sure = true;
-                said = "This takes the place of the last adventure. Press once more.";
-                return;
-            }
             said = "";
-            made = new WorldData(number, WorldData.BigSize);
-            making = AdventureMaker.Make(number, 1, made).GetEnumerator();
-            share = inked = 0f;
+            if (choice.Ready(File.Exists(Kept), out int number, out string code)) making = new LandMaking(number, code);
         }
 
         /// <summary>One step of the land a frame, and the ink follows.</summary>
         private bool Make()
         {
-            bool more = share < 1f && making.MoveNext();
-            if (more) share = Mathf.Max(share, making.Current);
-            else share = 1f;
-            inked = Mathf.MoveTowards(inked, share, Time.unscaledDeltaTime * Drawn);
-            if (share < 1f || inked < 1f) return true;
-            making.Dispose();
+            if (!making.Step(Time.unscaledDeltaTime)) return true;
+            LandMaking done = making;
+            done.Stop();
             making = null;
-            made.Season = season;
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(Kept));
-                // The one before is kept aside, once.
-                if (File.Exists(Kept)) File.Copy(Kept, Kept + ".old", true);
-                AdventurePlay.New(studio, KitOf(studio), made, code, 1, Kept);
-                // Written down soon, so that it is there to go on with.
-                studio.KeepSoon();
+                Begin(studio, done, choice.Season);
                 return false;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
@@ -167,8 +132,19 @@ namespace Wildbrush.Adventure.Play
             }
         }
 
+        /// <summary>Set out in a land just made. The adventure before it is kept aside, once.</summary>
+        public static void Begin(StudioScreen studio, LandMaking land, Season season)
+        {
+            land.World.Season = season;
+            Directory.CreateDirectory(Path.GetDirectoryName(Kept));
+            if (File.Exists(Kept)) File.Copy(Kept, Kept + ".old", true);
+            AdventurePlay.New(studio, KitOf(studio), land.World, land.Code, 1, Kept);
+            // Written down soon, so that it is there to go on with.
+            studio.KeepSoon();
+        }
+
         /// <summary>The studio's painted kit: its land view holds it. Painting a second one takes a while.</summary>
-        private static Kit KitOf(StudioScreen studio) =>
+        public static Kit KitOf(StudioScreen studio) =>
             typeof(WorldView).GetField("kit", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(studio.View) as Kit ?? Kit.Make();
 
         public void Draw()
@@ -177,9 +153,9 @@ namespace Wildbrush.Adventure.Play
             Rect sheet = Paper.Middle(Wide, High);
             Ui.Alpha = came;
             Paper.Lay(sheet);
-            if (making != null) Ink(sheet, u);
+            if (making != null) making.Draw(Box(sheet, 100f, 100f, Wide - 200f, 400f));
             else Choose(sheet, u);
-            Paper.Write(Box(sheet, 100f, 540f, Wide - 200f, 34f), said, 22f, Paper.Rust);
+            Paper.Write(Box(sheet, 100f, 540f, Wide - 200f, 34f), said.Length > 0 ? said : choice.Said, 22f, Paper.Rust);
             Ui.Alpha = 1f;
         }
 
@@ -206,59 +182,7 @@ namespace Wildbrush.Adventure.Play
                 Paper.Word(GoOn(sheet), "Go on", 34f, true);
             }
 
-            Paper.Write(Box(sheet, 540f, 40f, 420f, 60f), "New adventure", 40f, Paper.Ink, TextAnchor.MiddleCenter, true);
-            Paper.Write(Box(sheet, 560f, 120f, 360f, 30f), "map code, empty for a surprise", 20f, Paper.Pencil);
-            Rect line = CodeLine(sheet);
-            Ui.Fill(new Rect(line.x, line.yMax, line.width, 2f * u), typing ? Paper.Rust : Paper.Fold);
-            Code(line, u);
-            Paper.Write(Box(sheet, 560f, 230f, 360f, 34f), "1 player", 26f, Paper.Ink);
-            Paper.Write(Box(sheet, 560f, 262f, 360f, 30f), "2 to 4: later, together over the net", 20f, Paper.Pencil);
-            Paper.Write(Box(sheet, 560f, 325f, 360f, 30f), "season", 20f, Paper.Pencil);
-            for (int i = 0; i < seasons.Length; i++)
-                Paper.Word(SeasonWord(sheet, i), seasons[i].ToString().ToLowerInvariant(), 24f, seasons[i] == season);
-            Paper.Word(Begin(sheet), "Set out", 34f, sure);
-        }
-
-        /// <summary>The line the code is written on.</summary>
-        private void Code(Rect line, float u)
-        {
-            if (!typing)
-            {
-                Paper.Write(line, typed, 28f, Paper.Ink);
-                return;
-            }
-            var field = new GUIStyle
-            {
-                font = Resources.Load<Font>("Fonts/PatrickHand-Regular"), fontSize = Mathf.RoundToInt(28f * u),
-                alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip
-            };
-            field.normal.textColor = field.focused.textColor = field.hover.textColor = field.active.textColor = Paper.Ink;
-            Color caret = GUI.skin.settings.cursorColor;
-            GUI.skin.settings.cursorColor = Paper.Ink;
-            GUI.SetNextControlName("adventure-code");
-            string next = GUI.TextField(line, typed, 40, field);
-            GUI.FocusControl("adventure-code");
-            GUI.skin.settings.cursorColor = caret;
-            if (next == typed) return;
-            typed = next;
-            sure = false;
-            said = "";
-        }
-
-        /// <summary>The line of ink, drawn as far as the land is made.</summary>
-        private void Ink(Rect sheet, float u)
-        {
-            Paper.Write(Box(sheet, 100f, 170f, Wide - 200f, 60f), StartRules.Making(inked), 34f, Paper.Ink);
-            const int dabs = 420;
-            for (int i = 0; i <= dabs * inked; i++)
-            {
-                float t = i / (float)dabs;
-                float x = 140f + t * (Wide - 280f);
-                float y = 330f + Mathf.Sin(t * 17f) * 16f * Mathf.Sin(t * 5f + 1f) + Mathf.Sin(t * 61f) * 2f;
-                float thick = 3.5f + Mathf.Sin(t * 43f) * 1f;
-                Ui.Panel(Box(sheet, x, y, thick, thick), Paper.Ink, thick * u * .5f);
-            }
-            Paper.Write(Box(sheet, 100f, 420f, Wide - 200f, 34f), code, 24f, Paper.Pencil);
+            choice.Draw(New_(sheet));
         }
     }
 }
