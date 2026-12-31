@@ -8,7 +8,8 @@ namespace Wildbrush.Adventure.Play
     {
         public const string Letters = "ABCDEFGHJKMNPQRSTUVWXYZ";
         public const int NameLength = 16;
-        public const string Home = "ws://127.0.0.1:8788";
+        /// <summary>The friends' server, online for all. Another one: <c>-server</c>, or the page.</summary>
+        public const string Home = "wss://wildbrush-valley.wildbrush-share.workers.dev";
 
         /// <summary>A name while it is typed: no control signs, 16 at most.</summary>
         public static string Typed(string name)

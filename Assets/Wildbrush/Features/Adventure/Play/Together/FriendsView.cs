@@ -20,6 +20,8 @@ namespace Wildbrush.Adventure.Play
             public Transform Lantern, Tool, Boat;
             public Bounds LanternBox, ToolBox;
             public FriendsPerson Person;
+            public int Who;
+            public bool Again;
             public string Held = "", Name = "";
             public float Pitch;
             public Vector3 At, Light;
@@ -60,7 +62,7 @@ namespace Wildbrush.Adventure.Play
                     Show(one, false);
                     continue;
                 }
-                Place(one, step, Vector3.Distance(eye, one.At));
+                Place(one, step, eye);
                 far[slot] = one.Far = Vector3.Distance(eye, one.Light);
                 if (looking)
                 {
@@ -89,7 +91,8 @@ namespace Wildbrush.Adventure.Play
 
         private void Follow(Friend friend, float step)
         {
-            One one = all[friend.Slot] ??= Make(friend.Slot);
+            One one = all[friend.Slot] ??= Make();
+            Become(one, friend);
             var at = new Vector3(friend.X, friend.Y, friend.Z);
             // Coming anew, or gone through a door or to bed: no walking there.
             float walked = one.Level <= 0f || (at - one.At).sqrMagnitude > 25f ? 0f : new Vector2(at.x - one.At.x, at.z - one.At.z).magnitude;
@@ -104,9 +107,31 @@ namespace Wildbrush.Adventure.Play
             Hold(one, friend.Held ?? "");
         }
 
-        private One Make(int slot)
+        /// <summary>Which of the four a friend chose; the seat's number while nothing was said.</summary>
+        private static int PersonOf(Friend friend) => FriendsPersonSums.Person(friend.Person, friend.Slot);
+
+        /// <summary>One's own person, which no friend's view draws but which counts for who came first.</summary>
+        private static int OwnPersonAt(int seat) => FriendsPersonSums.Person(Valley.Session?.Person ?? -1, seat);
+
+        /// <summary>The body of the person chosen; made anew when the seat's player or an earlier one changes.</summary>
+        private void Become(One one, Friend friend)
         {
-            var one = new One { Person = FriendsPerson.Make(slot, Play.Root) };
+            int who = PersonOf(friend);
+            bool again = false;
+            int mine = Valley.Session?.Slot ?? -1;
+            if (mine >= 0 && mine < friend.Slot) again = OwnPersonAt(mine) == who;
+            foreach (Friend other in Together.Friends)
+                again |= other.Here && other.Slot < friend.Slot && PersonOf(other) == who;
+            if (one.Who == who + 1 && one.Again == again) return;
+            one.Person?.Destroy();
+            one.Person = FriendsPerson.Make(who, friend.Slot, again, Play.Root, Play.Kit);
+            one.Who = who + 1;
+            one.Again = again;
+        }
+
+        private One Make()
+        {
+            var one = new One();
             one.Lantern = Spawn("Lantern", out one.LanternBox);
             return one;
         }
@@ -129,7 +154,7 @@ namespace Wildbrush.Adventure.Play
             one.Tool = Spawn(Items.Of(held).Model, out one.ToolBox);
         }
 
-        private void Place(One one, float step, float distance)
+        private void Place(One one, float step, Vector3 eye)
         {
             float a = one.Yaw * Mathf.Deg2Rad;
             var ahead = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
@@ -146,13 +171,14 @@ namespace Wildbrush.Adventure.Play
             if (one.Person != null)
             {
                 one.Person.Show(true);
-                one.Person.Place(one.At, one.Yaw, one.Pitch, one.Flags, one.Deed, one.Held, distance, step, ground);
+                one.Person.Place(one.At, one.Yaw, one.Pitch, one.Flags, one.Deed, one.Held, eye, step, ground);
                 one.Light = asleep ? light : one.Person.Lantern();
                 // It hangs by its top from where it is held.
                 Hang(one.Lantern, one.LanternBox, one.Light - Vector3.up * (one.LanternBox.extents.y * size), hung, size * .8f);
+                if (one.Lantern != null && one.Person.Hidden) one.Lantern.gameObject.SetActive(false);
                 if (one.Tool != null)
                 {
-                    one.Tool.gameObject.SetActive(!asleep);
+                    one.Tool.gameObject.SetActive(!asleep && !one.Person.Hidden);
                     one.Person.Hold(one.Tool, one.ToolBox, one.Held);
                 }
             }

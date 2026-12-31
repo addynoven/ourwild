@@ -9,12 +9,17 @@ using Sums = Wildbrush.Adventure.Play.FriendsPersonSums;
 namespace Wildbrush.Adventure.Play
 {
     /// <summary>
-    /// One friend's body: the hiker (Resources/People/Hiker, Humanoid) in the colours of the seat, or the
-    /// owner's own person (a humanoid prefab Resources/OwnPerson, not in the repo) on the first seat.
+    /// One friend's body: one of the four persons (Resources/People, Humanoid), loaded only when somebody is that
+    /// person, or the owner's own (a humanoid prefab Resources/OwnPerson, not in the repo) in place of the first.
+    /// A soft shade lies under it, as under the trees.
     /// </summary>
     internal sealed class FriendsPerson
     {
-        private const string Path = "People/Hiker", Own = "OwnPerson";
+        private const string Folder = "People/", Own = "OwnPerson";
+        /// <summary>A body whose head or chest is nearer to the eye than this is not drawn: one would look into it.</summary>
+        private const float Inside = .6f;
+        // Away from the sun, along the ground, as Scenery/ShadeMesh.cs casts its blobs.
+        private static readonly Vector3 Away = new Vector3(.95f, 0f, -.31f);
 
         private readonly GameObject root;
         private readonly Animator animator;
@@ -24,17 +29,26 @@ namespace Wildbrush.Adventure.Play
         private readonly AnimationClipPlayable[] clips = new AnimationClipPlayable[Sums.Moves.Length];
         private readonly float[] lengths = new float[Sums.Moves.Length], weights = new float[Sums.Moves.Length];
         private readonly Renderer near, far;
+        private readonly Renderer[] renderers;
+        private readonly GameObject shade;
+        private readonly Mesh shadeMesh;
+        private readonly Vector3[] corners = new Vector3[4];
+        private readonly int person;
+        private readonly float size;
         private Vector3 last;
         private float speed, phase, time, deedTime, carry;
+        /// <summary>The eye is in the body: nothing of it is drawn now.</summary>
+        public bool Hidden { get; private set; }
         private string deed = "";
         private bool placed;
 
         /// <summary>Null when the model cannot be had: the friend stays a lantern.</summary>
-        public static FriendsPerson Make(int slot, Transform parent)
+        public static FriendsPerson Make(int person, int seat, bool again, Transform parent, Kit kit)
         {
+            string path = Folder + Sums.People[person];
             var found = new AnimationClip[Sums.Moves.Length];
             AnimationClip carried = null;
-            foreach (AnimationClip clip in Resources.LoadAll<AnimationClip>(Path))
+            foreach (AnimationClip clip in Resources.LoadAll<AnimationClip>(path))
             {
                 string name = ModelNames.Action(clip.name);
                 if (name == "Carry") carried = clip;
@@ -43,12 +57,13 @@ namespace Wildbrush.Adventure.Play
             }
             if (carried == null || Array.IndexOf(found, null) >= 0) return Missing("its movements");
 
-            GameObject source = slot == 0 ? Resources.Load<GameObject>(Own) : null;
+            GameObject source = person == 0 ? Resources.Load<GameObject>(Own) : null;
             bool own = source != null && source.TryGetComponent(out Animator its) && its.avatar != null && its.avatar.isHuman;
-            if (!own) source = Resources.Load<GameObject>(Path);
+            if (!own) source = Resources.Load<GameObject>(path);
             if (source == null || !source.TryGetComponent(out Animator a) || a.avatar == null || !a.avatar.isHuman)
                 return Missing("a humanoid avatar");
-            return new FriendsPerson(UnityEngine.Object.Instantiate(source, parent, false), own, slot, found, carried);
+            var made = UnityEngine.Object.Instantiate(source, parent, false);
+            return new FriendsPerson(made, own, person, again ? Sums.Spare[seat] : null, found, carried, parent, kit);
         }
 
         private static FriendsPerson Missing(string what)
@@ -57,9 +72,20 @@ namespace Wildbrush.Adventure.Play
             return null;
         }
 
-        private FriendsPerson(GameObject made, bool own, int slot, AnimationClip[] found, AnimationClip carried)
+        private FriendsPerson(GameObject made, bool own, int who, string jacket, AnimationClip[] found, AnimationClip carried,
+            Transform parent, Kit kit)
         {
             root = made;
+            person = who;
+            size = own ? 1f : Sums.Sizes[who];
+            root.transform.localScale *= size;
+            renderers = root.GetComponentsInChildren<Renderer>(true);
+            shadeMesh = new Mesh();
+            shadeMesh.MarkDynamic();
+            shadeMesh.vertices = corners;
+            shadeMesh.uv = new[] { new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f) };
+            shadeMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            shade = Kit.Show(parent, "Friend shade", shadeMesh, kit.Shade);
             animator = root.GetComponent<Animator>();
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
@@ -74,7 +100,7 @@ namespace Wildbrush.Adventure.Play
                 var materials = new Material[skin.sharedMesh.subMeshCount];
                 for (int i = 0; i < materials.Length; i++) materials[i] = Models.Material("Solid");
                 skin.sharedMaterials = materials;
-                skin.sharedMesh = Dyed(skin.sharedMesh, Sums.Looks[slot]);
+                if (jacket != null) skin.sharedMesh = Dyed(skin.sharedMesh, jacket);
                 if (renderer.name.EndsWith("LOD1", StringComparison.Ordinal)) far = renderer;
                 else near = renderer;
             }
@@ -101,21 +127,19 @@ namespace Wildbrush.Adventure.Play
             weights[Sums.Stand] = 1f;
         }
 
-        /// <summary>A copy of the mesh in this seat's colours: UV.x names the dyed part, UV.y its shade.</summary>
-        private static Mesh Dyed(Mesh mesh, (string Jacket, string Hair) look)
+        /// <summary>A copy of the mesh with another jacket or shirt: UV.x names the dyed part, UV.y its shade.</summary>
+        private static Mesh Dyed(Mesh mesh, string jacket)
         {
             if (!mesh.isReadable) return mesh;
             var copy = UnityEngine.Object.Instantiate(mesh);
             Color[] colours = copy.colors;
             Vector2[] parts = copy.uv;
             if (colours.Length != parts.Length) return copy;
-            ColorUtility.TryParseHtmlString(look.Jacket, out Color jacket);
-            ColorUtility.TryParseHtmlString(look.Hair, out Color hair);
+            ColorUtility.TryParseHtmlString(jacket, out Color dyed);
             for (int i = 0; i < colours.Length; i++)
             {
-                int part = Mathf.RoundToInt(parts[i].x);
-                if (part != 1 && part != 2) continue;
-                Color dye = (part == 1 ? jacket : hair).linear * parts[i].y;
+                if (Mathf.RoundToInt(parts[i].x) != 1) continue;
+                Color dye = dyed.linear * parts[i].y;
                 colours[i] = new Color(dye.r, dye.g, dye.b, colours[i].a);
             }
             copy.colors = colours;
@@ -125,13 +149,15 @@ namespace Wildbrush.Adventure.Play
         public void Show(bool on)
         {
             root.SetActive(on);
+            shade.SetActive(on);
             if (!on) placed = false;
         }
 
         /// <summary>One frame: where the friend's feet are, what they do, and how far off they are seen.</summary>
         public void Place(Vector3 at, float yaw, float pitch, TogetherFlags flags, string doing, string held,
-            float distance, float step, Func<float, float, float> ground)
+            Vector3 eye, float step, Func<float, float, float> ground)
         {
+            float distance = Vector3.Distance(eye, at);
             bool asleep = (flags & TogetherFlags.Asleep) != 0, boat = (flags & TogetherFlags.Boat) != 0;
             bool sits = (flags & TogetherFlags.Sitting) != 0 || boat;
             Vector3 gone = placed ? at - last : Vector3.zero;
@@ -143,7 +169,7 @@ namespace Wildbrush.Adventure.Play
             speed = Mathf.Lerp(speed, now, 1f - Mathf.Exp(-8f * step));
             Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
             float back = Vector3.Dot(gone, turn * Vector3.forward) < -.5f * gone.magnitude ? -1f : 1f;
-            phase = Mathf.Repeat(phase + back * gone.magnitude / Sums.Stride(speed, lengths[Sums.Walk], lengths[Sums.Run]), 1f);
+            phase = Mathf.Repeat(phase + back * gone.magnitude / Sums.Stride(person, speed, lengths[Sums.Walk], lengths[Sums.Run]), 1f);
             time += step;
             if (doing != deed)
             {
@@ -184,15 +210,36 @@ namespace Wildbrush.Adventure.Play
             root.transform.SetPositionAndRotation(place, asleep ? turn * Quaternion.Euler(-90f, 0f, 0f) : turn);
             graph.Evaluate(0f);
 
-            if (near != null && far != null)
-            {
-                near.enabled = distance <= Sums.Far;
-                far.enabled = distance > Sums.Far;
-            }
-            if (asleep) return;
             Transform head = animator.GetBoneTransform(HumanBodyBones.Head);
+            Transform chest = animator.GetBoneTransform(HumanBodyBones.Chest);
+            Hidden = head != null && (head.position - eye).sqrMagnitude < Inside * Inside
+                || chest != null && (chest.position - eye).sqrMagnitude < Inside * Inside;
+            foreach (Renderer renderer in renderers)
+                renderer.enabled = !Hidden && (renderer != near || distance <= Sums.Far) && (renderer != far || distance > Sums.Far);
+            Shade(at, !Hidden && !asleep && !boat, ground);
+            if (asleep) return;
             if (head != null) head.rotation = Quaternion.AngleAxis(Mathf.Clamp(pitch, -35f, 35f), root.transform.right) * head.rotation;
             if (!sits && distance <= 30f) Stand(at, ground);
+        }
+
+        /// <summary>The soft shade on the ground, cast a little away from the sun; on a floor it lies at the feet.</summary>
+        private void Shade(Vector3 at, bool shown, Func<float, float, float> ground)
+        {
+            shade.SetActive(shown);
+            if (!shown) return;
+            bool land = Mathf.Abs(ground(at.x, at.z) - at.y) <= .25f;
+            const float radius = .42f;
+            Vector3 along = Away * (radius * 1.5f), across = new Vector3(-Away.z, 0f, Away.x) * radius;
+            Vector3 centre = at + Away * (radius * .7f);
+            for (int i = 0; i < 4; i++)
+            {
+                float u = i == 2 || i == 3 ? 1f : -1f, v = i == 1 || i == 2 ? 1f : -1f;
+                Vector3 p = centre + along * u + across * v;
+                p.y = land ? ground(p.x, p.z) + .1f : at.y + .02f;
+                corners[i] = p;
+            }
+            shadeMesh.vertices = corners;
+            shadeMesh.RecalculateBounds();
         }
 
         /// <summary>Feet on the slope. Not on floors and decks, where the ground below says nothing.</summary>
@@ -287,6 +334,8 @@ namespace Wildbrush.Adventure.Play
         {
             if (graph.IsValid()) graph.Destroy();
             if (root != null) UnityEngine.Object.Destroy(root);
+            if (shade != null) UnityEngine.Object.Destroy(shade);
+            UnityEngine.Object.Destroy(shadeMesh);
         }
     }
 }
