@@ -77,7 +77,11 @@ namespace Wildbrush.Land
         public int Calls => trees.Shown.Calls + mid.Shown.Calls + floor.Shown.Calls + floor.Grass.Calls;
 
         // Its finer level reaches to 15 m: where it gives way to the coarser one a tuft is too small to be seen changing.
-        public ForestView() => floor.Grass = new Instances(floor.Cell) { Fade = ForestRules.FloorFade, Detail = .65f };
+        public ForestView()
+        {
+            floor.Grass = new Instances(floor.Cell) { Fade = ForestRules.FloorFade, Detail = .65f };
+            trees.Shown.Finest = ForestRules.TreeFine;
+        }
 
         /// <summary>
         /// The grass cards of one lawn as they stand on foot: none in the trodden middle of the way or under
@@ -184,6 +188,9 @@ namespace Wildbrush.Land
                 Sweep(mid, focus);
                 Sweep(floor, focus);
             }
+            // In the open the far fog of the hour ends the woods; in a cave the dark does, a few steps from the
+            // eye, so of the woods only what shows in the mouth is sent, and nothing from deeper in.
+            trees.Shown.Veil = mid.Shown.Veil = floor.Shown.Veil = floor.Grass.Veil = AirSeen.Reach(camera);
             trees.Shown.Draw(camera);
             mid.Shown.Draw(camera);
             floor.Shown.Draw(camera);

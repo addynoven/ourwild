@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
-using UnityEngine.Rendering;
 using Wildbrush.Explore;
 using Wildbrush.Scenery;
 using Wildbrush.World;
@@ -11,7 +10,8 @@ namespace Wildbrush.Adventure.Play
 {
     /// <summary>
     /// The caves of the map: one at every Cave place, with a hole in the land to walk in by. Inside, daylight
-    /// goes over the first eight metres; bare eyes see two metres and the glows, the lantern a warm circle of nine.
+    /// goes softly over the first ten metres into a cool dimness that is never black (Cave.hlsl); the glows shine by
+    /// themselves, and the lantern lights the rock round the walker warm, to about nine metres.
     /// Crystals and iron for the pick, glowing caps, one find, a place to sit, still water and falling drops.
     /// The rules are in CavePlan, CaveBuilding and CaveRules; this is what one sees and does.
     /// </summary>
@@ -49,7 +49,7 @@ namespace Wildbrush.Adventure.Play
         {
             public Vector3 At;
             public float Top, Age, Fall;
-            public bool Live, Ring;
+            public bool Live, Ring, Heard;
             public Color Colour;
         }
 
@@ -68,24 +68,21 @@ namespace Wildbrush.Adventure.Play
         private Mesh glows, rings;
         private Material glow;
         private float lantern, more, ask, nextDrop = 2f;
-        private bool dark, anyDrop;
+        private bool anyDrop;
         private Vector3 from;
 
         public bool Inside { get; private set; }
         public float Depth { get; private set; }
 
-        private static readonly int[] Fading =
-        {
-            Shader.PropertyToID("_SkyLo0"), Shader.PropertyToID("_SkyLo1"), Shader.PropertyToID("_SkyMi0"), Shader.PropertyToID("_SkyMi1"),
-            Shader.PropertyToID("_SkyHi0"), Shader.PropertyToID("_SkyHi1"), Shader.PropertyToID("_Mist0"), Shader.PropertyToID("_Mist1"),
-            Shader.PropertyToID("_Halo"), Shader.PropertyToID("_SunGlow"), Shader.PropertyToID("_LandLift"),
-            // The mood of the hour on foot: its coloured air, mist in layers, stars, and the rims of sun and moon.
-            Shader.PropertyToID("_LookAir"), Shader.PropertyToID("_LookAirWay"), Shader.PropertyToID("_LookRim"), Shader.PropertyToID("_LookMoon"),
-        };
-        private static readonly int SunDisc = Shader.PropertyToID("_SunDisc"), MoonDisc = Shader.PropertyToID("_MoonDisc"),
-            LandTint = Shader.PropertyToID("_LandTint"), Haze = Shader.PropertyToID("_Haze"), FogStart = Shader.PropertyToID("_FogStart"),
-            FogDensity = Shader.PropertyToID("_FogDensity"), HoleBoxes = Shader.PropertyToID("_HoleBoxes"),
-            HoleTurns = Shader.PropertyToID("_HoleTurns"), HoleCount = Shader.PropertyToID("_HoleCount");
+        private static readonly int HoleBoxes = Shader.PropertyToID("_HoleBoxes"), HoleTurns = Shader.PropertyToID("_HoleTurns"),
+            HoleCount = Shader.PropertyToID("_HoleCount"), CaveAt = Shader.PropertyToID("_CaveAt"),
+            CaveTurn = Shader.PropertyToID("_CaveTurn"), CaveBox = Shader.PropertyToID("_CaveBox"),
+            CaveDay = Shader.PropertyToID("_CaveDay");
+        /// <summary>From how far the dark in a mouth is drawn.</summary>
+        private const float LitWithin = 180f;
+        /// <summary>A landing drop is heard where it lands, quietly.</summary>
+        private const float DropLoud = .16f;
+        private static readonly Color Still = new Color(.3f, .85f, .8f), Pale = new Color(1f, .95f, .82f);
         private static readonly Color Warm = new Color(1f, .78f, .5f), Cool = new Color(.6f, .76f, .95f);
 
         public override void Read(BinaryReader from) => veins.Read(from);
@@ -115,7 +112,6 @@ namespace Wildbrush.Adventure.Play
                     walker.Put(before, cave.Building.Yaw + 180f, 0f, false);
                 }
             Nearest();
-            RenderPipelineManager.beginCameraRendering += Darken;
         }
 
         private void Place(in MapPlace place, int index)
@@ -276,6 +272,19 @@ namespace Wildbrush.Adventure.Play
             {
                 for (int i = 0; i < cave.GlowAt.Length; i++)
                     Light(cave, cave.GlowAt[i], Mathf.Min(cave.GlowReach[i] * .3f, 1.5f), cave.GlowColour[i], .5f, at, uv, offset, colour, corners);
+                // The day falling in: a soft patch on the floor behind the threshold and a faint shaft in the air.
+                // Both go out with the day (CaveGlow: w = 2).
+                float lies = cave.Building.Plan.FloorNear(0f, -4f, 3f);
+                if (!float.IsNaN(lies))
+                {
+                    Color day = Pale;
+                    day.a = .16f;
+                    Quad(cave.Building.Out(new Vector3(0f, lies + .04f, -4f)), 3f, 1f, 2f, day, at, uv, offset, colour, corners);
+                    day.a = .09f;
+                    Quad(cave.Building.Out(new Vector3(0f, lies + 1.3f, -2.5f)), 2.2f, 0f, 2f, day, at, uv, offset, colour, corners);
+                }
+                foreach (CaveDress one in cave.Building.Plan.Dress(cave.Index))
+                    things.Add(Models.Get(one.Model), cave.Building.Out(one.At), cave.Building.Yaw + one.Yaw, one.Size, 90f);
                 foreach (Spot spot in cave.Spots)
                 {
                     if (spot.Model == null || !There(spot)) continue;
@@ -414,6 +423,7 @@ namespace Wildbrush.Adventure.Play
             Depth = Mathf.MoveTowards(Depth, deep, step * 1.5f);
             if (!Inside && holds && deep > .06f) Enter(true);
             else if (Inside && (!holds || deep < .01f)) Enter(false);
+            Dim();
             if (near == null) return;
             things.Draw(Play.Camera);
             if (glow != null) Graphics.DrawMesh(glows, Matrix4x4.identity, glow, 0, Play.Camera);
@@ -422,11 +432,19 @@ namespace Wildbrush.Adventure.Play
             if (lantern > .01f && Depth > 0f)
             {
                 Transform eye = Play.Camera.transform;
-                Play.Lamps.Shine(eye.position + eye.forward * .5f - eye.up * .35f, Warm, CaveLight.LanternReach * (1f + more), 1.3f * lantern * Depth, true);
+                Play.Lamps.Shine(eye.position + eye.forward * .5f - eye.up * .35f, Warm, CaveLight.LanternThrow * (1f + more), CaveLight.LanternStrength * lantern * Depth, true);
             }
             for (int i = 0; i < near.GlowAt.Length; i++)
                 if ((near.GlowAt[i] - feet).sqrMagnitude < 40f * 40f)
                     Play.Lamps.Shine(near.GlowAt[i], near.GlowColour[i], near.GlowReach[i], .9f);
+            // Still water glows a little by itself and lights the rock round it.
+            CavePlan plan = near.Building.Plan;
+            if (plan.HasWater)
+            {
+                float wide = Mathf.Max(plan.WaterX1 - plan.WaterX0, plan.WaterZ1 - plan.WaterZ0);
+                Vector3 over = near.Building.Out(new Vector3((plan.WaterX0 + plan.WaterX1) * .5f, plan.WaterY + .8f, (plan.WaterZ0 + plan.WaterZ1) * .5f));
+                if ((over - feet).sqrMagnitude < 40f * 40f) Play.Lamps.Shine(over, Still, Mathf.Clamp(wide * .5f + 3f, 5f, 10f), .7f);
+            }
             if (Inside && Depth > .6f && lantern < .5f && !near.Warned)
             {
                 near.Warned = true;
@@ -489,6 +507,11 @@ namespace Wildbrush.Adventure.Play
                     }
                     else if (after < lasts)
                     {
+                        if (!drops[i].Heard)
+                        {
+                            drops[i].Heard = true;
+                            Sounds.Cue("drop", drops[i].At, DropLoud);
+                        }
                         float t = after / lasts;
                         if (drops[i].Ring)
                         {
@@ -523,46 +546,24 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>
-        /// Just before the picture is made: the hour's light, sky and fog go out by the depth, and the dark
-        /// comes as a fog without colour, near for bare eyes and further off with the lantern.
+        /// Says where the nearest cave's rock is and how deep the eye stands: Cave.hlsl takes the day from each point
+        /// under the hill by that. The hour's light, sky and mist stay as they are, so the wood is day in the mouth.
         /// </summary>
-        private void Darken(ScriptableRenderContext context, Camera camera)
+        private void Dim()
         {
-            if (Off || Play == null || camera != Play.Camera) return;
-            float shade = CaveLight.Shade(Depth);
-            if (shade <= .001f)
+            // Only near one: from further off its mouth is a few points, and every model would pay for it.
+            if (near == null || Off || walker == null || (near.Building.At - walker.Position).sqrMagnitude > LitWithin * LitWithin)
             {
-                if (dark) Daylight();
+                Shader.SetGlobalVector(CaveAt, Vector4.zero);
                 return;
             }
-            dark = true;
-            // From the hour's own values every time, never from what was darkened the frame before.
-            Atmosphere.Day(Play.Hour);
-            Atmosphere.Fog(0f);
-            float left = 1f - shade;
-            foreach (int id in Fading) Shader.SetGlobalVector(id, Shader.GetGlobalVector(id) * left);
-            Vector4 sun = Shader.GetGlobalVector(SunDisc), moon = Shader.GetGlobalVector(MoonDisc), tint = Shader.GetGlobalVector(LandTint);
-            sun.w *= left;
-            moon.w *= left;
-            Shader.SetGlobalVector(SunDisc, sun);
-            Shader.SetGlobalVector(MoonDisc, moon);
-            // Bare eyes: cool and dim. The lantern: warm.
-            tint.x = CaveLight.Mix(tint.x, Mathf.Lerp(.42f, 1.08f, lantern), shade);
-            tint.y = CaveLight.Mix(tint.y, Mathf.Lerp(.46f, .86f, lantern), shade);
-            tint.z = CaveLight.Mix(tint.z, Mathf.Lerp(.58f, .62f, lantern), shade);
-            tint.w *= left;
-            Shader.SetGlobalVector(LandTint, tint);
-            Shader.SetGlobalFloat(Haze, Shader.GetGlobalFloat(Haze) * left);
-            float reach = 1f + more * lantern;
-            Shader.SetGlobalFloat(FogStart, CaveLight.Mix(Shader.GetGlobalFloat(FogStart), CaveLight.Start(lantern) * reach, shade));
-            Shader.SetGlobalFloat(FogDensity, CaveLight.Mix(Shader.GetGlobalFloat(FogDensity), CaveLight.Density(lantern) / reach, shade));
-        }
-
-        private void Daylight()
-        {
-            dark = false;
-            Atmosphere.Day(Play.Hour);
-            Atmosphere.Fog(0f);
+            CaveBuilding cave = near.Building;
+            float turn = cave.Yaw * Mathf.Deg2Rad;
+            cave.Plan.Box(out float middle, out float half, out float ends, out float top);
+            Shader.SetGlobalVector(CaveAt, new Vector4(cave.At.x, cave.At.y, cave.At.z, 1f));
+            Shader.SetGlobalVector(CaveTurn, new Vector4(Mathf.Cos(turn), Mathf.Sin(turn), CaveLight.Fall, CaveLight.Shade(Depth)));
+            Shader.SetGlobalVector(CaveBox, new Vector4(middle, half, ends, top));
+            Shader.SetGlobalFloat(CaveDay, 1f - Atmosphere.Night);
         }
 
         public override bool Offers(out Offer offer)
@@ -592,8 +593,7 @@ namespace Wildbrush.Adventure.Play
 
         public override void End()
         {
-            RenderPipelineManager.beginCameraRendering -= Darken;
-            if (dark) Daylight();
+            Shader.SetGlobalVector(CaveAt, Vector4.zero);
             Shader.SetGlobalFloat(HoleCount, 0f);
             if (glows != null) UnityEngine.Object.Destroy(glows);
             if (rings != null) UnityEngine.Object.Destroy(rings);

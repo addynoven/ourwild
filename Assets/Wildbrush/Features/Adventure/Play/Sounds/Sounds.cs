@@ -61,11 +61,11 @@ namespace Wildbrush.Adventure.Play
         /// For a part whose deed is not told: "cast", "splash", "reel", "fish_on", "line_gone", "water",
         /// "log_fall", "cook". Nothing happens without an adventure; twice in one breath plays once.
         /// </summary>
-        public static void Cue(string name, Vector3? at = null)
+        public static void Cue(string name, Vector3? at = null, float loud = .5f)
         {
             if (current == null) return;
             if (name == "line_gone") current.rod.In();
-            current.Now(name, .5f, .05f, at ?? current.Play.Walker.Position);
+            current.Now(name, loud, .05f, at ?? current.Play.Walker.Position);
         }
 
         public override void Begin()

@@ -11,6 +11,14 @@ namespace Wildbrush.Adventure.Play
         public float R, G, B, Radius;
     }
 
+    /// <summary>A thing that only stands in a cave, in the cave's own frame: a stalactite's place is at the ceiling.</summary>
+    public struct CaveDress
+    {
+        public string Model;
+        public Vector3 At;
+        public float Yaw, Size;
+    }
+
     /// <summary>
     /// What a Plan&lt;Cave&gt;.json says beyond a house's plan (docs/adventure-parts.md, section 2): the hole in the
     /// land, the grid of floor and ceiling heights, the water and the glows. In the metres of the model: the
@@ -148,6 +156,117 @@ namespace Wildbrush.Adventure.Play
                         lowest = f;
                 return lowest;
             }
+        }
+
+        /// <summary>The highest ceiling over the threshold: above it is the hill and the day.</summary>
+        public float Highest
+        {
+            get
+            {
+                float highest = 0f;
+                foreach (float c in Ceiling)
+                    if (c > highest)
+                        highest = c;
+                return highest;
+            }
+        }
+
+        /// <summary>
+        /// Where its rock lies, for the light (Cave.hlsl): the middle and half of its width, how far into the hill
+        /// it ends, and its highest ceiling, each with a little room.
+        /// </summary>
+        public void Box(out float middle, out float half, out float ends, out float top)
+        {
+            float x0 = Math.Min(HoleX0, X0), x1 = Math.Max(HoleX1, X0 + (Nx - 1) * Step);
+            middle = (x0 + x1) * .5f;
+            half = (x1 - x0) * .5f + 2f;
+            ends = -Math.Min(HoleZ0, Z0) + 2f;
+            top = Highest + 1.5f;
+        }
+
+        /// <summary>At most so many things that only stand there, in one cave.</summary>
+        public const int MostDress = 25;
+        /// <summary>None in the first metres behind the threshold; a stalactite only over this much room.</summary>
+        public const float DressAfter = 4f, DressApart = 1.6f, HangsOver = 3.4f;
+
+        /// <summary>
+        /// What only stands there (the models CaveStalagmite, CaveStalactite, CaveBones): stalagmites at the foot of a
+        /// wall with the way beside them free, stalactites where the ceiling is high, one heap of bones far in. The
+        /// same for the same seed; not at the threshold, not in water, not on a place of the plan, not on each other.
+        /// </summary>
+        public List<CaveDress> Dress(int seed)
+        {
+            var found = new List<CaveDress>();
+            if (Nx < 3 || Nz < 3 || Floor.Length < Nx * Nz || Ceiling.Length < Nx * Nz) return found;
+            var order = new List<KeyValuePair<uint, int>>();
+            for (int i = 0; i < Nx * Nz; i++)
+                if (!float.IsNaN(Floor[i]) && !float.IsNaN(Ceiling[i]))
+                    order.Add(new KeyValuePair<uint, int>(Mixed((uint)seed, (uint)i), i));
+            order.Sort((a, b) => a.Key != b.Key ? a.Key.CompareTo(b.Key) : a.Value.CompareTo(b.Value));
+            int beside = Math.Max(1, (int)Math.Round(.5f / Step)), across = Math.Max(2, (int)Math.Round(1.5f / Step));
+            int stand = 0, hang = 0;
+            bool bones = false;
+            foreach (KeyValuePair<uint, int> one in order)
+            {
+                if (found.Count >= MostDress) break;
+                int ix = one.Value % Nx, iz = one.Value / Nx;
+                float x = X0 + ix * Step, z = Z0 + iz * Step, floor = Floor[one.Value], room = Ceiling[one.Value] - floor;
+                if (z > -DressAfter || Kept(x, z, found)) continue;
+                if (HasWater && floor < WaterY + .05f && x > WaterX0 - .5f && x < WaterX1 + .5f && z > WaterZ0 - .5f && z < WaterZ1 + .5f) continue;
+                float turn = (one.Key >> 8 & 1023) * (360f / 1024f), size = .75f + (one.Key >> 18 & 255) * (.5f / 255f);
+                int near = Rock(ix, iz, beside), far = Rock(ix, iz, across);
+                if (near >= 1 && far <= 4 && room > 1.6f)
+                {
+                    // At the foot of a wall, and open on the other side.
+                    bool heap = !bones && z < -12f && (one.Key & 3) == 0;
+                    if (!heap && stand >= 14) continue;
+                    if (heap) bones = true;
+                    else stand++;
+                    found.Add(new CaveDress { Model = heap ? "CaveBones" : "CaveStalagmite", At = new Vector3(x, floor, z), Yaw = turn, Size = heap ? 1f : size });
+                }
+                else if (room >= HangsOver && hang < 10)
+                {
+                    hang++;
+                    found.Add(new CaveDress { Model = "CaveStalactite", At = new Vector3(x, Ceiling[one.Value], z), Yaw = turn, Size = size });
+                }
+            }
+            return found;
+        }
+
+        /// <summary>In how many of the eight directions rock lies this many squares away.</summary>
+        private int Rock(int ix, int iz, int away)
+        {
+            int rock = 0;
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                if (dx == 0 && dz == 0) continue;
+                int x = ix + dx * away, z = iz + dz * away;
+                if (x < 0 || z < 0 || x >= Nx || z >= Nz || float.IsNaN(Floor[z * Nx + x])) rock++;
+            }
+            return rock;
+        }
+
+        private bool Kept(float x, float z, List<CaveDress> found)
+        {
+            foreach (CaveDress one in found)
+                if ((one.At.x - x) * (one.At.x - x) + (one.At.z - z) * (one.At.z - z) < DressApart * DressApart)
+                    return true;
+            foreach (PlanPlace spot in Spots)
+                if ((spot.At.x - x) * (spot.At.x - x) + (spot.At.z - z) * (spot.At.z - z) < DressApart * DressApart)
+                    return true;
+            foreach (CaveGlow glow in Glows)
+                if ((glow.At.x - x) * (glow.At.x - x) + (glow.At.z - z) * (glow.At.z - z) < 1f)
+                    return true;
+            return false;
+        }
+
+        private static uint Mixed(uint seed, uint i)
+        {
+            uint h = seed * 0x9E3779B1u ^ (i + 0x7F4A7C15u) * 0x85EBCA6Bu;
+            h ^= h >> 15;
+            h *= 0xC2B2AE35u;
+            return h ^ h >> 13;
         }
 
         private static int Clamp(int value, int low, int high) => value < low ? low : value > high ? high : value;
