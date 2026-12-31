@@ -101,7 +101,10 @@ namespace Wildbrush.Adventure
                 foreach (MapPlace _ in Spots.Of(world, type)) count++;
                 state.Numbers["map." + type] = count;
             }
-            state.Numbers[AdventureState.NoPier] = WaterAhead(world) ? 0 : 1;
+            // A save from before may have its pier already, whatever the ground says: it keeps it and its sixth room.
+            bool pier = false;
+            foreach (string built in state.Built) pier |= built.StartsWith("pier_", StringComparison.Ordinal);
+            state.Numbers[AdventureState.NoPier] = pier || WaterAhead(world) ? 0 : 1;
         }
 
         /// <summary>

@@ -116,6 +116,12 @@ namespace Wildbrush.Adventure.Play
             sharing = true;
             why = "";
             int mine = ++tried;
+            // Refused by the server after the valley had been made there, so asked before.
+            if (play.World.Huge)
+            {
+                Failed("The big country cannot be shared with friends yet.");
+                return;
+            }
             name = Named(name);
             title = (title ?? "").Trim();
             var store = new WebStore(Web(), Key());
