@@ -209,7 +209,15 @@ namespace Wildbrush.Adventure.Play.PaperPages
             {
                 if (Now.Refused()) Refusal = what.Which;
             }
-            else if (what.What == "crafted" || what.What == "cooked") Now.Done(what.Which);
+            else if (what.What == "crafted" || what.What == "cooked")
+            {
+                if (Now.By == Making.Hand.Theirs && Now.Recipe.Id == what.Which)
+                {
+                    Finished = what.Which;
+                    FinishedAt = Time.unscaledTime;
+                }
+                Now.Done(what.Which);
+            }
         }
 
         public void Tick(float step)

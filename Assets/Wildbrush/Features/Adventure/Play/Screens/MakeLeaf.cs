@@ -147,7 +147,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
             bool spent = Workshop.Spent(State, recipe);
             string aside = spent ? "This is done for good" : !can ? "Something is still missing" : refusalOf == recipe && Page.Work.Refusal != null ? Page.Work.Refusal : recipe.Seconds >= 1f ? $"Takes {Mathf.RoundToInt(recipe.Seconds * (1f - Play.Kind("hands")))} seconds" : "";
             float age = Time.unscaledTime - Page.Work.FinishedAt;
-            if (Page.Work.Finished == recipe.Id && age < 4f) aside = recipe.Gives == null ? "Done, and learned for good" : recipe.Count > 1 ? "Done. They are in the bag" : "Done. It is in the bag";
+            if (Page.Work.Finished == recipe.Id && age < 4f) aside = recipe.Gives == null ? "Done, and learned for good" : Bag.Count(recipe.Gives) == 0 ? "Done" : recipe.Count > 1 ? "Done. They are in the bag" : "Done. It is in the bag";
             Sheet.Text(X + wide + 26f, buttonY, WideRight - wide - 26f, 58f, aside, 21f, Sheet.Soft, TextAnchor.MiddleLeft);
         }
 
