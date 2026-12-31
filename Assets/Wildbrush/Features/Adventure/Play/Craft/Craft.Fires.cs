@@ -59,6 +59,15 @@ namespace Wildbrush.Adventure.Play
             return found;
         }
 
+        /// <summary>A campfire, burning or not, stands this near.</summary>
+        internal bool FireWithin(Vector3 at, float near)
+        {
+            foreach (Campfire fire in fires)
+                if ((fire.At - at).sqrMagnitude < near * near)
+                    return true;
+            return false;
+        }
+
         private void AddFire(float x, float z, float yaw)
         {
             var one = new Campfire { Fire = data.FireAt(CraftData.FireName(x, z)), At = new Vector3(x, Play.World.Height(x, z), z) };

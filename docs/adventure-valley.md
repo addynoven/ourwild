@@ -92,7 +92,7 @@ Good and neutral things only: plants grow as if watered, berries and mushrooms a
 
 ### Who you are
 
-One of four: 0 the hiker (man), 1 the fisherman (man), 2 the explorer (woman), 3 the wanderer (woman; a name until the people have one). The names are `ValleyPageRules.People`.
+One of four: 0 the hiker (man), 1 the fisherman (man), 2 the explorer (woman), 3 the pilot (woman). The names are `ValleyPageRules.People`.
 
 - `Together.PlayerPerson` is kept in the settings like the name; -1 while never chosen. Nothing is chosen for the player.
 - The sheet "Play with friends" asks with the name (four portraits, `Resources/People/Portrait0` to `3`, 256 x 256, see-through; without one the name stands alone), and also a player who has a name but never chose. Going in without a choice: "Pick who you are." Click, tap, or left and right.
@@ -100,6 +100,10 @@ One of four: 0 the hiker (man), 1 the fisherman (man), 2 the explorer (woman), 3
 - Sent by the games themselves (kind 12, `Am`); the server passes it on and keeps nothing, so who is not here has no person. To all on getting in and on a change, and to each who comes. It stays known when the lead changes.
 - `Friend.Person` and `TogetherSession.Person` (oneself) are what the bodies read; who has not said, or plays an older game, reads as the seat's number. Two may be the same.
 - With a large finger a full sheet drops the words that name the lines to write on (the empty line says it), lowers the portraits, and at the very most drops its heading.
+
+### Room to stand
+
+Who comes into a valley, or is put somewhere (the start, the cabin), within 1 m of somebody stands 1.3 m beside (`Aside`, `Explorer.Beside`): each seat tries another direction first, on ground at about the same height, through no wall, not in water, a trunk, a boulder or a campfire. Only who came moves. Walking up to somebody moves nobody. With no free place around, one stays.
 
 ## 4. What the pages use
 ```csharp

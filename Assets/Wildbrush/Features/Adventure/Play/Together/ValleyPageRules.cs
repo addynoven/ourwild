@@ -70,7 +70,7 @@ namespace Wildbrush.Adventure.Play
         public const string Stays = "Your own adventure stays as it is.";
         public const string CodeLabel = "the code", NameLabel = "your name", PersonLabel = "who you are", PickOne = "Pick who you are.";
         /// <summary>The four, in the order of <see cref="Together.PlayerPerson"/>: two men, two women.</summary>
-        public static readonly string[] People = { "the hiker", "the fisherman", "the explorer", "the wanderer" };
+        public static readonly string[] People = { "the hiker", "the fisherman", "the explorer", "the pilot" };
 
         public static string YouAre(int person) => person >= 0 && person < People.Length ? "You are " + People[person] : "Pick who you are";
 

@@ -23,6 +23,10 @@ namespace Wildbrush.Adventure.Play
         };
 
         private TogetherSession bound;
+        /// <summary>Who shared the valley has nobody beside it then, and is moved only when put somewhere later.</summary>
+        private Aside aside;
+        /// <summary>Kept: a new one in every frame would be garbage.</summary>
+        private Func<Vector3, bool> fires;
         private float wait;
         private bool slept;
 
@@ -86,6 +90,8 @@ namespace Wildbrush.Adventure.Play
         internal void Bind(TogetherSession session)
         {
             bound = session;
+            aside = new Aside();
+            fires = InFire;
             session.Snapshot = Snapshot;
             session.Told += Heard;
             session.CardCame += Built;
@@ -149,6 +155,7 @@ namespace Wildbrush.Adventure.Play
             }
             if (bound.Phase != TogetherPhase.Playing) return;
             Explorer walker = Play.Walker;
+            aside?.Tick(walker, bound.Friends, bound.Slot, fires, step);
             bool abed = walker.Abed;
             if (!abed) slept = false;
             else if (Play.Studio.Asleep) slept = true;
@@ -184,6 +191,8 @@ namespace Wildbrush.Adventure.Play
                     break;
                 }
         }
+
+        private bool InFire(Vector3 at) => Play.Get<Craft>()?.FireWithin(at, .8f) ?? false;
 
         /// <summary>The adventure block as it is saved: who is only visiting is no player of the save.</summary>
         internal byte[] Saved()
