@@ -147,6 +147,12 @@ Shader "Wildbrush/Water"
 #ifndef WILDBRUSH_PHONE
                 if (_Weather.x > 0.) c = lerp(c, float3(.86, .93, .96), RainRings(i.w.xz, d) * _Weather.x * _RainLook.z);
 #endif
+                // From above at night the water holds a little of the moon, most where it mirrors it.
+                if (MoonHigh() > 0.)
+                {
+                    float glint = pow(saturate(dot(float3(v.x, -v.y, v.z), _MoonDisc.xyz)), 6.);
+                    c += float3(.35, .45, .70) * ((.10 + .30 * glint * (.4 + a)) * MoonHigh() * (1. - iced));
+                }
                 // No rings on ice, neither a step's nor the rain's.
                 c = lerp(c, ice, iced);
                 // The near shallows share the sand's foreground shade, so the waterline has no hard edge.

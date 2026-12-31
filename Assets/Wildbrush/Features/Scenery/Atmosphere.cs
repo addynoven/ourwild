@@ -199,15 +199,16 @@ namespace Wildbrush.Scenery
             Shader.SetGlobalVector("_LookAirWay", new Vector4(Look.Mood("airSun", moods), Look.Mood("stars", moods) * ground, Mathf.Min(1f, Mathf.Max(0f, Look.Mood("mist", moods) + .45f * mist + .4f * closed)) * ground, 0f));
             Shader.SetGlobalVector("_LookFloor", new Vector4(Look.Get("floor.strength") * ground, Look.Get("floor.moss"), Look.Get("floor.leaves"), Look.Get("floor.damp")));
             Shader.SetGlobalVector("_LookRim", Mood3("rim") * ground);
-            Shader.SetGlobalVector("_LookMoon", Mood3("moon") * ground);
+            // From above the tree tops keep a part of the moon's edge.
+            Shader.SetGlobalVector("_LookMoon", Mood3("moon") * (ground + .6f * dream * above));
             Shader.SetGlobalVector("_LookFire", new Vector4(Look.Get("fire.warm"), Look.Get("fire.fog"), 0f, 0f) * ground);
             Shader.SetGlobalVector("_LookWater", new Vector4(Look.Get("water.calm"), Look.Get("water.mirror"), Look.Get("water.edge"), 0f) * ground);
             WindowWarm = Look.Mood("window", moods) * ground;
             // Phones and the browser draw one sheet of fog less.
             bool few = PhoneLook.On || Application.platform == RuntimePlatform.WebGLPlayer;
             Shader.SetGlobalVector("_DreamAir", new Vector4(Look.Mood("fogLayers", moods) * ground,
-                Look.Mood("fogGlow", moods) * (Plain ? 0f : ground + .6f * above), dream * ground, few ? 1f : 0f));
-            // Seen from above, painting the world: soft banks of mist in the low places.
+                Look.Mood("fogGlow", moods) * (Plain ? 0f : ground + .25f * above), dream * ground, few ? 1f : 0f));
+            // Seen from above: the land clear, soft banks of mist in the low places, moonlight by night.
             Shader.SetGlobalFloat("_DreamHigh", dream * above);
             Beams = Look.Mood("beams", moods) * ground;
             // Rooms: the same seen from the ground and from above.

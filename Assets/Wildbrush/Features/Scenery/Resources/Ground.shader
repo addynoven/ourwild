@@ -95,6 +95,11 @@ Shader "Wildbrush/Ground"
                     c = SwashOver(CausticsOver(c, i.w, shore), i.w, shore);
                 }
                 c = WetOver(c, i.w, smooth);
+                if (MoonHigh() > 0.)
+                {
+                    float ridge = saturate((dot(smooth, _MoonDisc.xyz) - _MoonDisc.y) * 2.4 + i.crest * 1.2 + smoothstep(1.5, 10., i.w.y) * .5);
+                    c += (c * .8 + .03) * float3(.35, .45, .70) * (ridge * MoonHigh());
+                }
                 c = lerp(Foreground(c, i.w), RockFront(c, distance(_WorldSpaceCameraPos, i.w)), steep);
 #ifdef WILDBRUSH_PHONE
                 return float4(Lit(c) * i.fog.a + i.fog.rgb, 1);
