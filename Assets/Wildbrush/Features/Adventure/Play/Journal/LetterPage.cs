@@ -49,7 +49,7 @@ namespace Wildbrush.Adventure.Play
             Paper.Write(new Rect(sheet.x + 50f * u, sheet.y + 40f * u, sheet.width - 100f * u, 80f * u), title, 34f, Paper.Ink);
             Paper.Write(new Rect(sheet.x + 60f * u, sheet.y + 140f * u, sheet.width - 120f * u, 330f * u), words, 28f, Paper.Ink, TextAnchor.UpperLeft);
             if (drawing != null) Paper.Draw(new Rect(sheet.center.x - 65f * u, sheet.yMax - 190f * u, 130f * u, 130f * u), drawing);
-            Paper.Write(new Rect(sheet.x, sheet.yMax - 50f * u, sheet.width, 30f * u), "click or E to put it away", 18f, Paper.Pencil);
+            Paper.Write(new Rect(sheet.x, sheet.yMax - 50f * u, sheet.width, 30f * u), StudioScreen.Touching ? "tap to put it away" : "click or E to put it away", 18f, Paper.Pencil);
             Ui.Alpha = 1f;
         }
     }

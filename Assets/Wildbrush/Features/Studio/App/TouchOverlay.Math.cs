@@ -2,7 +2,6 @@
 // reaches for a finger, and the keys the buttons press. Plain functions, so that tests can ask them.
 using System.Collections.Generic;
 using UnityEngine;
-using InputKey = UnityEngine.InputSystem.Key;
 
 namespace Wildbrush.Studio
 {
@@ -14,6 +13,9 @@ namespace Wildbrush.Studio
         /// <summary>Pixels to a point: 160 to the inch, but a small screen still fits 640 by 340 points.</summary>
         public static float Point(float dpi, float safeWide, float safeHigh) =>
             Mathf.Min(dpi > 0f ? dpi / 160f : 2f, safeWide / 640f, safeHigh / 340f);
+
+        /// <summary><see cref="Least"/> in pixels of this screen.</summary>
+        public static float Finger => Least * Point(Screen.dpi, Screen.safeArea.width, Screen.safeArea.height);
 
         /// <summary>Grown about its middle to at least <paramref name="min"/> a side.</summary>
         public static Rect Grow(Rect at, float min)
@@ -70,14 +72,14 @@ namespace Wildbrush.Studio
     /// Keys as buttons press them. A press lasts at least one frame, however quick the finger was, so that
     /// whoever asks "pressed in this frame" hears of it.
     /// </summary>
-    internal sealed class KeyTaps
+    internal sealed class KeyTaps<TKey>
     {
-        private readonly HashSet<InputKey> down = new HashSet<InputKey>(), fresh = new HashSet<InputKey>(), lifting = new HashSet<InputKey>();
+        private readonly HashSet<TKey> down = new HashSet<TKey>(), fresh = new HashSet<TKey>(), lifting = new HashSet<TKey>();
         private bool changed;
 
-        public IEnumerable<InputKey> Down => down;
+        public IEnumerable<TKey> Down => down;
 
-        public void Press(InputKey key)
+        public void Press(TKey key)
         {
             lifting.Remove(key);
             if (!down.Add(key)) return;
@@ -85,12 +87,12 @@ namespace Wildbrush.Studio
             changed = true;
         }
 
-        public void Release(InputKey key)
+        public void Release(TKey key)
         {
             if (down.Contains(key)) lifting.Add(key);
         }
 
-        public void Tap(InputKey key)
+        public void Tap(TKey key)
         {
             Press(key);
             Release(key);
@@ -99,12 +101,12 @@ namespace Wildbrush.Studio
         /// <summary>Once a frame. True when what is down has changed and the keyboard should be told.</summary>
         public bool Step()
         {
-            var kept = new List<InputKey>();
-            foreach (InputKey key in lifting)
+            var kept = new List<TKey>();
+            foreach (TKey key in lifting)
                 if (fresh.Contains(key)) kept.Add(key);
                 else changed |= down.Remove(key);
             lifting.Clear();
-            foreach (InputKey key in kept) lifting.Add(key);
+            foreach (TKey key in kept) lifting.Add(key);
             fresh.Clear();
             bool was = changed;
             changed = false;

@@ -1,11 +1,13 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Wildbrush.Studio;
 
 namespace Wildbrush.Adventure.Play.PaperPages
 {
     /// <summary>What I carry: one cell for every place of the bag, and what the chosen thing is.</summary>
     internal sealed class BagLeaf : PageLeaf
     {
+        private readonly Slide slide = new Slide();
         private const float Top = 134f, Side = 628f, Gap = 14f, TextX = 800f, TextWide = Sheet.Right - TextX;
         private const string Hold = "Take in the hand", Rest = "Put out of the hand", EatIt = "Eat", Down = "Put down one", DownAll = "Put down all", ByHand = "Make by hand";
 
@@ -52,15 +54,20 @@ namespace Wildbrush.Adventure.Play.PaperPages
 
         private void Grid()
         {
-            int places = Mathf.Max(Bag.Places, piles.Count), across = places <= 16 ? 4 : places <= 25 ? 5 : places <= 36 ? 6 : 8;
+            bool finger = StudioScreen.Touching;
+            int places = Mathf.Max(Bag.Places, piles.Count), across = places <= 16 ? 4 : places <= 25 || finger ? 5 : places <= 36 ? 6 : 8;
             int rows = (places + across - 1) / across;
-            float cell = (Side + Gap) / Mathf.Max(across, Mathf.Max(rows, 4)) - Gap;
-            gridEnds = Top + rows * (cell + Gap);
+            // Under a finger the places stay large, and a full bag slides.
+            float cell = (Side + Gap) / Mathf.Max(across, finger ? 4 : Mathf.Max(rows, 4)) - Gap;
+            float window = (finger ? Mathf.Min(rows, across) : rows) * (cell + Gap);
+            gridEnds = Top + window;
+            slide.Tick(finger ? rows * (cell + Gap) : 0f, window);
+            if (finger) Sheet.Clip(Sheet.Left, Top, Side, window);
             string held = Play.Me.Held;
             string before = null;
             for (int i = 0; i < places; i++)
             {
-                float x = Sheet.Left + i % across * (cell + Gap), y = Top + i / across * (cell + Gap);
+                float x = Sheet.Left + i % across * (cell + Gap), y = Top + i / across * (cell + Gap) - slide.Now;
                 if (i >= piles.Count)
                 {
                     // A free place: only its corner points, so that the page stays calm.
@@ -79,6 +86,12 @@ namespace Wildbrush.Adventure.Play.PaperPages
                 // A second stack of the same kind chooses the same thing.
                 if (first) Sheet.Press("bag", pile.Item, x, y, cell, cell);
             }
+            if (finger) Sheet.Unclip();
+        }
+
+        public override void Drag(Vector2 from, float up)
+        {
+            if (from.x < Sheet.At(Sheet.Left + Side, 0f, 0f, 0f).x) slide.By(up);
         }
 
         private static string KindOf(ItemKind kind)
@@ -116,7 +129,8 @@ namespace Wildbrush.Adventure.Play.PaperPages
                 Sheet.Text(TextX, Top + 350f, TextWide, 110f, uses, 23f, Sheet.Ink);
             }
 
-            float x = TextX, y = 646f;
+            // Further apart under a finger, so that each row is its own.
+            float x = TextX, y = StudioScreen.Touching ? 640f : 646f, last = StudioScreen.Touching ? 756f : 744f;
             bool tool = info.Kind == ItemKind.Tool;
             if (tool)
             {
@@ -130,7 +144,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
                 x += Sheet.Button("do", Down, x, y, Down, true, true) + 22f;
                 if (Bag.Count(item) > 1) Sheet.Button("do", DownAll, x, y, DownAll, true, true);
             }
-            Sheet.Button("do", ByHand, TextX, 744f, ByHand, true, true);
+            Sheet.Button("do", ByHand, TextX, last, ByHand, true, true);
         }
 
         public override void Press(string group, string what, bool all)

@@ -82,7 +82,7 @@ namespace Wildbrush.Studio
             public bool adventure, mayAdventure, standing, seeds;
         }
 
-        private readonly KeyTaps taps = new KeyTaps();
+        private readonly KeyTaps<InputKey> taps = new KeyTaps<InputKey>();
         /// <summary>The keyboard the buttons type on: the adventure's parts read it like any other.</summary>
         private Keyboard thumbs;
         private bool scroll, scrolled;
@@ -325,7 +325,7 @@ namespace Wildbrush.Studio
             return new TouchState
             {
                 mode = PageOpen ? "page" : Moving || sleeping >= 0f ? "wait" : sky ? "sky" : Walker != null ? "walk" : "paint",
-                use = !adventure && Walker != null && use != null ? Words(use) : "",
+                use = Walker != null && use != null ? Words(use) : "",
                 act = Plainly(act),
                 seeds = act.Contains("(wheel"),
                 adventure = adventure,

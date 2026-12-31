@@ -27,7 +27,7 @@ namespace Wildbrush.Studio
             studio.Touch(on ? "sink 1" : "sink 0");
         }
 
-        private Key Held_(Rect at, string words, InputKey key)
+        private Key Holding(Rect at, string words, InputKey key)
         {
             Key button = Add(at, words, null);
             button.Down = () => studio.KeyDown(key);
@@ -42,17 +42,25 @@ namespace Wildbrush.Studio
             return button;
         }
 
+        /// <summary>Like menu and jump: unseen while one only walks, and the first tap shows them.</summary>
+        private Key Quiet(Key key, bool stays)
+        {
+            key.Alpha = stays ? 1f : seen;
+            key.Shut = !stays && !state.shown;
+            return key;
+        }
+
         private void Thumbs()
         {
             if (state.act.Length > 0)
             {
                 // Held for as long as the finger is, like E itself.
-                Key use = Held_(TouchMath.Use(safe), state.act, InputKey.E);
+                Key use = Holding(TouchMath.Use(safe), state.act, InputKey.E);
                 use.Round = true;
             }
             else if (AdventureThumbs.Line)
             {
-                Key draw = Held_(TouchMath.Use(safe), "Draw in", InputKey.E);
+                Key draw = Holding(TouchMath.Use(safe), "Draw in", InputKey.E);
                 draw.Round = true;
             }
 
@@ -65,11 +73,13 @@ namespace Wildbrush.Studio
             else if (AdventureThumbs.Rod) Add(TouchMath.Extra(safe, extra++), "Bait", () => studio.KeyTap(InputKey.B));
             if (state.seeds) Add(TouchMath.Extra(safe, extra), "Other seed", studio.WheelNotch);
 
-            Round(TouchMath.Creep(safe), "Creep", () => Creep(!creeping)).Gold = creeping;
+            Key creep = Quiet(Round(TouchMath.Creep(safe), "Creep", () => Creep(!creeping)), creeping);
+            creep.Gold = creeping;
 
             if (AdventureThumbs.Tools.Count > 0)
             {
                 Key held = Round(TouchMath.Held(safe), AdventureThumbs.Held != null ? "" : "Tools", () => { strip = !strip; books = false; });
+                Quiet(held, strip);
                 held.Picture = AdventureThumbs.Held;
                 held.Gold = strip;
             }
@@ -83,7 +93,7 @@ namespace Wildbrush.Studio
                     tool.Gold = inHand;
                 }
 
-            Add(TouchMath.Books(safe), "", () => { books = !books; strip = false; }, "more", books).Pool = true;
+            Quiet(Add(TouchMath.Books(safe), "", () => { books = !books; strip = false; }, "more", books), books).Pool = true;
             if (!books) return;
             (string words, System.Action open)[] list =
             {

@@ -334,7 +334,7 @@ namespace Wildbrush.Studio
                 jump.Up = () => studio.Touch("jump 0");
                 // What is in reach: its name, and a tap on it does it.
                 if (state.adventure) Thumbs();
-                if (state.use.Length > 0) Words(new Rect(safe.center.x - 120f, top + safe.height * .6f, 240f, 64f), state.use, () => studio.Touch("use"), 24f);
+                if (state.use.Length > 0 && !state.adventure) Words(new Rect(safe.center.x - 120f, top + safe.height * .6f, 240f, 64f), state.use, () => studio.Touch("use"), 24f);
                 if (state.fly)
                 {
                     Key sink = Add(new Rect(right - 88f, bottom - 168f, 56f, 56f), "", null, "jump");

@@ -113,17 +113,29 @@ namespace Wildbrush.Adventure.Play.PaperPages
 
         public bool On(string group, string what) => Group == group && What == what;
 
-        /// <summary>The spot under the pointer, or false.</summary>
+        private readonly List<Rect> reach = new List<Rect>();
+
+        /// <summary>The spot under the pointer, or false. A finger reaches a little further than a pointer.</summary>
         public bool Under(Vector2 at, out string group, out string what)
         {
+            int found = -1;
+            if (StudioScreen.Touching)
+            {
+                reach.Clear();
+                foreach (Spot spot in spots) reach.Add(spot.Seen);
+                found = TouchMath.Pick(reach, at, TouchMath.Finger);
+            }
             // The last drawn lies on top.
-            for (int i = spots.Count - 1; i >= 0; i--)
-                if (spots[i].Seen.Contains(at))
-                {
-                    group = spots[i].Group;
-                    what = spots[i].What;
-                    return true;
-                }
+            else
+                for (int i = spots.Count - 1; i >= 0 && found < 0; i--)
+                    if (spots[i].Seen.Contains(at))
+                        found = i;
+            if (found >= 0)
+            {
+                group = spots[found].Group;
+                what = spots[found].What;
+                return true;
+            }
             group = what = null;
             return false;
         }
