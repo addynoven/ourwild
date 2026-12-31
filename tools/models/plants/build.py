@@ -18,6 +18,10 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rocks  # noqa: E402
+import os as _os
+import sys as _sys
+_sys.path[:0] = [_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), *up, "common") for up in (("..",), ("..", ".."))]
+import unstack
 
 OUT = sys.argv[sys.argv.index("--") + 1]
 os.makedirs(OUT, exist_ok=True)
@@ -968,6 +972,7 @@ def to_object(m, name):
     assert len(data) == 4 * len(me.loops), name
     attr.data.foreach_set("color", data)
     me.update()
+    unstack.mesh(me)
     ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)
     return ob

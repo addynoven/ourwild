@@ -14,6 +14,8 @@ import green
 import reading
 from cabin_bg import build_shell as cabin_shell, build_deck as cabin_deck
 from geo import Model, rng
+sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), *up, "common") for up in (("..",), ("..", ".."))]
+import unstack
 
 OUT = sys.argv[sys.argv.index("--") + 1]
 ONLY = os.environ.get("GREENREAD_ONLY", "green-inside read-inside 15m")
@@ -98,6 +100,7 @@ def to_object(model, name, keep=None):
         data.extend((col[0], col[1], col[2], 0.0) * poly.loop_total)
     attr.data.foreach_set("color", data)
     me.update()
+    unstack.mesh(me)
     ob = bpy.data.objects.new(name, me)
     bpy.context.collection.objects.link(ob)
     return ob
