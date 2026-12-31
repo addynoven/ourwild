@@ -81,12 +81,6 @@ namespace Wildbrush.Editor
             // The other builds may be in use.
             string folder = Path.GetFullPath(at >= 0 && at + 1 < args.Length ? args[at + 1] : "Builds/alive");
             Directory.CreateDirectory(folder);
-            // One graphics interface instead of two: half the time on shaders. It is the one the game takes here anyway.
-            if (System.Array.IndexOf(args, "-onlygl") >= 0)
-            {
-                PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneLinux64, false);
-                PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneLinux64, new[] { GraphicsDeviceType.OpenGLCore });
-            }
             BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { Scene },
