@@ -63,7 +63,7 @@ Origins: items where the hand holds them; `Compass` has its needle as the mesh `
 | `SketchbookOpen` | 468 | 25 |
 | `Pick` | 438 | 21 |
 | `Blueprint` | 334 | 20 |
-| `FishingRod` | 1120 | 44 |
+| `FishingRod` | 1148 | 44 |
 | `Axe` | 322 | 26 |
 | `Lantern` | 772 | 37 |
 | `Mug` | 520 | 29 |
