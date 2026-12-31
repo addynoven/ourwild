@@ -28,9 +28,10 @@ namespace Wildbrush.Adventure.Play
             table = Word("-table") ?? AutoRun.Folder;
             string server = Word("-server") ?? "ws://127.0.0.1:8787/play";
             bool host = role == "host";
-            byte[] own = File.Exists(AutoRun.SavePath) ? File.ReadAllBytes(AutoRun.SavePath) : null;
             yield return Step("into one room", 90f, host ? OpenRoom(server) : EnterRoom(server));
             if (Together.Session == null || Together.Session.Phase != TogetherPhase.Playing) yield break;
+            // On the way in one's own adventure was saved a last time. From here on nobody may touch it.
+            byte[] own = File.Exists(AutoRun.SavePath) ? File.ReadAllBytes(AutoRun.SavePath) : null;
             yield return Step("the same valley", 30f, Agree("valley"));
             yield return Step("seeing each other", 40f, SeeEachOther());
             yield return Step("the guest builds a kitchen", 40f, Kitchen(host));
@@ -124,7 +125,12 @@ namespace Wildbrush.Adventure.Play
                 // Alike for a while: the other must have the time to see it as well.
                 if (mine != theirs) since = -1f;
                 else if (since < 0f) since = Now;
-                else if (Now - since > 1.5f) yield break;
+                else if (Now - since > 1.5f)
+                {
+                    // Nobody goes on, and so changes something, before the other has seen it too.
+                    yield return Meet("agreed-" + name);
+                    yield break;
+                }
                 yield return Wait(.25f);
             }
             var here = new HashSet<string>((mine ?? "").Split('\n'));
@@ -150,8 +156,14 @@ namespace Wildbrush.Adventure.Play
             Friend friend = Together.Friends[0];
             float off = Vector3.Distance(there, new Vector3(friend.X, friend.Y, friend.Z));
             Report.Note($"{friend.Name} is seen {off:F2} m from where they stand, {Vector3.Distance(at, there):F1} m away");
-            yield return FaceAt(there + Vector3.up * 1.2f);
-            yield return Wait(.3f);
+            float aside = 180f;
+            for (int i = 0; i < 4 && aside > 5f; i++)
+            {
+                yield return FaceAt(there + Vector3.up * 1.2f);
+                yield return Wait(.3f);
+                aside = Vector3.Angle(Play.Camera.transform.forward, there + Vector3.up * 1.2f - Play.Camera.transform.position);
+            }
+            Report.Note($"looks {aside:F0} degrees past them");
             yield return Picture("friend");
             if (!friend.Here || !friend.Seen || off > .3f) yield return new Trial.Failed("the friend is not where they stand");
             yield return Meet("seen");
