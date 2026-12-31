@@ -130,5 +130,31 @@ namespace Wildbrush.Tests
                 Assert.That(state.Store.Count(need.Item) + ben.State.Me.Bag.Count(need.Item),
                     Is.EqualTo(60 - AdventureState.Cost(need, 3)), need.Item + " paid once");
         }
+
+        [Test, Explicit("limit: the server keeps nothing for a host who is away")]
+        public void WhatALeaverDidWhileTheHostWasAwayArrives()
+        {
+            var table = new Table();
+            AdventureState state = AdventureState.Begin("x");
+            TableWire line = table.Wire();
+            TogetherSession host = TogetherSession.Start(line, "", "Ana", new string('a', 32), state, null,
+                () => System.Threading.Tasks.Task.FromResult(state.Write()));
+            host.Update(.1f);
+            TogetherSession ben = TogetherSession.Join(table.Wire(), "", host.Code, "Ben", new string('b', 32));
+            for (int i = 0; i < 10; i++)
+            {
+                ben.Update(.1f);
+                host.Update(.1f);
+            }
+            ben.Bind(AdventureState.Read(ben.World));
+            host.Update(.1f);
+
+            line.Cut();
+            ben.State.Numbers["did.saw"] = 1;
+            ben.Leave();
+            for (int i = 0; i < 40; i++) host.Update(.1f);
+
+            Assert.That(state.Number("did.saw"), Is.EqualTo(1));
+        }
     }
 }

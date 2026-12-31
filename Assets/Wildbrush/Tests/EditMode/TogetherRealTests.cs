@@ -11,7 +11,7 @@ namespace Wildbrush.Tests
 {
     /// <summary>
     /// Players made of code against the real play server: tools/together/run.sh. Left out when no server answers at
-    /// WILDBRUSH_SERVER. WILDBRUSH_SEED runs that one round again, WILDBRUSH_ROUNDS says how many, WILDBRUSH_LOG
+    /// WILDBRUSH_SERVER. WILDBRUSH_SEED runs those rounds again ("105,111"), WILDBRUSH_ROUNDS says how many, WILDBRUSH_LOG
     /// takes the figures.
     /// </summary>
     public sealed class TogetherRealTests
@@ -81,7 +81,8 @@ namespace Wildbrush.Tests
         public void ManyEvenings()
         {
             int rounds = int.TryParse(Asked("WILDBRUSH_ROUNDS"), out int r) ? r : 20;
-            IEnumerable<int> seeds = int.TryParse(Asked("WILDBRUSH_SEED"), out int one) ? new[] { one } : Enumerable.Range(101, rounds);
+            string again = Asked("WILDBRUSH_SEED");
+            IEnumerable<int> seeds = again.Length > 0 ? again.Split(',').Select(int.Parse) : Enumerable.Range(101, rounds);
             // Odd seeds have the unlucky net.
             Play(seeds.Select(s => (s, s % 2 == 1)), 26);
         }

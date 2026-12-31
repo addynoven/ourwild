@@ -34,6 +34,7 @@ namespace Wildbrush.Tests
             public long UpAt, DownAt;
             public double Since, Till;
             public float X, Z;
+            public int Deeds;
             public AdventureState State => Session?.State;
         }
 
@@ -143,13 +144,16 @@ namespace Wildbrush.Tests
             {
                 players[3].IdleFrom = TogetherRealProxy.Now;
                 players[3].Proxy.Calm();
+                // The host's line too: what a leaver sends while the host is away is lost (TogetherRealFaults).
+                players[0].Proxy.Calm();
+                players[0].NextCut = players[0].NextHalt = TogetherRealProxy.Now + 12;
                 return true;
             });
             At(.40, () =>
             {
                 One dan = players[3];
                 // Only over an open line: else the goodbye is never sent and the place stays taken for ten minutes.
-                if (TogetherRealProxy.Now - dan.IdleFrom < 2.5 || dan.Session.Phase != TogetherPhase.Playing || dan.Wire.State != WireState.Open) return false;
+                if (TogetherRealProxy.Now - dan.IdleFrom < 4 || players[0].Wire.State != WireState.Open || dan.Session.Phase != TogetherPhase.Playing || dan.Wire.State != WireState.Open) return false;
                 dan.Session.Leave();
                 dan.Left = true;
                 dan.Till = TogetherRealProxy.Now;
@@ -211,7 +215,9 @@ namespace Wildbrush.Tests
                     string thing = "thing_" + random.Next(6);
                     state.Note(thing);
                     noted[thing] = noted.TryGetValue(thing, out int n) ? n + 1 : 1;
-                    state.Numbers["did.saw"] = state.Number("did.saw") + 1;
+                    // A counter of their own, so that a failure says whose were lost.
+                    state.Numbers["did." + one.Name] = state.Number("did." + one.Name) + 1;
+                    one.Deeds++;
                     deeds++;
                     state.Known.Add("been_" + random.Next(20));
                     break;
@@ -385,7 +391,9 @@ namespace Wildbrush.Tests
             foreach (string card in books.Payments.Keys)
                 if (!ana.State.Built.Contains(card))
                     return "paid but not built: " + card;
-            if (ana.State.Number("did.saw") != deeds) return $"deeds counted {ana.State.Number("did.saw")} of {deeds}";
+            string lost = string.Join(", ", players.Where(p => ana.State.Number("did." + p.Name) != p.Deeds)
+                .Select(p => $"{p.Name}{(p.Left ? " (left)" : "")} {ana.State.Number("did." + p.Name)} of {p.Deeds}"));
+            if (lost.Length > 0) return "deeds counted: " + lost;
             foreach (KeyValuePair<string, int> pair in noted)
                 if ((ana.State.Find(pair.Key)?.Count ?? 0) != pair.Value)
                     return $"{pair.Key} noted {ana.State.Find(pair.Key)?.Count ?? 0} of {pair.Value}";
