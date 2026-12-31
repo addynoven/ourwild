@@ -100,9 +100,15 @@ namespace Wildbrush.World
                 }
             }
 
+            /// <summary>The way of the sun at the hour one sets out (Atmosphere turns it by 15 degrees an hour), 1024 long.</summary>
+            private const int SunX = -274, SunZ = 987;
+
+            /// <summary>The longest way round the shore from the first view to the cabin's yard, in tenths of a metre.</summary>
+            private const int Stroll = 1000;
+
             /// <summary>
             /// Where the cabin stands and where one first sees it: two spots on the shore of the big lake with the
-            /// water between them, the cabin turned towards both.
+            /// water between them and a short walk round it, the glass front of the cabin turned towards both.
             /// </summary>
             private IEnumerable<int> Home()
             {
@@ -111,53 +117,125 @@ namespace Wildbrush.World
                 for (int x = 6; x < C - 6; x++)
                     if (lake[z * C + x] >= 0 && lake[z * C + x] < 40)
                         edge.Add(z * C + x);
-                int best = int.MinValue, homeAt = edge[0], startAt = edge[0];
+                int best = int.MinValue, homeAt = edge[0];
+                startX = Middle(edge[0] % C);
+                startZ = Middle(edge[0] / C);
                 for (int a = 0; a < edge.Count; a++)
                 {
                     int c = edge[a], x = Middle(c % C), z = Middle(c / C);
                     Front(x, z, out int fx, out int fz);
-                    // Dry land behind and to both sides of the house.
-                    int back = lake[At(x - fx * 30 / 1024, z - fz * 30 / 1024)];
-                    int left = lake[At(x - (fx * 14 + fz * 18) / 1024, z - (fz * 14 - fx * 18) / 1024)];
-                    int right = lake[At(x - (fx * 14 - fz * 18) / 1024, z - (fz * 14 + fx * 18) / 1024)];
-                    if (back < 180 || left < 40 || right < 40) continue;
+                    // Dry land behind and on both sides of the house.
+                    if (lake[At(x - fx * 30 / 1024, z - fz * 30 / 1024)] < 180 || lake[At(x - (fx * 14 + fz * 18) / 1024, z - (fz * 14 - fx * 18) / 1024)] < 40
+                        || lake[At(x - (fx * 14 - fz * 18) / 1024, z - (fz * 14 + fx * 18) / 1024)] < 40) continue;
+                    int hx = x + fx * (lake[c] - ToShore) / 10240, hz = z + fz * (lake[c] - ToShore) / 10240;
+                    int middle = Math.Max(0, Far(x, z, Mid, Mid) - 200) * 3;
+                    Dictionary<int, int> stroll = null;
                     foreach (int d in edge)
                     {
-                        int sx = Middle(d % C), sz = Middle(d / C), far = Far(x, z, sx, sz);
-                        if (far < 62 || far > 73) continue;
-                        int facing = ((sx - x) * fx + (sz - z) * fz) / far;
-                        if (facing < 300) continue;
+                        int sx = Middle(d % C), sz = Middle(d / C);
+                        if (Math.Abs(sx - hx) > 90 || Math.Abs(sz - hz) > 90) continue;
+                        Front(sx, sz, out int bx, out int bz);
+                        sx -= bx * 6 / 1024;
+                        sz -= bz * 6 / 1024;
+                        int far = Far(hx, hz, sx, sz);
+                        if (far < 56 || far > 78) continue;
+                        int facing = ((sx - hx) * fx + (sz - hz) * fz) / far;
+                        if (facing < 380) continue;
                         int wet = 0;
                         for (int k = 1; k < 12; k++)
-                            if (lake[At(x + (sx - x) * k / 12, z + (sz - z) * k / 12)] < -10) wet++;
-                        int score = wet * 170 + Math.Min(facing, 760) - Math.Max(0, Far(x, z, Mid, Mid) - 200) * 3;
+                            if (lake[At(hx + (sx - hx) * k / 12, hz + (sz - hz) * k / 12)] < -10) wet++;
+                        if (wet < 5) continue;
+                        // Low over the lake and in the picture, if it can be had.
+                        int sun = ((hx - sx) * SunX + (hz - sz) * SunZ) / far;
+                        int score = wet * 170 + Math.Min(facing, 760) + Math.Min(sun, 850) - middle;
+                        if (score <= best) continue;
+                        stroll ??= Strolls(hx, hz, fx, fz);
+                        if (!stroll.TryGetValue(At(sx, sz), out int walked)) continue;
+                        score -= Math.Max(0, walked - Stroll) * 20;
                         if (score <= best) continue;
                         best = score;
                         homeAt = c;
-                        startAt = d;
+                        startX = sx;
+                        startZ = sz;
                     }
-                    if (a % 6 == 0) yield return a;
+                    if (a % 4 == 0) yield return a;
                 }
                 int shoreX = Middle(homeAt % C), shoreZ = Middle(homeAt / C);
                 Front(shoreX, shoreZ, out frontX, out frontZ);
                 // The square lies a little inland; the house stands back from the water line itself.
                 homeX = shoreX + frontX * (lake[homeAt] - ToShore) / 10240;
                 homeZ = shoreZ + frontZ * (lake[homeAt] - ToShore) / 10240;
-                Front(Middle(startAt % C), Middle(startAt / C), out int bx, out int bz);
-                startX = Middle(startAt % C) - bx * 6 / 1024;
-                startZ = Middle(startAt / C) - bz * 6 / 1024;
 
                 for (int z = Clamp(homeZ / Side - 14); z <= Clamp(homeZ / Side + 14); z++)
                 for (int x = Clamp(homeX / Side - 14); x <= Clamp(homeX / Side + 14); x++)
                 {
                     int dx = Middle(x) - homeX, dz = Middle(z) - homeZ;
-                    int ahead = (dx * frontX + dz * frontZ) * 10 >> 10, share = Smooth(46, 17, Root(dx * dx + dz * dz));
+                    int ahead = (dx * frontX + dz * frontZ) * 10 >> 10, share = Smooth(46, 19, Root(dx * dx + dz * dz));
                     // Tenths of a metre to a straight shore in front of the deck.
                     lake[z * C + x] = Mix(lake[z * C + x], ToShore - ahead, share);
                 }
-                int yaw = Yaw(frontX, frontZ), look = Yaw(homeX - startX, homeZ - startZ);
-                spots.Add(new MapPlace { Type = PlaceType.Cabin, X = homeX - Mid, Z = homeZ - Mid, Yaw = yaw, Radius = 14f });
-                spots.Add(new MapPlace { Type = PlaceType.Start, X = startX - Mid, Z = startZ - Mid, Yaw = look, Radius = 3f });
+                spots.Add(new MapPlace { Type = PlaceType.Cabin, X = homeX - Mid, Z = homeZ - Mid, Yaw = Yaw(frontX, frontZ), Radius = 14f });
+                // Where exactly one stands is settled when all that grows is known: FirstLook.
+                spots.Add(new MapPlace { Type = PlaceType.Start, X = startX - Mid, Z = startZ - Mid, Yaw = Yaw(homeX - startX, homeZ - startZ), Radius = 5f });
+            }
+
+            /// <summary>How far it is on foot to the yard of a house that might stand here, round the water and round the house, in tenths of a metre.</summary>
+            private Dictionary<int, int> Strolls(int hx, int hz, int fx, int fz)
+            {
+                const int rings = 64, most = Stroll + 200;
+                var far = new Dictionary<int, int>();
+                var ring = new List<int>[rings];
+                for (int i = 0; i < rings; i++) ring[i] = new List<int>();
+                // The yard before the steps, as in Walks.
+                int yard = At(hx + (fz * 10 - fx * 3) / 1024, hz - (fx * 10 + fz * 3) / 1024);
+                far[yard] = 0;
+                ring[0].Add(yard);
+                for (int at = 0; at <= most; at++)
+                {
+                    List<int> now = ring[at % rings];
+                    foreach (int c in now)
+                    {
+                        if (far[c] != at) continue;
+                        for (int s = 0; s < 8; s++)
+                        {
+                            int nx = c % C + StepX[s], nz = c / C + StepZ[s], n = nz * C + nx, cost = at + (s < 4 ? 40 : 57);
+                            if (nx < 2 || nz < 2 || nx >= C - 2 || nz >= C - 2) continue;
+                            int dx = Middle(nx) - hx, dz = Middle(nz) - hz, right = (dx * fz - dz * fx) >> 10, ahead = (dx * fx + dz * fz) >> 10;
+                            // Round the house the shore will be straight.
+                            if (dx * dx + dz * dz < 400 ? ahead > 7 : lake[n] < 30) continue;
+                            if (right > -11 && right < 7 && ahead > -10 && ahead < 14) continue;
+                            if (far.TryGetValue(n, out int was) && was <= cost) continue;
+                            far[n] = cost;
+                            ring[cost % rings].Add(n);
+                        }
+                    }
+                    now.Clear();
+                }
+                return far;
+            }
+
+            /// <summary>
+            /// From the cabin's own tenths of a metre (right, ahead; CabinPlan.json) to those of the map. The door is in
+            /// the right wall, 3.9 and 2.0; the steps of the deck begin at 4.7 and 0 and go up ahead.
+            /// </summary>
+            private void Yard(int right, int ahead, out int x, out int z)
+            {
+                x = homeX * 10 + (frontX * ahead + frontZ * right) / 1024;
+                z = homeZ * 10 + (frontZ * ahead - frontX * right) / 1024;
+            }
+
+            private void Indoors(int x, int z, out int right, out int ahead)
+            {
+                int dx = x - homeX, dz = z - homeZ;
+                right = (dx * frontZ - dz * frontX) >> 10;
+                ahead = (dx * frontX + dz * frontZ) >> 10;
+            }
+
+            /// <summary>Where the house, its deck or one of its rooms stands, now or one day? Whole metres.</summary>
+            private bool Built(int x, int z)
+            {
+                Indoors(x, z, out int right, out int ahead);
+                return ahead >= -7 && ahead < -3 ? right >= -8 && right <= 5 : ahead >= -3 && ahead < 14 && right >= -8 && right < (ahead < 0 ? 4 : 6);
             }
 
             /// <summary>The way to the open water from a spot on the shore, 1024 long.</summary>

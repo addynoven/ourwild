@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Wildbrush.Core;
 using static Wildbrush.World.Field;
 
 namespace Wildbrush.World
@@ -36,6 +37,9 @@ namespace Wildbrush.World
             }
         };
 
+        /// <summary>One sets out in the golden light, half an hour before the sun is down.</summary>
+        public const float FirstHour = 17.5f;
+
         private sealed partial class Plan
         {
             /// <summary>Strengths of the brushes, 0 to 255, and of bare rock, 0 to 63.</summary>
@@ -48,6 +52,7 @@ namespace Wildbrush.World
 
             public IEnumerable<int> Cover()
             {
+                Turn();
                 Ways();
                 for (int z = 1, i; z < C - 1; z++)
                 {
@@ -134,20 +139,120 @@ namespace Wildbrush.World
                 }
             }
 
-            /// <summary>No tree stands between the start and the cabin.</summary>
+            /// <summary>What must be seen is seen: the yard is open to the lake, and every ruin, camp and tower stands in a gap.</summary>
             private void View()
             {
-                int dx = homeX - startX, dz = homeZ - startZ, whole = Math.Max(1, dx * dx + dz * dz);
-                for (int z = Clamp((Math.Min(startZ, homeZ) - 30) / Side); z <= Clamp((Math.Max(startZ, homeZ) + 30) / Side); z++)
-                for (int x = Clamp((Math.Min(startX, homeX) - 30) / Side); x <= Clamp((Math.Max(startX, homeX) + 30) / Side); x++)
+                Yard(95, 30, out int yardX, out int yardZ);
+                Clear(yardX / 10, yardZ / 10, 17, 25, true);
+                // From the first view to the water nothing stands before the cabin; the trees beside one stay and frame it.
+                for (int s = 0; s < 60; s += 5)
+                    Clear(startX + (homeX - startX) * s / 60, startZ + (homeZ - startZ) * s / 60, s > 0 && s < 12 ? 9 : 6, 14, true);
+                foreach (MapPlace p in spots)
                 {
-                    int px = Middle(x) - startX, pz = Middle(z) - startZ;
-                    int t = Math.Max(0, Math.Min(1024, (int)((long)(px * dx + pz * dz) * 1024 / whole)));
-                    int keep = Smooth(9, 17, Far(px, pz, dx * t / 1024, dz * t / 1024)), i = z * C + x;
+                    if (!Faces(p.Type)) continue;
+                    int x = (int)p.X + Mid, z = (int)p.Z + Mid, r = (int)p.Radius, far = r + 40;
+                    Front(p, out int fx, out int fz);
+                    for (int s = r; s < r + 22; s += 6) Clear(x + fx * s / 1024, z + fz * s / 1024, 5, 11);
+                    // Behind it the gap goes on to the lake, if one is near, and else until the mist closes it.
+                    for (int s = r; s <= 130; s += 10)
+                        if (lake[At(x - fx * s / 1024, z - fz * s / 1024)] < 0)
+                        {
+                            far = s;
+                            break;
+                        }
+                    for (int s = r; s < far; s += 6) Clear(x - fx * s / 1024, z - fz * s / 1024, 4 + s / 14, 10 + s / 14);
+                }
+            }
+
+            /// <summary>No trees within the first distance, all of them beyond the second.</summary>
+            private void Clear(int px, int pz, int none, int all, bool rocks = false)
+            {
+                for (int z = Clamp((pz - all) / Side); z <= Clamp((pz + all) / Side); z++)
+                for (int x = Clamp((px - all) / Side); x <= Clamp((px + all) / Side); x++)
+                {
+                    int keep = Smooth(none, all, Far(Middle(x), Middle(z), px, pz)), i = z * C + x;
                     woods[i] = woods[i] * keep >> 10;
                     old[i] = old[i] * keep >> 10;
                     birch[i] = birch[i] * keep >> 10;
+                    if (rocks) stones[i] = stones[i] * keep >> 10;
                 }
+            }
+
+            /// <summary>
+            /// Where one stands at first: on the shore, with the lit front of the cabin across the water. Of many spots
+            /// near the planned one the first from which nothing that grows and no hump of land hides it.
+            /// </summary>
+            private void FirstLook(WorldData world)
+            {
+                const float room = 52f, eye = 1.65f;
+                float homeAtX = homeX - Mid, homeAtZ = homeZ - Mid, midX = startX - Mid, midZ = startZ - Mid;
+                var plants = new List<Plant>();
+                var rocks = new List<Rock>();
+                Scatter.Plants(world, midX - room / 2, midZ - room / 2, room, plants);
+                plants.RemoveAll(plant => plant.Kind != PlantKind.Bush && plant.Height < .8f);
+                Scatter.Trees(world, midX - room / 2, midZ - room / 2, room, plants);
+                Scatter.Rocks(world, midX - room / 2, midZ - room / 2, room, rocks);
+                rocks.RemoveAll(rock => rock.Sy < .4f);
+                float floor = world.Height(homeAtX, homeAtZ);
+
+                int best = int.MinValue, atX = startX * 10, atZ = startZ * 10;
+                for (int dz = -12; dz <= 12; dz += 2)
+                for (int dx = -12; dx <= 12; dx += 2)
+                {
+                    float x = midX + dx, z = midZ + dz, tox = homeAtX - x, toz = homeAtZ - z, far = (float)Math.Sqrt(tox * tox + toz * toz);
+                    if (far < 52f || far > 83f || walk[At(startX + dx, startZ + dz)] == Never) continue;
+                    tox /= far;
+                    toz /= far;
+                    int score = -(dx * dx + dz * dz) * 2;
+                    float ground = world.Height(x, z), low = ground, high = ground;
+                    for (int turn = 0; turn < 16; turn += 2)
+                    {
+                        Way(turn, out int wx, out int wz);
+                        float there = world.Height(x + wx * 2f / 1024f, z + wz * 2f / 1024f);
+                        low = Math.Min(low, there);
+                        high = Math.Max(high, there);
+                    }
+                    if (low < WorldData.WaterLevel + .25f) score -= 3000;
+                    if (high - low > .4f) score -= 1000 + (int)((high - low) * 500f);
+                    for (float d = 2f; d < far - 8f; d += 2f)
+                        if (world.Height(x + tox * d, z + toz * d) > ground + eye - .4f + (floor + 1f - ground - eye) * d / far)
+                        {
+                            score -= 1500;
+                            break;
+                        }
+
+                    void Hides(float px, float pz, float half, float top)
+                    {
+                        float ox = px - x, oz = pz - z, ahead = ox * tox + oz * toz, beside = Math.Abs(ox * toz - oz * tox) - half;
+                        float gap = (float)Math.Sqrt(ox * ox + oz * oz) - half;
+                        if (gap < 1.5f || ahead > 0f && gap < 6.3f && ahead > .5f * Math.Abs(ox * toz - oz * tox)) score -= 600;
+                        if (ahead > 0f && ahead < far && top > ground + eye + (floor + .6f - ground - eye) * ahead / far && beside < .8f + 5f * ahead / far) score -= 900;
+                    }
+                    foreach (Plant p in plants) Hides(p.X, p.Z, p.Kind == PlantKind.Pine ? .3f : p.Width / 2, p.Y + p.Height);
+                    foreach (Rock p in rocks) Hides(p.X, p.Z, Math.Max(p.Sx, p.Sz) / 2, p.Y + p.Sy);
+                    if (score <= best) continue;
+                    best = score;
+                    atX = (startX + dx) * 10;
+                    atZ = (startZ + dz) * 10;
+                }
+                for (int i = 0; i < spots.Count; i++)
+                {
+                    MapPlace p = spots[i];
+                    if (p.Type != PlaceType.Start) continue;
+                    p.X = atX / 10 - Mid;
+                    p.Z = atZ / 10 - Mid;
+                    // The cabin stands a little right of the middle.
+                    p.Yaw = (Yaw(homeX * 10 - atX, homeZ * 10 - atZ) + 356f) % 360f;
+                    spots[i] = p;
+                }
+                // From where one stands along the shore into the yard and on to the steps.
+                var path = new List<(int x, int z)> { (atX, atZ) };
+                Follow(path, At(atX / 10, atZ / 10), 50, 2);
+                Yard(105, -8, out int yardX, out int yardZ);
+                Yard(47, -12, out int stepsX, out int stepsZ);
+                path.Add((yardX, yardZ));
+                path.Add((stepsX, stepsZ));
+                trails.Insert(0, path);
             }
 
             /// <summary>Lays the plan out a metre at a time, smooth in every direction, and hands over the places.</summary>
@@ -234,17 +339,21 @@ namespace Wildbrush.World
                         if (s % 200 == 199) yield return s;
                     }
                 }
-                foreach (List<(int x, int z)> path in trails)
+                world.Coast.Dirty();
+                FirstLook(world);
+                yield return 0;
+                for (int t = 0; t < trails.Count; t++)
                 {
+                    List<(int x, int z)> path = trails[t];
                     for (int s = 1; s < path.Count; s++)
                     {
-                        Tread(world, brushes, path[s - 1], path[s]);
+                        Tread(world, brushes, path[s - 1], path[s], t == 0);
                         if (s % 60 == 59) yield return s;
                     }
                 }
                 Clay(world);
                 world.Spots.AddRange(spots);
-                world.Coast.Dirty();
+                world.Hour = FirstHour;
                 world.CliffChanged();
             }
 
@@ -276,8 +385,8 @@ namespace Wildbrush.World
                 }
             }
 
-            /// <summary>One step of a footpath: worn ground, and no tree in the way.</summary>
-            private void Tread(WorldData world, PaintLayer[] brushes, (int x, int z) from, (int x, int z) to)
+            /// <summary>One step of a footpath: worn ground, and no tree in the way. The one to the door is walked daily.</summary>
+            private void Tread(WorldData world, PaintLayer[] brushes, (int x, int z) from, (int x, int z) to, bool daily)
             {
                 const int reach = 5;
                 byte[] wet = world.Maps[(int)Layer.Water], ground = world.Maps[(int)Layer.Ground];
@@ -288,17 +397,18 @@ namespace Wildbrush.World
                     int px = x * 10 + 5, pz = z * 10 + 5, c = z * world.Size + x;
                     long t = Math.Max(0, Math.Min(1024, ((px - from.x) * dx + (pz - from.z) * dz) * 1024 / whole));
                     int d = Far(px, pz, from.x + (int)(dx * t >> 10), from.z + (int)(dz * t >> 10));
-                    if (wet[c] > 0 || Far(x, z, homeX, homeZ) < 8) continue;
+                    // The way to the door also goes along the very edge of the water.
+                    if (wet[c] > (daily ? 140 : 0) || Built(x, z)) continue;
                     int keep = Smooth(18, 36, d);
                     if (keep < 1024)
-                        for (int f = 0; f < 3; f++)
+                        for (int f = 0; f < (daily ? brushes.Length : 3); f++)
                         {
                             byte was = brushes[f].At(x, z);
                             if (was > 0) brushes[f].Set(x, z, (byte)Math.Min((int)was, 255 * keep >> 10));
                         }
                     // Here and there the grass has closed over it again.
-                    int worn = Smooth(12, 3, d) * (Smooth(900, 1700, Noise(x, z, 19, salt + 113)) * 40 >> 10) >> 10;
-                    if (worn >= 12 && ground[c] == 0) ground[c] = GroundPaint.Pack(GroundKind.Sand, worn);
+                    int worn = Smooth(12, 3, d) * (daily ? 34 : Smooth(900, 1700, Noise(x, z, 19, salt + 113)) * 40 >> 10) >> 10;
+                    if (worn >= 12 && (daily || ground[c] == 0)) ground[c] = GroundPaint.Pack(GroundKind.Sand, worn);
                 }
             }
 
