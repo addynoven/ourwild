@@ -84,7 +84,7 @@ namespace Wildbrush.World
             World = world;
             Options = options ?? new MapOptions();
             Names = Options.Names ?? new List<PlaceName>();
-            Field = new MapField(world) { Step = Math.Max(1, Options.FieldStep) };
+            Field = new MapField(world) { Step = world.Huge ? 1 : Math.Max(1, Options.FieldStep) };
             int width = Math.Max(64, Options.Width);
             int height = Options.Frame ? (int)Math.Round(width * .92f) : width;
             MapX = Options.Frame ? (int)Math.Round(width * .033f) : 0;
@@ -108,6 +108,13 @@ namespace Wildbrush.World
         public static void Fit(WorldData world, MapOptions options)
         {
             float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
+            // A huge world has no whole maps to look through: it is shown all.
+            if (world.Huge)
+            {
+                options.CentreX = options.CentreZ = 0f;
+                options.Half = world.Half - 16f;
+                return;
+            }
             void Take(float x, float z)
             {
                 x0 = Math.Min(x0, x);
@@ -246,6 +253,7 @@ namespace Wildbrush.World
         {
             bool sea = World.Coast.Any; // works the shore out if it is stale
             coast = World.Coast.Version;
+            Field.Look();
             yield return false;
             for (int z = 0; z < Field.N; z += Band)
             {
@@ -289,7 +297,8 @@ namespace Wildbrush.World
             float margin = 10f; // a cliff reaches this far past its paint
             if (World.Coast.Version != coast) margin = 30f;
             coast = World.Coast.Version;
-            int Cell(float v) => Math.Max(0, Math.Min(Field.N - 1, (int)Math.Floor(v + World.Half)));
+            Field.Look();
+            int Cell(float v) => Math.Max(0, Math.Min(Field.N - 1, (int)Math.Floor((v + World.Half) / Field.Cell)));
             int x0 = Cell(changed.MinX - margin), z0 = Cell(changed.MinZ - margin), x1 = Cell(changed.MaxX + margin), z1 = Cell(changed.MaxZ + margin);
             yield return false;
             for (int z = z0; z <= z1; z += Band * 2)
@@ -390,18 +399,18 @@ namespace Wildbrush.World
                 float ux = x + broadX * 5f + fine * 1.6f, uz = z + broadZ * 5f + fine2 * 1.6f;
                 float wx = x + broadX * 1.2f + fine * .8f, wz = z + broadZ * 1.2f + fine2 * .8f;
 
-                float wet = MapField.At(wetAt, wx, wz);
-                float wetX = (MapField.At(wetAt, wx + 1f, wz) - wet), wetZ = (MapField.At(wetAt, wx, wz + 1f) - wet);
+                float wet = Field.Of(wetAt, wx, wz);
+                float wetX = (Field.Of(wetAt, wx + 1f, wz) - wet), wetZ = (Field.Of(wetAt, wx, wz + 1f) - wet);
                 float bank = Math.Max(.02f, (float)Math.Sqrt(wetX * wetX + wetZ * wetZ));
                 float bankPx = wet / bank * Scale; // pixels in from the water's edge
-                float shore = MapField.At(Field.Shore, wx, wz);
+                float shore = Field.Of(Field.Shore, wx, wz);
 
-                float height = MapField.At(smooth, x, z);
-                float gx = (MapField.At(smooth, x + 2f, z) - MapField.At(smooth, x - 2f, z)) * .25f;
-                float gz = (MapField.At(smooth, x, z + 2f) - MapField.At(smooth, x, z - 2f)) * .25f;
+                float height = Field.Of(smooth, x, z);
+                float gx = (Field.Of(smooth, x + 2f, z) - Field.Of(smooth, x - 2f, z)) * .25f;
+                float gz = (Field.Of(smooth, x, z + 2f) - Field.Of(smooth, x, z - 2f)) * .25f;
                 float steep = (float)Math.Sqrt(gx * gx + gz * gz);
 
-                float woods = MapField.At(woodsAt, ux, uz);
+                float woods = Field.Of(woodsAt, ux, uz);
                 if (woods > .02f) woods += (MapNoise.At(x * .085f + 5f, z * .085f) - .55f) * .42f;
 
                 // Height lines: every one thin, every fifth stronger.
@@ -422,13 +431,13 @@ namespace Wildbrush.World
                 float mottle = 1f + (MapNoise.At(tx * .06f + 71f, tz * .06f) - .5f) * .07f;
                 ink = new Ink { R = ink.R * mottle, G = ink.G * mottle, B = ink.B * mottle };
 
-                float meadow = MapField.At(Field.Meadow, ux, uz);
+                float meadow = Field.Of(Field.Meadow, ux, uz);
                 if (meadow > .08f)
                 {
                     float t = Noise.Smooth(.16f, .22f, meadow);
                     ink = Ink.Mix(ink, MapColours.Meadow, t * (.82f + .18f * MapNoise.At(x * .2f, z * .2f)));
                 }
-                float grass = MapField.At(Field.Grass, ux, uz);
+                float grass = Field.Of(Field.Grass, ux, uz);
                 if (grass > .08f) ink = Ink.Mix(ink, MapColours.Grass, Noise.Smooth(.1f, .3f, grass) * .9f);
 
                 float woodsEdge = Noise.Smooth(.2f, .24f, woods);
@@ -443,7 +452,7 @@ namespace Wildbrush.World
                     ink = Ink.Mix(ink, green, woodsEdge);
                 }
 
-                float sand = MapField.At(Field.Sand, ux, uz);
+                float sand = Field.Of(Field.Sand, ux, uz);
                 if (sand > .08f)
                 {
                     float t = Noise.Smooth(.2f, .32f, sand);
@@ -451,7 +460,7 @@ namespace Wildbrush.World
                     if (t > .5f && MapNoise.Cell(px / 2, py / 2) > .9f) ink = Ink.Mix(ink, MapColours.Line, .35f);
                 }
 
-                float rock = MapField.At(Field.Rock, ux, uz);
+                float rock = Field.Of(Field.Rock, ux, uz);
                 if (steep > .75f) rock = Math.Max(rock, Noise.Smooth(.75f, 1.15f, steep));
                 if (rock > .08f)
                 {
@@ -539,11 +548,11 @@ namespace Wildbrush.World
             {
                 float x = (i + .15f + .7f * MapNoise.Cell(i + 300, j + 300) + ((j & 1) == 0 ? 0f : .5f)) * gap;
                 float z = (j + .15f + .7f * MapNoise.Cell(i + 700, j + 100)) * gap;
-                float under = MapField.At(Field.Wet, x, z);
+                float under = Field.Of(Field.Wet, x, z);
                 if (under > -.25f)
                 {
                     // A few small waves out on open water.
-                    if ((i & 3) == 0 && (j & 3) == 0 && MapNoise.Cell(i + 9, j + 61) > .55f && MapField.At(Field.Shore, x, z) > 16f)
+                    if ((i & 3) == 0 && (j & 3) == 0 && MapNoise.Cell(i + 9, j + 61) > .55f && Field.Of(Field.Shore, x, z) > 16f)
                     {
                         ToPixel(x, z, out float wx, out float wy);
                         float s = 4.5f * Math.Max(.6f, Unit), a = .5f * SeenAt(x, z);
@@ -553,13 +562,13 @@ namespace Wildbrush.World
                     }
                     continue;
                 }
-                float woods = MapField.At(Field.Woods, x, z);
+                float woods = Field.Of(Field.Woods, x, z);
                 if (woods > .68f && MapNoise.At(x * .055f, z * .055f) > .34f)
                 {
                     ToPixel(x, z, out float px, out float py);
                     Tree(ground, px, py, Math.Max(6f, 4.6f * Scale) * (.75f + .5f * MapNoise.Cell(i, j)), SeenAt(x, z));
                 }
-                else if (woods < .12f && MapField.At(Field.Meadow, x, z) < .3f && MapField.At(Field.Sand, x, z) < .1f
+                else if (woods < .12f && Field.Of(Field.Meadow, x, z) < .3f && Field.Of(Field.Sand, x, z) < .1f
                          && MapNoise.Cell(i + 11, j + 7) > .8f && MapNoise.At(x * .045f + 30f, z * .045f) > .5f)
                 {
                     ToPixel(x, z, out float px, out float py);
@@ -567,7 +576,7 @@ namespace Wildbrush.World
                     ground.Line(px - s, py - s, px, py, 1f, MapColours.RockLine, a);
                     ground.Line(px + s, py - s, px, py, 1f, MapColours.RockLine, a);
                 }
-                else if (woods < .15f && MapField.At(Field.Meadow, x, z) > .4f && MapNoise.Cell(i + 40, j + 90) > .45f)
+                else if (woods < .15f && Field.Of(Field.Meadow, x, z) > .4f && MapNoise.Cell(i + 40, j + 90) > .45f)
                 {
                     ToPixel(x, z, out float px, out float py);
                     float s = Math.Max(2f, 1.1f * Scale), a = .6f * SeenAt(x, z);
@@ -580,7 +589,7 @@ namespace Wildbrush.World
 
             foreach (Thing t in World.Things)
             {
-                if (t.Kind == ThingKind.Lighthouse && MapField.At(Field.Wet, t.X, t.Z) > 0f) Skerry(t);
+                if (t.Kind == ThingKind.Lighthouse && Field.Of(Field.Wet, t.X, t.Z) > 0f) Skerry(t);
                 if (t.X < ax - reach || t.X > bx + reach || t.Z < az - reach || t.Z > bz + reach) continue;
                 float seen = SeenAt(t.X, t.Z);
                 ToPixel(t.X, t.Z, out float px, out float py);

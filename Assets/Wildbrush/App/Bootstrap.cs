@@ -13,7 +13,7 @@ namespace Wildbrush.App
     /// Starts the game at its title (a shared link goes straight to what it names). <c>-title folder</c> takes pictures of that by itself. <c>-look [-shot file]</c> shows the fixed test scene of the approved picture;
     /// <c>-tour folder</c> plays the game by itself, with pictures and frame times; <c>-world file</c>
     /// saves somewhere else; <c>-adventure 77</c> with <c>-auto folder</c>, <c>-look folder</c> or <c>-walk folder</c>
-    /// plays it by itself, takes its fixed pictures or crosses its map; <c>-bay</c> visits Lighthouse Bay; <c>-huge</c> the 4096 m stand-in world; <c>-film out.mp4</c> records the game film (with <c>-bay</c>, the film of the bay); <c>-time hour</c> starts with the clock standing at that hour.
+    /// plays it by itself, takes its fixed pictures or crosses its map; <c>-bay</c> visits Lighthouse Bay; <c>-huge</c> a 4096 m world; <c>-film out.mp4</c> records the game film (with <c>-bay</c>, the film of the bay); <c>-time hour</c> starts with the clock standing at that hour.
     /// </summary>
     internal sealed class Bootstrap : MonoBehaviour
     {
@@ -142,12 +142,12 @@ namespace Wildbrush.App
             // The scripted play starts from an empty meadow every time, not from what its last run left.
             if (scripted != null) File.Delete(save);
             bool bay = Array.IndexOf(Environment.GetCommandLineArgs(), "-bay") >= 0;
-            // -huge [seed]: a walk in the 4096 m stand-in world, never saved.
+            // -huge [seed]: a walk in a 4096 m world of the adventures' lands, never saved.
             bool huge = Array.IndexOf(Environment.GetCommandLineArgs(), "-huge") >= 0;
             bool visit = bay || huge;
             StudioScreen studio = StudioScreen.Open(kit, camera, Path.GetFullPath(save), scripted == null,
                 bay ? Wildbrush.World.Bay.Make()
-                : huge ? Wildbrush.World.StandInPlan.Trial(int.TryParse(Argument("-huge"), out int seed) ? seed : 77) : null);
+                : huge ? Wildbrush.World.BigMaker.Trial(int.TryParse(Argument("-huge"), out int seed) ? seed : 77) : null);
             Mark("studio open");
             string hour = Argument("-time");
             if (hour != null && float.TryParse(hour, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float at))

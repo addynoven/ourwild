@@ -22,6 +22,8 @@ namespace Wildbrush.World
         private sealed partial class Plan
         {
             private readonly LandKind kind;
+            /// <summary>How far along the coast runs, and how far aside the river.</summary>
+            private int shoreAt, riverAside;
             /// <summary>Where the cabin should be looked for.</summary>
             private int nearX, nearZ;
             /// <summary>The cabin stands on high or open ground, not at a shore.</summary>
@@ -56,7 +58,8 @@ namespace Wildbrush.World
                 int flip = dice.Below(2) == 0 ? 1 : -1;
                 var islands = new List<(int x, int z, int r)>();
                 var joins = new List<(int a, int b)>();
-                int shoreAt = 0, bayX = 0, bayZ = 0, riverAside = 0;
+                int bayX = 0, bayZ = 0;
+                shoreAt = riverAside = 0;
                 if (kind == LandKind.Coast)
                 {
                     shoreAt = dice.Between(60, 130);

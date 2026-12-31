@@ -9,8 +9,10 @@ namespace Wildbrush.World
     /// </summary>
     public sealed class MapField
     {
-        /// <summary>Cells each way: the world's own.</summary>
+        /// <summary>Cells each way: the world's own, but a huge world's every fourth.</summary>
         public readonly int N;
+        /// <summary>Metres a cell is wide.</summary>
+        public readonly int Cell;
 
         /// <summary>Metres of ground, and the same gently blurred for shading and height lines.</summary>
         public float[] Height { get; private set; }
@@ -31,7 +33,8 @@ namespace Wildbrush.World
         public MapField(WorldData world)
         {
             World = world;
-            N = world.Size;
+            Cell = world.Huge ? 4 : 1;
+            N = world.Size / Cell;
             float[] Grid() => new float[N * N];
             Height = Grid();
             Smooth = Grid();
@@ -54,9 +57,15 @@ namespace Wildbrush.World
         /// <summary>Read these cells (both ends included) again.</summary>
         public void Read(int x0, int z0, int x1, int z1)
         {
+            Look();
             ReadCells(x0, z0, x1, z1);
             Blur(x0 - 2, z0 - 2, x1 + 2, z1 + 2);
         }
+
+        private WorldData seen;
+
+        /// <summary>Look at the world as it is now. A huge one is looked at from afar, which lays nothing.</summary>
+        internal void Look() => seen = World.Afar();
 
         /// <summary>All of <see cref="Read(int, int, int, int)"/> but the blur, which needs the neighbours read too.</summary>
         internal void ReadCells(int x0, int z0, int x1, int z1)
@@ -65,8 +74,8 @@ namespace Wildbrush.World
             z0 = Math.Max(0, z0);
             x1 = Math.Min(N - 1, x1);
             z1 = Math.Min(N - 1, z1);
-            byte[] ground = World.Maps[(int)Layer.Ground];
-            bool cliffs = World.AnyCliff, sea = World.Coast.Any;
+            WorldData world = seen ??= World.Afar();
+            bool cliffs = world.AnyCliff, sea = world.Coast.Any;
             for (int cz = z0; cz <= z1; cz++)
             for (int cx = x0; cx <= x1; cx++)
             {
@@ -86,19 +95,21 @@ namespace Wildbrush.World
                     Grass[i] = Grass[from];
                     continue;
                 }
-                float x = cx + .5f - World.Half, z = cz + .5f - World.Half;
-                float h = World.Height(x, z);
-                float shore = sea ? World.Shore(x, z) : -Coast.Far;
+                float x = (cx + .5f) * Cell - World.Half, z = (cz + .5f) * Cell - World.Half;
+                // The one metre cell of the world that stands for this one.
+                int wx = cx * Cell + Cell / 2, wz = cz * Cell + Cell / 2;
+                float h = world.Height(x, z);
+                float shore = sea ? world.Shore(x, z) : -Coast.Far;
                 Height[i] = h;
                 Wet[i] = WorldData.WaterLevel - h;
                 Shore[i] = shore;
 
                 float woods = 0f, meadow = 0f, stones = 0f;
-                foreach (PaintLayer layer in World.Painted)
+                foreach (PaintLayer layer in world.Painted)
                 {
                     BrushRecipe recipe = layer.Recipe;
                     if (recipe == null) continue;
-                    float v = layer.At(cx, cz) / 255f;
+                    float v = layer.At(wx, wz) / 255f;
                     if (v <= 0f) continue;
                     if (recipe.Woods) woods = Math.Max(woods, v);
                     else if (recipe.Ground == GroundLook.Meadow) meadow = Math.Max(meadow, v);
@@ -106,7 +117,7 @@ namespace Wildbrush.World
                 }
 
                 float sand = 0f, grass = 0f;
-                byte paint = ground[i];
+                byte paint = world.MapCell(Layer.Ground, wx, wz);
                 if (paint != 0)
                 {
                     float strength = GroundPaint.Strength(paint) / (float)GroundPaint.Strongest;
@@ -118,7 +129,7 @@ namespace Wildbrush.World
                 if (shore > -6f && shore <= 1f) sand = Math.Max(sand, Noise.Smooth(-6f, -3.5f, shore));
                 if (cliffs)
                 {
-                    float cliff = World.CliffAt(x, z);
+                    float cliff = world.CliffAt(x, z);
                     stones = Math.Max(stones, Noise.Smooth(.12f, .45f, cliff));
                 }
                 // Past the walking ground the land rises into wooded hills.
@@ -160,7 +171,10 @@ namespace Wildbrush.World
             }
         }
 
-        /// <summary>A field blended between cell middles, at a point in metres.</summary>
+        /// <summary>One of this look's fields at a point in metres.</summary>
+        public float Of(float[] field, float x, float z) => At(field, x / Cell, z / Cell);
+
+        /// <summary>A field blended between cell middles, at a point in metres (in cells, where a cell is wider).</summary>
         public static float At(float[] field, float x, float z)
         {
             // The field is square and centred, so its length says how large it is.

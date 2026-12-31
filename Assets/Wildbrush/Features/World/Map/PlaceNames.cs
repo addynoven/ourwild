@@ -31,16 +31,23 @@ namespace Wildbrush.World
     /// </summary>
     public sealed class PlaceNames
     {
-        private const float Step = 2f, CellArea = Step * Step;
-        /// <summary>Squares each way; being two metres each, also half the world's width in metres.</summary>
+        /// <summary>Metres a square is wide, its area, and half the width of all of them.</summary>
+        private readonly float Step, CellArea, Half;
+        /// <summary>Squares each way: two of the field's cells make one.</summary>
         private readonly int W;
 
-        private PlaceNames(int size) => W = size / 2;
+        private PlaceNames(MapField field)
+        {
+            W = field.N / 2;
+            Step = 2f * field.Cell;
+            CellArea = Step * Step;
+            Half = W * Step * .5f;
+        }
         private const float LeastLake = 700f;
 
         internal int CellAt(float x, float z)
         {
-            int ix = (int)Math.Floor((x + W) / Step), iz = (int)Math.Floor((z + W) / Step);
+            int ix = (int)Math.Floor((x + Half) / Step), iz = (int)Math.Floor((z + Half) / Step);
             return ix < 0 || iz < 0 || ix >= W || iz >= W ? -1 : iz * W + ix;
         }
 
@@ -50,8 +57,8 @@ namespace Wildbrush.World
             z = Z(cell);
         }
 
-        private float X(int cell) => (cell % W + .5f) * Step - W;
-        private float Z(int cell) => (cell / W + .5f) * Step - W;
+        private float X(int cell) => (cell % W + .5f) * Step - Half;
+        private float Z(int cell) => (cell / W + .5f) * Step - Half;
 
         private static bool SameGroup(PlaceKind a, PlaceKind b)
         {
@@ -185,7 +192,7 @@ namespace Wildbrush.World
         /// <summary><see cref="Find"/> a piece at a time, for a screen that may not stall.</summary>
         internal static IEnumerable<bool> Finding(MapField field, List<Feature> found)
         {
-            var grid = new PlaceNames(field.N);
+            var grid = new PlaceNames(field);
             foreach (bool step in grid.Search(field, found)) yield return step;
             foreach (Feature f in found) f.Grid = grid;
         }
@@ -203,16 +210,16 @@ namespace Wildbrush.World
             for (int i = 0; i < water.Length; i++)
             {
                 float x = X(i), z = Z(i), r = x * x + z * z;
-                float wet = MapField.At(field.Wet, x, z), shore = MapField.At(field.Shore, x, z);
+                float wet = field.Of(field.Wet, x, z), shore = field.Of(field.Shore, x, z);
                 sea[i] = shore > 0f && wet > 0f;
                 water[i] = !sea[i] && wet > 0f && r < (walk + 15f) * (walk + 15f);
                 land[i] = wet <= 0f;
                 anySea |= sea[i];
                 anyWater |= water[i] || sea[i];
                 bool inside = r < (walk + 5f) * (walk + 5f);
-                woods[i] = inside && land[i] && MapField.At(field.Woods, x, z) > .45f;
-                meadow[i] = inside && land[i] && MapField.At(field.Meadow, x, z) > .45f;
-                height[i] = MapField.At(field.Smooth, x, z);
+                woods[i] = inside && land[i] && field.Of(field.Woods, x, z) > .45f;
+                meadow[i] = inside && land[i] && field.Of(field.Meadow, x, z) > .45f;
+                height[i] = field.Of(field.Smooth, x, z);
             }
 
             yield return false;
@@ -246,7 +253,7 @@ namespace Wildbrush.World
                     if (r < (field.World.WalkRadius + 5f) * (field.World.WalkRadius + 5f)) continue;
                     // North, east, south, west.
                     int at = Math.Abs(z) >= Math.Abs(x) ? z > 0f ? 0 : 2 : x > 0f ? 1 : 3;
-                    mask[i] = at == quarter && MapField.At(field.Wet, x, z) <= 0f && MapField.At(field.Woods, x, z) > .45f;
+                    mask[i] = at == quarter && field.Of(field.Wet, x, z) <= 0f && field.Of(field.Woods, x, z) > .45f;
                 }
                 Areas(mask, PlaceKind.Wood, 1500f, found);
                 yield return false;
@@ -483,7 +490,7 @@ namespace Wildbrush.World
                 for (int k = 0; k < 8; k++)
                 {
                     double a = k * Math.PI / 4;
-                    around += MapField.At(field.Smooth, wx + (float)Math.Cos(a) * 24f, wz + (float)Math.Sin(a) * 24f);
+                    around += field.Of(field.Smooth, wx + (float)Math.Cos(a) * 24f, wz + (float)Math.Sin(a) * 24f);
                 }
                 if (h - around / 8f >= 2f) tops.Add((h, c));
             }
@@ -520,7 +527,7 @@ namespace Wildbrush.World
             {
                 int c = z * W + x;
                 float wx = X(c), wz = Z(c);
-                if (wx * wx + wz * wz > (W - 42f) * (W - 42f)) continue;
+                if (wx * wx + wz * wz > (Half - 42f) * (Half - 42f)) continue;
                 int wet = sum[(z + R + 1) * (W + 1) + x + R + 1] - sum[(z - R) * (W + 1) + x + R + 1]
                     - sum[(z + R + 1) * (W + 1) + x - R] + sum[(z - R) * (W + 1) + x - R];
                 float share = wet / (float)((2 * R + 1) * (2 * R + 1));

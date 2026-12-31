@@ -79,23 +79,20 @@ asked for, ahead of the walker a few rows a frame, and let go again when far off
 - **File** (version 10): seed, maker's number, changed chunks, changed paint tiles. A maker that lays differently
   needs a new number.
 
-`World/StandInPlan.cs` is a stand-in. Walk in it with `-huge [seed]` (never saved). Time it with
-`tools/check.sh --only Timing`.
+**The lands** (`WorldPlans.Lands`, `Features/World/Making/BigWide.cs`) are the adventures' five on this map. The
+middle 1.3 km is planned as `BigMaker.Steps` plans the 1536 m valley, on the same 4 m squares, but without the
+mountains that close it. Round it the country goes on in 16 m squares: meadow and woods, the coast line, more
+islands or the river. Mountains stand at the rim, unless there is sea. Places, boats and the path to the door are
+all in the middle. `BigMaker.SetOut(seed)` makes such a world. A change of what it lays, and so of `BigMaker`'s land,
+changes kept huge worlds: once players have them it needs a new number.
 
-Before a huge adventure can be set out:
+Walk in one with `-huge [seed]` (never saved). `World/StandInPlan.cs` is the stand-in that the chunk tests use.
+Time them with `tools/check.sh --only Timing` and `--only TimingOfTheHugeLands`.
 
-- **BigMaker as an `IWorldPlan`** with its own number in `WorldPlans`:
-  - `Field.N` is fixed at 384 squares of 4 m: the plan needs its own size, and coarser squares at 4096 (at 4 m it
-    is about 7 times today's work).
-  - `Rows` for `Lay`: land, water, rock and the five brushes of the rows asked for, then only the pads, streams,
-    trails and clay that touch the chunk. Nothing may depend on what was laid before.
-  - `FarLand`, `FarMap`, `FarPaint` from the coarse fields; `FarMap(Sea)` must be the sea that is laid, as the
-    shore is worked out from it. `PaintWithin` and `SeaWithin` answer from the coarse fields, and may say yes too often.
-  - `Brushes`: at most `WorldData.MostPainted`. `FirstLook` and the places run once, at setting out.
-- **Paper map.** `World/Map` indexes `Land` and `Maps` and fails on a huge world (M in the `-huge` walk): read
-  `world.Afar().LandCell` and `MapCell`, and `MapStroke` must not hold a square for every metre.
-- **Surf.** `Spray` walks every shore of the map and is off for a huge world.
-- A button that sets one out.
+The paper map has 4 m cells on a huge world and reads it from afar, so that it lays nothing.
+
+Missing before a huge adventure is offered: surf (`Spray` walks every shore of the map and is off), places out in
+the country, and a button that sets one out.
 
 ## Sharing
 

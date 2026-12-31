@@ -52,6 +52,34 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void ThePaperMapIsDrawnWithoutLayingTheWorld()
+        {
+            WorldData world = Huge();
+            var painter = new MapPainter(world, new MapOptions { Width = 512, Half = world.Half - 16f, Names = world.Names });
+            var watch = Stopwatch.StartNew();
+            painter.Paint();
+            TestContext.WriteLine($"paper map of 4 km: {Clock(watch):0} ms");
+            Assert.AreEqual(0, world.Chunks.Laid);
+            Assert.AreEqual(1024, painter.Field.N);
+            Assert.AreEqual(4096, painter.Field.N * painter.Field.Cell);
+
+            // Water drawn far out is remembered, shows on the sheet, and lays only what it was drawn on.
+            var memory = new MapMemory();
+            memory.Changed(world);
+            var stroke = new MapStroke(new Painting(world));
+            stroke.Begin(MapTool.River, -900f, -900f);
+            stroke.Extend(-860f, -900f);
+            stroke.End();
+            Area area = memory.Changed(world);
+            Assert.That(!area.Empty && area.MinX <= -900f && area.MaxX >= -860f && area.MaxX < -500f, $"what changed: {area.MinX} {area.MinZ} to {area.MaxX} {area.MaxZ}");
+            int laid = world.Chunks.Laid;
+            painter.Update(area);
+            Assert.AreEqual(laid, world.Chunks.Laid);
+            Assert.That(painter.Field.Of(painter.Field.Wet, -880f, -900f), Is.GreaterThan(0f));
+            Assert.That(memory.Changed(world).Empty);
+        }
+
+        [Test]
         public void TheOrderOfLayingMakesNoDifference()
         {
             WorldData forwards = Huge(), backwards = Huge();

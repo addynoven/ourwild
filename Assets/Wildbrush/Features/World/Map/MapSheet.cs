@@ -158,24 +158,25 @@ namespace Wildbrush.World
         {
             var count = new int[Legend.Length];
             float half = Options.Half;
-            for (float z = Options.CentreZ - half + 1f; z < Options.CentreZ + half; z += 2f)
-            for (float x = Options.CentreX - half + 1f; x < Options.CentreX + half; x += 2f)
+            float cell = Field.Cell, look = 2f * cell;
+            for (float z = Options.CentreZ - half + cell; z < Options.CentreZ + half; z += look)
+            for (float x = Options.CentreX - half + cell; x < Options.CentreX + half; x += look)
             {
                 if (SeenAt(x, z) < .5f) continue;
-                if (MapField.At(Field.Wet, x, z) > 0f)
+                if (Field.Of(Field.Wet, x, z) > 0f)
                 {
                     count[4]++;
                     continue;
                 }
-                float woods = MapField.At(Field.Woods, x, z), meadow = MapField.At(Field.Meadow, x, z), grass = MapField.At(Field.Grass, x, z);
-                float sand = MapField.At(Field.Sand, x, z), rock = MapField.At(Field.Rock, x, z), high = MapField.At(Field.Smooth, x, z);
+                float woods = Field.Of(Field.Woods, x, z), meadow = Field.Of(Field.Meadow, x, z), grass = Field.Of(Field.Grass, x, z);
+                float sand = Field.Of(Field.Sand, x, z), rock = Field.Of(Field.Rock, x, z), high = Field.Of(Field.Smooth, x, z);
                 if (woods > .66f) count[1]++;
                 else if (woods > .22f) count[0]++;
                 if (meadow > .18f || grass > .15f) count[2]++;
                 if (sand > .26f) count[5]++;
                 if (rock > .22f) count[6]++;
                 if (woods <= .22f && meadow <= .18f && grass <= .15f && sand <= .26f && rock <= .22f) count[3]++;
-                if (high >= ContourStep && Math.Abs(high - MapField.At(Field.Smooth, x + 2f, z)) + Math.Abs(high - MapField.At(Field.Smooth, x, z + 2f)) > .1f)
+                if (high >= ContourStep && Math.Abs(high - Field.Of(Field.Smooth, x + 2f, z)) + Math.Abs(high - Field.Of(Field.Smooth, x, z + 2f)) > .1f)
                     count[7]++;
             }
             var rows = new List<int>();
@@ -344,7 +345,7 @@ namespace Wildbrush.World
                 if (t.Kind != ThingKind.Boat && t.Kind != ThingKind.Lighthouse || SeenAt(t.X, t.Z) < .5f) continue;
                 ToPixel(t.X, t.Z, out float x, out float y);
                 if (t.Kind == ThingKind.Boat) Mark(SignKind.Boat, x, y, 20f * u);
-                else Mark(SignKind.Lighthouse, x, y, 38f * u, MapField.At(Field.Wet, t.X, t.Z) <= 0f);
+                else Mark(SignKind.Lighthouse, x, y, 38f * u, Field.Of(Field.Wet, t.X, t.Z) <= 0f);
             }
             foreach (Cabin c in World.Cabins)
             {

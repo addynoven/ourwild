@@ -463,7 +463,7 @@ namespace Wildbrush.World
                             d += (Fractal(mx, mz, 80, salt + 21) - 2048) * 22 / 2048;
                             land += Smooth(hill.Radius, hill.Radius / 9, d) * hill.High * M >> 10;
                         }
-                        h[i] = Math.Min(Shape(mx, mz, land), ShoreCap(i, mx, mz)) + Mountain(mx, mz, shore[i]);
+                        h[i] = Math.Min(Shape(mx, mz, land), ShoreCap(i, mx, mz)) + (huge ? 0 : Mountain(mx, mz, shore[i]));
                     }
                     if (z % 4 == 3) yield return z;
                 }
