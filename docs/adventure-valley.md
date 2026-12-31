@@ -73,7 +73,7 @@ Kept: the newest 5 states and one for each of the last 7 days on which it was pl
 ```csharp
 public interface ITimeAway { void Pass(float hours, int dawns); }
 ```
-Good and neutral things only: plants grow as if watered, berries and mushrooms are back, fires burn down, the clock and the day go on. No story, no goals, no losses, no visitors. It runs once, before the first picture, and is saved at once.
+Good and neutral things only: plants grow as if watered, berries and mushrooms are back, fires burn down, the clock and the day go on. No story, no goals, no losses, no visitors. `AdventurePlay.PassAway(float seconds)` (`TimeAway.cs`) does it; `Valley` calls it once, before the first picture, and saves at once. `ITimeAway` stands in `Between.cs`.
 
 ## 4. What the pages use
 ```csharp
