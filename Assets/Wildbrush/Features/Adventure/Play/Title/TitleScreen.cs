@@ -294,6 +294,7 @@ namespace Wildbrush.Adventure.Play
         public static int? PictureSeed;
         public static float? PictureHour;
         public Vector2 PictureNewAt => Pointer(WordAt(words.IndexOf(TitleWord.NewAdventure)));
+        public Vector2 PictureGoOnAt => Pointer(WordAt(words.IndexOf(TitleWord.GoOn)));
         public Vector2 PictureSetOutAt => Pointer(NewChoice.SetOut(Choice()));
         private static Vector2 Pointer(Rect at) => new Vector2(at.center.x, Screen.height - at.center.y);
 

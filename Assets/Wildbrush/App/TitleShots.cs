@@ -133,6 +133,14 @@ namespace Wildbrush.App
             yield return Picture("2-title-kept");
             title.PictureNew();
             yield return Picture("3-title-new-adventure");
+
+            // And go on with the kept one, by the pointer.
+            float went = Time.realtimeSinceStartup;
+            yield return Click(title.PictureGoOnAt);
+            while (TitleScreen.Up && Time.realtimeSinceStartup < went + 40f) yield return null;
+            bool on = !TitleScreen.Up && studio.Adventure != null && !studio.Visiting && !studio.PageOpen;
+            Debug.Log(on ? $"TITLE: went on by a click in {Time.realtimeSinceStartup - went:F1} s" : "TITLE FAILED: the click did not go on");
+            yield return Picture("5-gone-on");
             Application.Quit();
         }
     }
