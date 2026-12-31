@@ -60,7 +60,7 @@ namespace Wildbrush.Land
                 bool treed = afoot && Within(focus, x0, z0, Chunk, trees) && forest.TreesStand(x0, z0, Chunk);
                 bool grown = afoot && Within(focus, x0, z0, Chunk, small) && forest.FloorStands(x0, z0, Chunk);
                 Show(patch.TreeCards, !treed);
-                Show(patch.TopCards, !treed);
+                Show(patch.TopCards, !treed && !walking);
                 Show(patch.PlantCards, !grown);
                 Show(patch.RockCards, !grown);
             }

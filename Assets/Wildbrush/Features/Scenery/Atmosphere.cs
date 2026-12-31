@@ -192,6 +192,7 @@ namespace Wildbrush.Scenery
             Shader.SetGlobalVector("_RainLook", new Vector4(Look.Get("weather.strokes"), Look.Get("weather.curtains"), Look.Get("weather.rings"), Look.Get("weather.puddles")));
             Shader.SetGlobalVector("_SkyLook", new Vector4(Look.Get("weather.dull"), Look.Get("weather.air"), Look.Get("weather.break"), 0f));
             // The dark foreground belongs to the ground. On foot the look has its own: only a part of the painted one stays.
+            Shader.SetGlobalFloat("_Overhead", above);
             Shader.SetGlobalFloat("_NearShade", (1f - above) * Mathf.Lerp(1f, Look.Get("front.painted"), ground));
 
             Shader.SetGlobalFloat("_DeepNear", Look.Mood("front", moods) * ground);

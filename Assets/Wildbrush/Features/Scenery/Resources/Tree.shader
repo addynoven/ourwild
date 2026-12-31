@@ -19,6 +19,8 @@ Shader "Wildbrush/Tree"
             TEXTURE2D_ARRAY(_Pictures);
             SAMPLER(sampler_Pictures);
             float _Top;
+            // How far the eye looks down from above, 0 on foot (Atmosphere).
+            float _Overhead;
             // The bare broad-leaved trees, painted when winter first comes (Scenery/Weather.cs).
             TEXTURE2D_ARRAY(_Bare);
             float _HasBare;
@@ -53,7 +55,8 @@ Shader "Wildbrush/Tree"
 #ifdef WILDBRUSH_PHONE
                 o.fog = HazeOver(o.w);
 #endif
-                if (above < .02 || distance(foot, _WorldSpaceCameraPos) > 170.) o.cs = float4(0, 0, 0, 0);
+                // Not by Above(): on foot that keeps the share by which the front is painted, and the rings lay before the feet.
+                if (_Overhead < .02 || distance(foot, _WorldSpaceCameraPos) > 170.) o.cs = float4(0, 0, 0, 0);
                 return o;
             }
 
