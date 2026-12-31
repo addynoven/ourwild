@@ -34,6 +34,7 @@ Kept: the newest 5 states and one for each of the last 7 days on which it was pl
 | `{"do":"quiet","turn":5}` | "I hear nothing from the leader" |
 | `{"do":"leave"}` | gone; a leader sends it after its last save |
 | `{"do":"ping","t":123}` | answered at once |
+| `{"do":"signal","to":2,"line":7,"s":"…"}` | to open a straight line; passed on unread, wrong ones dropped |
 
 | from the server | |
 |---|---|
@@ -42,6 +43,7 @@ Kept: the newest 5 states and one for each of the last 7 days on which it was pl
 | `{"is":"leads","slot":2,"turn":6,"passed":815}` | from now on slot 2 leads |
 | `{"is":"no","why":"code"}` | `code`, `full`, `version`, `name`, `busy`, `rate`, `size`, `bad`, `empty` |
 | `{"is":"pong","t":123}` | |
+| `{"is":"signal","from":0,"line":7,"s":"…"}` | from another player, to open a straight line |
 
 **Binary frames** as before: first byte for whom (255 all others, else a slot), arriving as from whom. New:
 - A frame to 255 goes out to all in one go, in one order for everybody.
@@ -124,4 +126,4 @@ public sealed class Seen { public string Title; public string[] Names; public bo
 `Lost`: no line; one plays on, and what one does is sent when the line is back.
 
 ## 5. Later
-A straight line between the games (WebRTC) is only another `IWire` beside this one. Nothing here may count on the server seeing a frame's content except the kind, the turn and the version of `Now`.
+A straight line between the games (WebRTC) is described in [adventure-direct.md](adventure-direct.md). It is only another `IWire` beside this one. Nothing here may count on the server seeing a frame's content except the kind, the turn and the version of `Now`.
