@@ -6,6 +6,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
@@ -16,6 +17,7 @@ import preview
 import shapes
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), *up, "common") for up in (("..",), ("..", ".."))]
 import unstack
+import doubles
 
 OUT = sys.argv[sys.argv.index("--") + 1]
 
@@ -108,6 +110,30 @@ def export(name, obs):
     return path
 
 
+def clean(name, obs):
+    """Exports, then drops the odd face the file still has lying on another (what unstack could not part)."""
+    for _ in range(4):
+        path = export(name, obs)
+        found = False
+        for mesh, verts, tris, colours in doubles.meshes_of(path):
+            pairs = doubles.find_pairs(verts, tris, colours, doubles.DEFAULT_GAP_MM / 1000, doubles.DEFAULT_COLOUR)
+            if not pairs:
+                continue
+            me = next(o for o in obs if o.name == mesh).data
+            owner = [p.index for p in me.polygons for _ in range(len(p.vertices) - 2)]
+            drop = {owner[j] for _, j, _, _ in pairs}
+            bm = bmesh.new()
+            bm.from_mesh(me)
+            bm.faces.ensure_lookup_table()
+            bmesh.ops.delete(bm, geom=[bm.faces[i] for i in drop], context="FACES")
+            bm.to_mesh(me)
+            bm.free()
+            found = True
+        if not found:
+            break
+    return path
+
+
 def check(path, obs):
     """Imports the file again: meshes, triangle counts, colour with its wind alpha."""
     want = {o.name: (sum(len(p.vertices) - 2 for p in o.data.polygons),
@@ -151,14 +177,22 @@ def main():
     felled = [to_object(f"PineFelled_LOD{i}", m, mats) for i, m in enumerate(shapes.felled())]
     felled.append(to_object("PineFelled_LOD3", far_mesh(*boxes["PineBroken"], shapes.CUT), mats))
     objects["PineFelled"] = felled
+    for name, cut in shapes.FELLED.items():
+        full = sum(len(p.vertices) - 2 for p in objects[name][0].data.polygons)
+        obs = [to_object(f"{name}Felled_LOD{i}", m, mats) for i, m in enumerate(shapes.felled_of(name, int(full * 0.58)))]
+        obs.append(to_object(f"{name}Felled_LOD3", far_mesh(*boxes[name], cut), mats))
+        objects[name + "Felled"] = obs
+        print("BARK", name, " ".join(f"{r:.3f}" for r in shapes.BARKS[name]))
+    print("BARK PineBroken", " ".join(f"{r:.3f}" for r in shapes.bark_round(shapes.broken()[0], shapes.CUT)))
     for name, obs in objects.items():
-        path = export(name, obs)
+        path = clean(name, obs) if name.removesuffix("Felled") in shapes.FELLED else export(name, obs)
         check(path, obs)
         tris = [sum(len(p.vertices) - 2 for p in o.data.polygons) for o in obs]
         print(f"MODEL {name} tris={tris} bytes={os.path.getsize(path)}")
     print("TOTAL", sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT) if not f.startswith("preview-")))
     preview.render_all(OUT, objects, leaf_img, far_img)
     preview.render_felled(OUT, objects, leaf_img)
+    preview.render_sheet(OUT, objects, leaf_img, list(shapes.FELLED))
 
 
 main()
