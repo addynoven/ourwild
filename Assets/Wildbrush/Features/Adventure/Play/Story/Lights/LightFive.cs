@@ -88,6 +88,8 @@ namespace Wildbrush.Adventure.Play
             int next = Guttering();
             if (next == 0)
             {
+                // Also when a friend trimmed the last.
+                if (storming) Beam(true);
                 Calm();
                 if (!Has("held"))
                 {
@@ -118,6 +120,8 @@ namespace Wildbrush.Adventure.Play
             if (called != next)
             {
                 called = next;
+                // A friend may have trimmed the lighthouse.
+                if (next > 1) Beam(true);
                 Radio.Say(char.ToUpperInvariant(Names[next - 1][0]) + Names[next - 1].Substring(1) + " is guttering. Go on.");
             }
             // It flickers low where it hangs; the lighthouse's beam goes out altogether.
