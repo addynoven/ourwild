@@ -120,6 +120,7 @@ Shader "Wildbrush/Model"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
+            #pragma multi_compile _ WILDBRUSH_PHONE
 
             float4 Frag(V i) : SV_Target
             {

@@ -432,6 +432,8 @@ namespace Wildbrush.Adventure.Play
             else if (Inside && (!holds || deep < .01f)) Enter(false);
             Dim();
             if (near == null) return;
+            // A phone does nothing for a cave far off: nothing of its inside can be seen from there.
+            if (PhoneLook.On && !Inside && !anyDrop && (near.Building.At - feet).sqrMagnitude > PhoneDetail.CaveWithin * PhoneDetail.CaveWithin) return;
             things.Draw(Play.Camera);
             if (glow != null) Graphics.DrawMesh(glows, Matrix4x4.identity, glow, 0, Play.Camera);
             if (Depth <= 0f && !anyDrop) return;

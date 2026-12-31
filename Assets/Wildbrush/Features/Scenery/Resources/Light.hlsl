@@ -13,6 +13,10 @@ float3 SpotGlow(float3 w, float3 n)
 {
     float3 sum = 0, off = w - _SpotsAll.xyz;
     int spots = _SpotsAll.w > 0. && dot(off, off) > _SpotsAll.w ? 0 : (int)_SpotCount;
+#ifdef WILDBRUSH_PHONE
+    // A phone lights each point by the nearest few only (Play.Lamps gives them nearest first).
+    spots = min(spots, _Quality < .5 ? 3 : 5);
+#endif
     for (int k = 0; k < spots; k++)
     {
         float3 l = _SpotLights[k].xyz - w;

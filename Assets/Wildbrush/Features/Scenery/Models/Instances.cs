@@ -216,6 +216,14 @@ namespace Wildbrush.Scenery
             float fade = Mathf.Clamp01(Fade);
             float veil = Sparing ? Mathf.Max(0f, Veil) : float.MaxValue, finest = Sparing ? Finest : 0f;
             float veil2 = veil < 1e18f ? veil * veil : float.MaxValue;
+            // A phone: nothing behind the air whoever draws it, small things end nearer and coarsen sooner.
+            bool phone = PhoneLook.On;
+            PhoneTier tier = PhoneDetail.Tier;
+            if (phone && Sparing)
+            {
+                veil = Mathf.Min(veil, AirSeen.Reach(camera));
+                veil2 = veil * veil;
+            }
             Drawn = 0;
             Calls = 0;
             Order(eye);
@@ -240,7 +248,16 @@ namespace Wildbrush.Scenery
                     {
                         One one = ones[i];
                         float far = Vector3.Distance(eye, one.At);
-                        float reach = one.Reach, full = reach * (1f - fade);
+                        float reach = one.Reach, grow = fade, coarser = 1f;
+                        if (phone)
+                        {
+                            float size = tall * one.Scale;
+                            reach = PhoneDetail.Reach(one.Reach, size, tier);
+                            // What is cut short grows out of the ground too: nothing pops.
+                            if (reach < one.Reach) grow = Mathf.Max(fade, PhoneDetail.Grow);
+                            coarser = PhoneDetail.Coarser(size, tier);
+                        }
+                        float full = reach * (1f - grow);
                         if (far >= reach || far - round * one.Scale >= veil) continue;
                         if (far > full)
                         {
@@ -251,7 +268,7 @@ namespace Wildbrush.Scenery
                             one.Place.m01 *= k; one.Place.m11 *= k; one.Place.m21 *= k;
                             one.Place.m02 *= k; one.Place.m12 *= k; one.Place.m22 *= k;
                         }
-                        int level = Level(far * zoom, tall * one.Scale, count, far * view, finest);
+                        int level = Level(far * zoom * coarser, tall * one.Scale, count, far * view, finest);
                         all.Levels[level].Add(one.Place);
                         hit |= 1 << level;
                     }
