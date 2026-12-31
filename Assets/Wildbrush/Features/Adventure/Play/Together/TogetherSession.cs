@@ -21,6 +21,8 @@ namespace Wildbrush.Adventure.Play
     {
         public int Slot;
         public string Name = "";
+        /// <summary>Which of the four people, 0 to 3; the seat's number until it has said.</summary>
+        public int Person;
         /// <summary>Connected now.</summary>
         public bool Here;
         /// <summary>It has said where it is: only then draw it.</summary>
@@ -174,6 +176,23 @@ namespace Wildbrush.Adventure.Play
         public bool Offline => Phase != TogetherPhase.Over && wire.State == WireState.Lost;
         /// <summary>The others who are in, in the order of their places.</summary>
         public IReadOnlyList<Friend> Friends => friends;
+        private int person = -1;
+        /// <summary>Which of the four people I am: the chosen one, else the seat's number. Set, the others hear it at once.</summary>
+        public int Person
+        {
+            get => person >= 0 ? person : Slot;
+            set
+            {
+                if (value < 0 || value > 3 || value == person) return;
+                person = value;
+                SayWho(255);
+            }
+        }
+
+        private void SayWho(int to)
+        {
+            if (person >= 0) Send(to, TogetherMessages.Am(person));
+        }
         /// <summary>How many are connected, oneself included, and how many of them lie in bed.</summary>
         public int HereCount { get; private set; } = 1;
         public int AsleepCount { get; private set; }
@@ -488,6 +507,7 @@ namespace Wildbrush.Adventure.Play
                     // Also one who is here already: it came anew.
                     Came(slot, WireText.Text(said, "name"));
                     Count();
+                    SayWho(slot);
                     Notice?.Invoke(members[slot].Friend.Name + " is here");
                     break;
                 case "gone" when known && members[slot] != null:
@@ -523,6 +543,7 @@ namespace Wildbrush.Adventure.Play
                         if (at >= 0 && at < 4 && at != Slot && p.TryGetValue("here", out object h) && h is true) Came(at, WireText.Text(p, "name"));
                     }
             Lead = WireText.Number(said, "lead");
+            SayWho(255);
             // Back after a lost line: nothing new is wished until the old wishes have gone again, in their order.
             if (guest != null && Lead != Slot) syncing = true;
             away = Math.Max(0, WireText.Number(said, "away", 0));
@@ -1274,7 +1295,7 @@ namespace Wildbrush.Adventure.Play
             if (member == null)
             {
                 members[slot] = member = new Member();
-                member.Friend.Slot = slot;
+                member.Friend.Slot = member.Friend.Person = slot;
                 int at = 0;
                 while (at < friends.Count && friends[at].Slot < slot) at++;
                 friends.Insert(at, member.Friend);
@@ -1361,6 +1382,10 @@ namespace Wildbrush.Adventure.Play
                 member.Friend.Y = at.Y;
                 member.Friend.Z = at.Z;
                 member.Friend.Yaw = at.Yaw;
+            }
+            else if (kind == TogetherKind.Am)
+            {
+                if (TogetherMessages.TryAm(payload, out int who)) member.Friend.Person = who;
             }
             else if (kind == TogetherKind.Told)
             {

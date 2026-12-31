@@ -30,13 +30,26 @@ namespace Wildbrush.Adventure.Play
 
         // ---- what the pages keep ----
 
-        private const string NamePref = "together.name", ServerPref = "together.server";
+        private const string NamePref = "together.name", ServerPref = "together.server", PersonPref = "together.person";
         private static string server;
 
         public static string PlayerName
         {
             get => PlayerPrefs.GetString(NamePref, "");
             set => Keeps(NamePref, TogetherPageRules.Name(value));
+        }
+
+        /// <summary>Which of the four people one is (<see cref="ValleyPageRules.People"/>); -1 while never chosen.</summary>
+        public static int PlayerPerson
+        {
+            get => PlayerPrefs.GetInt(PersonPref, -1);
+            set
+            {
+                if (value < 0 || value > 3) return;
+                PlayerPrefs.SetInt(PersonPref, value);
+                PlayerPrefs.Save();
+                if (Valley.Session != null) Valley.Session.Person = value;
+            }
         }
 
         /// <summary>The server: <c>-server</c> for this run, else the one set on the page, else this machine.</summary>

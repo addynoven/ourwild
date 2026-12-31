@@ -156,6 +156,7 @@ namespace Wildbrush.Adventure.Play
                     screen = play.Studio;
                     looks = play.Kit;
                     Session = TogetherSession.Share(NewWire(), Line(code), store, Files, code, name, Key(), play.State);
+                    Session.Person = Together.PlayerPerson;
                     inside = true;
                     part.Bind(Session);
                 });
@@ -178,6 +179,7 @@ namespace Wildbrush.Adventure.Play
             }
             var store = new WebStore(Web(), Key());
             Session = TogetherSession.Enter(NewWire(), Line(Valley.code), store, Files, Valley.code, Named(name), Key());
+            Session.Person = Together.PlayerPerson;
             string entered = Valley.code;
             Ask(entered, seen =>
             {

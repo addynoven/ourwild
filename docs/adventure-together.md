@@ -26,6 +26,7 @@ The payload begins with one byte, the kind. Numbers are little-endian, text is a
 | 9 `BagIs` | guest to host, after a change, at most once a second | the guest's whole bag, so that the host's save has it |
 | 10 `Hello` | guest to host, when in | whether it has the world, whether it missed nothing, and which copy (turn, version) |
 | 11 `Lost` | guest to host, back after a lost line | a `Now` above the copy the lead began from; the host takes each once, by the wish number in it |
+| 12 `Am` | to all when in and on a change, and to who comes | one byte: which of the four people the sender is (0 to 3) |
 | 32 `Things` | guest asks, host tells | land, fires, beds (section 3.1) |
 | 33 `Animals` | host to all, 4 a second | the animals near any player (3.2) |
 | 34 `AnimalWish` | guest to host | noise, food left, fox stroked, crouching |
@@ -79,7 +80,7 @@ Only the host's `Wilds` thinks; its animals mind the nearest player. Per animal 
 
 ## 4. How a friend looks
 A whole person, the hiker (docs/credits/people.md), with a warm lantern light, the tool in the hand and the name
-above. The seat gives the colours, so all see the same: red and ginger, mustard and dark brown, teal and blond,
+above. Which of the four people a friend chose is its `Friend.Person` (docs/adventure-valley.md). The seat gives the colours, so all see the same: red and ginger, mustard and dark brown, teal and blond,
 plum and black.
 
 - **Movements** (made by `tools/models/people/build.py`, Humanoid in Unity): stand, walk, run, sit (also in the

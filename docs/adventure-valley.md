@@ -90,6 +90,17 @@ Good and neutral things only: plants grow as if watered, berries and mushrooms a
 
 - What was done without a line is also kept on disk (`valleys/CODE/offline.bin`, written with the copy every 20 s). A game that was closed before all was through does it again when it next comes into that valley, each thing once: wishes by their number, askings of the parts by who asked and the number, both saved in the state. The leader deletes the file when the server took a state; a guest 30 s after all was answered.
 
+### Who you are
+
+One of four: 0 the hiker (man), 1 the fisherman (man), 2 the explorer (woman), 3 the wanderer (woman; a name until the people have one). The names are `ValleyPageRules.People`.
+
+- `Together.PlayerPerson` is kept in the settings like the name; -1 while never chosen. Nothing is chosen for the player.
+- The sheet "Play with friends" asks with the name (four portraits, `Resources/People/Portrait0` to `3`, 256 x 256, see-through; without one the name stands alone), and also a player who has a name but never chose. Going in without a choice: "Pick who you are." Click, tap, or left and right.
+- To change it: the row "You are ..." on the title's list of valleys and on the sheet inside the valley.
+- Sent by the games themselves (kind 12, `Am`); the server passes it on and keeps nothing, so who is not here has no person. To all on getting in and on a change, and to each who comes. It stays known when the lead changes.
+- `Friend.Person` and `TogetherSession.Person` (oneself) are what the bodies read; who has not said, or plays an older game, reads as the seat's number. Two may be the same.
+- With a large finger a full sheet drops the words that name the lines to write on (the empty line says it), lowers the portraits, and at the very most drops its heading.
+
 ## 4. What the pages use
 ```csharp
 public static class Valley   // Features/Adventure/Play/Together/Valley.cs

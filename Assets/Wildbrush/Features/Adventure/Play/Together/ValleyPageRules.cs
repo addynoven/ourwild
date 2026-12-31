@@ -21,11 +21,13 @@ namespace Wildbrush.Adventure.Play
         Unreachable,
         /// <summary>In a valley: its code, who is in.</summary>
         Inside,
+        /// <summary>Who you are, to be changed.</summary>
+        Who,
     }
 
-    public enum ValleyButton { HaveCode, Start, More, GoIn, FromMine, NewOne, Make, Copy, Leave, Again, Back }
+    public enum ValleyButton { HaveCode, Start, More, GoIn, FromMine, NewOne, Make, Copy, Leave, Again, Back, Who }
 
-    public enum ValleyRowKind { Title, Words, Small, BigCode, CodeLine, NameLine, Entry, Button, Land }
+    public enum ValleyRowKind { Title, Words, Small, BigCode, CodeLine, NameLine, Entry, Button, Land, People }
 
     /// <summary>One line of the sheet, from the top; heights are in units of the paper.</summary>
     public struct ValleyRow
@@ -43,7 +45,9 @@ namespace Wildbrush.Adventure.Play
     {
         /// <summary>Valleys on this computer, and which page of them is up.</summary>
         public int Count, Page;
-        public bool NeedsName, HasOwn, InAdventure, Copied;
+        public bool NeedsName, NeedsPerson, HasOwn, InAdventure, Copied;
+        /// <summary>Who one is, 0 to 3; -1 while never chosen.</summary>
+        public int Person;
         public string Why, Code;
         public ValleyPhase Phase;
         /// <summary>How much of the valley is here, 0 to 1.</summary>
@@ -60,8 +64,15 @@ namespace Wildbrush.Adventure.Play
         public const float Wide = 520f, Inner = 460f, Most = 710f;
         private const float Top = 16f, Bottom = 14f, Gap = 4f, Heading = 52f, EntryHigh = 92f, LandHigh = 470f, WhyHigh = 44f;
         private const int LongestTitle = 28, MostOnAPage = 4;
+        /// <summary>The row of the four portraits with their names; lower where the sheet is full.</summary>
+        private const float PeopleHigh = 136f, PeopleLow = 116f;
 
         public const string Stays = "Your own adventure stays as it is.";
+        public const string CodeLabel = "the code", NameLabel = "your name", PersonLabel = "who you are", PickOne = "Pick who you are.";
+        /// <summary>The four, in the order of <see cref="Together.PlayerPerson"/>: two men, two women.</summary>
+        public static readonly string[] People = { "the hiker", "the fisherman", "the explorer", "the wanderer" };
+
+        public static string YouAre(int person) => person >= 0 && person < People.Length ? "You are " + People[person] : "Pick who you are";
 
         // ---- which sheet ----
 
@@ -72,6 +83,7 @@ namespace Wildbrush.Adventure.Play
             bool coming = phase == ValleyPhase.Sharing || phase == ValleyPhase.Entering || phase == ValleyPhase.Loading;
             if (inAdventure)
             {
+                if (chosen == ValleyView.Who && (phase == ValleyPhase.Playing || phase == ValleyPhase.Lost && code)) return ValleyView.Who;
                 // Without a line one plays on: the valley stays in sight.
                 if (phase == ValleyPhase.Playing || phase == ValleyPhase.Lost && code) return ValleyView.Inside;
                 if (coming) return ValleyView.Coming;
@@ -84,7 +96,7 @@ namespace Wildbrush.Adventure.Play
         /// <summary>One step back from here; null: the sheet is closed.</summary>
         public static ValleyView? Before(ValleyView view, bool inAdventure)
         {
-            if (inAdventure) return null;
+            if (inAdventure) return view == ValleyView.Who ? ValleyView.Inside : (ValleyView?)null;
             if (view == ValleyView.List) return null;
             return view == ValleyView.Land ? ValleyView.Start : ValleyView.List;
         }
@@ -105,6 +117,7 @@ namespace Wildbrush.Adventure.Play
                 case ValleyButton.Copy: return "Copy invitation";
                 case ValleyButton.Leave: return "Leave the valley";
                 case ValleyButton.Again: return "Try again";
+                case ValleyButton.Who: return "Who you are";
                 default: return "Back";
             }
         }
@@ -118,10 +131,12 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>How many valleys stand on one page: as many as fit, four at most.</summary>
-        public static int PerPage(int count, float finger)
+        /// <param name="who">The row "You are ..." is there.</param>
+        public static int PerPage(int count, float finger, bool who = false)
         {
-            // Title, a word why, "I have a code", "Start a valley", "Back".
-            float fixedHigh = Top + Bottom + Heading + Gap + WhyHigh + Gap + 3 * (finger + Gap);
+            // Title, "I have a code", "Start a valley", "Back", and "You are ..." or else a word why. With both, the
+            // word why is made room for when it comes (<see cref="Squeeze"/>).
+            float fixedHigh = Top + Bottom + Heading + Gap + 3 * (finger + Gap) + (who ? finger : WhyHigh) + Gap;
             int fit = Fit(fixedHigh);
             if (count <= fit) return fit;
             return Fit(fixedHigh + finger + Gap);
@@ -130,9 +145,9 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>The page of valleys after this one; the first again after the last.</summary>
-        public static int NextPage(int page, int count, float finger)
+        public static int NextPage(int page, int count, float finger, bool who = false)
         {
-            int per = PerPage(count, finger);
+            int per = PerPage(count, finger, who);
             return (page + 1) * per < count ? page + 1 : 0;
         }
 
@@ -146,9 +161,21 @@ namespace Wildbrush.Adventure.Play
             void Press(ValleyButton button) => Add(ValleyRowKind.Button, finger, Text(button), button);
             void NameLine()
             {
-                Add(ValleyRowKind.Small, 22f, "your name");
+                Add(ValleyRowKind.Small, 22f, NameLabel);
                 Add(ValleyRowKind.NameLine, finger);
             }
+            void Faces()
+            {
+                Add(ValleyRowKind.Small, 22f, PersonLabel);
+                Add(ValleyRowKind.People, PeopleHigh);
+            }
+            bool needsName = sheet.NeedsName, needsPerson = sheet.NeedsPerson;
+            void Asked()
+            {
+                if (needsName) NameLine();
+                if (needsPerson) Faces();
+            }
+            void Me(int person) => Add(ValleyRowKind.Button, finger, YouAre(person), ValleyButton.Who);
 
             string why = sheet.Why ?? "";
             Add(ValleyRowKind.Title, Heading, "Play with friends");
@@ -156,7 +183,7 @@ namespace Wildbrush.Adventure.Play
             {
                 case ValleyView.List:
                 {
-                    int per = PerPage(sheet.Count, finger);
+                    int per = PerPage(sheet.Count, finger, sheet.Person >= 0);
                     int from = sheet.Page * per < sheet.Count ? sheet.Page * per : 0;
                     for (int i = from; i < Math.Min(sheet.Count, from + per); i++) Add(ValleyRowKind.Entry, EntryHigh, index: i);
                     if (sheet.Count == 0) Add(ValleyRowKind.Words, 52f, "No valley yet. Start one, or go into a friend's.");
@@ -164,20 +191,21 @@ namespace Wildbrush.Adventure.Play
                     if (sheet.Count > per) Press(ValleyButton.More);
                     Press(ValleyButton.HaveCode);
                     Press(ValleyButton.Start);
+                    if (sheet.Person >= 0) Me(sheet.Person);
                     Press(ValleyButton.Back);
                     break;
                 }
                 case ValleyView.Code:
-                    Add(ValleyRowKind.Small, 22f, "the code");
+                    Add(ValleyRowKind.Small, 22f, CodeLabel);
                     Add(ValleyRowKind.CodeLine, Math.Max(finger, 58f));
-                    if (sheet.NeedsName) NameLine();
+                    Asked();
                     if (why.Length > 0) Add(ValleyRowKind.Words, 52f, why);
                     Press(ValleyButton.GoIn);
                     Press(ValleyButton.Back);
                     break;
                 case ValleyView.Start:
                     if (sheet.HasOwn) Add(ValleyRowKind.Words, 30f, Stays);
-                    if (sheet.NeedsName) NameLine();
+                    Asked();
                     if (why.Length > 0) Add(ValleyRowKind.Words, 52f, why);
                     if (sheet.HasOwn) Press(ValleyButton.FromMine);
                     Press(ValleyButton.NewOne);
@@ -190,7 +218,7 @@ namespace Wildbrush.Adventure.Play
                 case ValleyView.Mine:
                     Add(ValleyRowKind.Words, 52f, "Make a valley of this adventure, and friends can come.");
                     Add(ValleyRowKind.Words, 30f, Stays);
-                    if (sheet.NeedsName) NameLine();
+                    Asked();
                     if (why.Length > 0) Add(ValleyRowKind.Words, 52f, why);
                     Press(ValleyButton.Make);
                     Press(ValleyButton.Back);
@@ -209,11 +237,37 @@ namespace Wildbrush.Adventure.Play
                     Add(ValleyRowKind.Small, 22f, "friends come in with this code");
                     for (int i = 0; sheet.Who != null && i < Math.Min(4, sheet.Who.Count); i++) Add(ValleyRowKind.Words, 26f, sheet.Who[i]);
                     Add(ValleyRowKind.Button, finger, sheet.Copied ? "Copied" : Text(ValleyButton.Copy), ValleyButton.Copy);
+                    Me(sheet.Person);
                     Press(ValleyButton.Leave);
                     Press(ValleyButton.Back);
                     break;
+                case ValleyView.Who:
+                    Faces();
+                    Press(ValleyButton.Back);
+                    break;
             }
+            Squeeze(rows);
             return rows;
+        }
+
+        /// <summary>
+        /// Under a large finger a full sheet gives up, in this order: what names a line to write on (the empty line
+        /// says it then), height of the portraits, the word on one's own adventure where another word must stand,
+        /// and the heading.
+        /// </summary>
+        private static void Squeeze(List<ValleyRow> rows)
+        {
+            if (Tall(rows) <= Most) return;
+            rows.RemoveAll(r => r.Kind == ValleyRowKind.Small && (r.Text == CodeLabel || r.Text == NameLabel || r.Text == "friends come in with this code"));
+            for (int i = 0; i < rows.Count; i++)
+                if (rows[i].Kind == ValleyRowKind.People)
+                {
+                    ValleyRow faces = rows[i];
+                    faces.High = PeopleLow;
+                    rows[i] = faces;
+                }
+            if (Tall(rows) > Most && rows.FindAll(r => r.Kind == ValleyRowKind.Words).Count > 1) rows.RemoveAll(r => r.Text == Stays);
+            if (Tall(rows) > Most) rows.RemoveAll(r => r.Kind == ValleyRowKind.Title);
         }
 
         // ---- words ----

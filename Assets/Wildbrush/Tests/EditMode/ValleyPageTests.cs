@@ -10,7 +10,7 @@ namespace Wildbrush.Tests
     {
         private static ValleySheet Full => new ValleySheet
         {
-            Count = 9, NeedsName = true, HasOwn = true, Why = "full", Code = "KFMRTWXB", Phase = ValleyPhase.Loading,
+            Count = 9, NeedsName = true, NeedsPerson = true, HasOwn = true, Why = "full", Code = "KFMRTWXB", Phase = ValleyPhase.Loading,
             Who = new[] { "Ana", "Ben", "Cora", "Dan" },
         };
 
@@ -19,9 +19,21 @@ namespace Wildbrush.Tests
         [Test]
         public void EverySheetFitsAlsoUnderAFinger()
         {
-            foreach (float finger in new[] { 52f, 70f, 85f, 100f })
+            foreach (float finger in new[] { 52f, 70f, 85f, 95f, 100f })
             foreach (ValleyView view in Views)
-                Assert.LessOrEqual(ValleyPageRules.Tall(ValleyPageRules.Rows(view, Full, finger)), 720f, view + " at " + finger);
+            foreach (int count in new[] { 0, 1, 9 })
+            foreach (string why in new[] { "", "full" })
+            foreach (int person in new[] { -1, 2 })
+            foreach (bool needs in new[] { false, true })
+            {
+                ValleySheet sheet = Full;
+                sheet.Count = count;
+                sheet.Why = why;
+                sheet.Person = person;
+                sheet.NeedsName = sheet.NeedsPerson = needs;
+                Assert.LessOrEqual(ValleyPageRules.Tall(ValleyPageRules.Rows(view, sheet, finger)), ValleyPageRules.Most,
+                    $"{view} at {finger}, {count} valleys, '{why}', person {person}, asked {needs}");
+            }
             Assert.LessOrEqual(ValleyPageRules.Wide, 1180f);
         }
 
@@ -33,15 +45,15 @@ namespace Wildbrush.Tests
             {
                 var found = new HashSet<int>();
                 int page = 0;
+                ValleySheet sheet = Full;
                 do
                 {
-                    ValleySheet sheet = Full;
                     sheet.Count = count;
                     sheet.Page = page;
                     foreach (ValleyRow row in ValleyPageRules.Rows(ValleyView.List, sheet, finger))
                         if (row.Kind == ValleyRowKind.Entry)
                             Assert.IsTrue(found.Add(row.Index), "once");
-                    page = ValleyPageRules.NextPage(page, count, finger);
+                    page = ValleyPageRules.NextPage(page, count, finger, sheet.Person >= 0);
                 } while (page != 0);
                 Assert.AreEqual(count, found.Count);
             }
@@ -106,6 +118,53 @@ namespace Wildbrush.Tests
             List<ValleyRow> start = ValleyPageRules.Rows(ValleyView.Start, sheet, 52f);
             Assert.IsFalse(start.Exists(r => r.Button == ValleyButton.FromMine && r.Kind == ValleyRowKind.Button));
             Assert.IsTrue(ValleyPageRules.Rows(ValleyView.Start, Full, 52f).Exists(r => r.Text == ValleyPageRules.Stays));
+        }
+
+        [Test]
+        public void WhoYouAreIsAskedWithTheNameAndWhileNeverChosen()
+        {
+            foreach (ValleyView view in new[] { ValleyView.Code, ValleyView.Start, ValleyView.Mine })
+            {
+                ValleySheet sheet = Full;
+                sheet.Person = -1;
+                List<ValleyRow> rows = ValleyPageRules.Rows(view, sheet, 52f);
+                Assert.IsTrue(rows.Exists(r => r.Kind == ValleyRowKind.People), view.ToString());
+                Assert.IsTrue(rows.Exists(r => r.Text == ValleyPageRules.PersonLabel), view.ToString());
+                sheet.NeedsPerson = false;
+                Assert.IsFalse(ValleyPageRules.Rows(view, sheet, 52f).Exists(r => r.Kind == ValleyRowKind.People), view.ToString());
+                // A name from before, but never chosen: asked alone.
+                sheet.NeedsName = false;
+                sheet.NeedsPerson = true;
+                Assert.IsTrue(ValleyPageRules.Rows(view, sheet, 52f).Exists(r => r.Kind == ValleyRowKind.People), view.ToString());
+            }
+        }
+
+        [Test]
+        public void WhoYouAreCanBeChangedOnTheListAndInside()
+        {
+            ValleySheet sheet = Full;
+            sheet.Person = 2;
+            foreach (ValleyView view in new[] { ValleyView.List, ValleyView.Inside })
+                Assert.IsTrue(ValleyPageRules.Rows(view, sheet, 52f).Exists(r => r.Button == ValleyButton.Who && r.Text == "You are the explorer"), view.ToString());
+            sheet.Person = -1;
+            Assert.IsFalse(ValleyPageRules.Rows(ValleyView.List, sheet, 52f).Exists(r => r.Button == ValleyButton.Who && r.Kind == ValleyRowKind.Button));
+            Assert.IsTrue(ValleyPageRules.Rows(ValleyView.Who, sheet, 52f).Exists(r => r.Kind == ValleyRowKind.People));
+
+            Assert.AreEqual(ValleyView.Who, ValleyPageRules.View(ValleyView.Who, ValleyPhase.Playing, false, true, true));
+            Assert.AreEqual(ValleyView.Who, ValleyPageRules.View(ValleyView.Who, ValleyPhase.None, false, false, false));
+            Assert.AreEqual(ValleyView.Inside, ValleyPageRules.Before(ValleyView.Who, true));
+            Assert.AreEqual(ValleyView.List, ValleyPageRules.Before(ValleyView.Who, false));
+            Assert.AreEqual(4, ValleyPageRules.People.Length);
+        }
+
+        [Test]
+        public void TheSheetWithAMouseKeepsItsLinesAndFourValleys()
+        {
+            Assert.AreEqual(4, ValleyPageRules.PerPage(4, 52f, true));
+            Assert.AreEqual(3, ValleyPageRules.PerPage(9, 52f, true), "and \"More valleys\", as before the row was there");
+            List<ValleyRow> code = ValleyPageRules.Rows(ValleyView.Code, Full, 52f);
+            Assert.IsTrue(code.Exists(r => r.Text == ValleyPageRules.CodeLabel) && code.Exists(r => r.Text == ValleyPageRules.NameLabel));
+            Assert.IsTrue(ValleyPageRules.Rows(ValleyView.List, Full, 52f).Exists(r => r.Kind == ValleyRowKind.Title));
         }
 
         [TestCase("kfmrtwxb", "KFMRTWXB")]

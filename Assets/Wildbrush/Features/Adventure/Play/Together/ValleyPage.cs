@@ -31,7 +31,7 @@ namespace Wildbrush.Adventure.Play
         private ValleyRowKind? writing;
         private string code = "", name = Together.PlayerName, said = "";
         private LandMaking making;
-        private bool trying, copied, needsName;
+        private bool trying, copied, needsName, needsPerson;
         private int page, at;
         private float tried, asked = float.NegativeInfinity, askedList = float.NegativeInfinity, finger = 52f;
         private Rect sheet;
@@ -45,6 +45,7 @@ namespace Wildbrush.Adventure.Play
             this.trying = trying;
             tried = Time.unscaledTime;
             needsName = TogetherPageRules.Name(name).Length == 0;
+            needsPerson = Together.PlayerPerson < 0;
         }
 
         /// <summary>For pictures and tests by script: the sheet looked at last, and where on it a word or the line for the code or name is.</summary>
@@ -52,6 +53,10 @@ namespace Wildbrush.Adventure.Play
 
         internal Vector2? PictureAt(string words)
         {
+            int face = Array.IndexOf(ValleyPageRules.People, words);
+            for (int i = 0; face >= 0 && i < rows.Count && i < boxes.Count; i++)
+                if (rows[i].Kind == ValleyRowKind.People)
+                    return new Vector2(Face(boxes[i], face).center.x, Screen.height - boxes[i].center.y);
             for (int i = 0; i < rows.Count && i < boxes.Count; i++)
                 if (rows[i].Text == words || words == "code" && rows[i].Kind == ValleyRowKind.CodeLine || words == "name" && rows[i].Kind == ValleyRowKind.NameLine)
                     return new Vector2(boxes[i].center.x, Screen.height - boxes[i].center.y);
@@ -66,7 +71,7 @@ namespace Wildbrush.Adventure.Play
             code = valley;
             said = "";
             writing = null;
-            if (needsName)
+            if (needsName || needsPerson)
             {
                 chosen = ValleyView.Code;
                 return;
@@ -97,8 +102,18 @@ namespace Wildbrush.Adventure.Play
                 return false;
             }
             Together.PlayerName = name;
-            return true;
+            if (Together.PlayerPerson >= 0) return true;
+            said = ValleyPageRules.PickOne;
+            return false;
         }
+
+        private void Pick(int person)
+        {
+            Together.PlayerPerson = person;
+            said = "";
+        }
+
+        private static Rect Face(Rect row, int person) => new Rect(row.x + row.width / 4f * person, row.y, row.width / 4f, row.height);
 
         // ---- the sheet, laid out anew for every look at it ----
 
@@ -124,7 +139,8 @@ namespace Wildbrush.Adventure.Play
             seen.TryGetValue(Valley.Code ?? "", out Seen mine);
             var data = new ValleySheet
             {
-                Count = inAdventure ? 0 : Valley.All.Count, Page = page, NeedsName = needsName, InAdventure = inAdventure,
+                Count = inAdventure ? 0 : Valley.All.Count, Page = page, NeedsName = needsName, NeedsPerson = needsPerson,
+                Person = Together.PlayerPerson, InAdventure = inAdventure,
                 HasOwn = File.Exists(StartPage.Kept), Copied = copied, Code = Valley.Code, Phase = Valley.Phase, Part = Valley.Part,
                 Why = view == ValleyView.Unreachable ? Valley.Why : said, Who = view == ValleyView.Inside ? ValleyPageRules.Who(mine) : null,
             };
@@ -197,7 +213,11 @@ namespace Wildbrush.Adventure.Play
                     chosen = ValleyView.Start;
                     said = "";
                     break;
-                case ValleyButton.More: page = ValleyPageRules.NextPage(page, Valley.All.Count, finger); break;
+                case ValleyButton.More: page = ValleyPageRules.NextPage(page, Valley.All.Count, finger, Together.PlayerPerson >= 0); break;
+                case ValleyButton.Who:
+                    chosen = ValleyView.Who;
+                    said = "";
+                    break;
                 case ValleyButton.GoIn:
                     if (code.Length < ValleyPageRules.CodeLength) said = "The code has eight letters.";
                     else if (Named()) Try();
@@ -330,6 +350,10 @@ namespace Wildbrush.Adventure.Play
                     {
                         if (!boxes[i].Contains(point)) continue;
                         if (rows[i].Kind == ValleyRowKind.Button) return Press(rows[i].Button);
+                        if (rows[i].Kind == ValleyRowKind.People)
+                            for (int who = 0; who < ValleyPageRules.People.Length; who++)
+                                if (Face(boxes[i], who).Contains(point))
+                                    Pick(who);
                         if (rows[i].Kind == ValleyRowKind.Entry) GoIn(Valley.All[rows[i].Index].Code);
                         if (rows[i].Kind == ValleyRowKind.CodeLine || rows[i].Kind == ValleyRowKind.NameLine) writing = rows[i].Kind;
                     }
@@ -343,10 +367,26 @@ namespace Wildbrush.Adventure.Play
                 if (enter) SetOutNew();
                 return true;
             }
+            // Left and right go along the four faces, where they stand and nothing is being written.
+            if (!writing.HasValue && rows.Exists(r => r.Kind == ValleyRowKind.People))
+            {
+                int step = keys.rightArrowKey.wasPressedThisFrame || keys.dKey.wasPressedThisFrame ? 1
+                    : keys.leftArrowKey.wasPressedThisFrame || keys.aKey.wasPressedThisFrame ? -1 : 0;
+                int who = Together.PlayerPerson;
+                if (step != 0) Pick(who < 0 ? step > 0 ? 0 : 3 : (who + step + 4) % 4);
+            }
             if (view == ValleyView.Code)
             {
-                if (needsName && keys.tabKey.wasPressedThisFrame)
-                    writing = writing == ValleyRowKind.CodeLine ? ValleyRowKind.NameLine : ValleyRowKind.CodeLine;
+                // From line to line, and past the last to the faces.
+                var stops = new List<ValleyRowKind?> { ValleyRowKind.CodeLine };
+                if (needsName) stops.Add(ValleyRowKind.NameLine);
+                if (needsPerson) stops.Add(null);
+                int by = keys.tabKey.wasPressedThisFrame || keys.downArrowKey.wasPressedThisFrame ? 1 : keys.upArrowKey.wasPressedThisFrame ? stops.Count - 1 : 0;
+                if (by != 0 && stops.Count > 1)
+                {
+                    writing = stops[(Math.Max(0, stops.IndexOf(writing)) + by) % stops.Count];
+                    if (!writing.HasValue) GUI.FocusControl(null);
+                }
                 return !enter || Press(ValleyButton.GoIn);
             }
             if (!writing.HasValue && pressable.Count > 0)
@@ -387,7 +427,11 @@ namespace Wildbrush.Adventure.Play
                     case ValleyRowKind.Button: Paper.Word(box, row.Text, 30f, press++ == at && view != ValleyView.Land); break;
                     case ValleyRowKind.Entry: Entry(box, row.Index, press++ == at, u); break;
                     case ValleyRowKind.CodeLine: CodeLine(box, u); break;
-                    case ValleyRowKind.NameLine: name = Line(box, row.Kind, name, 28f, u, TogetherPageRules.Typed); break;
+                    case ValleyRowKind.NameLine:
+                        if (name.Length == 0 && writing != row.Kind) Paper.Write(box, ValleyPageRules.NameLabel, 22f, Paper.Pencil);
+                        name = Line(box, row.Kind, name, 28f, u, TogetherPageRules.Typed);
+                        break;
+                    case ValleyRowKind.People: Faces(box, u); break;
                     case ValleyRowKind.Land:
                         if (making != null) making.Draw(Land());
                         else
@@ -413,9 +457,27 @@ namespace Wildbrush.Adventure.Play
             Paper.Write(Part(70f, 22f), ValleyPageRules.When(now, valley.Played, DateTime.Now), 17f, Paper.Pencil);
         }
 
+        /// <summary>The four to choose from, the chosen one marked; a face without a picture is its name alone.</summary>
+        private void Faces(Rect row, float u)
+        {
+            for (int who = 0; who < ValleyPageRules.People.Length; who++)
+            {
+                Rect face = Face(row, who);
+                bool mine = who == Together.PlayerPerson, over = face.Contains(Event.current.mousePosition);
+                if (mine) Ui.Fill(face, Paper.Fold);
+                if (mine || over) Ui.Fill(new Rect(face.x, face.yMax - 3f * u, face.width, 3f * u), Paper.Rust);
+                var name = new Rect(face.x, face.yMax - 27f * u, face.width, 22f * u);
+                Texture2D picture = Resources.Load<Texture2D>("People/Portrait" + who);
+                if (picture == null) name.y = face.center.y - name.height / 2f;
+                else GUI.DrawTexture(new Rect(face.x, face.y + 2f * u, face.width, face.height - 30f * u), picture, ScaleMode.ScaleToFit, true);
+                Paper.Write(name, ValleyPageRules.People[who], 17f, mine ? Paper.Rust : Paper.Ink);
+            }
+        }
+
         private void CodeLine(Rect box, float u)
         {
             string shown = ValleyPageRules.Shown(code);
+            if (shown.Length == 0 && writing != ValleyRowKind.CodeLine) Paper.Write(box, ValleyPageRules.CodeLabel, 22f, Paper.Pencil);
             string next = Line(box, ValleyRowKind.CodeLine, shown, 40f, u, s => ValleyPageRules.Shown(ValleyPageRules.Code(s)));
             if (next != shown) code = ValleyPageRules.Code(next);
         }

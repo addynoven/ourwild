@@ -13,6 +13,8 @@ namespace Wildbrush.Adventure
         Hello = 10,
         /// <summary>To who leads: a <see cref="Now"/> of the lead before, which its copy does not hold.</summary>
         Lost = 11,
+        /// <summary>To all, and to who comes: which of the four people one is.</summary>
+        Am = 12,
     }
 
     [Flags]
@@ -341,6 +343,11 @@ namespace Wildbrush.Adventure
 
         public static bool TryBagIs(byte[] payload, out (int answered, byte[] bag) value) =>
             Read(payload, TogetherKind.BagIs, from => (from.Int(), from.Bytes(LargestBag)), out value);
+
+        public static byte[] Am(int person) => Make(TogetherKind.Am, to => to.Write((byte)person));
+
+        public static bool TryAm(byte[] payload, out int person) =>
+            Read(payload, TogetherKind.Am, from => (int)from.Byte(), out person) && person < 4;
 
         private static void Write(BinaryWriter to, List<Need> needs)
         {
