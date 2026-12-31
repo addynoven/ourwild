@@ -37,7 +37,13 @@ namespace Wildbrush.Scenery
             PaintedFilter.Attach(camera);
             Quality.Set(Quality.Best);
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-plainlook") >= 0) Plain = true;
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-dreamy") >= 0)
+            {
+                Look.ByDefault = 1f;
+                Look = new Look();
+            }
             LookFile.Load();
+            DreamyBeams.Attach(camera);
             Fog(0f);
             Day(DayClock.Start);
         }
@@ -63,6 +69,9 @@ namespace Wildbrush.Scenery
 
         /// <summary>How much the glass of a lit room glows from outside at this hour (Weather hands it to the shaders).</summary>
         public static float RoomGlow { get; private set; }
+
+        /// <summary>How strong the sunbeams are at this hour (DreamyBeams draws them).</summary>
+        public static float Beams { get; private set; }
 
         private static float thick;
 
@@ -167,6 +176,8 @@ namespace Wildbrush.Scenery
             Shader.SetGlobalVector("_LookFire", new Vector4(Look.Get("fire.warm"), Look.Get("fire.fog"), 0f, 0f) * ground);
             Shader.SetGlobalVector("_LookWater", new Vector4(Look.Get("water.calm"), Look.Get("water.mirror"), Look.Get("water.edge"), 0f) * ground);
             WindowWarm = Look.Mood("window", moods) * ground;
+            Shader.SetGlobalVector("_DreamAir", new Vector4(Look.Mood("fogLayers", moods), Look.Mood("fogGlow", moods), 0f, 0f) * ground);
+            Beams = Look.Mood("beams", moods) * ground;
             // Rooms: the same seen from the ground and from above.
             RoomGlow = Plain ? 0f : Mathf.Lerp(Look.Get("room.glassDay"), Look.Get("room.glass"), Dusk);
             Shader.SetGlobalVector("_RoomDay", new Vector4(Look.Get("room.day", 0), Look.Get("room.day", 1), Look.Get("room.day", 2), 0f));

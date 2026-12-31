@@ -30,6 +30,9 @@ Shader "Wildbrush/Wisp"
             TEXTURE2D(_Picture);
             SAMPLER(sampler_Picture);
             float _Drift, _Upright, _Air, _Lit, _Daytime;
+            // A sunbeam (DreamyBeams): the card leans along _Lean and turns about it to face the eye.
+            float _Slant;
+            float4 _Lean, _Tint;
 
             struct A { float4 centre : POSITION; float4 color : COLOR; float2 uv : TEXCOORD0; float2 offset : TEXCOORD1; };
             struct V { float4 cs : SV_POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; };
@@ -49,6 +52,15 @@ Shader "Wildbrush/Wisp"
                     right = float3(-flat.y, 0, flat.x);
                     up = float3(0, 1, 0);
                 }
+                float away = 0.;
+                if (_Slant > .5)
+                {
+                    away = length(w.xz - _WorldSpaceCameraPos.xz);
+                    // The beam's foot is at the walker's feet, its head up in the crowns.
+                    w.y = _WorldSpaceCameraPos.y + 3.4;
+                    up = _Lean.xyz;
+                    right = normalize(cross(up, _WorldSpaceCameraPos - w) + float3(1e-4, 0, 0));
+                }
                 w += right * a.offset.x + up * a.offset.y;
                 o.cs = TransformWorldToHClip(w);
                 o.uv = a.uv;
@@ -60,6 +72,12 @@ Shader "Wildbrush/Wisp"
                 if (_Upright > .5 && _HasSea > .5) o.color.a *= .35;
                 if (_Air > .5) o.color.a = min(o.color.a * _Haze, 1.);
                 if (_Upright > .5) o.color.a *= .8 + .2 * sin(_Now * .23 + seed);
+                if (_Slant > .5)
+                {
+                    // Gone close by, and gone before the grid lets one go, so none ever pops.
+                    o.color.rgb = _Tint.rgb;
+                    o.color.a *= _Tint.a * smoothstep(3., 9., away) * smoothstep(17., 11., away) * (.85 + .15 * sin(_Now * .19 + seed));
+                }
                 // Do not let a puff fill the whole picture when walked into.
                 o.color.a *= smoothstep(1., 6., length(w - _WorldSpaceCameraPos) + (_Drift > .5 ? 0 : 6));
                 return o;

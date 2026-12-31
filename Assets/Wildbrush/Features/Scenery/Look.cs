@@ -10,7 +10,7 @@ namespace Wildbrush.Scenery
     /// for the four moods of a day. Every one can be set in a <c>look.json</c> beside the game (LookFile), so a
     /// new look needs no new build. No engine in here: the rules are tested as they are.
     /// </summary>
-    public sealed class Look
+    public sealed partial class Look
     {
         public const int Morning = 0, Day = 1, Evening = 2, Night = 3;
         public static readonly string[] Moods = { "morning", "day", "evening", "night" };
@@ -25,6 +25,12 @@ namespace Wildbrush.Scenery
 
         public Look()
         {
+            // 0: the look as it is. 1: the dreamy one (DreamyLook.cs); between, a blend of the two.
+            Set("dreamy", ByDefault);
+            // New with the dreamy look, so nothing of them today.
+            Each("fogLayers", 0f, 0f, 0f, 0f);
+            Each("fogGlow", 0f, 0f, 0f, 0f);
+            Each("beams", 0f, 0f, 0f, 0f);
             // By mood: morning, day, evening, night.
             Each("fogStart", 6f, 16f, 10f, 9f);                 // metres to where the fog begins
             Each("fogDensity", .040f, .014f, .027f, .030f);
@@ -77,6 +83,7 @@ namespace Wildbrush.Scenery
             Set("weather.break", .55f);              // the warm break in the clouds afterwards
             Set("weather.mist", 1.1f);               // the thick mist on the morning after
             Set("weather.snowBetween", .3f);         // winter: the share of the snow that falls between snowfalls        // the painting fades out near the eye
+            Dreams();
         }
 
         private void Set(string key, params float[] value)
@@ -105,8 +112,13 @@ namespace Wildbrush.Scenery
         public IReadOnlyList<string> Keys => order;
 
         /// <summary>A value by name; 0 for a name there is not, so a wrong name never throws.</summary>
-        public float Get(string key, int part = 0) =>
-            values.TryGetValue(key, out float[] found) && part < found.Length ? found[part] : 0f;
+        public float Get(string key, int part = 0)
+        {
+            if (!values.TryGetValue(key, out float[] found) || part >= found.Length) return 0f;
+            float amount = Dreamy;
+            if (amount <= 0f || !dreams.TryGetValue(key, out string name)) return found[part];
+            return found[part] + (values[name][part] - found[part]) * amount;
+        }
 
         /// <summary>A value of the hour: the four moods' values in their shares (<see cref="Weights"/>).</summary>
         public float Mood(string key, float[] shares, int part = 0)
