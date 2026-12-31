@@ -33,17 +33,25 @@ def lifts(verts, polys, colours, clear=CLEAR):
     a, b, c, normal, _ = doubles.triangle_geometry(verts, tris)
     area = np.zeros(len(polys))
     np.add.at(area, owner, np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2)
-    push = {}   # polygon -> (how far, which way)
+    def ahead(t, u):   # how far t's middle stands before u's plane
+        return float(((a[t] + b[t] + c[t]) / 3 - a[u]) @ normal[u])
+
+    between = {}   # two polygons -> their pairs of triangles, the lower polygon's first
     for i, j, _, _ in pairs:
-        # who is in front stays in front; only faces in the very same plane are told apart by size
-        ahead = float(((a[i] + b[i] + c[i]) / 3 - a[j]) @ normal[j])
-        if abs(ahead) > 5e-5:
-            m, o = (i, j) if ahead > 0 else (j, i)
-        else:
-            m, o = sorted((i, j), key=lambda t: (area[owner[t]], -owner[t]))
-        far = clear - float(((a[m] + b[m] + c[m]) / 3 - a[o]) @ normal[o])
-        if far > push.get(owner[m], (0, None))[0]:
-            push[owner[m]] = (far, normal[m])
+        if owner[i] > owner[j]:
+            i, j = j, i
+        between.setdefault((int(owner[i]), int(owner[j])), []).append((i, j))
+    push = {}   # polygon -> (how far, which way)
+    for (p, q), these in sorted(between.items()):
+        # One of the two is in front, as a whole: two leaning faces each have a part before the other, and
+        # pushing both by turns moves them out together for ever. In the very same plane the smaller one leads.
+        lead = sum(ahead(i, j) - ahead(j, i) for i, j in these)
+        front = p if lead > 5e-5 else q if lead < -5e-5 else min((p, q), key=lambda f: (area[f], -f))
+        for i, j in these:
+            m, o = (i, j) if front == p else (j, i)
+            far = clear - ahead(m, o)
+            if far > push.get(front, (0, None))[0]:
+                push[front] = (far, normal[m])
     groups = {}   # faces of one direction lifted alike stay joined
     for p, (far, n) in sorted(push.items()):
         groups.setdefault((*np.round(n, 2), round(far, 4)), []).append((int(p), far * n))
@@ -60,7 +68,7 @@ def mesh(me):
         at = "vertices" if col.domain == "POINT" else "loop_indices"   # where the colours are kept
         colours = [[col.data[i].color[:3] for i in getattr(p, at)] for p in me.polygons]
         left, groups = lifts([v.co[:] for v in me.vertices], [list(p.vertices) for p in me.polygons], colours,
-                             CLEAR + 0.0006 * (turn // 6))   # leaning faces can leapfrog: ask for more
+                             CLEAR + 0.0006 * (turn // 6))   # what will not part: ask for more
         if not groups or turn == PASSES:
             break
         bm = bmesh.new()
