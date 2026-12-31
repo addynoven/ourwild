@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Wildbrush.Core;
+using Wildbrush.Scenery;
 using Wildbrush.World;
 
 namespace Wildbrush.Adventure.Play
@@ -51,7 +52,13 @@ namespace Wildbrush.Adventure.Play
         private readonly Dictionary<int, List<Grown>> homes = new Dictionary<int, List<Grown>>();
         private int homesOf = int.MinValue;
 
-        public Growth(WorldData world) => this.world = world;
+        private readonly Boulders stones;
+
+        public Growth(WorldData world)
+        {
+            this.world = world;
+            stones = new Boulders(world, CellSize);
+        }
 
         public static int CellOf(float v) => (int)Math.Floor(v / CellSize);
 
@@ -207,7 +214,7 @@ namespace Wildbrush.Adventure.Play
             return dx * dx + dz * dz < keep * keep;
         }
 
-        /// <summary>Dry ground with room on it, no wall of rock.</summary>
+        /// <summary>Dry ground with room on it, no wall of rock and no boulder.</summary>
         private bool Lies(float x, float z, float above, List<MapPlace> places, out float y)
         {
             y = 0f;
@@ -217,7 +224,7 @@ namespace Wildbrush.Adventure.Play
                     return false;
             if (!Scatter.Clear(world, x, z, .4f) || world.OnWall(x, z)) return false;
             y = world.Height(x, z);
-            return y > WorldData.WaterLevel + above;
+            return y > WorldData.WaterLevel + above && !stones.Covers(x, z, .15f);
         }
 
         // ---- rolling ----
