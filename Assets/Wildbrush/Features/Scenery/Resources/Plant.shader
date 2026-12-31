@@ -42,9 +42,12 @@ Shader "Wildbrush/Plant"
                     o.w = lerp(o.foot, o.w, _GrassEdge.y > 0. ? smoothstep(_GrassEdge.y, _GrassEdge.x, apart) : 1.);
                     o.cs = TransformWorldToHClip(o.w);
                 }
-#ifdef WILDBRUSH_PHONE
+                // A card is small and many lie over each other: the ground's colour and the air are worked out at its corners.
                 if (v.data.w < .5)
                     o.ground = float4(GroundColor(o.foot.xz), lerp(ShadeAt(o.foot.xz).g, smoothstep(8., -6., o.foot.x), _SunPatch));
+#ifndef WILDBRUSH_PHONE
+                o.fog = HazeOver(o.w);
+                o.fog.rgb += FireInFog(o.w);
 #endif
                 return o;
             }
@@ -60,18 +63,9 @@ Shader "Wildbrush/Plant"
                 if (i.data.w < .5)
                 {
                     float2 p = float2(i.w.x, -i.w.z);
-#ifdef WILDBRUSH_PHONE
                     float3 g = i.ground.rgb * (.82 + .36 * ns(p * float2(2.2, 5.)));
-#else
-                    float3 g = GroundColor(i.w.xz) * (.82 + .36 * fb(p * float2(2.2, 5.)));
-#endif
                     c = g * lerp(1., 1.75 * ink.r + .55, smoothstep(.05, .9, i.uv.y));
-#ifdef WILDBRUSH_PHONE
-                    float golden = i.ground.a;
-#else
-                    float golden = lerp(ShadeAt(i.w.xz).g, smoothstep(8., -6., i.w.x), _SunPatch);
-#endif
-                    c = lerp(c, c + float3(.20, .12, .03), smoothstep(.55, .95, ink.r) * smoothstep(.4, 1., i.uv.y) * golden);
+                    c = lerp(c, c + float3(.20, .12, .03), smoothstep(.55, .95, ink.r) * smoothstep(.4, 1., i.uv.y) * i.ground.a);
                 }
                 else
                 {
@@ -100,7 +94,7 @@ Shader "Wildbrush/Plant"
                 // Grass keeps a lit edge in the dark front: its tips warm against the low sun, pale under the moon.
                 if (i.data.w < .5)
                     near += c * smoothstep(.45, 1., i.uv.y) * (_LookRim.rgb * (2. * smoothstep(.3, -.6, AirX(normalize(i.w - _WorldSpaceCameraPos)))) + _LookMoon.rgb);
-                return float4(Fogged(near, i.w), a);
+                return float4(Lit(near) * i.fog.a + i.fog.rgb, a);
 #endif
             }
             ENDHLSL

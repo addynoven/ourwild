@@ -22,10 +22,8 @@ struct CardOut
     float4 color : COLOR;
     nointerpolation float4 data : TEXCOORD2;
     nointerpolation float3 foot : TEXCOORD3; // where it stands: one season for the whole card
-#ifdef WILDBRUSH_PHONE
-    float4 fog : TEXCOORD4;                    // HazeOver
+    float4 fog : TEXCOORD4;                    // HazeOver: trees on a phone, small plants everywhere
     nointerpolation float4 ground : TEXCOORD5; // grass: the ground's colour under it, a = how golden
-#endif
 };
 
 float Grown(float birth)
@@ -58,8 +56,10 @@ CardOut Stand(CardIn v, float tilt, float lean, float swayBy, float swayRate)
     o.foot = foot;
 #ifdef WILDBRUSH_PHONE
     o.fog = HazeOver(o.w);
-    o.ground = 0;
+#else
+    o.fog = 0;
 #endif
+    o.ground = 0;
     return o;
 }
 
