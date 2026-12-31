@@ -150,6 +150,7 @@ namespace Wildbrush.Land
             float haze = world.Huge ? WorldData.BigSize / 2f - WorldData.WalkMargin : world.WalkRadius;
             Shader.SetGlobalVector("_LandEnd", new Vector4(haze + 60f, haze + 153f));
             Shader.SetGlobalVector("_ShadeRect", new Vector4(-world.Half, -world.Half, 1f / world.Size, 0));
+            if (world.Huge) coast.Follow(Vector3.zero, true);
             Aim(windowX, windowZ);
             Shade(new Area { MinX = -world.Half, MinZ = -world.Half, MaxX = world.Half, MaxZ = world.Half });
             cabinsStale = true;
@@ -224,6 +225,7 @@ namespace Wildbrush.Land
             // at once, or one would look at the coarse land from below.
             if (world.Big && (focus - lastFocus).sqrMagnitude > 60f * 60f) budget = int.MaxValue;
             if (world.Big) TickBig(focus, budget == int.MaxValue);
+            if (world.Huge) coast.Follow(focus, budget == int.MaxValue);
             for (int n = 0; n < budget && dirty.Count > 0; n++)
             {
                 int best = -1;
@@ -718,10 +720,22 @@ namespace Wildbrush.Land
             x1 = Mathf.Min(x1, world.Size - 1);
             z1 = Mathf.Min(z1, world.Size - 1);
             for (int z = z0; z <= z1; z++) System.Array.Clear(into, Scratch(x0, z), x1 - x0 + 1);
-            foreach (PaintLayer layer in world.Painted)
+            // Of a huge world from afar: nothing is laid for the shade.
+            foreach (PaintLayer layer in distant.Painted)
             {
                 BrushRecipe recipe = layer.Recipe;
                 if (recipe == null || recipe.Underfoot != look) continue;
+                if (world.Huge)
+                {
+                    for (int z = z0; z <= z1; z++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        int value = (int)(layer.At(x, z) * recipe.Cover + .5f);
+                        int cell = Scratch(x, z);
+                        if (value > into[cell]) into[cell] = (byte)value;
+                    }
+                    continue;
+                }
                 for (int tz = z0 / PaintLayer.Tile; tz <= z1 / PaintLayer.Tile; tz++)
                 for (int tx = x0 / PaintLayer.Tile; tx <= x1 / PaintLayer.Tile; tx++)
                 {

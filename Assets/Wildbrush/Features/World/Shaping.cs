@@ -189,8 +189,14 @@ namespace Wildbrush.World
     /// </summary>
     internal sealed class Ground
     {
+        /// <summary>Cells each way of the buffers, and which cell of the world is their first: all of a world, or of
+        /// a huge one a window round the brush.</summary>
         private readonly int N;
         private readonly float Half;
+        private int ox, oz;
+        private const int Window = 640, Edge = 160;
+        public int Width => N;
+        public int Cell(int x, int z) => (z - oz) * N + (x - ox);
 
         /// <summary>By cell; only those that were loaded in this stroke mean anything.</summary>
         private sealed class Buffers
@@ -230,7 +236,7 @@ namespace Wildbrush.World
 
         private Ground(WorldData world)
         {
-            N = world.Size;
+            N = world.Huge ? Window : world.Size;
             Half = world.Half;
             if (kept == null || kept.stamp.Length != N * N) kept = new Buffers(N * N);
             buffers = kept;
@@ -263,17 +269,38 @@ namespace Wildbrush.World
             };
         }
 
-        public static Ground Of(Dab dab) => now != null && now.Dab == dab ? now : Start(dab);
+        public static Ground Of(Dab dab)
+        {
+            Ground ground = now != null && now.Dab == dab ? now : Start(dab);
+            ground.Aim();
+            return ground;
+        }
+
+        /// <summary>Move the window along with the brush; what was loaded is read again.</summary>
+        private void Aim()
+        {
+            WorldData world = Dab.World;
+            if (!world.Huge) return;
+            int x = (int)(Dab.X + Half), z = (int)(Dab.Z + Half);
+            if (x >= ox + Edge && x < ox + N - Edge && z >= oz + Edge && z < oz + N - Edge) return;
+            int nx = Math.Max(0, Math.Min(world.Size - N, x - N / 2)), nz = Math.Max(0, Math.Min(world.Size - N, z - N / 2));
+            if (nx == ox && nz == oz && number != 0) return;
+            ox = nx;
+            oz = nz;
+            number = ++strokes;
+        }
 
         /// <summary>Make a rectangle of cells readable straight from the arrays.</summary>
         public void Load(int x0, int z0, int x1, int z1)
         {
             x0 = Math.Max(0, x0);
             z0 = Math.Max(0, z0);
-            x1 = Math.Min(N - 1, x1);
-            z1 = Math.Min(N - 1, z1);
+            x0 = Math.Max(ox, x0);
+            z0 = Math.Max(oz, z0);
+            x1 = Math.Min(ox + N - 1, x1);
+            z1 = Math.Min(oz + N - 1, z1);
             for (int z = z0; z <= z1; z++)
-            for (int c = z * N + x0, end = z * N + x1; c <= end; c++)
+            for (int c = Cell(x0, z), end = Cell(x1, z); c <= end; c++)
                 if (stamp[c] != number)
                     Load(c);
         }
@@ -281,7 +308,7 @@ namespace Wildbrush.World
         /// <summary>The lumps of the pile brush: of the place, so worked out once a stroke.</summary>
         public float Lump(int x, int z, float radius)
         {
-            int c = Dab.World.Cell(x, z);
+            int c = Cell(x, z);
             if (lumped[c] == number) return lumps[c];
             lumped[c] = number;
             float px = (x + .5f - Half) / radius, pz = (z + .5f - Half) / radius;
@@ -290,7 +317,7 @@ namespace Wildbrush.World
 
         public float Relief(int x, int z, float wave)
         {
-            int c = Dab.World.Cell(x, z);
+            int c = Cell(x, z);
             if (relieved[c] == number) return reliefs[c];
             relieved[c] = number;
             return reliefs[c] = ShapingBrush.Relief(x + .5f - Half, z + .5f - Half, wave);
@@ -300,9 +327,9 @@ namespace Wildbrush.World
         {
             if (stamp[c] == number) return;
             stamp[c] = number;
-            int x = c % N, z = c / N;
+            int x = c % N + ox, z = c / N + oz;
             basis[c] = Dab.World.Base(x + .5f - Half, z + .5f - Half);
-            began[c] = height[c] = basis[c] + Dab.World.Land[c] * WorldData.LandStep;
+            began[c] = height[c] = basis[c] + Dab.World.LandCell(x, z) * WorldData.LandStep;
             slopes[c] = 0f;
         }
 
@@ -311,7 +338,7 @@ namespace Wildbrush.World
         /// <summary>This stroke's place for a cell's rock pattern; false while it has to be filled in.</summary>
         public bool Pattern(int x, int z, out float[] into, out int at)
         {
-            int c = Dab.World.Cell(x, z);
+            int c = Cell(x, z);
             into = buffers.rock ?? (buffers.rock = new float[N * N * Patterns]);
             at = c * Patterns;
             if (patterned[c] == number) return true;
@@ -321,14 +348,14 @@ namespace Wildbrush.World
 
         public float At(int x, int z)
         {
-            int c = Dab.World.Cell(x < 0 ? 0 : x >= N ? N - 1 : x, z < 0 ? 0 : z >= N ? N - 1 : z);
+            int c = Cell(Math.Max(ox, Math.Min(ox + N - 1, x)), Math.Max(oz, Math.Min(oz + N - 1, z)));
             Load(c);
             return height[c];
         }
 
         public float Began(int x, int z)
         {
-            int c = Dab.World.Cell(x, z);
+            int c = Cell(x, z);
             Load(c);
             return began[c];
         }
@@ -340,7 +367,7 @@ namespace Wildbrush.World
         /// <summary>Move a cell's ground, within the limits; where a building stands nothing moves.</summary>
         public void Set(int x, int z, float value)
         {
-            int c = Dab.World.Cell(x, z);
+            int c = Cell(x, z);
             Load(c);
             float was = height[c];
             // Never past the limits, and never yanked back to them either.
@@ -349,7 +376,7 @@ namespace Wildbrush.World
             if (value == was) return;
             height[c] = value;
             int land = Shaping.Mark((int)Math.Floor((value - basis[c]) / WorldData.LandStep + .5f));
-            if (land == Dab.World.Land[c]) return;
+            if (land == Dab.World.LandCell(x, z)) return;
             Dab.SetLand(x, z, land);
             if (x < MinX) MinX = x;
             if (x > MaxX) MaxX = x;
@@ -377,7 +404,7 @@ namespace Wildbrush.World
             var old = new float[W * H];
             ground.Load(X0, Z0, X0 + W - 1, Z0 + H - 1);
             for (int j = 0; j < H; j++)
-                Array.Copy(ground.height, ground.Dab.World.Cell(X0, Z0 + j), old, j * W, W);
+                Array.Copy(ground.height, ground.Cell(X0, Z0 + j), old, j * W, W);
             return old;
         }
 
@@ -511,7 +538,7 @@ namespace Wildbrush.World
             int first = (ground.Turns++ & 1) * 2;
             float s = pile.Sign, crown = pile.Crown, summit = pile.Top - crown, bed = s > 0f ? 0f : .12f;
             float crease = Math.Max(.12f, 1.5f / pile.Radius);
-            int n = ground.Dab.World.Size;
+            int n = ground.Width;
             int x1 = block.X0 + block.W - 1, z1 = block.Z0 + block.H - 1;
             ground.Load(block.X0 - 1, block.Z0 - 1, x1 + 1, z1 + 1);
             float[] height = ground.height, began = ground.began;
@@ -539,7 +566,7 @@ namespace Wildbrush.World
                 for (int row = 0; row < block.H; row++)
                 {
                     int r = dj > 0 ? row : block.H - 1 - row, j = block.Z0 + r;
-                    int c = j * n + (di > 0 ? from[r] : to[r]);
+                    int c = ground.Cell(di > 0 ? from[r] : to[r], j);
                     for (int i = di > 0 ? from[r] : to[r], left = to[r] - from[r]; left >= 0; left--, i += di, c += di)
                     {
                         float own = s * height[c], west = s * height[c - 1], east = s * height[c + 1];
@@ -668,14 +695,13 @@ namespace Wildbrush.World
             if (sea == 0 || !dab.World.Coast.Any) return;
             var block = Block.Around(dab.World, dab.X, dab.Z, dab.Radius, 0);
             float[] mask = block.Mask(dab.X, dab.Z, dab.Radius);
-            byte[] painted = dab.World.Maps[(int)Layer.Sea];
             bool any = false;
             for (int j = 0, o = 0; j < block.H; j++)
             for (int i = 0; i < block.W; i++, o++)
             {
                 if (mask[o] <= 0f) continue;
-                int x = block.X0 + i, z = block.Z0 + j, was = painted[dab.World.Cell(x, z)];
-                if (sea > 0 ? was == 0 : was == 255 || ground.At(x, z) >= WorldData.WaterLevel - .15f || !BySea(dab.World, painted, x, z)) continue;
+                int x = block.X0 + i, z = block.Z0 + j, was = dab.World.MapCell(Layer.Sea, x, z);
+                if (sea > 0 ? was == 0 : was == 255 || ground.At(x, z) >= WorldData.WaterLevel - .15f || !BySea(dab.World, x, z)) continue;
                 if (ground.Guard.Keep(x + .5f - dab.World.Half, z + .5f - dab.World.Half) < 1f) continue;
                 int step = (int)(Math.Sqrt(mask[o]) * 20f * Shaping.Ticks + .5f);
                 // The shore follows the paint a few times a second while the stroke goes on.
@@ -690,11 +716,11 @@ namespace Wildbrush.World
         }
 
         /// <summary>Is there painted sea close by, so that water can run in from it?</summary>
-        private static bool BySea(WorldData world, byte[] sea, int x, int z)
+        private static bool BySea(WorldData world, int x, int z)
         {
             for (int far = 0; far <= 4; far += 2)
-                if (sea[world.Cell(Math.Max(0, x - far), z)] >= 100 || sea[world.Cell(Math.Min(world.Size - 1, x + far), z)] >= 100
-                    || sea[world.Cell(x, Math.Max(0, z - far))] >= 100 || sea[world.Cell(x, Math.Min(world.Size - 1, z + far))] >= 100)
+                if (world.MapCell(Layer.Sea, Math.Max(0, x - far), z) >= 100 || world.MapCell(Layer.Sea, Math.Min(world.Size - 1, x + far), z) >= 100
+                    || world.MapCell(Layer.Sea, x, Math.Max(0, z - far)) >= 100 || world.MapCell(Layer.Sea, x, Math.Min(world.Size - 1, z + far)) >= 100)
                     return true;
             return false;
         }
@@ -782,7 +808,7 @@ namespace Wildbrush.World
             {
                 float fz = z + .5f - dab.World.Half - dab.Z, fz2 = fz * fz * per;
                 if (fz2 >= 1f) continue;
-                for (int x = block.X0, c = dab.World.Cell(block.X0, z); x < block.X0 + block.W; x++, c++)
+                for (int x = block.X0, c = ground.Cell(block.X0, z); x < block.X0 + block.W; x++, c++)
                 {
                     float fx = x + .5f - dab.World.Half - dab.X, d = fx * fx * per + fz2;
                     if (d >= 1f) continue;

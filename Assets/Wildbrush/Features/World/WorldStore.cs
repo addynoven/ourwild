@@ -147,7 +147,8 @@ namespace Wildbrush.World
                 int i = from.ReadUInt16();
                 if (i <= last || i >= all) throw new InvalidDataException("Bad chunk: " + path);
                 last = i;
-                var chunk = new LandChunk();
+                // Its paint is the plan's still; only land and maps were changed.
+                LandChunk chunk = chunks.Plan.Chunk(i % chunks.Across, i / chunks.Across);
                 Buffer.BlockCopy(Bytes(from, LandChunk.Cells * 2, path), 0, chunk.Land, 0, LandChunk.Cells * 2);
                 foreach (byte[] map in chunk.Maps) Bytes(from, LandChunk.Cells, path).CopyTo(map, 0);
                 chunks.Put(i, chunk);
@@ -480,7 +481,7 @@ namespace Wildbrush.World
         {
             var painted = new List<PaintLayer>();
             foreach (PaintLayer layer in world.Painted)
-                if (!layer.Empty)
+                if (layer.Kept)
                     painted.Add(layer);
             to.Write(painted.Count);
             foreach (PaintLayer layer in painted)
@@ -489,7 +490,7 @@ namespace Wildbrush.World
                 WriteText(to, layer.Text);
                 var tiles = new List<int>();
                 for (int i = 0; i < layer.Tiles.Length; i++)
-                    if (!PaintLayer.Blank(layer.Tiles[i]))
+                    if (layer.Keeps(i))
                         tiles.Add(i);
                 to.Write(tiles.Count);
                 foreach (int i in tiles)
@@ -506,11 +507,14 @@ namespace Wildbrush.World
         {
             int layers = from.ReadInt32();
             if (layers < 0 || layers > WorldData.MostPainted) throw new InvalidDataException("Bad brush count: " + path);
+            var read = new HashSet<string>();
             for (int n = 0; n < layers; n++)
             {
                 string id = ReadText(from, path), text = ReadText(from, path);
-                if (world.Find(id) != null) throw new InvalidDataException("A brush is there twice: " + path);
-                var layer = new PaintLayer(id, text, world.Size);
+                if (!read.Add(id)) throw new InvalidDataException("A brush is there twice: " + path);
+                // A huge world already has its plan's brushes: the file's tiles go over them.
+                PaintLayer planned = world.Find(id);
+                PaintLayer layer = planned ?? new PaintLayer(id, text, world.Size);
                 int tiles = from.ReadInt32();
                 if (tiles < 0 || tiles > layer.Tiles.Length) throw new InvalidDataException("Bad tile count: " + path);
                 for (int i = 0; i < tiles; i++)
@@ -519,7 +523,7 @@ namespace Wildbrush.World
                     if (at >= layer.Tiles.Length) throw new InvalidDataException("Bad tile: " + path);
                     layer.Tiles[at] = Bytes(from, PaintLayer.TileCells, path);
                 }
-                world.Painted.Add(layer);
+                if (planned == null) world.Painted.Add(layer);
             }
         }
 

@@ -229,7 +229,8 @@ namespace Wildbrush.Land
             found.Clear();
             var beaches = new List<Roll>();
             Coast coast = world.Coast;
-            if (!coast.Any)
+            // No surf on a huge world yet: this walks along every shore of the whole map.
+            if (!coast.Any || world.Huge)
             {
                 bursts.Clear();
                 draws.enabled = false;

@@ -187,6 +187,9 @@ namespace Wildbrush.World
         {
             if (!Huge) return this;
             var far = new WorldData(this) { afar = true };
+            for (int i = 0; i < far.Painted.Count; i++)
+                if (far.Painted[i].Under != null)
+                    far.Painted[i] = far.Painted[i].Over(far.Painted[i].Under.Afar());
             far.Felled.UnionWith(Felled);
             return far;
         }
@@ -201,7 +204,14 @@ namespace Wildbrush.World
         /// For writing the world down while the game goes on: the same land, maps and paint, which stay as they are
         /// for as long as nobody draws, and copies of all that changes while one walks.
         /// </summary>
-        public WorldData Beside() => new WorldData(this);
+        public WorldData Beside()
+        {
+            var copy = new WorldData(this);
+            // A saving thread walks through this: it gets the changed chunks as they are now, not the ones the game
+            // lays and lets go meanwhile.
+            if (Huge) copy.Chunks = Chunks.Snapshot(() => copy.Seed);
+            return copy;
+        }
 
         private WorldData(WorldData walked)
         {
@@ -240,6 +250,21 @@ namespace Wildbrush.World
             Land = new short[cells];
             for (int i = 0; i < Layers; i++) Maps[i] = new byte[cells];
             Seen = new byte[SeenSize * SeenSize / 8];
+            BindPaint();
+        }
+
+        /// <summary>A huge world has a layer for each brush its plan paints with, over the chunks as they now are.</summary>
+        private void BindPaint()
+        {
+            BrushRecipe[] planned = Huge ? WorldPlans.Brushes(Chunks.Maker) : Array.Empty<BrushRecipe>();
+            foreach (BrushRecipe recipe in planned)
+                if (Find(recipe.Id) == null)
+                    Painted.Add(new PaintLayer(recipe, Size));
+            foreach (PaintLayer layer in Painted)
+            {
+                int at = Array.FindIndex(planned, r => r.Id == layer.Id);
+                layer.Under = at < 0 ? null : new ChunkPaint(Chunks, at, false);
+            }
         }
 
         public int Cell(int x, int z) => z * Size + x;
@@ -373,6 +398,7 @@ namespace Wildbrush.World
             Blocks.Clear();
             MadeFrom = "";
             if (Huge) Chunks = new ChunkMap(Size, WorldPlans.Blank, () => Seed);
+            BindPaint();
             Coast.Dirty();
             CliffChanged();
         }
@@ -406,7 +432,7 @@ namespace Wildbrush.World
                 if (!cliffStale) return anyCliff;
                 cliffStale = false;
                 anyCliff = false;
-                if (Huge) return anyCliff = Chunks.AnyCliff();
+                if (Huge) return anyCliff = Chunks.Plan.Cliffs || Chunks.AnyCliff();
                 foreach (byte v in Maps[(int)Layer.Cliff])
                     if (v > 0)
                         return anyCliff = true;
@@ -493,6 +519,7 @@ namespace Wildbrush.World
             Array.Copy(other.Land, Land, Land.Length);
             Painted.Clear();
             foreach (PaintLayer layer in other.Painted) Painted.Add(layer.Clone());
+            BindPaint();
             Cabins.Clear();
             Cabins.AddRange(other.Cabins);
             Things.Clear();

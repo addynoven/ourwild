@@ -9,7 +9,7 @@ namespace Wildbrush.World
     /// The idea of a distance field to the waterline is Shadeland's (MIT, see CREDITS.md); there it
     /// is jump flooded on the graphics card, here two sweeps over the grid do it.
     /// </summary>
-    public sealed class Coast
+    public sealed partial class Coast
     {
         /// <summary>Farther than this from the shore no one asks.</summary>
         public const float Far = 32f;
@@ -34,7 +34,11 @@ namespace Wildbrush.World
 
         internal Coast(WorldData world) => this.world = world;
 
-        public void Dirty() => dirty = true;
+        public void Dirty()
+        {
+            dirty = true;
+            if (world.Huge) Forget();
+        }
 
         private readonly System.Diagnostics.Stopwatch since = new System.Diagnostics.Stopwatch();
         /// <summary>While a land stroke goes on the shore is worked out again at most 8 times a second.</summary>
@@ -47,6 +51,7 @@ namespace Wildbrush.World
         {
             get
             {
+                if (world.Huge) return HugeAny;
                 if (Stale) Update();
                 return any;
             }
@@ -55,6 +60,7 @@ namespace Wildbrush.World
         /// <summary>Metres to the shore: positive at sea, negative on land. Without a sea, far inland.</summary>
         public float At(float x, float z)
         {
+            if (world.Huge) return HugeAt(x, z);
             if (Stale) Update();
             if (!any) return -Far;
             float gx = (x + world.Half) / Step - .5f, gz = (z + world.Half) / Step - .5f;
@@ -99,6 +105,7 @@ namespace Wildbrush.World
         /// <summary>The distance at a cell's middle, for pictures of the whole field.</summary>
         public float Cell(int x, int z)
         {
+            if (world.Huge) return HugeAt(x + .5f - world.Half, z + .5f - world.Half);
             if (Stale) Update();
             return any ? distance[z / Step * N + x / Step] : -Far;
         }

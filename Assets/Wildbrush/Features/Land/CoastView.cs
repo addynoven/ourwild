@@ -8,7 +8,7 @@ namespace Wildbrush.Land
     /// strip of how far the sea goes on in each direction, and the rings where the water is touched.
     /// Also makes what the water is drawn with: its grid, the net picture and the ripples.
     /// </summary>
-    public sealed class CoastView
+    public sealed partial class CoastView
     {
         private const int MostRings = 16;
         /// <summary>Cells each way of the world shown: its pictures cover all of it.</summary>
@@ -44,8 +44,8 @@ namespace Wildbrush.Land
         public void Load(WorldData next)
         {
             world = next;
-            // A huge world has no pictures of sea, cliffs or painted ground yet: they would be 4096 cells each way.
-            int size = next.Huge ? 1 : next.Size;
+            // The pictures of a huge world are of a window round the walker (CoastView.Huge.cs).
+            int size = next.Huge ? Texels : next.Size;
             if (N != size) Resize(size);
             ripples.Show(next);
             spray.Show(next);
@@ -53,8 +53,7 @@ namespace Wildbrush.Land
             cliffs = false;
             if (next.Huge)
             {
-                Shader.SetGlobalFloat("_HasSea", 0f);
-                Shader.SetGlobalFloat("_HasCliff", 0f);
+                windowX = -1;
                 return;
             }
             for (int i = 0; i < pixels.Length; i++)
@@ -90,8 +89,7 @@ namespace Wildbrush.Land
         /// </summary>
         public bool Touch(Area area, out Area moved)
         {
-            moved = new Area();
-            if (world.Huge) return false;
+            if (world.Huge) return TouchHuge(area, out moved);
             int Index(float v) => Mathf.Clamp(Mathf.FloorToInt(v + world.Half), 0, N - 1);
             bool dry = Cliffs(Index(area.MinX - 6), Index(area.MinZ - 6), Index(area.MaxX + 6), Index(area.MaxZ + 6));
             bool horizon = Shore(out moved, out bool shore);

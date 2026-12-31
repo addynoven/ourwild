@@ -105,7 +105,8 @@ namespace Wildbrush.World
             foreach (byte[] tile in step.Before.Values) sum += tile?.Length ?? 0;
             WorldData whole = step.Whole;
             if (whole == null) return sum;
-            sum += (long)whole.Size * whole.Size * (2 + WorldData.Layers);
+            sum += whole.Huge ? (long)whole.Chunks.Changed().Count * LandChunk.Cells * (2 + WorldData.Layers)
+                : (long)whole.Size * whole.Size * (2 + WorldData.Layers);
             foreach (PaintLayer layer in whole.Painted)
                 foreach (byte[] tile in layer.Tiles)
                     sum += tile?.Length ?? 0;
@@ -410,16 +411,21 @@ namespace Wildbrush.World
         internal static int Map(Layer layer) => 1 + (int)layer;
 
         internal int Get(int map, int x, int z) =>
-            map == LandMap ? World.Land[World.Cell(x, z)]
-            : map < FirstPainted ? World.Maps[map - 1][World.Cell(x, z)]
+            map == LandMap ? World.LandCell(x, z)
+            : map < FirstPainted ? World.MapCell((Layer)(map - 1), x, z)
             : World.Painted[map - FirstPainted].At(x, z);
 
         private void Set(int map, int x, int z, int v)
         {
-            if (map == LandMap) World.Land[World.Cell(x, z)] = (short)v;
+            if (map == LandMap)
+            {
+                if (World.Huge) World.Chunks.SetLand(x, z, (short)v);
+                else World.Land[World.Cell(x, z)] = (short)v;
+            }
             else if (map < FirstPainted)
             {
-                World.Maps[map - 1][World.Cell(x, z)] = (byte)v;
+                if (World.Huge) World.Chunks.SetMap((Layer)(map - 1), x, z, (byte)v);
+                else World.Maps[map - 1][World.Cell(x, z)] = (byte)v;
                 Changed(map);
             }
             else World.Painted[map - FirstPainted].Set(x, z, (byte)v);
@@ -460,6 +466,17 @@ namespace Wildbrush.World
             if (map >= FirstPainted)
                 return (byte[])World.Painted[map - FirstPainted].Tiles[tz * Tiles + tx]?.Clone();
             int wide = map == LandMap ? 2 : 1;
+            if (World.Huge)
+            {
+                var cells = new byte[Tile * Tile * wide];
+                for (int i = 0; i < Tile * Tile; i++)
+                {
+                    int v = Get(map, tx * Tile + i % Tile, tz * Tile + i / Tile);
+                    cells[i * wide] = (byte)v;
+                    if (wide == 2) cells[i * 2 + 1] = (byte)(v >> 8);
+                }
+                return cells;
+            }
             Array from = map == LandMap ? (Array)World.Land : World.Maps[map - 1];
             var tile = new byte[Tile * Tile * wide];
             for (int row = 0; row < Tile; row++)
@@ -476,6 +493,12 @@ namespace Wildbrush.World
             }
             if (map != LandMap) Changed(map);
             int wide = map == LandMap ? 2 : 1;
+            if (World.Huge)
+            {
+                for (int i = 0; i < Tile * Tile; i++)
+                    Set(map, tx * Tile + i % Tile, tz * Tile + i / Tile, wide == 2 ? (short)(tile[i * 2] | tile[i * 2 + 1] << 8) : tile[i]);
+                return;
+            }
             Array to = map == LandMap ? (Array)World.Land : World.Maps[map - 1];
             for (int row = 0; row < Tile; row++)
                 Buffer.BlockCopy(tile, row * Tile * wide, to, World.Cell(tx * Tile, tz * Tile + row) * wide, Tile * wide);

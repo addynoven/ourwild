@@ -155,7 +155,6 @@ namespace Wildbrush.World
         /// <summary>The land as it was around each cell, before this dab touches any.</summary>
         public override void Prepare(Dab dab)
         {
-            short[] land = dab.World.Land;
             int w = dab.X1 - dab.X0 + 1;
             dab.Scratch = new float[w * (dab.Z1 - dab.Z0 + 1)];
             for (int z = dab.Z0; z <= dab.Z1; z++)
@@ -167,7 +166,7 @@ namespace Wildbrush.World
                 for (int i = -2; i <= 2; i += 2)
                 {
                     int a = Math.Max(0, Math.Min(dab.World.Size - 1, x + i)), b = Math.Max(0, Math.Min(dab.World.Size - 1, z + j));
-                    sum += land[dab.World.Cell(a, b)];
+                    sum += dab.World.LandCell(a, b);
                     n++;
                 }
                 dab.Scratch[(z - dab.Z0) * w + x - dab.X0] = sum / n;

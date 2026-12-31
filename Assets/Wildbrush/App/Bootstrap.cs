@@ -134,9 +134,13 @@ namespace Wildbrush.App
                 : Path.Combine(Application.persistentDataPath, "world.wild"));
             // The scripted play starts from an empty meadow every time, not from what its last run left.
             if (scripted != null) File.Delete(save);
-            bool visit = Array.IndexOf(Environment.GetCommandLineArgs(), "-bay") >= 0;
+            bool bay = Array.IndexOf(Environment.GetCommandLineArgs(), "-bay") >= 0;
+            // -huge [seed]: a walk in the 4096 m stand-in world, never saved.
+            bool huge = Array.IndexOf(Environment.GetCommandLineArgs(), "-huge") >= 0;
+            bool visit = bay || huge;
             StudioScreen studio = StudioScreen.Open(kit, camera, Path.GetFullPath(save), scripted == null,
-                visit ? Wildbrush.World.Bay.Make() : null);
+                bay ? Wildbrush.World.Bay.Make()
+                : huge ? Wildbrush.World.StandInPlan.Trial(int.TryParse(Argument("-huge"), out int seed) ? seed : 77) : null);
             Mark("studio open");
             string hour = Argument("-time");
             if (hour != null && float.TryParse(hour, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float at))

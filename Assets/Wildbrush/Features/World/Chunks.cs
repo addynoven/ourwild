@@ -12,20 +12,26 @@ namespace Wildbrush.World
         public const int Size = 128, Cells = Size * Size;
         public readonly short[] Land = new short[Cells];
         public readonly byte[][] Maps = new byte[WorldData.Layers][];
+        /// <summary>The plan's paint, one map for each of <see cref="WorldPlans.Brushes"/>. Never changed, never saved:
+        /// what a player paints goes into the world's <see cref="PaintLayer"/> over it.</summary>
+        public readonly byte[][] Paint;
         /// <summary>No longer what the plan says: it is saved, and never let go.</summary>
         public bool Changed;
         /// <summary>Rows laid so far; <see cref="Size"/> when whole.</summary>
         internal int Rows;
 
-        public LandChunk()
+        public LandChunk(int brushes = 0)
         {
             for (int i = 0; i < Maps.Length; i++) Maps[i] = new byte[Cells];
+            Paint = new byte[brushes][];
+            for (int i = 0; i < brushes; i++) Paint[i] = new byte[Cells];
         }
 
         internal LandChunk Clone()
         {
-            var copy = new LandChunk { Changed = Changed, Rows = Rows };
+            var copy = new LandChunk(Paint.Length) { Changed = Changed, Rows = Rows };
             Array.Copy(Land, copy.Land, Cells);
+            for (int i = 0; i < Paint.Length; i++) Array.Copy(Paint[i], copy.Paint[i], Cells);
             for (int i = 0; i < Maps.Length; i++) Array.Copy(Maps[i], copy.Maps[i], Cells);
             return copy;
         }
@@ -49,11 +55,38 @@ namespace Wildbrush.World
     {
         /// <summary>Which maker this is, kept in the file. A maker that lays differently gets a new number.</summary>
         int Maker { get; }
+        /// <summary>Is there sea anywhere? Any cliff?</summary>
+        bool Sea { get; }
+        bool Cliffs { get; }
         /// <summary>Lay the rows <paramref name="from"/> to before <paramref name="to"/> of a chunk.</summary>
         void Rows(LandChunk into, int cx, int cz, int from, int to);
         /// <summary>The land of a cell as the far view and the paper map have it, without laying anything.</summary>
         short FarLand(int x, int z);
         byte FarMap(Layer layer, int x, int z);
+        /// <summary>The paint of the n-th of <see cref="WorldPlans.Brushes"/> from afar.</summary>
+        byte FarPaint(int brush, int x, int z);
+        /// <summary>May there be any of this in the rectangle of cells? Asked often: answer from the coarse plan.</summary>
+        bool PaintWithin(int brush, int x0, int z0, int x1, int z1);
+        bool SeaWithin(int x0, int z0, int x1, int z1);
+    }
+
+    /// <summary>The plan's paint of one brush, as a <see cref="PaintLayer"/> reads it.</summary>
+    internal sealed class ChunkPaint
+    {
+        private readonly ChunkMap chunks;
+        private readonly int brush;
+        private readonly bool afar;
+
+        public ChunkPaint(ChunkMap chunks, int brush, bool afar)
+        {
+            this.chunks = chunks;
+            this.brush = brush;
+            this.afar = afar;
+        }
+
+        public ChunkPaint Afar() => new ChunkPaint(chunks, brush, true);
+        public byte At(int x, int z) => afar ? chunks.Plan.FarPaint(brush, x, z) : chunks.Paint(brush, x, z);
+        public bool Any(float x0, float z0, float x1, float z1) => chunks.Plan.PaintWithin(brush, (int)x0, (int)z0, (int)x1, (int)z1);
     }
 
     public static class WorldPlans
@@ -63,6 +96,9 @@ namespace Wildbrush.World
 
         public static bool Knows(int maker) => maker == Blank || maker == StandIn;
 
+        /// <summary>The brushes a maker paints with: at most as a world holds (<see cref="WorldData.MostPainted"/>).</summary>
+        public static BrushRecipe[] Brushes(int maker) => maker == StandIn ? StandInPlan.Brushes : Array.Empty<BrushRecipe>();
+
         public static IWorldPlan Of(int maker, int seed) =>
             maker == Blank ? new BlankPlan() : maker == StandIn ? (IWorldPlan)new StandInPlan(seed)
                 : throw new ArgumentOutOfRangeException(nameof(maker));
@@ -70,7 +106,7 @@ namespace Wildbrush.World
         /// <summary>One whole chunk, as the plan lays it.</summary>
         public static LandChunk Chunk(this IWorldPlan plan, int cx, int cz)
         {
-            var chunk = new LandChunk();
+            var chunk = new LandChunk(Brushes(plan.Maker).Length);
             plan.Rows(chunk, cx, cz, 0, LandChunk.Size);
             chunk.Rows = LandChunk.Size;
             return chunk;
@@ -79,7 +115,12 @@ namespace Wildbrush.World
         private sealed class BlankPlan : IWorldPlan
         {
             public int Maker => Blank;
+            public bool Sea => false;
+            public bool Cliffs => false;
             public void Rows(LandChunk into, int cx, int cz, int from, int to) { }
+            public byte FarPaint(int brush, int x, int z) => 0;
+            public bool PaintWithin(int brush, int x0, int z0, int x1, int z1) => false;
+            public bool SeaWithin(int x0, int z0, int x1, int z1) => false;
             public short FarLand(int x, int z) => 0;
             public byte FarMap(Layer layer, int x, int z) => 0;
         }
@@ -128,7 +169,7 @@ namespace Wildbrush.World
         private LandChunk Begin(int index)
         {
             live.Add(index);
-            return slots[index] = new LandChunk();
+            return slots[index] = new LandChunk(WorldPlans.Brushes(maker).Length);
         }
 
         private void Lay(LandChunk chunk, int index, int to)
@@ -140,6 +181,7 @@ namespace Wildbrush.World
         private LandChunk Of(int x, int z) => At(z / LandChunk.Size * Across + x / LandChunk.Size);
         private static int Within(int x, int z) => (z % LandChunk.Size) * LandChunk.Size + x % LandChunk.Size;
 
+        internal byte Paint(int brush, int x, int z) => Of(x, z).Paint[brush][Within(x, z)];
         public short Land(int x, int z) => Of(x, z).Land[Within(x, z)];
         public byte Map(Layer layer, int x, int z) => Of(x, z).Maps[(int)layer][Within(x, z)];
 
@@ -257,14 +299,36 @@ namespace Wildbrush.World
             return true;
         }
 
-        internal bool AnyCliff()
+        internal bool AnyCliff() => AnyChanged(Layer.Cliff, 1);
+
+        /// <summary>Has a changed chunk this much of a map anywhere?</summary>
+        internal bool AnyChanged(Layer layer, int least)
         {
             foreach (int i in live)
                 if (slots[i].Changed)
-                    foreach (byte v in slots[i].Maps[(int)Layer.Cliff])
-                        if (v > 0)
+                    foreach (byte v in slots[i].Maps[(int)layer])
+                        if (v >= least)
                             return true;
             return false;
+        }
+
+        /// <summary>Is a changed chunk in this rectangle of cells?</summary>
+        internal bool AnyChanged(int x0, int z0, int x1, int z1)
+        {
+            foreach (int i in live)
+            {
+                int x = i % Across * LandChunk.Size, z = i / Across * LandChunk.Size;
+                if (slots[i].Changed && x <= x1 && x + LandChunk.Size > x0 && z <= z1 && z + LandChunk.Size > z0) return true;
+            }
+            return false;
+        }
+
+        /// <summary>A map of its own with copies of the changed chunks alone: what a file needs, at this moment.</summary>
+        internal ChunkMap Snapshot(Func<int> seedOfCopy)
+        {
+            var copy = new ChunkMap(Across * LandChunk.Size, maker, seedOfCopy);
+            copy.TakeChanged(this);
+            return copy;
         }
     }
 }

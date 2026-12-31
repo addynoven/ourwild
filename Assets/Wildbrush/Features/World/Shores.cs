@@ -83,7 +83,7 @@ namespace Wildbrush.World
             for (int cz = Cell(world, z - reach); cz <= Cell(world, z + reach); cz += 6)
             for (int cx = Cell(world, x - reach); cx <= Cell(world, x + reach); cx += 6)
             {
-                int land = world.Land[world.Cell(cx, cz)];
+                int land = world.LandCell(cx, cz);
                 if (land <= 0) continue;
                 float wx = cx + .5f - world.Half, wz = cz + .5f - world.Half;
                 raised = Math.Max(raised, land * WorldData.LandStep);
