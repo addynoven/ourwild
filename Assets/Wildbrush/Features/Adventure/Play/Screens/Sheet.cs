@@ -12,7 +12,6 @@ namespace Wildbrush.Adventure.Play.PaperPages
     internal sealed class Sheet
     {
         public const float Wide = 1560f, Tall = 880f, Left = 72f, Right = Wide - 72f;
-        private const float DeskWide = 1680f, DeskTall = 950f;
 
         public static readonly Color Ink = new Color32(48, 40, 34, 255), Soft = new Color32(92, 79, 67, 255),
             Paper = new Color32(244, 236, 220, 255), Rust = new Color32(148, 52, 36, 255), Thin = new Color32(48, 40, 34, 90),
@@ -42,7 +41,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
 
         public void Lay(float rise)
         {
-            scale = Mathf.Min(Screen.height / DeskTall, Screen.width / DeskWide);
+            scale = TouchSums.PaperScale(Screen.width, Screen.height);
             origin = new Vector2((Screen.width - Wide * scale) / 2f, (Screen.height - Tall * scale) / 2f + rise * scale);
             spots.Clear();
             boxes.Clear();

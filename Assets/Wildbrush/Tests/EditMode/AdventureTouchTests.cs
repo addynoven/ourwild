@@ -45,6 +45,14 @@ namespace Wildbrush.Tests
             foreach (Rect one in always) Assert.Greater(one.xMin, safe.x + safe.width * .45f, one.ToString());
         }
 
+        [TestCaseSource(nameof(Phones))]
+        public void RowsAndPlacesOfThePaperPagesAreLarge(float wide, float high, float dpi, float left, float right, float bottom)
+        {
+            float point = TouchSums.Point(dpi, wide - left - right, high - bottom), unit = TouchSums.PaperScale(wide, high) / point;
+            Assert.GreaterOrEqual(TouchSums.Row * unit, TouchSums.Least - .1f);
+            Assert.GreaterOrEqual(TouchSums.Place * unit, TouchSums.Least - .1f);
+        }
+
         [Test]
         public void ASmallThingReachesAsFarAsAFinger()
         {

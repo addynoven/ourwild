@@ -7,8 +7,8 @@ namespace Wildbrush.Adventure.Play.PaperPages
     /// <summary>Crafting and cooking: what can be made here on the left, the chosen one large on the right.</summary>
     internal sealed class MakeLeaf : PageLeaf
     {
-        /// <summary>Taller under a finger: 116 units are 44 points on a phone.</summary>
-        private static float Row => StudioScreen.Touching ? 116f : 66f;
+        /// <summary>Taller under a finger: 44 points on a phone.</summary>
+        private static float Row => StudioScreen.Touching ? TouchSums.Row : 66f;
         private const float Top = 124f, Window = 660f, ListWide = 500f, X = 660f, WideRight = Sheet.Right - X;
 
         private readonly Slide slide = new Slide();

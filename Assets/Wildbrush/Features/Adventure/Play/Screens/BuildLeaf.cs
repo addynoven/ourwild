@@ -59,7 +59,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
 
             float chip = 0f;
             bool finger = StudioScreen.Touching;
-            float pitch = finger ? 116f : 40f, tall = finger ? 104f : 36f;
+            float pitch = finger ? TouchSums.Row : 40f, tall = finger ? TouchSums.Row - 12f : 36f;
             int listed = 0;
             foreach (RoomPlan room in rooms)
                 if (room.Floor.W <= 0f && room.Look != RoomLook.Fog) listed++;

@@ -16,6 +16,12 @@ namespace Wildbrush.Adventure.Play
         public static float Point(float dpi, float safeWide, float safeHigh) => TouchMath.Point(dpi, safeWide, safeHigh);
         public static int Pick(IReadOnlyList<Rect> spots, Vector2 p, float min) => TouchMath.Pick(spots, p, min);
 
+        /// <summary>A row of the paper pages under a finger, and the pitch of the store's places, in paper units.</summary>
+        public const float Row = 118f, Place = 116f;
+
+        /// <summary>Pixels to a paper unit: the sheet's desk is 1680 by 950 of them.</summary>
+        public static float PaperScale(float wide, float high) => Mathf.Min(high / 950f, wide / 1680f);
+
         /// <summary>The buttons that can be up together.</summary>
         public static Rect[] Walking(Rect safe) => new[]
         {
