@@ -40,7 +40,7 @@ namespace Wildbrush.Adventure.Play
             else
             {
                 int day = Play.State.Day;
-                Hour(4.97f);
+                Hour(5.97f);
                 World.Stopped = false;
                 while (Play.State.Day == day) yield return null;
             }
@@ -115,8 +115,8 @@ namespace Wildbrush.Adventure.Play
                 for (int i = 0; i < 8; i++)
                 {
                     float a = i * Mathf.PI / 4f;
-                    Walker.Put(new Vector3(at.x + Mathf.Sin(a) * far, at.y - 1.1f, at.z + Mathf.Cos(a) * far), i * 45f + 180f, 10f, false);
-                    yield return Wait(.35f);
+                    Walker.Put(new Vector3(at.x + Mathf.Sin(a) * far, at.y + .1f, at.z + Mathf.Cos(a) * far), i * 45f + 180f, 10f, false);
+                    yield return Wait(.7f);
                     // Fallen through or out of it: not a place to stand.
                     if (Mathf.Abs(Walker.Position.y - at.y) > 2.4f) continue;
                     yield return FaceAt(at);

@@ -126,8 +126,10 @@ namespace Wildbrush.Adventure.Play
             if (line == null) return;
             float high = Screen.height, wide = Screen.width;
             Ui.Alpha = Mathf.Clamp01(Mathf.Min(now - from, length - (now - from)) / Fade);
-            Ui.Label(new Rect(wide * .1f, high * .715f, wide * .8f, high * .04f), "on the radio", Mathf.Max(11f, high / 62f), Ui.Gold);
-            Ui.Label(new Rect(wide * .08f, high * .75f, wide * .84f, high * .09f), line, Mathf.Max(13f, high / 44f), Ui.Cream);
+            // Under the line of what E does; fingers have buttons for that, and thumbs down there.
+            float top = StudioScreen.Touching ? .715f : .845f;
+            Ui.Label(new Rect(wide * .1f, high * top, wide * .8f, high * .04f), "on the radio", Mathf.Max(11f, high / 62f), Ui.Gold);
+            Ui.Label(new Rect(wide * .08f, high * (top + .03f), wide * .84f, high * .065f), line, Mathf.Max(13f, high / 44f), Ui.Cream);
             Ui.Alpha = 1f;
         }
 
