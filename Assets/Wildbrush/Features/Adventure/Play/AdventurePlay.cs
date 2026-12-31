@@ -19,6 +19,7 @@ namespace Wildbrush.Adventure.Play
     {
         private readonly List<Part> parts;
         private readonly List<Happening> waiting = new List<Happening>();
+        private readonly List<Happening> afar = new List<Happening>();
         private readonly List<(string page, Key key)> pageKeys = new List<(string, Key)>();
         private Offer offer;
         private bool offered;
@@ -94,6 +95,18 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Tell all parts. They hear it at the end of this frame, in order.</summary>
         public void Tell(string what, string which = "", float amount = 1f, Vector3? at = null) =>
             waiting.Add(new Happening(what, which, amount, at ?? (Walker != null ? Walker.Position : Vector3.zero)));
+
+        /// <summary>
+        /// Something a friend did, when playing together: the parts hear it, but it changes nothing shared (that comes
+        /// by itself) and never holds the walker still.
+        /// </summary>
+        internal void TellAfar(string what, string which, float amount, Vector3 at) => afar.Add(new Happening(what, which, amount, at));
+
+        /// <summary>True while the parts hear what a friend did.</summary>
+        public bool HearingAfar { get; private set; }
+
+        /// <summary>Playing together, the night waits until all lie in bed.</summary>
+        public bool MaySleep() => Get<Together>()?.MaySleep() ?? true;
 
         /// <summary>A soft line in the middle of the screen.</summary>
         public void Say(string words, float seconds = 2.5f) => Studio.Tell(words, seconds);
@@ -247,6 +260,7 @@ namespace Wildbrush.Adventure.Play
             Props.Draw(Camera);
             Lamps.Tick(Camera.transform.position);
             Cost.Stop("props and lamps", rest);
+            if (afar.Count > 0) HearAfar();
             // What happens while telling is heard in the next frame.
             if (waiting.Count == 0) return;
             Happening[] now = waiting.ToArray();
@@ -264,6 +278,21 @@ namespace Wildbrush.Adventure.Play
                 }
             }
             foreach (Goal goal in Goals.Reach(State)) Tell("goal", goal.Id);
+        }
+
+        private void HearAfar()
+        {
+            Happening[] now = afar.ToArray();
+            afar.Clear();
+            TogetherShared kept = TogetherShared.Of(State);
+            bool rooted = Walker != null && Walker.Rooted;
+            HearingAfar = true;
+            foreach (Happening one in now)
+                for (int i = 0; i < parts.Count; i++)
+                    Safe(parts[i], () => parts[i].Heard(one), "Heard");
+            HearingAfar = false;
+            if (Walker != null) Walker.Rooted = rooted;
+            kept.PutInto(State);
         }
 
         void IAdventure.Draw()
@@ -313,13 +342,14 @@ namespace Wildbrush.Adventure.Play
         /// <summary>A new day, for whoever slept and whoever sat up.</summary>
         private void Morning()
         {
-            State.Day++;
+            // A guest's day is the host's, and comes with its clock.
+            if (!(Get<Together>()?.Follows ?? false)) State.Day++;
             Tell("morning", "", State.Day);
         }
 
         void IAdventure.Keep()
         {
-            World.Blocks[AdventureState.Block] = State.Write();
+            World.Blocks[AdventureState.Block] = Get<Together>()?.Saved() ?? State.Write();
             foreach (Part part in parts)
                 Safe(part, () =>
                 {
