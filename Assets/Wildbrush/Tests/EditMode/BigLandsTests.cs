@@ -12,7 +12,9 @@ namespace Wildbrush.Tests
         private const int Seeds = 20;
         /// <summary>Metres a cell of the walk and a pixel of the picture.</summary>
         private const int Step = 2, N = WorldData.BigSize / Step;
-        private const string Pictures = "/storage/tmp-wildbrush/r8-lands";
+        /// <summary>Where the maps are drawn, to be looked at.</summary>
+        private static readonly string Pictures = Path.Combine(
+            Directory.Exists("/storage/tmp-wildbrush") ? "/storage/tmp-wildbrush" : Path.GetTempPath(), "r8-lands");
 
         private static WorldData Made(int seed)
         {
@@ -34,6 +36,7 @@ namespace Wildbrush.Tests
         {
             var wrong = new List<string>();
             Directory.CreateDirectory(Pictures);
+            File.Delete(Path.Combine(Pictures, "times.txt"));
             for (int seed = 0; seed < Seeds; seed++)
             {
                 var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -78,7 +81,7 @@ namespace Wildbrush.Tests
                     if (!boats.Any(b => Near(water, b.X, b.Z, 4f) && Near(ashore, b.X, b.Z, 4f)))
                         wrong.Add($"{who}: the lighthouse at {light.X}, {light.Z} cannot be reached");
                 }
-                TestContext.Progress.WriteLine($"{who}: {took} ms");
+                File.AppendAllText(Path.Combine(Pictures, "times.txt"), $"{who}: {took} ms\n");
             }
             Assert.IsEmpty(wrong, string.Join("\n", wrong));
         }
