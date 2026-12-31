@@ -92,8 +92,9 @@ namespace Wildbrush.Studio
 
         private void Swap(WorldData next)
         {
-            Replace(next);
-            brush = new Painting(World); // one does not undo into another world
+            // One does not undo into another world, so no copy is kept for it.
+            Put(next, Gently, false);
+            brush = new Painting(World);
             saveAt = -1f;
             ShowSeason();
         }

@@ -116,20 +116,35 @@ namespace Wildbrush.Land
         /// <summary>Show a whole world, as it is, with nothing growing in.</summary>
         public void Load(WorldData next)
         {
+            foreach (float _ in Loading(next)) { }
+        }
+
+        /// <summary>
+        /// The same a piece at a time, for a screen with a bar; each value is the share done. The first step leaves
+        /// nothing of the world before. Until the last nothing else of this view may be asked.
+        /// <paramref name="focus"/>: where one will look from, asked when the shade is made.
+        /// </summary>
+        public IEnumerable<float> Loading(WorldData next, System.Func<Vector3> focus = null)
+        {
             if (streaming != null || world != null && patches.Length != next.Size / Chunk * (next.Size / Chunk)) Drop();
             world = next;
             distant = next.Afar();
             Resize();
-            forest.Load(world);
             birches.Clear();
             leavesStale = true;
             leafBusy = false;
             foreach (GameObject go in frame) Discard(go);
             frame.Clear();
-            coast.Load(world);
-            finds.Load(world);
             horizonAt = -1f;
-            if (world.Big) LoadBig();
+            yield return 0f;
+            forest.Load(world);
+            yield return .02f;
+            coast.Load(world);
+            yield return .06f;
+            finds.Load(world);
+            yield return .08f;
+            if (world.Big)
+                foreach (float share in LoadingBig()) yield return .08f + .32f * share;
             else for (int i = 0; i < patches.Length; i++)
             {
                 patches[i] ??= new Patch();
@@ -145,14 +160,21 @@ namespace Wildbrush.Land
                 lawns[i].Built = false;
                 if (lawns[i].Root != null) lawns[i].Root.SetActive(false);
             }
-            Frame();
+            foreach (float share in Framing()) yield return .4f + .3f * share;
             // 225 to 318 m in the small world, a little before its last land (Outer). Fixed at that, a large one was white from there on.
             float haze = world.Huge ? WorldData.BigSize / 2f - WorldData.WalkMargin : world.WalkRadius;
             Shader.SetGlobalVector("_LandEnd", new Vector4(haze + 60f, haze + 153f));
             Shader.SetGlobalVector("_ShadeRect", new Vector4(-world.Half, -world.Half, 1f / world.Size, 0));
             if (world.Huge) coast.Follow(Vector3.zero, true);
+            // The shade of a big world lies round the eye from the start, so that it is not made twice.
+            if (world.Big && focus != null)
+            {
+                windowX = Wanted(focus().x);
+                windowZ = Wanted(focus().z);
+            }
             Aim(windowX, windowZ);
-            Shade(new Area { MinX = -world.Half, MinZ = -world.Half, MaxX = world.Half, MaxZ = world.Half });
+            foreach (float share in Shading(new Area { MinX = -world.Half, MinZ = -world.Half, MaxX = world.Half, MaxZ = world.Half }))
+                yield return .7f + .3f * share;
             cabinsStale = true;
         }
 
@@ -254,7 +276,7 @@ namespace Wildbrush.Land
                 horizonAt = -1f;
                 foreach (GameObject go in frame) Discard(go);
                 frame.Clear();
-                Frame();
+                foreach (float _ in Framing()) { }
             }
             Forest(focus, camera, onGround, budget == int.MaxValue);
             // On foot one lawn a frame: the floor has 1.5 ms for all it makes.
@@ -563,7 +585,7 @@ namespace Wildbrush.Land
         }
 
         /// <summary>The land beyond the brush, its woods and the mist: built once for a world.</summary>
-        private void Frame()
+        private IEnumerable<float> Framing()
         {
             float h = world.Half;
             woodCards.Clear();
@@ -577,6 +599,7 @@ namespace Wildbrush.Land
                 var mesh = new Mesh();
                 Meshes.Terrain(mesh, distant, s.x, s.z, s.w, s.d, world.Big ? 24f : 6f);
                 frame.Add(Kit.Show(root, "Beyond", mesh, kit.Ground));
+                yield return 0f;
             }
 
             var all = new List<Plant>();
@@ -591,6 +614,7 @@ namespace Wildbrush.Land
                 // Far woods stand only past the walking ground.
                 float cx = Mathf.Max(Mathf.Abs(x), Mathf.Abs(x + tile)), cz = Mathf.Max(Mathf.Abs(z), Mathf.Abs(z + tile));
                 if (cx * cx + cz * cz < world.WalkRadius * world.WalkRadius) continue;
+                yield return (x + reach) / (2f * reach);
                 all.Clear();
                 Scatter.FarTrees(world, x, z, tile, all);
                 if (PhoneLook.On) Thin(all, 1.4f, 1.05f);
@@ -616,7 +640,8 @@ namespace Wildbrush.Land
             }
 
             // The mist puffs are wide and see-through, one over another: too many pixels for a phone.
-            if (PhoneLook.On) return;
+            if (PhoneLook.On) yield break;
+            yield return 1f;
             DreamyBeams.Seed = world.Seed;
             var mist = new List<Wisp>();
             var r = new Lcg(world.Seed + 77);
@@ -673,18 +698,28 @@ namespace Wildbrush.Land
         /// <summary>Darker ground under the woods, golden meadow, stony ground.</summary>
         private void Shade(Area area)
         {
+            foreach (float _ in Shading(area)) { }
+        }
+
+        private IEnumerable<float> Shading(Area area)
+        {
             int last = world.Size - 1;
             int Index(float v, int from) => Mathf.Clamp(Mathf.FloorToInt(v + world.Half), from, from + windowSize - 1);
             int x0 = Index(area.MinX - 5, windowX), x1 = Index(area.MaxX + 5, windowX);
             int z0 = Index(area.MinZ - 5, windowZ), z1 = Index(area.MaxZ + 5, windowZ);
             // The woods are blurred, so they are gathered a little beyond the area.
             Ground(woods, GroundLook.Woods, x0 - 4, z0 - 4, x1 + 4, z1 + 4);
+            yield return 0f;
             Ground(golden, GroundLook.Meadow, x0, z0, x1, z1);
+            yield return .1f;
             Ground(stony, GroundLook.Stones, x0, z0, x1, z1);
+            yield return .2f;
             // The shade reaches half a kilometre: of a huge world it asks from afar, so that nothing is laid for it.
             byte[] water = world.Maps[(int)Layer.Water];
             WorldData seen = world.Huge ? distant : null;
             for (int z = z0; z <= z1; z++)
+            {
+            if ((z - z0) % 16 == 15) yield return .2f + .8f * (z - z0) / (z1 - z0 + 1f);
             for (int x = x0; x <= x1; x++)
             {
                 int sum = 0;
@@ -700,6 +735,7 @@ namespace Wildbrush.Land
                     wet += seen == null ? water[world.Cell(wx, wz)] : seen.MapCell(Layer.Water, wx, wz);
                 }
                 shadePixels[(z - windowZ) * windowSize + x - windowX] = new Color32((byte)(sum / 25), golden[c], stony[c], (byte)(wet / 9));
+            }
             }
             shade.SetPixels32(shadePixels);
             shade.Apply(false);

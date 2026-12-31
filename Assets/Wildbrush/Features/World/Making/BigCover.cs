@@ -66,6 +66,7 @@ namespace Wildbrush.World
                     if (z % 4 == 3) yield return z;
                 }
                 foreach (MapPlace p in spots) Around(p);
+                Setting();
                 yield return 0;
                 foreach (int piece in View()) yield return piece;
             }
@@ -151,6 +152,32 @@ namespace Wildbrush.World
                     else stones[i] = Math.Max(stones[i], (Smooth(r + 16, r + 4, d) * Smooth(r - 3, r + 3, d) >> 10) * 150 >> 10);
                     if (p.Type == PlaceType.Clearing || berries) flowers[i] = Math.Max(flowers[i], Smooth(r + 5, r - 5, d) * (berries ? 90 : 190) >> 10);
                     else if (p.Type == PlaceType.Cabin) flowers[i] = Mix(flowers[i], 0, Smooth(17, 10, d));
+                }
+            }
+
+            /// <summary>Each land's cabin in its own surroundings; and the room the valley's old tree needs.</summary>
+            private void Setting()
+            {
+                if (kind == LandKind.Valley && Giant(out int gx, out int gz)) Clear(gx, gz, 14, 26);
+                for (int z = Clamp(homeZ / Side - 14); z <= Clamp(homeZ / Side + 14); z++)
+                for (int x = Clamp(homeX / Side - 14); x <= Clamp(homeX / Side + 14); x++)
+                {
+                    int i = z * C + x, d = Far(Middle(x), Middle(z), homeX, homeZ);
+                    int ring = Smooth(14, 22, d) * Smooth(56, 40, d) >> 10;
+                    if (ring == 0 || shore[i] < 30) continue;
+                    // Among birches by the lake; on bare rock over the sea and high on the slope.
+                    if (kind == LandKind.Valley)
+                    {
+                        birch[i] = Math.Max(birch[i], ring * 230 >> 10);
+                        woods[i] = woods[i] * (1024 - ring) >> 10;
+                        old[i] = old[i] * (1024 - ring) >> 10;
+                    }
+                    else if (kind == LandKind.Coast || kind == LandKind.Mountains)
+                    {
+                        rock[i] = Math.Max(rock[i], ring * 55 >> 10);
+                        stones[i] = Math.Max(stones[i], ring * 170 >> 10);
+                        woods[i] = woods[i] * (1024 - ring / 2) >> 10;
+                    }
                 }
             }
 
@@ -381,6 +408,7 @@ namespace Wildbrush.World
                 }
                 Clay(world);
                 world.Spots.AddRange(spots);
+                Sights(world);
                 Boats(world);
                 world.Hour = FirstHour;
                 world.CliffChanged();

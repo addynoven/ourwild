@@ -18,6 +18,21 @@ namespace Wildbrush.Scenery
         /// <summary>The look on foot. LookFile fills it from a look.json beside the game.</summary>
         public static Look Look { get; private set; } = new Look();
 
+        private const string SoftKey = "look.softfog";
+
+        /// <summary>"Soft fog" in the settings: the dreamy look, on unless the player says otherwise.</summary>
+        public static bool SoftFog
+        {
+            get => !Look.SwitchedOff;
+            set
+            {
+                Look.SwitchedOff = !value;
+                PlayerPrefs.SetInt(SoftKey, value ? 1 : 0);
+                PlayerPrefs.Save();
+                Day(hourNow);
+            }
+        }
+
         /// <summary>Set, and the world on foot looks as it did before the adventure's look. Also <c>-plainlook</c>.</summary>
         public static bool Plain;
 
@@ -37,11 +52,9 @@ namespace Wildbrush.Scenery
             PaintedFilter.Attach(camera);
             Quality.Set(Quality.Best);
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-plainlook") >= 0) Plain = true;
-            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-dreamy") >= 0)
-            {
-                Look.ByDefault = 1f;
-                Look = new Look();
-            }
+            Look.SwitchedOff = PlayerPrefs.GetInt(SoftKey, 1) == 0;
+            Look.ByDefault = 1f;
+            Look = new Look();
             LookFile.Load();
             DreamyBeams.Attach(camera);
             Fog(0f);
@@ -107,7 +120,7 @@ namespace Wildbrush.Scenery
         {
             hourNow = hour;
             Look.Weights(hour, moods);
-            rich = Richness + Look.Mood("richness", moods) * Ground;
+            rich = Richness + Look.Mood("richness", moods) * Ground + (Plain ? 0f : .15f * Look.Dreamy * aboveNow);
             DayPalette.At(hour, look);
             for (int i = 0; i < Colours.Length; i++) Shader.SetGlobalVector(Colours[i], Three(i * 3, 1f));
             Shader.SetGlobalVector("_SunGlow", Three(DayPalette.Glow, look[DayPalette.GlowStrength]));
@@ -169,8 +182,9 @@ namespace Wildbrush.Scenery
             density *= 1f + .9f * mist;
             start *= 1f - .5f * closed;
             density *= 1f + 1.2f * closed;
-            Shader.SetGlobalFloat("_FogStart", Mathf.Lerp(start, farNow * .75f, above));
-            Shader.SetGlobalFloat("_FogDensity", Mathf.Lerp(density, FogDensity * .27f, above));
+            float dream = Plain ? 0f : Look.Dreamy;
+            Shader.SetGlobalFloat("_FogStart", Mathf.Lerp(start, farNow * (.75f - .2f * dream), above));
+            Shader.SetGlobalFloat("_FogDensity", Mathf.Lerp(density, FogDensity * (.27f + .12f * dream), above));
             Shader.SetGlobalVector("_WetLook", new Vector4(Look.Get("weather.wet", 0), Look.Get("weather.wet", 1), Look.Get("weather.wet", 2), Look.Get("weather.sheen")));
             Shader.SetGlobalVector("_RainLook", new Vector4(Look.Get("weather.strokes"), Look.Get("weather.curtains"), Look.Get("weather.rings"), Look.Get("weather.puddles")));
             Shader.SetGlobalVector("_SkyLook", new Vector4(Look.Get("weather.dull"), Look.Get("weather.air"), Look.Get("weather.break"), 0f));
@@ -189,7 +203,12 @@ namespace Wildbrush.Scenery
             Shader.SetGlobalVector("_LookFire", new Vector4(Look.Get("fire.warm"), Look.Get("fire.fog"), 0f, 0f) * ground);
             Shader.SetGlobalVector("_LookWater", new Vector4(Look.Get("water.calm"), Look.Get("water.mirror"), Look.Get("water.edge"), 0f) * ground);
             WindowWarm = Look.Mood("window", moods) * ground;
-            Shader.SetGlobalVector("_DreamAir", new Vector4(Look.Mood("fogLayers", moods), Look.Mood("fogGlow", moods), 0f, 0f) * ground);
+            // Phones and the browser draw one sheet of fog less.
+            bool few = PhoneLook.On || Application.platform == RuntimePlatform.WebGLPlayer;
+            Shader.SetGlobalVector("_DreamAir", new Vector4(Look.Mood("fogLayers", moods) * ground,
+                Look.Mood("fogGlow", moods) * (Plain ? 0f : ground + .6f * above), dream * ground, few ? 1f : 0f));
+            // Seen from above, painting the world: soft banks of mist in the low places.
+            Shader.SetGlobalFloat("_DreamHigh", dream * above);
             Beams = Look.Mood("beams", moods) * ground;
             // Rooms: the same seen from the ground and from above.
             RoomGlow = Plain ? 0f : Mathf.Lerp(Look.Get("room.glassDay"), Look.Get("room.glass"), Dusk);

@@ -354,7 +354,8 @@ namespace Wildbrush.Scenery
         /// <summary>The reach is taken this much longer: the air of the next picture may be a little thinner.</summary>
         public const float Spare = 1.15f;
         private static readonly int FogStart = Shader.PropertyToID("_FogStart"), FogDensity = Shader.PropertyToID("_FogDensity"),
-            Weather = Shader.PropertyToID("_Weather"), SkyLook = Shader.PropertyToID("_SkyLook");
+            Weather = Shader.PropertyToID("_Weather"), SkyLook = Shader.PropertyToID("_SkyLook"),
+            DreamAir = Shader.PropertyToID("_DreamAir");
         private static Camera watched;
         private static float reach;
         private static int frame = -9;
@@ -373,8 +374,10 @@ namespace Wildbrush.Scenery
             return ForestRules.Spared(known ? reach : Now(), Spare);
         }
 
-        private static float Now() => ForestRules.FogReach(Shader.GetGlobalFloat(FogStart), Shader.GetGlobalFloat(FogDensity),
-            Shader.GetGlobalVector(Weather).x * Shader.GetGlobalVector(SkyLook).y);
+        // The soft fog keeps what is near thin however dense it is (Air.hlsl, HazeSlow): nothing may be left out there.
+        private static float Now() => Math.Max(Shader.GetGlobalVector(DreamAir).z > 0f ? 75f : 0f,
+            ForestRules.FogReach(Shader.GetGlobalFloat(FogStart), Shader.GetGlobalFloat(FogDensity),
+                Shader.GetGlobalVector(Weather).x * Shader.GetGlobalVector(SkyLook).y));
 
         private static void Done(ScriptableRenderContext context, Camera camera)
         {

@@ -243,7 +243,8 @@ namespace Wildbrush.World
 
             private void Settle()
             {
-                spots.Add(new MapPlace { Type = PlaceType.Cabin, X = homeX - Mid, Z = homeZ - Mid, Yaw = Yaw(frontX, frontZ), Radius = 14f });
+                // Its Look says which land it stands in (1 + LandKind), for its colours; 0 on maps made before.
+                spots.Add(new MapPlace { Type = PlaceType.Cabin, X = homeX - Mid, Z = homeZ - Mid, Yaw = Yaw(frontX, frontZ), Radius = 14f, Look = 1 + (int)kind });
                 // Where exactly one stands is settled when all that grows is known: FirstLook.
                 spots.Add(new MapPlace { Type = PlaceType.Start, X = startX - Mid, Z = startZ - Mid, Yaw = Yaw(homeX - startX, homeZ - startZ), Radius = 5f });
             }
