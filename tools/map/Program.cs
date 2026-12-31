@@ -11,7 +11,7 @@ namespace Wildbrush.MapTool
 {
     /// <summary>
     /// A world file (or a test world) into a PNG of its map, lettered in Fraunces and Figtree.
-    ///   dotnet run --project tools/map -- bay|valley|woods|FILE.wild OUT.png [options]
+    ///   dotnet run --project tools/map -- bay|valley|woods|adventure:SEED|FILE.wild OUT.png [options]
     ///   --size 1024    the sheet's width      --half M      half the drawing's side in metres
     ///   --centre X Z   its middle             --all         the whole world, not a view round the painting
     ///   --seen R       only within R metres of the middle has been walked (to see the pencil)
@@ -29,7 +29,7 @@ namespace Wildbrush.MapTool
             }
             if (args.Length < 2)
             {
-                Console.Error.WriteLine("usage: map bay|valley|woods|FILE.wild OUT.png [--size N] [--half M] [--centre X Z] [--all] [--seen R] [--bare] [--time]");
+                Console.Error.WriteLine("usage: map bay|valley|woods|adventure:SEED|FILE.wild OUT.png [--size N] [--half M] [--centre X Z] [--all] [--seen R] [--bare] [--time]");
                 return 2;
             }
             float Number(int i) => float.Parse(args[i], CultureInfo.InvariantCulture);
@@ -38,6 +38,7 @@ namespace Wildbrush.MapTool
                 "bay" => Bay.Make(),
                 "valley" => TestWorlds.Valley(),
                 "woods" => TestWorlds.Woods(),
+                _ when args[0].StartsWith("adventure:") => Adventure.AdventureMaker.Whole(int.Parse(args[0].Substring(10))),
                 _ => WorldCode.TryParse(args[0], out WorldCode code) ? WorldMaker.Make(code) : WorldStore.Load(args[0])
             };
             if (world == null)
