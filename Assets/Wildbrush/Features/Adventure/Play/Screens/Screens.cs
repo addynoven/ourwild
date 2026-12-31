@@ -181,6 +181,8 @@ namespace Wildbrush.Adventure.Play.PaperPages
         /// <summary>What was finished last and when, for the page.</summary>
         public string Finished { get; private set; }
         public float FinishedAt { get; private set; } = -99f;
+        /// <summary>Why the last one was not begun, for the page; null when it was.</summary>
+        public string Refusal { get; private set; }
 
         public Work(AdventurePlay play)
         {
@@ -194,6 +196,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
             if (!Now.Begin(recipe, home, WordsArrive, play.Kind("hands"))) return false;
             if (WordsArrive) play.Tell("make", recipe.Id);
             saidFull = false;
+            Refusal = null;
             // Whoever cooks on the stove has lit it.
             if (Now.By == Making.Hand.Ours && recipe.At == Station.Stove) play.Tell("lit", "stove");
             return true;
@@ -202,6 +205,10 @@ namespace Wildbrush.Adventure.Play.PaperPages
         public void Heard(in Happening what)
         {
             if (what.What == "opened") WordsArrive = Watched;
+            else if (what.What == "refused")
+            {
+                if (Now.Refused()) Refusal = what.Which;
+            }
             else if (what.What == "crafted" || what.What == "cooked") Now.Done(what.Which);
         }
 

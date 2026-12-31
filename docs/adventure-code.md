@@ -58,6 +58,7 @@ What is `internal` in Studio, Land, Scenery, Explore, Wildlife, Sound and World 
 | `goal` | goal id now done | host |
 | `lit` | `campfire`, `stove` | Craft, Cabin |
 | `make` `eat` | recipe id, meal id: please do it | Screens (Craft answers) |
+| `refused` | why `make` cannot be done now, in words; nothing was paid | Craft (Screens says it) |
 
 **Pages.** `Pages.Add("bag", Key.I, (play, about) => new BagPage(play))`, an `IStudioPage` drawn with `Ui`. `about` of `craft` is a `Station`. Taken on foot: W A S D, arrows, Space, Shift, C, Ctrl, F, E, H, J, K, M, O, P, Q, R, Esc. Digits 1 to 5 are the tools in the hand (Hands).
 

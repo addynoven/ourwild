@@ -101,6 +101,28 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void WhenItIsRefusedNothingIsPaidAndNothingMade()
+        {
+            var state = new AdventureState();
+            Recipe recipe = null;
+            foreach (Recipe one in Book.Recipes)
+                if (one.Behind == null && one.Gives != null && one.Needs.Length > 0)
+                {
+                    recipe = one;
+                    break;
+                }
+            foreach (Need need in recipe.Needs) state.Me.Bag.Add(need.Item, need.Count);
+            var making = new Making(state, state.Me);
+            Assert.IsFalse(making.Refused(), "nobody was asked");
+            Assert.IsTrue(making.Begin(recipe, false, true));
+            making.Tick(.05f);
+            Assert.IsTrue(making.Refused());
+            for (int i = 0; i < 100; i++) Assert.IsFalse(making.Tick(.05f));
+            Assert.IsFalse(making.Busy);
+            foreach (Need need in recipe.Needs) Assert.AreEqual(need.Count, state.Me.Bag.Count(need.Item));
+        }
+
+        [Test]
         public void WhenSomebodyElsePaysItIsLeftToThem()
         {
             AdventureState state = With(("reed", 6));

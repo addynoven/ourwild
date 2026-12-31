@@ -10,7 +10,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
 
         private readonly Slide slide = new Slide();
         private List<Recipe> all = new List<Recipe>();
-        private Recipe chosen;
+        private Recipe chosen, refusalOf;
 
         public override string Foot => Page.Home ? "What lies in the store counts too" : "Only what is in the bag counts here";
 
@@ -145,7 +145,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
             bool can = Workshop.Can(State, Play.Me, recipe, Page.Home);
             float wide = Sheet.Button("do", "make", X, buttonY, cook ? "Cook" : "Make", can);
             bool spent = Workshop.Spent(State, recipe);
-            string aside = spent ? "This is done for good" : !can ? "Something is still missing" : recipe.Seconds >= 1f ? $"Takes {Mathf.RoundToInt(recipe.Seconds * (1f - Play.Kind("hands")))} seconds" : "";
+            string aside = spent ? "This is done for good" : !can ? "Something is still missing" : refusalOf == recipe && Page.Work.Refusal != null ? Page.Work.Refusal : recipe.Seconds >= 1f ? $"Takes {Mathf.RoundToInt(recipe.Seconds * (1f - Play.Kind("hands")))} seconds" : "";
             float age = Time.unscaledTime - Page.Work.FinishedAt;
             if (Page.Work.Finished == recipe.Id && age < 4f) aside = recipe.Gives == null ? "Done, and learned for good" : recipe.Count > 1 ? "Done. They are in the bag" : "Done. It is in the bag";
             Sheet.Text(X + wide + 26f, buttonY, WideRight - wide - 26f, 58f, aside, 21f, Sheet.Soft, TextAnchor.MiddleLeft);
@@ -175,6 +175,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
                 return;
             }
             if (chosen == null || !Page.Work.Begin(chosen, Page.Home)) return;
+            refusalOf = chosen;
             Page.HearPut();
             // What goes into it leaves its row; the picture of the making is the line.
             if (Sheet.ByKeys) Sheet.Mark("recipe", chosen.Id, true);

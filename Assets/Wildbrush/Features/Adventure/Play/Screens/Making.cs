@@ -143,6 +143,14 @@ namespace Wildbrush.Adventure.Play.PaperPages
             }
         }
 
+        /// <summary>Whoever was asked said no: nothing is paid, and it is not made here either. False when nobody was asked.</summary>
+        public bool Refused()
+        {
+            if (By != Hand.Asked) return false;
+            Stop();
+            return true;
+        }
+
         /// <summary>Somebody else told that this is done.</summary>
         public void Done(string recipe)
         {
