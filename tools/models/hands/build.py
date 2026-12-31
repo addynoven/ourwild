@@ -18,6 +18,7 @@ from body import build_arms, build_body  # noqa: E402
 from motion import bake, write  # noqa: E402
 from rig import Rig  # noqa: E402
 from preview import render_all  # noqa: E402
+from measure import measure  # noqa: E402
 
 OUT = sys.argv[sys.argv.index("--") + 1]
 LODS = (1.0, 0.45, 0.2)
@@ -133,6 +134,7 @@ rig.object.animation_data_create()
 arms = make_lods("PlayerArms", build_arms(rig), rig, material)
 body = make_lods("PlayerBody", build_body(rig), rig, material)
 actions = bake(rig)
+measure(OUT, rig, actions)
 render_all(OUT, rig, arms, body, actions)
 # Each file only carries the movement of what it shows, or the two would weigh far too much.
 LEGS = ("thigh_", "calf_", "foot_", "ball_")

@@ -29,10 +29,11 @@ namespace Wildbrush.Adventure.Play
         {
             switch (id)
             {
-                // The first frame of a swing is an axe held ready with both hands.
-                case "axe": return (Carry.Haft, new[] { "HoldAxe", "Chop" }, 0f);
-                case "pick": return (Carry.Haft, new[] { "Mine", "Chop" }, 0f);
+                // Carried in one hand, breathing; the swing brings the other to it.
+                case "axe": return (Carry.Haft, new[] { "HoldAxe", "Chop" }, -1f);
+                case "pick": return (Carry.Haft, new[] { "HoldPick", "Mine", "Chop" }, -1f);
                 case Deed.Can: return (Carry.Upright, new[] { "Water", "HoldMug" }, 0f);
+                case "wood": return (Carry.Log, new[] { "Stoke" }, 0f);
                 case Rod: return (Carry.Rod, new[] { "HoldRod" }, -1f);
                 case Lantern:
                 case "basket":

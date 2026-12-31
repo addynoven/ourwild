@@ -175,9 +175,11 @@ namespace Wildbrush.Adventure.Play
             else if (!work.Rooted && rooted) walker.Rooted = rooted = false;
             tools.Tick(step);
 
-            float height = walker.Position.y, rise = walker.Grounded || boat || step <= 0f ? 0f : (height - lastHeight) / step;
+            float height = walker.Position.y, climbed = height - lastHeight;
             lastHeight = height;
-            feel.Tick(step, boat ? 0f : body.Speed, walker.Stride, walker.Yaw, walker.Pitch, rise, free, work.Weight);
+            // Set down somewhere else, or on the water: nothing to give with.
+            float rise = boat || step <= 0f || Mathf.Abs(climbed) > 1f ? 0f : climbed / step;
+            feel.Tick(step, boat ? 0f : body.Speed, walker.Stride, walker.Yaw, walker.Pitch, rise, free, work.Weight, walker.Grounded);
 
             Transform eye = Play.Camera.transform;
             Nod(eye, step);
@@ -219,6 +221,7 @@ namespace Wildbrush.Adventure.Play
             Deed deed = work.Acting;
             if (deed == null) return pose;
             pose.Act = deed.Actions;
+            pose.LetGo = deed.Lets && work.Clip >= deed.Hits[deed.Hits.Length - 1];
             pose.ActTime = work.Clip;
             pose.ActWeight = work.Weight;
             Vector3 there = eye.InverseTransformPoint(thing), aim = HandFeel.Aim(there, deed.Meets, deed.Aims) * work.Toward;
