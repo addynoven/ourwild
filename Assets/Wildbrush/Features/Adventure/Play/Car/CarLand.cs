@@ -20,9 +20,12 @@ namespace Wildbrush.Adventure.Play
             foreach (MapPlace place in play.World.Spots)
             {
                 float round = place.Type == PlaceType.Cabin ? 6f : place.Type == PlaceType.RadioTower || place.Type == PlaceType.Lighthouse ? 5f
-                    : place.Type == PlaceType.Ruin || place.Type == PlaceType.Cave ? Mathf.Min(place.Radius * .7f, 7f) : 0f;
+                    : place.Type == PlaceType.Ruin || place.Type == PlaceType.Cave ? Mathf.Min(place.Radius * .7f, 7f)
+                    : place.Type == PlaceType.Camp ? 4f : place.Type == PlaceType.FoxDen ? 2.5f : 0f;
                 if (round > 0f) houses.Add(new Vector3(place.X, round, place.Z));
             }
+            // Every cabin that stands, the far one too, which is no place on the map's list of its own.
+            foreach (Cabin cabin in play.World.Cabins) houses.Add(new Vector3(cabin.X, 5.5f, cabin.Z));
         }
 
         public float Height(float x, float z) => play.World.Height(x, z);
