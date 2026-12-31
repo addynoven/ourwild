@@ -178,6 +178,11 @@ namespace Wildbrush.World
                 // Away from the water it stands on its own ground, however high.
                 pads.Add(new Pad { X = homeX, Z = homeZ, Flat = 17, Soft = 40, Level = dry ? h[At(homeX, homeZ)] + Meadow : -65 });
                 pads.Add(new Pad { X = startX, Z = startZ, Flat = 5, Soft = 16, Level = dry ? h[At(startX, startZ)] + Meadow : Math.Max(-40, Math.Min(150, h[At(startX, startZ)] + Meadow)) });
+                for (int k = 1; dry && k < 4; k++)
+                {
+                    int x = homeX + (startX - homeX) * k / 4, z = homeZ + (startZ - homeZ) * k / 4;
+                    pads.Add(new Pad { X = x, Z = z, Flat = 6, Soft = 20, Level = Mix(h[At(homeX, homeZ)], h[At(startX, startZ)], k * 256) + Meadow });
+                }
                 int home = pads.Count;
 
                 if (Find(6, 86, 156, 60, (x, z, c, s) => Deep(x, z) - s * 4, out int fx, out int fz)) Put(PlaceType.FoxDen, fx, fz, DownYaw(fx, fz), 6, 0);

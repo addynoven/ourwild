@@ -11,6 +11,9 @@ Shader "Wildbrush/Model"
         _Src ("Source blend", Float) = 1
         _Dst ("Target blend", Float) = 0
         _Write ("Writes depth", Float) = 1
+        // Here so that every material has its own zero, and no house's paint runs on into what is drawn next.
+        _DyeWall ("A house's walls, painted anew", Vector) = (0, 0, 0, 0)
+        _DyeRoof ("And its roof", Vector) = (0, 0, 0, 0)
     }
     SubShader
     {
@@ -24,6 +27,16 @@ Shader "Wildbrush/Model"
         SAMPLER(sampler_Picture);
         float4 _Picture_TexelSize;
         float _Kind, _Hand, _Unlit;
+        // A house painted anew (CabinHome.Dye): colour in xyz, 1 in w. Zero for everything else.
+        float4 _DyeWall, _DyeRoof;
+
+        // A vertex colour that is some shade of `was` becomes the same shade of `dye`.
+        float3 Dyed(float3 c, float3 was, float4 dye)
+        {
+            float k = dot(c, was) / dot(was, was);
+            float off = distance(c, was * k);
+            return dye.w > .5 && k > .6 && k < 1.6 && off < length(was) * .07 ? dye.xyz * k : c;
+        }
         // A fishing rod that its line bends (RodBow.cs): the fist; the way it points and how much of it bends;
         // how far its tip goes aside and comes back. All zero for everything else.
         float4 _BowFrom, _BowAlong, _BowBy;
@@ -47,6 +60,8 @@ Shader "Wildbrush/Model"
         {
             UNITY_SETUP_INSTANCE_ID(a);
             V o = (V)0;
+            // TIMBER and ROOF of tools/models/cabin/shell.py.
+            a.color.rgb = Dyed(Dyed(a.color.rgb, float3(.072, .043, .034), _DyeWall), float3(.012, .016, .026), _DyeRoof);
             o.w = TransformObjectToWorld(a.p.xyz);
             o.n = TransformObjectToWorldNormal(a.n);
             if (_Hand < .5)
