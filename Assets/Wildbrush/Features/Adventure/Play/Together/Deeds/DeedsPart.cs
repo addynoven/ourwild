@@ -73,7 +73,8 @@ namespace Wildbrush.Adventure.Play
 
         public override void Draw()
         {
-            if (words == null || climbing) return;
+            // Alone nobody sees a wave: G still does it, but no words stand there for it.
+            if (words == null || climbing || room == null && (words == "wave" || words == "point")) return;
             float unit = Mathf.Max(1f, Screen.height / 720f);
             if (StudioScreen.Touching)
             {

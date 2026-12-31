@@ -66,6 +66,7 @@ namespace Wildbrush.Land
             }
             for (int b = 0; b < tiles.Length; b++)
             {
+                if (tiles[b] == null) continue; // a huge world makes its far tiles as one comes near them
                 float x0 = streaming.BlockX(b), z0 = streaming.BlockZ(b);
                 Show(tiles[b].Flat, !(afoot && Within(focus, x0, z0, Streaming.Block, trees) && forest.TreesStand(x0, z0, Streaming.Block)));
             }

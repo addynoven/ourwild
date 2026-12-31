@@ -111,7 +111,7 @@ namespace Wildbrush.App
                 }
                 Soften(picture.Softest);
                 Atmosphere.Layers = picture.Layers;
-                Show(asked == Picture.Light ? DeskPace.LightLines : DeskPace.FineLines, picture.Scale, picture.Grass, picture.Quality);
+                Show(asked == Picture.Light ? DeskPace.LightLines : asked == Picture.Auto && (weak || desk.Blind) ? DeskPace.CarefulLines : DeskPace.FineLines, picture.Scale, picture.Grass, picture.Quality);
                 Log($"step {desk.Step}, {PictureChoice.Graphics}, at most {Mathf.Min(askedFrames, PictureChoice.Cap)} frames");
             }
         }

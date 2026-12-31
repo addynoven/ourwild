@@ -52,6 +52,8 @@ namespace Wildbrush.Scenery
         }
 
         public const int FineLines = 1440, LightLines = 720;
+        /// <summary>The most lines for a card that is weak, or that never tells how busy it is.</summary>
+        public const int CarefulLines = 1080;
 
         private const float Most = .60f, Least = .40f, Hopeless = 1.2f;
         private const float FirstWait = 60f, LongestWait = 480f;
@@ -61,6 +63,8 @@ namespace Wildbrush.Scenery
         public DeskPace(int start = 0) => Step = start;
 
         public int Step { get; private set; }
+        /// <summary>The card does not tell its time.</summary>
+        public bool Blind => blind >= 2;
         public int Frames => Step == Steps.Length - 1 ? 30 : 60;
 
         /// <summary>
