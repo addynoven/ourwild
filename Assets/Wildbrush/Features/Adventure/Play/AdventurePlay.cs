@@ -173,7 +173,6 @@ namespace Wildbrush.Adventure.Play
                 part.Play = this;
                 Safe(part, part.Begin, "Begin");
             }
-            if (World.Left.HasValue) Walker.Again(World.Left.Value);
             Goals.Begin(State, World);
             ForestPath way = ForestPath.Of(World);
             if (way != null) Walker.Open = (x, z) => way.Distance(x, z) < ForestRules.PathBare;

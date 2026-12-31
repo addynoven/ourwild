@@ -393,12 +393,6 @@ namespace Wildbrush.Adventure.Play
         public override void Tick(float step)
         {
             if (!there) return;
-            // Up again: the hour of a nap is not the hour of the next bed (the tent, or the bear that carries one home).
-            if (!Play.Walker.Abed && !Play.Studio.Asleep)
-            {
-                lay = false;
-                WakeHour = 7f;
-            }
             fire.Tick(step);
             if (!Play.Studio.Asleep)
             {
