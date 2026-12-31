@@ -499,7 +499,11 @@ namespace Wildbrush.Adventure.Play.Wild
     {
         internal void Show(Species species, float x, float z, float yaw)
         {
+            // A bear without a den is gone at once.
+            Den den = species == Species.Bear && dens.Count > 0 ? dens[0] : null;
+            if (den?.Out != null) Drop(den.Out);
             Beast beast = Add(species, x, z);
+            if (den != null) (den.Out, den.Visits) = (beast, true);
             beast.Yaw = beast.Heading = yaw;
             beast.Turn(Mood.Idle, 60f);
         }

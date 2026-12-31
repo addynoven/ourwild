@@ -68,7 +68,10 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Set out in a made world. <paramref name="path"/>: its file, written over.</summary>
         public static AdventurePlay New(StudioScreen studio, Kit kit, WorldData world, string code, int players, string path)
         {
-            return Start(studio, kit, world, AdventureState.Begin(code, players), path);
+            AdventureState state = AdventureState.Begin(code, players);
+            // A new map has its boat where the ferry lamp needs it: nobody who comes in later moors another.
+            state.Known.Add("lights_2_boat");
+            return Start(studio, kit, world, state, path);
         }
 
         /// <summary>Go on where it was left. Throws what WorldStore.Load throws for a broken file.</summary>
