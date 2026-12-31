@@ -90,9 +90,11 @@ changes kept huge worlds: once players have them it needs a new number.
 Walk in one with `-huge [seed]` (never saved). `World/StandInPlan.cs` is the stand-in that the chunk tests use.
 Time them with `tools/check.sh --only Timing` and `--only TimingOfTheHugeLands`.
 
+Surf is listed 240 m round the eye on a huge world, anew every 80 m.
+
 The paper map has 4 m cells on a huge world and reads it from afar, so that it lays nothing.
 
-Missing before a huge adventure is offered: surf (`Spray` walks every shore of the map and is off), and places out there have no
+Still missing: a track on islands (water lies between), and the places and tracks out there have no
 huge-world tests yet. New adventure offers it as "Big country · 4 km", not on phones.
 
 ## Sharing
