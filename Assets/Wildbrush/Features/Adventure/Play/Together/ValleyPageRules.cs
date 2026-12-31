@@ -48,6 +48,8 @@ namespace Wildbrush.Adventure.Play
         public bool NeedsName, NeedsPerson, HasOwn, InAdventure, Copied;
         /// <summary>Who one is, 0 to 3; -1 while never chosen.</summary>
         public int Person;
+        /// <summary>Friends with a straight line.</summary>
+        public int Lines;
         public string Why, Code;
         public ValleyPhase Phase;
         /// <summary>How much of the valley is here, 0 to 1.</summary>
@@ -238,6 +240,7 @@ namespace Wildbrush.Adventure.Play
                     Add(ValleyRowKind.BigCode, 72f, Shown(sheet.Code));
                     Add(ValleyRowKind.Small, 22f, "friends come in with this code");
                     for (int i = 0; sheet.Who != null && i < Math.Min(4, sheet.Who.Count); i++) Add(ValleyRowKind.Words, 26f, sheet.Who[i]);
+                    if (sheet.Lines > 0) Add(ValleyRowKind.Small, 22f, Linked(sheet.Lines));
                     Add(ValleyRowKind.Button, finger, sheet.Copied ? "Copied" : Text(ValleyButton.Copy), ValleyButton.Copy);
                     Me(sheet.Person);
                     Press(ValleyButton.Leave);
@@ -260,6 +263,8 @@ namespace Wildbrush.Adventure.Play
         private static void Squeeze(List<ValleyRow> rows)
         {
             if (Tall(rows) <= Most) return;
+            rows.RemoveAll(r => r.Kind == ValleyRowKind.Small && r.Text.StartsWith(LinkedWith, StringComparison.Ordinal));
+            if (Tall(rows) <= Most) return;
             rows.RemoveAll(r => r.Kind == ValleyRowKind.Small && (r.Text == CodeLabel || r.Text == NameLabel || r.Text == "friends come in with this code"));
             for (int i = 0; i < rows.Count; i++)
                 if (rows[i].Kind == ValleyRowKind.People)
@@ -273,6 +278,10 @@ namespace Wildbrush.Adventure.Play
         }
 
         // ---- words ----
+
+        private const string LinkedWith = "Linked directly with ";
+
+        public static string Linked(int friends) => LinkedWith + friends + (friends == 1 ? " friend." : " friends.");
 
         public static string Coming(ValleyPhase phase, float part) =>
             phase == ValleyPhase.Sharing ? "Making your valley..."

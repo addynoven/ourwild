@@ -374,12 +374,15 @@ namespace Wildbrush.Adventure.Play
 
         private static string Web() => "http" + Base().Substring(2);
 
-        private static IWire NewWire() =>
+        private static IWire NewWire()
+        {
 #if UNITY_WEBGL && !UNITY_EDITOR
-            new BrowserWire();
+            IWire server = new BrowserWire();
 #else
-            new SocketWire();
+            IWire server = new SocketWire();
 #endif
+            return Direct.Make != null && PlayerPrefs.GetInt("Direct", 1) != 0 ? new DirectWire(server) : server;
+        }
 
         /// <summary>Who comes back: made once and kept.</summary>
         private static string Key()

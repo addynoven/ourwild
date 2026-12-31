@@ -140,7 +140,7 @@ namespace Wildbrush.Adventure.Play
             var data = new ValleySheet
             {
                 Count = inAdventure ? 0 : Valley.All.Count, Page = page, NeedsName = needsName, NeedsPerson = needsPerson,
-                Person = Together.PlayerPerson, InAdventure = inAdventure,
+                Person = Together.PlayerPerson, InAdventure = inAdventure, Lines = Direct.Lines,
                 HasOwn = File.Exists(StartPage.Kept), Copied = copied, Code = Valley.Code, Phase = Valley.Phase, Part = Valley.Part,
                 Why = view == ValleyView.Unreachable ? Valley.Why : said, Who = view == ValleyView.Inside ? ValleyPageRules.Who(mine) : null,
             };
