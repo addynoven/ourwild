@@ -26,6 +26,7 @@ namespace Wildbrush.Studio
         {
             On = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-cost") >= 0;
             if (!On) return;
+            Wildbrush.Land.LandCost.Report = Stop;
             RenderPipelineManager.beginContextRendering += (context, cameras) => drawing = Stopwatch.GetTimestamp();
             RenderPipelineManager.endContextRendering += (context, cameras) => Stop("= drawing, handed over by the main thread", drawing);
         }
