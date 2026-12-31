@@ -197,10 +197,10 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>The picture without the line of words about E.</summary>
-        private IEnumerator Picture(string name)
+        private IEnumerator Picture(string name, bool words = false)
         {
             bool quiet = studio.Quiet;
-            studio.Quiet = true;
+            studio.Quiet = !words;
             yield return null;
             yield return new WaitForEndOfFrame();
             Texture2D shot = ScreenCapture.CaptureScreenshotAsTexture();

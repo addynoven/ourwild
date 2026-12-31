@@ -164,7 +164,7 @@ namespace Wildbrush.Adventure.Play
                 aside = Vector3.Angle(Play.Camera.transform.forward, there + Vector3.up * 1.2f - Play.Camera.transform.position);
             }
             Report.Note($"looks {aside:F0} degrees past them");
-            yield return Picture("friend");
+            yield return Picture("friend", true);
             if (!friend.Here || !friend.Seen || off > .3f) yield return new Trial.Failed("the friend is not where they stand");
             yield return Meet("seen");
         }
