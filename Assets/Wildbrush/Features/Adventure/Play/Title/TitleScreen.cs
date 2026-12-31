@@ -94,6 +94,12 @@ namespace Wildbrush.Adventure.Play
             Destroy(gameObject);
         }
 
+        private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+        private int frames;
+
+        /// <summary>How long the way to a title that answers took, piece by piece, for the log.</summary>
+        private void Mark(string what) => Debug.Log($"TITLE: {what} at {clock.Elapsed.TotalSeconds:F1} s, frame {frames}");
+
         private void Begin()
         {
             string file = StartPage.Kept;
@@ -199,15 +205,19 @@ namespace Wildbrush.Adventure.Play
             {
                 // Nobody sees this one being made: no waiting for its line of ink.
                 if (behind == null) return;
+                if (frames++ == 0) Mark("first look");
                 behind.Step(Time.unscaledDeltaTime);
                 if (behind.Made)
                 {
                     behind.Stop();
+                    Mark("valley made");
                     WorldData world = behind.World;
                     behind = null;
                     // Beginning closes this page: it is opened again at once.
                     AdventurePlay.New(studio, StartPage.KitOf(studio), world, "77", 1, Path.Combine(Application.temporaryCachePath, "title.wild"));
+                    Mark("valley begun");
                     Settle();
+                    Mark("valley shown");
                     studio.Show(() => new Page(this));
                 }
                 return;
