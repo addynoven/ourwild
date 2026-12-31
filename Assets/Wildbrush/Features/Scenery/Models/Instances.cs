@@ -308,6 +308,46 @@ namespace Wildbrush.Scenery
         }
     }
 
+    /// <summary>
+    /// How far the air let a camera see in the picture it made last. What is drawn is chosen before the
+    /// picture, and some air is only set just before it (a cave darkens then, Caves.Darken), so the numbers
+    /// are read when the picture is done and used for the next one, with a little to spare for a frame's change.
+    /// </summary>
+    public static class AirSeen
+    {
+        /// <summary>The reach is taken this much longer: the air of the next picture may be a little thinner.</summary>
+        public const float Spare = 1.15f;
+        private static readonly int FogStart = Shader.PropertyToID("_FogStart"), FogDensity = Shader.PropertyToID("_FogDensity"),
+            Weather = Shader.PropertyToID("_Weather"), SkyLook = Shader.PropertyToID("_SkyLook");
+        private static Camera watched;
+        private static float reach;
+        private static int frame = -9;
+        private static bool hooked;
+
+        /// <summary>Metres this camera sees through the air now. Ask once a frame, before drawing.</summary>
+        public static float Reach(Camera camera)
+        {
+            if (!hooked)
+            {
+                hooked = true;
+                RenderPipelineManager.endCameraRendering += Done;
+            }
+            bool known = watched == camera && Time.frameCount - frame <= 2;
+            watched = camera;
+            return ForestRules.Spared(known ? reach : Now(), Spare);
+        }
+
+        private static float Now() => ForestRules.FogReach(Shader.GetGlobalFloat(FogStart), Shader.GetGlobalFloat(FogDensity),
+            Shader.GetGlobalVector(Weather).x * Shader.GetGlobalVector(SkyLook).y);
+
+        private static void Done(ScriptableRenderContext context, Camera camera)
+        {
+            if (camera != watched) return;
+            reach = Now();
+            frame = Time.frameCount;
+        }
+    }
+
     /// <summary>The trees the models give.</summary>
     public enum ForestTree
     {
@@ -344,6 +384,9 @@ namespace Wildbrush.Scenery
             if (!(thick > 1e-6f) || !(left > 0f) || left >= 1f) return float.MaxValue;
             return start + (float)Math.Pow(-Math.Log(left), 1.0 / 1.15) / thick;
         }
+
+        /// <summary>A reach with some to spare; no end stays no end.</summary>
+        public static float Spared(float reach, float spare) => reach >= float.MaxValue / 4f ? float.MaxValue : reach * Math.Max(1f, spare);
 
         /// <summary>The share of the grown trees that stand all the way to the far fog.</summary>
         public const float FarShare = .28f;

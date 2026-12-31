@@ -83,16 +83,6 @@ namespace Wildbrush.Land
             trees.Shown.Finest = ForestRules.TreeFine;
         }
 
-        private static readonly int FogStart = Shader.PropertyToID("_FogStart"), FogDensity = Shader.PropertyToID("_FogDensity"),
-            Weather = Shader.PropertyToID("_Weather"), SkyLook = Shader.PropertyToID("_SkyLook");
-
-        /// <summary>
-        /// How far the air of this frame lets one see. In the open that is the far fog of the hour; in a
-        /// cave it is a few steps, so of the woods only what shows in the mouth is drawn, and nothing deeper in.
-        /// </summary>
-        private static float Veil() => ForestRules.FogReach(Shader.GetGlobalFloat(FogStart), Shader.GetGlobalFloat(FogDensity),
-            Shader.GetGlobalVector(Weather).x * Shader.GetGlobalVector(SkyLook).y);
-
         /// <summary>
         /// The grass cards of one lawn as they stand on foot: none in the trodden middle of the way or under
         /// the cabin's boards, few deep under old trees.
@@ -198,7 +188,9 @@ namespace Wildbrush.Land
                 Sweep(mid, focus);
                 Sweep(floor, focus);
             }
-            trees.Shown.Veil = mid.Shown.Veil = floor.Shown.Veil = floor.Grass.Veil = Veil();
+            // In the open the far fog of the hour ends the woods; in a cave the dark does, a few steps from the
+            // eye, so of the woods only what shows in the mouth is sent, and nothing from deeper in.
+            trees.Shown.Veil = mid.Shown.Veil = floor.Shown.Veil = floor.Grass.Veil = AirSeen.Reach(camera);
             trees.Shown.Draw(camera);
             mid.Shown.Draw(camera);
             floor.Shown.Draw(camera);

@@ -148,6 +148,10 @@ namespace Wildbrush.Tests
             // Thicker air, a shorter way; no fog, no end.
             Assert.Less(ForestRules.FogReach(60f, .012f, 1f), ForestRules.FogReach(60f, .012f));
             Assert.AreEqual(float.MaxValue, ForestRules.FogReach(60f, 0f));
+            // The air of the picture before is used with some to spare, never with less.
+            Assert.AreEqual(115f, ForestRules.Spared(100f, AirSeen.Spare), .01f);
+            Assert.AreEqual(100f, ForestRules.Spared(100f, .5f));
+            Assert.AreEqual(float.MaxValue, ForestRules.Spared(float.MaxValue, AirSeen.Spare));
         }
 
         [Test]
