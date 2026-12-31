@@ -30,7 +30,7 @@ namespace Wildbrush.Adventure.Play
         private Func<Vector3, float, float> aim;
         private Lying looked;
         private bool newDay;
-        private float lookIn, now;
+        private float lookIn, now, quake;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Join() => Parts.Add("gathering", 30, () => new Gathering());
@@ -39,7 +39,7 @@ namespace Wildbrush.Adventure.Play
         {
             aim = Play.Aim;
             chips = new GatherChips(Play.Random);
-            view = new GatherView(new Growth(Play.World), picks, drops) { Ground = Play.World.Height };
+            view = new GatherView(new Growth(Play.World), picks, drops) { Ground = Play.World.Height, Cracks = Cracks, Lands = Lands };
             Play.Walker.Add(solids);
             Morning();
         }
@@ -72,10 +72,41 @@ namespace Wildbrush.Adventure.Play
             }
             view.Tick(step, feet, Hand(), Play.Camera, now);
             chips.Tick(step);
+            Quake(step);
             if (looked != null && work == null && looked.By == GrownBy.Hand)
                 chips.Glint(looked.Point(feet) + Vector3.up * .05f, Play.Walker.Eye, looked.Look, now);
             Glints();
             notes.Tick(step);
+        }
+
+        private void Cracks(Lying one) => Sounds.Cue("tree_crack", one.Foot + Vector3.up, .7f);
+
+        /// <summary>The thump: dust and needles all along the trunk, a jolt, and the animals hear it.</summary>
+        private void Lands(Lying one)
+        {
+            Vector3 along = Quaternion.Euler(0f, one.FallYaw, 0f) * Vector3.forward, side = Vector3.Cross(Vector3.up, along);
+            Sounds.Cue("tree_thump", one.At, .9f);
+            for (float far = 1f; far <= one.Long; far += 1.4f)
+            {
+                Vector3 at = one.Foot + along * far;
+                float floor = Play.World.Height(at.x, at.z);
+                at.y = floor + .2f;
+                chips.Burst(ChipKind.Dust, at, side, floor, 4);
+                chips.Burst(ChipKind.Dust, at, -side, floor, 4);
+                chips.Burst(ChipKind.Needle, at + Vector3.up * .4f, Vector3.zero, floor, 6);
+            }
+            // Gone by twenty metres. The game has no setting for calm pictures yet.
+            quake = Mathf.Max(quake, Mathf.Clamp01(1.3f - Vector3.Distance(one.At, Play.Walker.Position) / 16f));
+            if (one.Mine) Play.Tell("noise", "fall", 1f, one.At);
+        }
+
+        /// <summary>The walker sets the camera anew in every frame, so this only jolts and leaves nothing behind.</summary>
+        private void Quake(float step)
+        {
+            if (quake <= 0f) return;
+            Transform eye = Play.Camera.transform;
+            eye.position += (eye.up * Mathf.Sin(now * 47f) + eye.right * (.5f * Mathf.Sin(now * 31f))) * (.035f * quake * quake);
+            quake = Mathf.Max(0f, quake - step * 2.2f);
         }
 
         /// <summary>After a meal that is good for the eyes, berries and mushrooms glint from afar.</summary>
@@ -350,6 +381,10 @@ namespace Wildbrush.Adventure.Play
                 });
         }
 
-        public override void End() => chips?.Free();
+        public override void End()
+        {
+            chips?.Free();
+            view?.Free();
+        }
     }
 }

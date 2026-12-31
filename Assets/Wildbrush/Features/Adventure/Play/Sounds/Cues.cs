@@ -119,6 +119,9 @@ namespace Wildbrush.Adventure.Play
             since = 0f;
         }
 
+        /// <summary>The strokes so far brought nothing down.</summary>
+        public void Hush() => strokes = 0;
+
         /// <summary>True once, when the wood gives way.</summary>
         public bool Tick(float step)
         {

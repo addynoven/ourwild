@@ -7,13 +7,15 @@ namespace Wildbrush.Adventure.Play
     {
         Wood,
         Stone,
-        Leaf
+        Leaf,
+        Dust,
+        Needle
     }
 
     /// <summary>The little answer of the world to a deed: chips, splinters and leaves that fly and fall. And the glint.</summary>
     internal sealed class GatherChips
     {
-        private const int Most = 48;
+        private const int Most = 160;
 
         private struct Chip
         {
@@ -25,7 +27,7 @@ namespace Wildbrush.Adventure.Play
         }
 
         private readonly Chip[] chips = new Chip[Most];
-        private readonly Mesh[] meshes = new Mesh[3];
+        private readonly Mesh[] meshes = new Mesh[5];
         private readonly System.Random random;
         private Mesh star;
         private int next;
@@ -39,13 +41,13 @@ namespace Wildbrush.Adventure.Play
         {
             for (int i = 0; i < count; i++)
             {
-                bool leaf = kind == ChipKind.Leaf;
+                bool leaf = kind == ChipKind.Leaf || kind == ChipKind.Dust || kind == ChipKind.Needle;
                 chips[next] = new Chip
                 {
                     Kind = kind, At = at + new Vector3(Roll(-.08f, .08f), Roll(-.05f, .1f), Roll(-.08f, .08f)) * (leaf ? 3f : 1f),
                     Speed = leaf ? new Vector3(Roll(-.4f, .4f), Roll(.1f, .7f), Roll(-.4f, .4f)) : way * Roll(.5f, 1.8f) + new Vector3(Roll(-.8f, .8f), Roll(1.1f, 2.6f), Roll(-.8f, .8f)),
                     Turn = Quaternion.Euler(Roll(0f, 360f), Roll(0f, 360f), 0f), Spin = new Vector3(Roll(-500f, 500f), Roll(-300f, 300f), Roll(-400f, 400f)) * (leaf ? .3f : 1f),
-                    Floor = floor + .01f, Left = Roll(1.3f, 2.2f), Size = Roll(.6f, 1.3f) * (kind == ChipKind.Wood ? .055f : .035f)
+                    Floor = floor + .01f, Left = Roll(1.3f, 2.2f), Size = Roll(.6f, 1.3f) * (kind == ChipKind.Wood ? .055f : kind == ChipKind.Dust ? .11f : kind == ChipKind.Needle ? .07f : .035f)
                 };
                 next = (next + 1) % Most;
             }
@@ -60,14 +62,15 @@ namespace Wildbrush.Adventure.Play
                 c.Left -= step;
                 if (c.At.y > c.Floor)
                 {
-                    c.Speed.y -= (c.Kind == ChipKind.Leaf ? 1.1f : 9f) * step;
-                    if (c.Kind == ChipKind.Leaf) c.Speed.y = Mathf.Max(c.Speed.y, -.55f);
+                    bool light = c.Kind == ChipKind.Leaf || c.Kind == ChipKind.Dust || c.Kind == ChipKind.Needle;
+                    c.Speed.y -= (light ? 1.1f : 9f) * step;
+                    if (light) c.Speed.y = Mathf.Max(c.Speed.y, c.Kind == ChipKind.Dust ? -.25f : -.55f);
                     c.At += c.Speed * step;
                     c.Turn = Quaternion.Euler(c.Spin * step) * c.Turn;
                 }
                 else c.At.y = c.Floor;
                 chips[i] = c;
-                Vector3 shape = c.Kind == ChipKind.Wood ? new Vector3(1.6f, .3f, .7f) : c.Kind == ChipKind.Leaf ? new Vector3(1f, .08f, .7f) : Vector3.one;
+                Vector3 shape = c.Kind == ChipKind.Wood ? new Vector3(1.6f, .3f, .7f) : c.Kind == ChipKind.Leaf ? new Vector3(1f, .08f, .7f) : c.Kind == ChipKind.Needle ? new Vector3(1.7f, .08f, .12f) : Vector3.one;
                 Draw(Of(c.Kind), "Solid", Matrix4x4.TRS(c.At, c.Turn, shape * (c.Size * Mathf.Clamp01(c.Left / .4f))));
             }
         }
@@ -90,7 +93,8 @@ namespace Wildbrush.Adventure.Play
         {
             Mesh mesh = meshes[(int)kind];
             if (mesh != null) return mesh;
-            Color colour = kind == ChipKind.Wood ? new Color(.78f, .56f, .34f) : kind == ChipKind.Stone ? new Color(.46f, .48f, .56f) : new Color(.36f, .46f, .20f);
+            Color colour = kind == ChipKind.Wood ? new Color(.78f, .56f, .34f) : kind == ChipKind.Stone ? new Color(.46f, .48f, .56f) : kind == ChipKind.Dust ? new Color(.60f, .53f, .42f)
+                : kind == ChipKind.Needle ? new Color(.45f, .36f, .18f) : new Color(.36f, .46f, .20f);
             return meshes[(int)kind] = Shape("Chip", colour, new[]
             {
                 new Vector3(-.5f, -.5f, -.4f), new Vector3(.5f, -.4f, -.5f), new Vector3(0f, -.5f, .5f), new Vector3(.05f, .5f, 0f)
