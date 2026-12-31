@@ -109,8 +109,6 @@ namespace Wildbrush.Adventure.Play
         private readonly int self = Guid.NewGuid().GetHashCode();
         private int number;
         private float wait;
-        /// <summary>A guest has had everything once: from then on its own doings are asked.</summary>
-        private bool has;
 
         public SharedThings(TogetherSession session, params IShares[] shares)
         {
@@ -148,13 +146,11 @@ namespace Wildbrush.Adventure.Play
                     foreach (Change change in asked)
                         mine.Add(new Change { Part = change.Part, SharedThing = change.SharedThing, Now = How(change) });
                 pending.Clear();
-                has = true;
                 if (mine.Count > 0) Send(-1, IsTell, IsTell, mine, 0, 0);
             }
             else if (!leads && led)
             {
                 // What I told last may not have arrived: ask for it.
-                has = true;
                 var again = new List<Change>();
                 foreach ((int mark, Change change) in told_)
                     if (mark >= session.PassedMark)
@@ -180,7 +176,6 @@ namespace Wildbrush.Adventure.Play
 
         private void Compare()
         {
-            if (!session.IsHost && !has) return;
             changes.Clear();
             for (byte i = 0; i < parts.Length; i++)
             {
@@ -374,7 +369,6 @@ namespace Wildbrush.Adventure.Play
                 held.Part.Look(held.Agreed);
             }
             if (!everything) return;
-            has = true;
             all.Clear();
             foreach ((int _, byte[] message, List<Change> _) in pending) session.SendPart(session.Lead, message);
         }

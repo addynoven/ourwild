@@ -95,6 +95,8 @@ namespace Wildbrush.Tests
                     else other.Session?.Leave();
                     break;
                 default:
+                    // What is on the way just now is nobody's yet: a quarter second without a deed.
+                    valley.Run(.25f);
                     if (random.Next(2) == 0)
                         foreach (Game game in valley.Players) game.Wire.Cut();
                     else
@@ -157,7 +159,7 @@ namespace Wildbrush.Tests
                 Play(valley, .4f + (float)random.NextDouble() * 2f, random, books, cards);
                 Change(valley, random, books, cards, what);
                 Play(valley, .2f + (float)random.NextDouble() * 3f, random, books, cards);
-                if (round % 10 == 0) Check(valley, books, cards, when);
+                Check(valley, books, cards, when);
             }
             Check(valley, books, cards, "seed " + seed + ", the end");
             TestContext.Progress.WriteLine("seed " + seed);

@@ -239,7 +239,7 @@ namespace Wildbrush.Adventure
                 Version = from.Int(), Length = from.Int(), Again = from.Byte() != 0, Taken = from.Int(), Bag = from.Bytes(LargestBag),
                 Given = new List<(int, List<Need>)>(),
             };
-            if (read.Length <= 0 || read.Length > LargestWorld) throw new InvalidDataException("bad length");
+            if (read.Length < 0 || read.Length == 0 && !read.Again || read.Length > LargestWorld) throw new InvalidDataException("bad length");
             for (int i = from.Count(8); i > 0; i--) read.Given.Add((from.Int(), Needs(from)));
             return read;
         }, out welcome);

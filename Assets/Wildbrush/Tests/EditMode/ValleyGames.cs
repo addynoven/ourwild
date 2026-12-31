@@ -168,6 +168,7 @@ namespace Wildbrush.Tests
                 Assert.That(game.Playing, when + ": " + game.Name + " plays, " + game.Session?.Phase + " " + game.Session?.Why);
             Assert.That(Players.Count(p => p.Session.IsHost), Is.EqualTo(1), when + ": one leads");
             string first = Text(TogetherShared.Of(Players[0].State));
+            when += " [" + string.Join("; ", Players.Select(p => p.Name + (p.Session.IsHost ? "*" : "") + " turn " + p.Session.Turn + " v" + p.Session.Version + " open " + p.Session.Open)) + "]";
             foreach (Game game in Players)
             {
                 Assert.That(Text(TogetherShared.Of(game.State)), Is.EqualTo(first), when + ": " + game.Name + "'s state");

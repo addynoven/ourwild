@@ -98,13 +98,15 @@ namespace Wildbrush.Adventure.Play
         private readonly List<Entry_> log = new List<Entry_>();
         private readonly List<Func<bool>> waiting = new List<Func<bool>>();
         private readonly List<TogetherNow> early = new List<TogetherNow>();
+        /// <summary>What guests sent while the lead was mine but the state not yet.</summary>
+        private readonly List<(int from, byte[] frame)> held_ = new List<(int, byte[])>();
         private readonly int[] taken = new int[4];
         private readonly List<(int number, List<Need> given)>[] given = new List<(int, List<Need>)>[4];
         private TogetherHostCopy host;
         private TogetherGuestCopy guest;
-        private float look, clock, bagWait, here, retry, budget, silent, ask, ping, saveIn, copyIn, age, leaving, failed;
+        private float unanswered, look, clock, bagWait, here, retry, budget, silent, ask, ping, saveIn, copyIn, age, leaving, failed;
         private int tries, asleepTold = -1, answered, number, mark, passedMark, version, got, away;
-        private bool entered, syncing, night, wasNight, dirty, soon, uploading, fetching;
+        private bool seated, entered, syncing, night, wasNight, dirty, soon, uploading, fetching;
         private TogetherWelcome welcome;
         private byte[] incoming, bagSent, land;
         private ValleySave last;
@@ -208,7 +210,8 @@ namespace Wildbrush.Adventure.Play
         public static TogetherSession Share(IWire wire, string address, IStore store, ValleyFiles files, string code, string name, string key, AdventureState state) =>
             new TogetherSession(wire, address, store, files, code, name, key) { State = state };
 
-        /// <summary>A part's message: from a guest to the leader; from the leader to one who is ready, or (below 0) to all.</summary>
+        /// <summary>A part's message: from a guest to the leader; from the leader to one who is ready, or (below 0) to all.
+        /// Who does not yet have the world does not listen.</summary>
         public void SendPart(int slot, byte[] payload)
         {
             if (Phase != TogetherPhase.Playing) return;
@@ -218,9 +221,9 @@ namespace Wildbrush.Adventure.Play
                 return;
             }
             dirty = true;
-            for (int i = 0; i < 4; i++)
-                if (i != Slot && (slot < 0 || slot == i) && members[i] != null && members[i].Ready)
-                    Send(i, payload);
+            // To all in one go: who leads anew may not know yet who has the world.
+            if (slot < 0) Send(255, payload);
+            else if (slot != Slot && members[slot] != null && members[slot].Ready) Send(slot, payload);
         }
 
         // ---- the beat ----
@@ -253,7 +256,8 @@ namespace Wildbrush.Adventure.Play
                 if (Leaving) Gone_();
                 return;
             }
-            if (Slot < 0) return;
+            // Before "in" nothing but "enter" may be said.
+            if (!seated) return;
             if ((ping += step) >= PingEvery)
             {
                 ping = 0f;
@@ -267,7 +271,7 @@ namespace Wildbrush.Adventure.Play
                 if (IsHost) HostTick(step);
                 else GuestTick(step);
             }
-            if (Leaving && ((leaving += step) >= LeaveWait || (IsHost ? !uploading && !soon : guest == null || guest.Pending.Count == 0))) Gone_();
+            if (Leaving && ((leaving += step) >= LeaveWait || (IsHost ? !uploading && !soon && !dirty : guest == null || guest.Pending.Count == 0))) Gone_();
         }
 
         /// <summary>Nothing from the leader: say so to the server, which moves the lead if it hears nothing either.</summary>
@@ -338,7 +342,12 @@ namespace Wildbrush.Adventure.Play
         private void Gone_()
         {
             if (Phase == TogetherPhase.Over) return;
-            if (wire.State == WireState.Open) wire.Send("{\"do\":\"leave\"}");
+            if (wire.State == WireState.Open)
+            {
+                // The bag as it is now: a refund may have come since it was last said.
+                if (Phase == TogetherPhase.Playing && !IsHost) SendBag();
+                wire.Send("{\"do\":\"leave\"}");
+            }
             End("");
         }
 
@@ -389,7 +398,7 @@ namespace Wildbrush.Adventure.Play
 
         private void Unline()
         {
-            entered = false;
+            entered = seated = false;
             syncing = fetching = false;
             incoming = null;
             early.Clear();
@@ -432,6 +441,7 @@ namespace Wildbrush.Adventure.Play
         private void In(Dictionary<string, object> said, int slot)
         {
             Slot = slot;
+            seated = true;
             tries = 0;
             retry = silent = 0f;
             int turn = WireText.Number(said, "turn", 0), passed = WireText.Number(said, "passed", 0);
@@ -463,10 +473,15 @@ namespace Wildbrush.Adventure.Play
             if (Lead == Slot)
             {
                 // Alone again after a lost line: one's own copy goes on, unless others have played since.
-                Offer(turn, passed);
+                Offer(Turn, turn, passed);
                 return;
             }
-            if (IsHost) Follow(null);
+            if (IsHost)
+            {
+                Follow(null);
+                // My count ran on by itself: it says nothing about the leader's.
+                version = -1;
+            }
             Turn = turn;
             Hello(false);
             // After every enter, so that the server knows who has the world.
@@ -478,6 +493,7 @@ namespace Wildbrush.Adventure.Play
         {
             if (Slot < 0) return;
             bool was = IsHost;
+            if (lead != Slot) held_.Clear();
             Lead = lead;
             silent = 0f;
             asleepTold = -1;
@@ -492,13 +508,14 @@ namespace Wildbrush.Adventure.Play
                 Moved?.Invoke();
                 return;
             }
+            int held = Turn;
             Turn = turn;
             // One who is leaving and gets the lead saves what it holds first.
             if (lead == Slot && Leaving) soon = dirty = true;
             if (lead == Slot)
             {
                 if (version >= passed && !syncing) Take_(passed);
-                else Offer(turn, passed);
+                else Offer(held, turn, passed);
             }
             else if (was) Follow(passed);
             else
@@ -539,6 +556,15 @@ namespace Wildbrush.Adventure.Play
             }
             CardsSince(built);
             dirty = true;
+            Held();
+        }
+
+        /// <summary>Now that the state is mine: what came meanwhile.</summary>
+        private void Held()
+        {
+            (int from, byte[] frame)[] all = held_.ToArray();
+            held_.Clear();
+            foreach ((int from, byte[] frame) in all) From(from, frame);
         }
 
         /// <summary>
@@ -648,7 +674,8 @@ namespace Wildbrush.Adventure.Play
                 if (answer.Status == 200 && !ValleySave.TryUnpack(answer.Body, out theirs)) theirs = null;
                 ValleySave mine = files?.Copy(Code);
                 bool none = answer.Status == 404 || answer.Status == 409;
-                ValleySave best = mine != null && (theirs == null || Newer(mine.Turn, mine.Version, theirs)) ? mine : theirs;
+                // One's own only where it is further: the same number stored may hold more of the others.
+                ValleySave best = mine != null && (theirs == null || mine.Turn > theirs.Turn || mine.Turn == theirs.Turn && mine.Version > theirs.Version) ? mine : theirs;
                 if (answer.Status != 200 && !none || best == null)
                 {
                     float due = age + Retry;
@@ -660,7 +687,7 @@ namespace Wildbrush.Adventure.Play
                     });
                     return;
                 }
-                if (best == mine && mine != theirs && (theirs == null || mine.Turn != theirs.Turn || mine.Version != theirs.Version))
+                if (best == mine && mine != theirs)
                     Put(mine.Turn, mine.Version, ValleySave.Zip(mine.Write()), taken_ => Arrived_(taken_ || theirs == null ? mine : theirs, passed));
                 else Arrived_(best, passed);
             });
@@ -698,10 +725,10 @@ namespace Wildbrush.Adventure.Play
         private static bool Newer(int turn, int version, ValleySave than) => turn > than.Turn || turn == than.Turn && version >= than.Version;
 
         /// <summary>I lead but may be behind: take what is stored, unless mine is newer.</summary>
-        private void Offer(int turn, int passed)
+        private void Offer(int held, int turn, int passed)
         {
-            // The turn my copy is of.
-            int held = Turn, mine = Version;
+            // held: the turn my copy is of.
+            int mine = Version;
             Turn = turn;
             if (fetching) return;
             fetching = true;
@@ -717,7 +744,7 @@ namespace Wildbrush.Adventure.Play
                     waiting.Add(() =>
                     {
                         if (age < due) return false;
-                        Offer(turn, passed);
+                        Offer(held, turn, passed);
                         return true;
                     });
                     return;
@@ -753,7 +780,6 @@ namespace Wildbrush.Adventure.Play
             ReadOwn(save);
             if (!(save.State() is AdventureState state)) return;
             welcome = new TogetherWelcome { Version = Math.Max(save.Version, passed), Taken = taken[Slot], Given = new List<(int, List<Need>)>(given[Slot]) };
-            TogetherBags.Unpack(Bags.Of(Slot.ToString()), State.Me.Bag);
             Again(state);
             Take_(passed);
             SaveSoon();
@@ -790,6 +816,7 @@ namespace Wildbrush.Adventure.Play
                 IsHost = true;
                 host = new TogetherHostCopy(TogetherShared.Of(State), version);
                 SaveSoon();
+                Held();
             }
             else
             {
@@ -893,7 +920,8 @@ namespace Wildbrush.Adventure.Play
             if (fetching) return;
             if (Leaving)
             {
-                if (IsHost && soon && !uploading) Upload();
+                // Also what was taken after the last save went off.
+                if (IsHost && (soon || dirty) && !uploading && wire.State == WireState.Open) Upload();
                 return;
             }
             if ((copyIn += step) >= CopyEvery) WriteCopy(true);
@@ -959,6 +987,7 @@ namespace Wildbrush.Adventure.Play
                 friends.Insert(at, member.Friend);
             }
             member.Friend.Name = member.Player.Name = called ?? "";
+            bagSent = null;
             member.Friend.Here = true;
             member.Ready = member.Syncing = false;
             member.Packing = null;
@@ -1000,13 +1029,15 @@ namespace Wildbrush.Adventure.Play
             // Until the answer is here, what the leader tells is kept for later.
             syncing = !whole;
             incoming = null;
+            unanswered = 0f;
+            bagSent = null;
             if (syncing) early.Clear();
             Send(Lead, TogetherMessages.Hello(State != null, whole, Turn, version));
         }
 
         private void Send(int to, byte[] payload)
         {
-            if (wire.State != WireState.Open || to < 0) return;
+            if (wire.State != WireState.Open || !seated || to < 0) return;
             var frame = new byte[payload.Length + 1];
             frame[0] = (byte)to;
             Array.Copy(payload, 0, frame, 1, payload.Length);
@@ -1020,6 +1051,11 @@ namespace Wildbrush.Adventure.Play
             Array.Copy(frame, 1, payload, 0, payload.Length);
             Member member = members[from];
             var kind = (TogetherKind)payload[0];
+            if (!IsHost && Lead == Slot && (kind == TogetherKind.Hello || kind == TogetherKind.Wish || kind == TogetherKind.Ready || kind == (TogetherKind)SharedKind.Things))
+            {
+                if (held_.Count < 4096) held_.Add((from, frame));
+                return;
+            }
             if (from == Lead) silent = 0f;
             if (member == null) return;
             if (kind == TogetherKind.Here)
@@ -1074,6 +1110,9 @@ namespace Wildbrush.Adventure.Play
                     if (hello.have && (hello.whole || hello.version == host.Version && hello.turn == Turn))
                     {
                         member.Ready = true;
+                        // One who asked and waits hears that there is nothing to wait for.
+                        if (!hello.whole)
+                            Send(slot, TogetherMessages.Welcome(new TogetherWelcome { Version = host.Version, Again = true, Taken = taken[slot], Bag = new byte[0], Given = given[slot] }));
                         break;
                     }
                     member.Ready = false;
@@ -1173,6 +1212,15 @@ namespace Wildbrush.Adventure.Play
                 // A guest who has just said Ready gets everything of the parts.
                 case TogetherKind.Welcome when syncing && TogetherMessages.TryWelcome(payload, out TogetherWelcome hail) && hail.Again == (State != null):
                     welcome = hail;
+                    if (hail.Length == 0)
+                    {
+                        // Up to date: only the wishes the leader never saw.
+                        syncing = false;
+                        Apply();
+                        foreach (TogetherWish wish in guest.Pending) Send(Lead, TogetherMessages.Wish(wish));
+                        bagSent = null;
+                        break;
+                    }
                     incoming = new byte[hail.Length];
                     got = 0;
                     break;
@@ -1270,6 +1318,7 @@ namespace Wildbrush.Adventure.Play
 
         private void GuestTick(float step)
         {
+            if (syncing && incoming == null && (unanswered += step) >= 2f) Hello(false);
             if ((bagWait += step) < BagEvery || syncing) return;
             bagWait = 0f;
             SendBag();
