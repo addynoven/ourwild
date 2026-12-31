@@ -10,7 +10,7 @@ using Wildbrush.Scenery.Room;
 namespace Wildbrush.App
 {
     /// <summary>
-    /// Starts the game at its title (a shared link goes straight to what it names). <c>-title folder</c> takes pictures of that by itself. <c>-look [-shot file]</c> shows the fixed test scene of the approved picture;
+    /// Starts the game at its title (a shared link goes straight to what it names). <c>-title folder</c> takes pictures of that by itself. <c>-sights folder</c> takes the picture tour of what is new. <c>-look [-shot file]</c> shows the fixed test scene of the approved picture;
     /// <c>-tour folder</c> plays the game by itself, with pictures and frame times; <c>-world file</c>
     /// saves somewhere else; <c>-adventure 77</c> with <c>-auto folder</c>, <c>-look folder</c> or <c>-walk folder</c>
     /// plays it by itself, takes its fixed pictures or crosses its map; <c>-bay</c> visits Lighthouse Bay; <c>-huge</c> a 4096 m world; <c>-film out.mp4</c> records the game film (with <c>-bay</c>, the film of the bay); <c>-time hour</c> starts with the clock standing at that hour.
@@ -131,11 +131,11 @@ namespace Wildbrush.App
                 if (!straight) TitleScreen.Open(app);
                 yield break;
             }
-            string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film"), coast = Argument("-seastills"), shots = Argument("-shots"), pages = Argument("-pages"), worlds = Argument("-worlds"), map = Argument("-map"), seasons = Argument("-seasons"), titles = Argument("-title"), views = Argument("-titleviews");
+            string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film"), coast = Argument("-seastills"), shots = Argument("-shots"), pages = Argument("-pages"), worlds = Argument("-worlds"), map = Argument("-map"), seasons = Argument("-seasons"), titles = Argument("-title"), views = Argument("-titleviews"), sights = Argument("-sights");
             string auto = adventure ? Argument("-auto") : null, look = adventure ? Argument("-look") : null, walk = adventure ? Argument("-walk") : null, ways = adventure ? Argument("-ways") : null, pair = adventure ? Argument("-pair") : null, chop = adventure ? Argument("-chop") : null;
             string mode = auto != null ? "auto" : look != null ? "look" : walk != null ? "walk" : ways != null ? "ways" : pair != null ? "pair" : chop != null ? "chop" : null, run = auto ?? look ?? walk ?? ways ?? pair ?? chop;
             // A scripted run has a world file of its own, never the player's.
-            string scripted = tour ?? stills ?? coast ?? shots ?? pages ?? worlds ?? map ?? seasons ?? titles ?? views ?? run ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);
+            string scripted = tour ?? stills ?? coast ?? shots ?? pages ?? worlds ?? map ?? seasons ?? titles ?? views ?? sights ?? run ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);
             string save = Argument("-world") ?? (scripted != null
                 ? Path.Combine(scripted, "scripted.world")
                 : Path.Combine(Application.persistentDataPath, "world.wild"));
@@ -172,6 +172,7 @@ namespace Wildbrush.App
             else if (seasons != null) SeasonStills.Start(studio, Path.GetFullPath(seasons));
             else if (titles != null) TitleShots.Start(studio, Path.GetFullPath(titles));
             else if (views != null) TitleShots.Start(studio, Path.GetFullPath(views), true);
+            else if (sights != null) Wildbrush.Adventure.Play.Sights.Begin(studio, kit, Path.GetFullPath(sights));
             // Started with nothing asked of it, the game begins at its title.
             else if (!adventure && !visit && hour == null && Argument("-world") == null) TitleScreen.Open(studio);
 #endif
