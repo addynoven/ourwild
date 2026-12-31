@@ -30,6 +30,26 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>
+        /// The same for a browser or a phone: a small god mode world (its valley has a river), made a piece at a
+        /// time, and a look into it from above. When all is done the view is in <paramref name="chosen"/>.
+        /// </summary>
+        public static IEnumerable<float> Small(TitleKind kind, Random random, Made into, List<TitleView> chosen)
+        {
+            foreach (float share in WorldMaker.Steps(Code(kind, random), into)) yield return share * .8f;
+            foreach (float share in Picking(into.World, kind, random, false, chosen)) yield return .8f + .2f * share;
+        }
+
+        private static WorldCode Code(TitleKind kind, Random random)
+        {
+            WorldKind wanted = kind == TitleKind.Mountains ? WorldKind.Mountains : kind == TitleKind.Coast ? WorldKind.Coast
+                : kind == TitleKind.Islands ? WorldKind.Island : kind == TitleKind.Woods ? WorldKind.DeepWoods
+                : kind == TitleKind.River ? WorldKind.Valley : WorldKind.Lakes;
+            WorldCode code = WorldCode.Of(wanted, random.Next(WorldCode.Seeds));
+            code.Season = (CodeSeason)random.Next(4);
+            return code;
+        }
+
+        /// <summary>
         /// A world nobody has seen for this kind of picture: half the time one of the adventure's lands, which only
         /// they have for a river; woods are god mode's.
         /// </summary>
@@ -54,12 +74,9 @@ namespace Wildbrush.Adventure.Play
             }
             else
             {
-                WorldKind wanted = kind == TitleKind.Mountains ? WorldKind.Mountains : kind == TitleKind.Coast ? WorldKind.Coast
-                    : kind == TitleKind.Islands ? WorldKind.Island : kind == TitleKind.Woods ? WorldKind.DeepWoods : WorldKind.Lakes;
-                WorldCode code = WorldCode.Of(wanted, random.Next(WorldCode.Seeds));
-                code.Season = (CodeSeason)random.Next(4);
+                WorldCode code = Code(kind, random);
                 world = WorldMaker.Make(code);
-                what = wanted + " " + code;
+                what = kind + " " + code;
             }
             if (land) world.Season = (Season)random.Next(4);
             return world;
@@ -68,10 +85,18 @@ namespace Wildbrush.Adventure.Play
         /// <summary>The best of many spots: by the heights first, then the few best by what grows there.</summary>
         public static TitleView Pick(WorldData world, TitleKind kind, Random random)
         {
+            var chosen = new List<TitleView>(1);
+            foreach (float _ in Picking(world, kind, random, true, chosen)) { }
+            return chosen[0];
+        }
+
+        private static IEnumerable<float> Picking(WorldData world, TitleKind kind, Random random, bool onFoot, List<TitleView> into)
+        {
             var best = new List<(float score, TitleView view)>(Finalists + 1);
             for (int i = 0; i < Spots; i++)
             {
-                TitleView view = Any(world, random);
+                if (i % 8 == 7) yield return .5f * i / Spots;
+                TitleView view = Any(world, random, onFoot);
                 // A big land is built round the eye over the frames only when that is near the middle of the map
                 // (WorldView.Tick): from further off all of it would come in one long halt.
                 if (world.Big && !NearMiddle(world, view)) continue;
@@ -85,23 +110,28 @@ namespace Wildbrush.Adventure.Play
                 if (best.Count > Finalists) best.RemoveAt(Finalists);
             }
             // Over everything there is always room.
-            if (best.Count == 0) return new TitleView { Yaw = (float)random.NextDouble() * 360f, Pitch = 18f, Distance = 100f };
+            if (best.Count == 0)
+            {
+                into.Add(new TitleView { Yaw = (float)random.NextDouble() * 360f, Pitch = 18f, Distance = 100f });
+                yield break;
+            }
             TitleView chosen = best[0].view;
             float most = float.MinValue;
             var trees = new List<Plant>();
             foreach ((float score, TitleView view) in best)
             {
+                yield return .5f;
                 float whole = score + Woods(world, view, kind, trees);
                 if (whole <= most) continue;
                 most = whole;
                 chosen = view;
             }
-            return chosen;
+            into.Add(chosen);
         }
 
-        private static TitleView Any(WorldData world, Random random)
+        private static TitleView Any(WorldData world, Random random, bool onFoot)
         {
-            bool low = random.Next(5) < 2;
+            bool low = onFoot && random.Next(5) < 2;
             float turn = Roll(random, 0f, 6.2832f),
                 far = (float)Math.Sqrt(random.NextDouble()) * (world.Big ? Middle : world.WalkRadius * (low ? .85f : .6f));
             return new TitleView

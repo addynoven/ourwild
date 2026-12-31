@@ -388,7 +388,7 @@ namespace Wildbrush.Studio
             view.farClipPlane = World.Big ? 4000f : 1500f;
             from = Cost.Start();
             if (Settling && low) BuildSlice();
-            else View.Tick(focus, view, low && !Moving, 6, low && Walker.Indoors);
+            else View.Tick(focus, view, low && !Moving, Backdrop ? 1 : 6, low && Walker.Indoors);
             Cost.Stop("land and forest", from);
             if (low) life.Tick(World, focus.x, focus.y, focus.z, Mathf.Min(Time.deltaTime, .05f));
             View.Live(life, focus, low);
@@ -823,7 +823,7 @@ namespace Wildbrush.Studio
 
         private void DrawAll()
         {
-            if (Settling)
+            if (Settling && !Backdrop)
             {
                 DrawSettling();
                 return;

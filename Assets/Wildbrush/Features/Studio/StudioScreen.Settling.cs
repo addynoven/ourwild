@@ -19,6 +19,12 @@ namespace Wildbrush.Studio
         /// </summary>
         public bool Gently { get; set; }
 
+        /// <summary>
+        /// Set by the title while its world stands behind it: that world is entered without a bar, under the
+        /// title's page, and built a patch a frame.
+        /// </summary>
+        public bool Backdrop { get; set; }
+
         /// <summary>A world is being entered, or the land round the walker built; nobody walks yet.</summary>
         public bool Settling { get; private set; }
 
