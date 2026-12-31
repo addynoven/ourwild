@@ -8,6 +8,9 @@ mergeInto(LibraryManager.library, {
   WildTitle: function () {
     return window.wildtitle || 0;
   },
+  WildHidden: function () {
+    return document.hidden ? 1 : 0;
+  },
   WildWalking: function (walking) {
     if (window.wildbrush) window.wildbrush.walking(walking !== 0);
   },

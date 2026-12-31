@@ -11,6 +11,9 @@ namespace Wildbrush.Studio
     /// <summary>A page that stands (the title): no key closes it and the picture behind it is not dimmed.</summary>
     public interface IStandingPage { }
 
+    /// <summary>A sheet of paper over an adventure: the land behind it may be a held picture.</summary>
+    public interface IPaperPage { }
+
     /// <summary>The empty places of <see cref="StudioPages"/>, and what a page may ask of the screen.</summary>
     public sealed partial class StudioScreen
     {
@@ -21,6 +24,7 @@ namespace Wildbrush.Studio
         public static Func<IStudioPage> EscapePage;
 
         public bool PageOpen => page != null;
+        public bool PaperOpen => page is IPaperPage;
         /// <summary>The Esc page, for pictures by script.</summary>
         public void PictureMenu() => Show(EscapePage?.Invoke() is IStudioPage made ? () => made : null);
         public void ShutPictureMenu() => ShutPage();

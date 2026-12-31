@@ -12,6 +12,9 @@ namespace Wildbrush.Studio
         [DllImport("__Internal")] private static extern void WildReady();
         [DllImport("__Internal")] private static extern int WildTitle();
         [DllImport("__Internal")] private static extern void WildWalking(int walking);
+        [DllImport("__Internal")] private static extern int WildHidden();
+        /// <summary>The tab is not to be seen. A click beside the game is not that.</summary>
+        public static bool Hidden => WildHidden() != 0;
         [DllImport("__Internal")] private static extern void WildFlush();
         [DllImport("__Internal")] private static extern void WildOnHide(string receiver);
 
@@ -39,6 +42,7 @@ namespace Wildbrush.Studio
         public static void OnHide(string receiver) => WildOnHide(receiver);
 #else
         public const bool InBrowser = false;
+        public static bool Hidden => false;
         public static void Progress(float done) { }
         public static void Ready() { }
         public static int TitlePicture => 0;

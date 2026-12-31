@@ -47,11 +47,12 @@ namespace Wildbrush.App
         {
             lines.Add("# What the game asks of this computer");
             lines.Add("");
-            lines.Add($"{SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsDeviceType}, screen {Screen.width} x {Screen.height}, {PictureChoice.Graphics}, Frames: {PictureChoice.Frames}.");
+            lines.Add($"{SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsDeviceType}, {SystemInfo.graphicsMemorySize} MB, screen {Screen.width} x {Screen.height}, {PictureChoice.Graphics}, Frames: {PictureChoice.Frames}.");
             lines.Add("Each row is the mean of 20 seconds. A card time of \"-\" means the machine does not tell it.");
             lines.Add("");
-            lines.Add("| from | place | frames drawn a second | ms a frame | card ms a frame | card busy | picture | step |");
-            lines.Add("|---|---|---|---|---|---|---|---|");
+            lines.Add("| from | place | frames drawn a second | ms a frame | card ms a frame | card busy | picture | step | in front |");
+            lines.Add("|---|---|---|---|---|---|---|---|---|");
+            lines.Insert(3, "Where \"in front\" says no, another window had the screen and nothing was drawn: click the game and run again.");
 
             yield return Scene("god mode from above", null);
             yield return Scene("walking in the woods by day", () => Woods(11f), Walk);
@@ -125,7 +126,7 @@ namespace Wildbrush.App
             catch (Exception e)
             {
                 Debug.LogWarning($"measure: {name}: {e}");
-                lines.Add($"| - | {name} | could not be set up | | | | | |");
+                lines.Add($"| - | {name} | could not be set up | | | | | | |");
                 yield break;
             }
             // What the land still has to build is not counted.
@@ -151,8 +152,9 @@ namespace Wildbrush.App
             }
             string ms = cards > 0 ? (card / cards).ToString("F1", CultureInfo.InvariantCulture) : "-";
             string busy = drawn == 0 ? "0 %" : cards > 0 ? Mathf.RoundToInt(100f * card / cards * drawn / seconds / 1000f) + " %" : "-";
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "| {0} | {1} | {2:F0} | {3:F1} | {4} | {5} | {6} x {7} | {8} |",
-                from, name, drawn / seconds, 1000f * seconds / Mathf.Max(1, loops), ms, busy, PictureChoice.Wide, PictureChoice.High, PictureChoice.Step));
+            lines.Add(string.Format(CultureInfo.InvariantCulture, "| {0} | {1} | {2:F0} | {3:F1} | {4} | {5} | {6} x {7} | {8} | {9} |",
+                from, name, drawn / seconds, 1000f * seconds / Mathf.Max(1, loops), ms, busy, PictureChoice.Wide, PictureChoice.High, PictureChoice.Step,
+                Application.isFocused ? "yes" : "no"));
             // Written as it goes: a run cut short still tells what it saw.
             File.WriteAllLines(Path.Combine(folder, "measure.md"), lines);
         }

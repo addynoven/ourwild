@@ -9,7 +9,7 @@ namespace Wildbrush.Adventure.Play
     /// The sketchbook (L). First the day and the quiet goal of now, then a double page for every drawing: on
     /// the left the thing, on the right what is known of it. A and D, the arrows or a click turn the pages.
     /// </summary>
-    internal sealed class BookPage : IStudioPage
+    internal sealed class BookPage : IStudioPage, IPaperPage
     {
         private const float Wide = 1040f, High = 640f;
         private static readonly string[] tabs = { "Today", "Plants", "Mushrooms", "Fish", "Animals", "Places", "Finds" };

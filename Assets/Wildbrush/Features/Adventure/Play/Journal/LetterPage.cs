@@ -5,7 +5,7 @@ using Wildbrush.Studio;
 namespace Wildbrush.Adventure.Play
 {
     /// <summary>A letter or a plan, held up to read. A click, E, Enter or Esc puts it away.</summary>
-    internal sealed class LetterPage : IStudioPage
+    internal sealed class LetterPage : IStudioPage, IPaperPage
     {
         private const float Wide = 540f, High = 640f;
 

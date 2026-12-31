@@ -27,13 +27,14 @@ namespace Wildbrush.App
         private bool coarse, titled, started;
         private Picture asked;
         private int askedFrames, lines;
-        private DeskPace desk = new DeskPace();
+        private DeskPace desk;
         private PhonePace phone = new PhonePace();
         private readonly FrameTiming[] timing = new FrameTiming[1];
-        /// <summary>The pipeline as it was, put back at the end: in the editor the asset would keep what was set.</summary>
+        /// <summary>A copy of the pipeline's asset, so that what is set here is never written into it.</summary>
         private UniversalRenderPipelineAsset pipeline;
-        private float wasScale, wasShadow;
-        private int wasSamples;
+        private RenderPipelineAsset had;
+        private UniversalAdditionalLightData sun;
+        private bool weak;
 
         private static bool Phone => Application.platform == RuntimePlatform.Android;
         private static bool Web => Application.platform == RuntimePlatform.WebGLPlayer;
@@ -41,14 +42,21 @@ namespace Wildbrush.App
         private void Start()
         {
             studio = FindAnyObjectByType<StudioScreen>();
-            pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
-            if (pipeline != null) (wasScale, wasShadow, wasSamples) = (pipeline.renderScale, pipeline.shadowDistance, pipeline.msaaSampleCount);
+            had = QualitySettings.renderPipeline;
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset asset)
+                QualitySettings.renderPipeline = pipeline = Instantiate(asset);
+            weak = DeskPace.Weak(SystemInfo.graphicsDeviceName, SystemInfo.graphicsMemorySize);
+            Debug.Log($"pace: {SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsMemorySize} MB{(weak ? ", begins lower" : "")}");
             Choose();
         }
 
         private void OnDestroy()
         {
-            if (pipeline != null) (pipeline.renderScale, pipeline.shadowDistance, pipeline.msaaSampleCount) = (wasScale, wasShadow, wasSamples);
+            if (pipeline != null)
+            {
+                QualitySettings.renderPipeline = had;
+                Destroy(pipeline);
+            }
             Atmosphere.Layers = true;
             PaintedFilter.Plain = false;
         }
@@ -59,7 +67,7 @@ namespace Wildbrush.App
             started = true;
             asked = PictureChoice.Wanted;
             askedFrames = PictureChoice.Frames;
-            desk = new DeskPace();
+            desk = new DeskPace(weak ? DeskPace.WeakStart : 0);
             if (Phone)
                 phone = new PhonePace(askedFrames == 30 ? FrameRate.SaveBattery
                     : asked == Picture.Auto ? FrameRate.Automatic : FrameRate.Smooth);
@@ -91,17 +99,31 @@ namespace Wildbrush.App
             }
             else
             {
-                var picture = asked == Picture.Light ? DeskPace.Light : DeskPace.Steps[asked == Picture.Fine ? 0 : desk.Step];
+                DeskPace.Drawing picture = asked == Picture.Light ? DeskPace.Light : asked == Picture.Fine ? DeskPace.Fine : DeskPace.Steps[desk.Step];
                 if (asked == Picture.Auto) PictureChoice.Cap = desk.Frames;
                 if (pipeline != null)
                 {
-                    pipeline.shadowDistance = picture.shadow;
-                    pipeline.msaaSampleCount = asked == Picture.Light ? 1 : wasSamples;
+                    pipeline.msaaSampleCount = picture.Samples;
+                    pipeline.shadowDistance = picture.Shadow;
+                    pipeline.shadowCascadeCount = picture.Cascades;
+                    pipeline.mainLightShadowmapResolution = picture.Map;
+                    pipeline.additionalLightsShadowmapResolution = picture.Softest ? 2048 : 1024;
                 }
-                Atmosphere.Layers = picture.layers;
-                Show(asked == Picture.Light ? DeskPace.LightLines : DeskPace.FineLines, picture.scale, picture.grass, picture.quality);
+                Soften(picture.Softest);
+                Atmosphere.Layers = picture.Layers;
+                Show(asked == Picture.Light ? DeskPace.LightLines : DeskPace.FineLines, picture.Scale, picture.Grass, picture.Quality);
                 Log($"step {desk.Step}, {PictureChoice.Graphics}, at most {Mathf.Min(askedFrames, PictureChoice.Cap)} frames");
             }
+        }
+
+        /// <summary>How soft the sun's shadows are is set on the sun itself: the pipeline does not let code set it.</summary>
+        private void Soften(bool softest)
+        {
+            if (sun == null)
+                foreach (Light light in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                    if (light.type == LightType.Directional && light.shadows != LightShadows.None)
+                        sun = light.GetUniversalAdditionalLightData();
+            if (sun != null) sun.softShadowQuality = softest ? SoftShadowQuality.High : SoftShadowQuality.Medium;
         }
 
         private void Log(string what) => Debug.Log($"pace: {what}, {PictureChoice.Wide} x {PictureChoice.High}");

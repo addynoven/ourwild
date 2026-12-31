@@ -61,7 +61,8 @@ namespace Wildbrush.App
                 nextFind = now + FindEvery;
             }
             bool loading = TitleScreen.Up && !ShaderWarm.Done || studio != null && studio.Settling && !studio.Backdrop;
-            bool away = !loading && (!Application.isFocused || PretendAway);
+            // In the browser only a hidden tab counts: the game loses focus to the page's own buttons.
+            bool away = !loading && ((WebPage.InBrowser ? WebPage.Hidden : !Application.isFocused) || PretendAway);
             bool page = TitleScreen.Up || studio != null && studio.PageOpen;
 
             int wanted = loading ? normalFps : page ? PageFps : normalFps;
@@ -78,7 +79,7 @@ namespace Wildbrush.App
             bool still = away && (PretendAway || !Application.isEditor && !Application.isBatchMode);
             OnDemandRendering.renderFrameInterval = still ? Never : 1;
 
-            bool hold = !away && !loading && !TitleScreen.Up && studio != null && studio.PageOpen && studio.Walker != null;
+            bool hold = !away && !loading && !TitleScreen.Up && studio != null && studio.PaperOpen && studio.Walker != null;
             if (hold) Hold(now);
             else LetGo();
             PictureChoice.Resting = still || shown;

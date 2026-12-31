@@ -14,7 +14,7 @@ namespace Wildbrush.Adventure.Play
     /// about, ready examples, and a walk to try it all. The words are on the left, the land is the rest:
     /// a click there puts down what is in the hand.
     /// </summary>
-    internal sealed class CardsPage : IStudioPage, ITouchTyping
+    internal sealed class CardsPage : IStudioPage, ITouchTyping, IPaperPage
     {
         private enum Tab { Posts, Finds, Examples }
         private enum Aim { Nothing, NewPost, MovePost, Thing, Find, Example }

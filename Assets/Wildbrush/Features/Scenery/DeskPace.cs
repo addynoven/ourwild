@@ -10,22 +10,55 @@ namespace Wildbrush.Scenery
     /// </summary>
     public sealed class DeskPace
     {
-        /// <summary><c>scale</c> is of the finest picture allowed (at most 1440 lines); shadows in metres.</summary>
-        public static readonly (float scale, float shadow, bool layers, float grass, int quality)[] Steps =
+        /// <summary>One picture. <c>Scale</c> is of the finest allowed (at most 1440 lines); shadows: the map's size,
+        /// its cascades, how far in metres, and whether their edges are the softer, dearer kind.</summary>
+        public readonly struct Drawing
         {
-            (1f, 140f, true, 62f, 3), (.85f, 140f, true, 62f, 3), (.72f, 140f, true, 62f, 3), (.6f, 140f, true, 62f, 3),
-            (.6f, 90f, true, 62f, 2), (.6f, 90f, false, 62f, 2), (.6f, 60f, false, 44f, 1),
+            public readonly float Scale, Shadow, Grass;
+            public readonly int Samples, Map, Cascades, Quality;
+            public readonly bool Layers, Softest;
+
+            public Drawing(float scale, int samples, int map, int cascades, float shadow, bool layers, float grass, int quality, bool softest = false)
+            {
+                (Scale, Samples, Map, Cascades, Shadow) = (scale, samples, map, cascades, shadow);
+                (Layers, Grass, Quality, Softest) = (layers, grass, quality, softest);
+            }
+        }
+
+        /// <summary>"Auto", from where it begins.</summary>
+        public static readonly Drawing[] Steps =
+        {
+            new Drawing(1f, 2, 2048, 3, 110f, true, 62f, 3), new Drawing(.85f, 2, 2048, 3, 110f, true, 62f, 3),
+            new Drawing(.72f, 2, 2048, 3, 110f, true, 62f, 3), new Drawing(.6f, 2, 2048, 3, 110f, true, 62f, 3),
+            new Drawing(.6f, 2, 2048, 2, 80f, true, 62f, 2), new Drawing(.6f, 1, 2048, 2, 80f, false, 50f, 2),
+            new Drawing(.6f, 1, 1024, 2, 60f, false, 44f, 1),
             // The same as the one before, at 30.
-            (.6f, 60f, false, 44f, 1)
+            new Drawing(.6f, 1, 1024, 2, 60f, false, 44f, 1)
         };
+        /// <summary>"Fine": the whole picture, as the game had it before it was paced.</summary>
+        public static readonly Drawing Fine = new Drawing(1f, 4, 4096, 4, 140f, true, 62f, 3, true);
         /// <summary>"Light": for the graphics built into an old laptop; its picture has at most 720 lines.</summary>
-        public static readonly (float scale, float shadow, bool layers, float grass, int quality) Light = (1f, 40f, false, 34f, 1);
+        public static readonly Drawing Light = new Drawing(1f, 1, 1024, 2, 40f, false, 34f, 1);
+        /// <summary>A weak or unknown card begins here and does not have to work its way down to it.</summary>
+        public const int WeakStart = 2;
+
+        /// <summary>Graphics built into the processor, under 3 GB, or nothing known of it.</summary>
+        public static bool Weak(string name, int megabytes)
+        {
+            if (string.IsNullOrEmpty(name) || megabytes < 3000) return true;
+            // Built-in graphics may call much of the machine's memory its own: told by the name.
+            bool intel = name.Contains("Intel") && !name.Contains("Arc");
+            return intel || name.Contains("Radeon Graphics") || name.Contains("Radeon(TM) Graphics") || name.EndsWith("Vega Graphics");
+        }
+
         public const int FineLines = 1440, LightLines = 720;
 
-        private const float Most = .65f, Least = .42f, Hopeless = 1.2f;
+        private const float Most = .60f, Least = .40f, Hopeless = 1.2f;
         private const float FirstWait = 60f, LongestWait = 480f;
         private int over, under, barred = -1;
         private float until, wait = FirstWait;
+
+        public DeskPace(int start = 0) => Step = start;
 
         public int Step { get; private set; }
         public int Frames => Step == Steps.Length - 1 ? 30 : 60;

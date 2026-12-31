@@ -37,7 +37,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
     /// The page all leaves share: the softened world behind, the paper, the words on top, pointer and keys.
     /// Mouse, or arrows and Enter; Tab turns the leaf.
     /// </summary>
-    internal sealed class Satchel : IStudioPage
+    internal sealed class Satchel : IStudioPage, IPaperPage
     {
         private const float Opens = .18f, Turns = .12f, Closes = .13f, Flies = .22f, FirstRepeat = .34f, Repeat = .09f;
 

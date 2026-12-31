@@ -6,7 +6,7 @@ using Wildbrush.Studio;
 namespace Wildbrush.Adventure.Play
 {
     /// <summary>Esc in an adventure: a small sheet with Go on, Play with friends, Sound, Soft fog, Mouse speed, Full screen, To the title, Leave.</summary>
-    internal sealed class MenuPage : IStudioPage, ITouchTyping
+    internal sealed class MenuPage : IStudioPage, ITouchTyping, IPaperPage
     {
         private const float Wide = 420f, High = 546f, Slowest = .4f, Fastest = 2.4f, Notch = .2f;
         private const string SpeedKey = "look.speed";
