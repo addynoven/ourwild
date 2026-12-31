@@ -165,11 +165,29 @@ namespace Wildbrush.Studio
         }
 
         /// <summary>The fingers that are down, and those already seen to lift (their last state lingers).</summary>
-        private readonly HashSet<int> live = new HashSet<int>(), gone = new HashSet<int>();
+        private readonly HashSet<int> gone = new HashSet<int>();
+        /// <summary>The fingers that are down, and where each was last seen, in pixels from the top.</summary>
+        private readonly Dictionary<int, Vector2> live = new Dictionary<int, Vector2>();
+        private readonly HashSet<int> heard = new HashSet<int>();
+        private readonly List<int> lost = new List<int>();
 
         private void Fingers()
         {
             if (Touchscreen.current == null) return;
+            heard.Clear();
+            foreach (TouchControl touch in Touchscreen.current.touches)
+            {
+                TouchPhase phase = touch.phase.ReadValue();
+                if (phase == TouchPhase.None) continue;
+                int id = touch.touchId.ReadValue();
+                heard.Add(id);
+            }
+            // A finger lifted in the moment another came down leaves no last word: its place is the other's already.
+            // Without this the thumb went on walking for good.
+            lost.Clear();
+            foreach (int id in live.Keys)
+                if (!heard.Contains(id)) lost.Add(id);
+            foreach (int id in lost) LetGo(id);
             foreach (TouchControl touch in Touchscreen.current.touches)
             {
                 TouchPhase phase = touch.phase.ReadValue();
@@ -180,7 +198,9 @@ namespace Wildbrush.Studio
                 var pixel = new Vector2(raw.x, Screen.height - raw.y);
                 Vector2 at = pixel / point;
                 // A quick tap comes and goes between two frames: it is still a press and then a lift.
-                if (live.Add(id)) Down(id, at, pixel);
+                bool fresh = !live.ContainsKey(id);
+                live[id] = pixel;
+                if (fresh) Down(id, at, pixel);
                 if (phase != TouchPhase.Ended && phase != TouchPhase.Canceled) Moved(id, at, pixel);
                 else
                 {
@@ -189,6 +209,25 @@ namespace Wildbrush.Studio
                     gone.Add(id);
                 }
             }
+        }
+
+        /// <summary>A finger that is no longer there: as if it had been taken away, not tapped.</summary>
+        private void LetGo(int id)
+        {
+            Vector2 pixel = live[id];
+            live.Remove(id);
+            gone.Add(id);
+            Lifted(id, pixel / point, pixel, true);
+        }
+
+        /// <summary>A call or another app takes the screen: no finger is held over it.</summary>
+        private void OnApplicationFocus(bool front)
+        {
+            if (front || point <= 0f) return;
+            lost.Clear();
+            lost.AddRange(live.Keys);
+            foreach (int id in lost) LetGo(id);
+            if (thumb >= 0) Rest();
         }
 
         private void Down(int id, Vector2 at, Vector2 pixel)
@@ -219,7 +258,8 @@ namespace Wildbrush.Studio
             if (state.mode == "walk")
             {
                 Touched(id, at, pixel);
-                if (thumb < 0 && ForStick(at))
+                // A new thumb on the circle always takes it, whatever became of the last.
+                if (ForStick(at) && (thumb < 0 || Vector2.Distance(at, Stick.center) < Stick.width * .75f))
                 {
                     thumb = id;
                     stickAt = at;
