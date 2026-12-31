@@ -80,8 +80,22 @@ namespace Wildbrush.Studio
             /// <summary>In an adventure: what the use button does now, empty for nothing.</summary>
             public string act;
             public bool adventure, mayAdventure, standing, seeds;
+#if UNITY_WEBGL
+            /// <summary>The browser draws the adventure's buttons itself; the app reads <see cref="AdventureThumbs"/>.</summary>
+            public TouchThumb[] thumbs;
+            public bool fishing, rod;
+#endif
         }
 
+#if UNITY_WEBGL
+        [Serializable]
+        internal sealed class TouchThumb
+        {
+            public string key, name;
+            public bool held;
+        }
+
+#endif
         private readonly KeyTaps<InputKey> taps = new KeyTaps<InputKey>();
         /// <summary>The keyboard the buttons type on: the adventure's parts read it like any other.</summary>
         private Keyboard thumbs;
@@ -232,6 +246,16 @@ namespace Wildbrush.Studio
                     (page as IWorldChooser)?.ChooseWorld();
                     break;
                 case "sound": sounds?.ToggleMute(); break;
+#if UNITY_WEBGL
+                // The adventure's buttons type the keys a computer has: "key E 1" holds, "press I" taps.
+                case "key":
+                    if (Enum.TryParse(rest.Split(' ')[0], out InputKey held))
+                        if (rest.EndsWith(" 1")) KeyDown(held);
+                        else KeyUp(held);
+                    break;
+                case "press": if (Enum.TryParse(rest, out InputKey pressed)) KeyTap(pressed); break;
+                case "wheel": WheelNotch(); break;
+#endif
             }
         }
 
@@ -349,7 +373,12 @@ namespace Wildbrush.Studio
                 stopped = World.Stopped,
                 tool = Shelf().FindIndex(s => s.tool == Tool),
                 size = Mathf.Log(Radius / Painting.MinRadius) / Mathf.Log(Painting.MaxRadius / Painting.MinRadius),
-                tools = Shelf().ConvertAll(s => s.told).ToArray()
+                tools = Shelf().ConvertAll(s => s.told).ToArray(),
+#if UNITY_WEBGL
+                thumbs = AdventureThumbs.Tools.ConvertAll(t => new TouchThumb { key = t.key.ToString(), name = t.name, held = t.held }).ToArray(),
+                fishing = AdventureThumbs.Line,
+                rod = AdventureThumbs.Rod
+#endif
             };
         }
 

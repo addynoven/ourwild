@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
-const { painter, stick, isTap, forStick } = createRequire(import.meta.url)('../../Assets/WebGLTemplates/Wildbrush/touch.js');
+const { painter, stick, isTap, forStick, adventureButtons } = createRequire(import.meta.url)('../../Assets/WebGLTemplates/Wildbrush/touch.js');
 
 function hand() {
   const said = [];
@@ -72,4 +72,17 @@ test('the stick comes under a thumb in the left lower part only', () => {
   assert.ok(forStick(100, 300, 870, 400));
   assert.ok(!forStick(600, 300, 870, 400));
   assert.ok(!forStick(100, 60, 870, 400));
+});
+
+test('the adventure\'s buttons type the keys of the computer', () => {
+  const idle = adventureButtons({ act: '', thumbs: [] });
+  assert.deepEqual([idle.use, idle.held, idle.extras], ['', '', []]);
+  const fishing = adventureButtons({ act: '', fishing: true, rod: true,
+    thumbs: [{ key: 'Digit1', name: 'Axe', held: false }, { key: 'Digit2', name: 'Rod', held: true }] });
+  assert.equal(fishing.use, 'Draw in');
+  assert.equal(fishing.held, 'Rod');
+  assert.deepEqual(fishing.extras, [['Stop', 'press Escape'], ['Put back', 'press F']]);
+  assert.deepEqual(fishing.tools.map((t) => t.say), ['press Digit1', 'press Digit2']);
+  assert.deepEqual(adventureButtons({ act: 'Sow', rod: true, seeds: true }).extras, [['Bait', 'press B'], ['Other seed', 'wheel']]);
+  assert.deepEqual(idle.books.map((b) => b[0]), ['Bag', 'Map', 'Book', 'Plans']);
 });

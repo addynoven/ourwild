@@ -92,6 +92,9 @@ namespace Wildbrush.Adventure.Play
             }
             if (!live) behind = new LandMaking(Map, "");
             words = TitleRules.Words(kept != null);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            words.Remove(TitleWord.Leave); // a tab is left by closing it
+#endif
             warm = new float[words.Count];
             studio.Show(() => new Page(this));
         }

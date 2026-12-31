@@ -9,7 +9,11 @@ namespace Wildbrush.Adventure.Play
     {
         private const float Wide = 420f, High = 480f, Slowest = .4f, Fastest = 2.4f, Notch = .2f;
         private const string SpeedKey = "look.speed";
+#if UNITY_WEBGL && !UNITY_EDITOR
+        private const int Rows = 5; // a tab is left by closing it: Application.Quit would only freeze the page
+#else
         private const int Rows = 6;
+#endif
 
         private StudioScreen studio;
         private int at;
