@@ -116,7 +116,9 @@ namespace Wildbrush.Adventure.Play
             {
                 try
                 {
-                    AdventurePlay.Continue(studio, KitOf(studio), Kept);
+                    studio.Gently = true;
+                    try { AdventurePlay.Continue(studio, KitOf(studio), Kept); }
+                    finally { studio.Gently = false; }
                     return false;
                 }
                 catch (Exception e) when (e is IOException || e is InvalidDataException || e is UnauthorizedAccessException)

@@ -38,21 +38,26 @@ namespace Wildbrush.Studio
         public void Undo()
         {
             if (!May(Wildbrush.Explore.Power.Undo)) return;
-            Took(brush.Undo());
+            Took(brush.Undo(), World.Big);
             Edited();
         }
 
         public void Redo()
         {
             if (!May(Wildbrush.Explore.Power.Undo)) return;
-            Took(brush.Redo());
+            Took(brush.Redo(), World.Big);
             Edited();
         }
 
         /// <summary>Take on a whole other world, in the same object; undo takes it back.</summary>
-        public void Replace(WorldData next)
+        public void Replace(WorldData next) => Put(next, next != null && next.Big, true);
+
+        /// <summary><paramref name="gently"/>: shown a piece at a time under the bar. <paramref name="undo"/>: a copy
+        /// of the world before is kept for undo; a large one takes a moment to copy.</summary>
+        private void Put(WorldData next, bool gently, bool undo)
         {
             if (Visiting || next == null || !May(Wildbrush.Explore.Power.ReplaceWorld)) return;
+            StopEntering();
             // Nobody stays standing in a world that is gone.
             if (Walker != null)
             {
@@ -61,23 +66,35 @@ namespace Wildbrush.Studio
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
             }
-            Took(brush.Replace(next));
+            if (undo) Took(brush.Replace(next), gently);
+            else
+            {
+                brush.End();
+                World.CopyFrom(next);
+                ShowWhole(gently);
+            }
             // A made world comes with its own hour; only undo leaves the clock as it is.
             World.Hour = next.Hour;
         }
 
-        private void Took(Area area)
+        private void Took(Area area, bool gently)
         {
             if (!brush.WasWhole || area.Empty)
             {
                 Changed(area);
                 return;
             }
+            ShowWhole(gently);
+        }
+
+        private void ShowWhole(bool gently)
+        {
             Herd.Animals.Clear();
             prints?.Clear(World);
             changed = new Area();
-            View.Load(World);
             Orbit.Fit();
+            if (gently) BeginEntering(View.Loading(World, () => Walker != null ? Walker.Position : Orbit.Target));
+            else View.Load(World);
             Edited();
         }
 

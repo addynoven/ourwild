@@ -28,7 +28,7 @@ namespace Wildbrush.World
             private readonly List<(List<(int x, int z)> path, bool spring)> streams = new List<(List<(int x, int z)>, bool)>();
             private int homeX, homeZ, frontX, frontZ, startX, startZ;
             /// <summary>From the cabin's middle to the water in front of its deck, in tenths of a metre.</summary>
-            private int ToShore => Salt ? 160 : 100;
+            private const int ToShore = 100;
 
             /// <summary>Tenths of a metre from here to this lake's shore, below zero in it.</summary>
             private int ShoreOf(in Water w, int x, int z)

@@ -60,10 +60,14 @@ namespace Wildbrush.Tests
         [Test]
         public void ThePierReachesDeepWater()
         {
+            int atWater = 0;
             foreach (int seed in new[] { 3, 77, 4021, 90125, 11 })
             {
                 WorldData world = AdventureMaker.Whole(seed);
                 Assert.IsTrue(Spots.First(world, PlaceType.Cabin, out MapPlace cabin));
+                // Where no water lies ahead, no pier is offered (Goals.WaterAhead).
+                if (!Goals.WaterAhead(world)) continue;
+                atWater++;
                 var house = new CabinHouse(new Vector3(cabin.X, world.Height(cabin.X, cabin.Z), cabin.Z), cabin.Yaw);
                 bool Wet(float x, float z) => world.Height(x, z) < WorldData.WaterLevel - .12f;
                 float deepest = 0f;
@@ -80,6 +84,7 @@ namespace Wildbrush.Tests
                 Assert.Greater(end.y, WorldData.WaterLevel, "the pier of map " + seed + " lies under water");
                 Assert.Greater(deepest, .55f, "shallow before the pier of map " + seed);
             }
+            Assert.Greater(atWater, 0, "no map with its cabin at the water");
         }
 
         /// <summary>The beds of the main house, four with four players: one stands beside each.</summary>

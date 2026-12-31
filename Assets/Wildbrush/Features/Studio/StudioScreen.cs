@@ -232,6 +232,8 @@ namespace Wildbrush.Studio
 #if UNITY_WEBGL && !UNITY_EDITOR
             DropPieces(); // what follows is newer, and whole
 #endif
+            // Parts that have not begun would write themselves down empty.
+            if (entering != null) return;
             saveAt = -1f;
             if (Visiting || Frozen) return;
             try
@@ -340,6 +342,11 @@ namespace Wildbrush.Studio
             FingerPointer();
             // A page takes the keys and the pointer, and the world holds still behind it.
             bool paged = RunPage(keys, mouse);
+            if (entering != null)
+            {
+                EnterSlice();
+                return;
+            }
             // To the browser nobody walks while a page is up: its "click to go on" would lie over it.
             WebPage.Walking(Walker != null && !climbing && !PageOpen);
             if (!paged)

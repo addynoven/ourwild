@@ -66,6 +66,7 @@ namespace Wildbrush.World
                     if (z % 4 == 3) yield return z;
                 }
                 foreach (MapPlace p in spots) Around(p);
+                Setting();
                 yield return 0;
                 foreach (int piece in View()) yield return piece;
             }
@@ -94,6 +95,14 @@ namespace Wildbrush.World
                 if (kind == LandKind.River) flowers[i] = Math.Max(flowers[i], (Smooth(900, 300, lake[i]) * Smooth(1500, 2300, patch) >> 10) * 200 >> 10);
                 if (kind == LandKind.Coast) flowers[i] = Math.Max(flowers[i], Smooth(700, 200, lake[i]) * 90 >> 10);
                 if (kind == LandKind.Mountains) rock[i] = Math.Max(rock[i], (Smooth(14 * M, 34 * M, high) * Smooth(2200, 2900, patch) >> 10) * 50 >> 10);
+                if (kind == LandKind.Mountains)
+                {
+                    // Under the walls: scree where it is steep, trees where it levels out.
+                    int under = Math.Abs(Aside(x, z));
+                    int foot = Smooth(80, 130, under) * Smooth(370, 300, under) >> 10;
+                    stones[i] = Math.Max(stones[i], (foot * Smooth(70, 150, slope) >> 10) * 190 >> 10);
+                    tree = Math.Max(tree, (foot * Smooth(160, 80, slope) >> 10) * Smooth(1500, 2200, patch) >> 10);
+                }
                 tree = tree * (1024 - Math.Max(meadow, glade)) >> 10;
                 tree = tree * Smooth(35, 90, dry) >> 10;
                 tree = tree * Smooth(235, 150, slope) >> 10;
@@ -143,6 +152,32 @@ namespace Wildbrush.World
                     else stones[i] = Math.Max(stones[i], (Smooth(r + 16, r + 4, d) * Smooth(r - 3, r + 3, d) >> 10) * 150 >> 10);
                     if (p.Type == PlaceType.Clearing || berries) flowers[i] = Math.Max(flowers[i], Smooth(r + 5, r - 5, d) * (berries ? 90 : 190) >> 10);
                     else if (p.Type == PlaceType.Cabin) flowers[i] = Mix(flowers[i], 0, Smooth(17, 10, d));
+                }
+            }
+
+            /// <summary>Each land's cabin in its own surroundings; and the room the valley's old tree needs.</summary>
+            private void Setting()
+            {
+                if (kind == LandKind.Valley && Giant(out int gx, out int gz)) Clear(gx, gz, 14, 26);
+                for (int z = Clamp(homeZ / Side - 14); z <= Clamp(homeZ / Side + 14); z++)
+                for (int x = Clamp(homeX / Side - 14); x <= Clamp(homeX / Side + 14); x++)
+                {
+                    int i = z * C + x, d = Far(Middle(x), Middle(z), homeX, homeZ);
+                    int ring = Smooth(14, 22, d) * Smooth(56, 40, d) >> 10;
+                    if (ring == 0 || shore[i] < 30) continue;
+                    // Among birches by the lake; on bare rock over the sea and high on the slope.
+                    if (kind == LandKind.Valley)
+                    {
+                        birch[i] = Math.Max(birch[i], ring * 230 >> 10);
+                        woods[i] = woods[i] * (1024 - ring) >> 10;
+                        old[i] = old[i] * (1024 - ring) >> 10;
+                    }
+                    else if (kind == LandKind.Coast || kind == LandKind.Mountains)
+                    {
+                        rock[i] = Math.Max(rock[i], ring * 55 >> 10);
+                        stones[i] = Math.Max(stones[i], ring * 170 >> 10);
+                        woods[i] = woods[i] * (1024 - ring / 2) >> 10;
+                    }
                 }
             }
 
@@ -297,7 +332,7 @@ namespace Wildbrush.World
                 }
                 const int whole = 3072, fine = 8;
                 var land = new int[size];
-                var beach = new bool[size];
+                var lowest = new int[size];
                 for (int z = 0; z < size; z++)
                 {
                     int k = 2 * z - 3 + 8, i0 = k / 8 - 1, a = k % 8;
@@ -327,7 +362,8 @@ namespace Wildbrush.World
                         int c = z * size + x;
                         land[x] = Value(0);
                         int e = Value(1);
-                        beach[x] = Salt && e < 160;
+                        // By the sea: as low as the heights may go here and leave the beach dry.
+                        lowest[x] = Salt && e < 130 ? M / 20 - Math.Max(0, e) * M * 85 / 10000 : int.MinValue;
                         if (e < 25) (Salt ? sea : wet)[c] = (byte)Math.Min(255, (25 - e) * 255 / 35);
                         int bare = Value(2);
                         if (bare >= 14) ground[c] = GroundPaint.Pack(GroundKind.Rock, bare);
@@ -342,7 +378,7 @@ namespace Wildbrush.World
                     Level(world, z, land);
                     // Near the sea the game lays these heights on its beach: below zero they would dig pools behind it.
                     for (int x = 0; x < size; x++)
-                        if (beach[x] && land[x] < 0) land[x] = 0;
+                        if (land[x] < lowest[x]) land[x] = lowest[x];
                     for (int x = 0; x < size; x++) world.Land[z * size + x] = (short)Shaping.Mark(land[x] + 8 >> 4);
                     if (z % 5 == 4) yield return z;
                 }
@@ -372,6 +408,7 @@ namespace Wildbrush.World
                 }
                 Clay(world);
                 world.Spots.AddRange(spots);
+                Sights(world);
                 Boats(world);
                 world.Hour = FirstHour;
                 world.CliffChanged();

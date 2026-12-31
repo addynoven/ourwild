@@ -39,7 +39,7 @@ namespace Wildbrush.Land
         private System.Func<bool> step;
         private System.Func<double> elapsed;
 
-        private void LoadBig()
+        private IEnumerable<float> LoadingBig()
         {
             streaming = new Streaming(world.Size);
             tiles = new Tile[streaming.Blocks * streaming.Blocks];
@@ -50,6 +50,7 @@ namespace Wildbrush.Land
                 {
                     tiles[i] = NewTile(i);
                     TileGround(i);
+                    yield return (i + 1f) / tiles.Length;
                 }
             lastFocus = Vector3.zero;
             speed = Vector2.zero;
@@ -331,10 +332,12 @@ namespace Wildbrush.Land
             }
         }
 
+        /// <summary>Where the window's corner is to be for one who looks from here.</summary>
+        private int Wanted(float v) => Mathf.Clamp(Mathf.RoundToInt((v + world.Half - Window / 2f) / Follow) * Follow, 0, world.Size - Window);
+
         /// <summary>The shade picture moves with the walker a strip at a time; what it keeps is slid along.</summary>
         private void FollowWindow(Vector3 focus, bool all)
         {
-            int Wanted(float v) => Mathf.Clamp(Mathf.RoundToInt((v + world.Half - Window / 2f) / Follow) * Follow, 0, world.Size - Window);
             int x = Wanted(focus.x), z = Wanted(focus.z);
             if (x == windowX && z == windowZ) return;
             bool far = Mathf.Abs(x - windowX) >= Window / 2 || Mathf.Abs(z - windowZ) >= Window / 2;
