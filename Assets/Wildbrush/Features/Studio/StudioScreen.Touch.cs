@@ -393,7 +393,7 @@ namespace Wildbrush.Studio
         private string Words(string from)
         {
             if (Walker.Rowing > 0) return "Get out";
-            string words = from.StartsWith("E  ") ? from.Substring(3) : from;
+            string words = from.StartsWith("E  ") ? from.Substring(3) : from.StartsWith("hold E  ") ? from.Substring(8) : from;
             return words.Length == 0 ? words : char.ToUpperInvariant(words[0]) + words.Substring(1);
         }
 
