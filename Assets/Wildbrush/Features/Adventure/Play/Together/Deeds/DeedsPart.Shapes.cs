@@ -60,7 +60,7 @@ namespace Wildbrush.Adventure.Play
             return shown.transform;
         }
 
-        private static void Stretch(Transform shown, bool on, Vector3 a, Vector3 b)
+        internal static void Stretch(Transform shown, bool on, Vector3 a, Vector3 b)
         {
             Vector3 way = b - a;
             on &= way.sqrMagnitude > .01f;

@@ -263,6 +263,7 @@ namespace Wildbrush.Adventure.Play
                 try
                 {
                     if (!part.Offers(out Offer one) || !(one.Far < offer.Far)) continue;
+                    if (Walker.Rowing > 0 && !one.Afloat) continue;
                     offer = one;
                     offered = true;
                 }
@@ -348,7 +349,8 @@ namespace Wildbrush.Adventure.Play
         bool IAdventure.Press()
         {
             // Hands that are at something do not also open the door behind it.
-            if (Get<IHands>()?.Busy ?? false) return true;
+            // In a boat busy hands hold nothing up: E still gets one out.
+            if (Walker.Rowing == 0 && (Get<IHands>()?.Busy ?? false)) return true;
             if (!offered || offer.Do == null) return false;
             offered = false;
             offer.Do();
