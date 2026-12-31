@@ -179,7 +179,7 @@ namespace Wildbrush.Adventure.Play
             lastHeight = height;
             // Set down somewhere else, or on the water: nothing to give with.
             float rise = boat || step <= 0f || Mathf.Abs(climbed) > 1f ? 0f : climbed / step;
-            feel.Tick(step, boat ? 0f : body.Speed, walker.Stride, walker.Yaw, walker.Pitch, rise, free, work.Weight, walker.Grounded);
+            feel.Tick(step, boat ? 0f : body.Speed, walker.Stride, walker.Yaw, walker.Pitch, rise, free, work.Weight, walker.Grounded, work.Shown == Tools.Lantern);
 
             Transform eye = Play.Camera.transform;
             Nod(eye, step);

@@ -18,6 +18,8 @@ from body import build_arms, build_body  # noqa: E402
 from motion import bake, write  # noqa: E402
 from rig import Rig  # noqa: E402
 from preview import render_all  # noqa: E402
+sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), *up, "common") for up in (("..",), ("..", ".."))]
+import unstack  # noqa: E402
 from measure import measure  # noqa: E402
 
 OUT = sys.argv[sys.argv.index("--") + 1]
@@ -44,6 +46,7 @@ def make_lods(name, part, rig, material):
         bpy.ops.object.modifier_apply(modifier=mod.name)
         lods.append(ob)
     for ob in lods:
+        unstack.mesh(ob.data)   # after the collapsing: it would tear at what has come loose
         ob.parent = rig.object
         ob.modifiers.new("Armature", "ARMATURE").object = rig.object
     print("TRIS", name, [triangles(o) for o in lods])

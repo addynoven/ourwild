@@ -11,7 +11,6 @@ from rig import FINGERS, SIDES, smooth
 import os as _os
 import sys as _sys
 _sys.path[:0] = [_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), *up, "common") for up in (("..",), ("..", ".."))]
-import unstack
 
 
 def rgb(r, g, b):
@@ -96,7 +95,6 @@ class Part:
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.to_mesh(mesh)
         bm.free()
-        unstack.mesh(mesh)   # after the faces are turned outward: it asks which way they look
         return ob
 
 

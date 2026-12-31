@@ -237,7 +237,9 @@ def judge(out, rig, arms, body, actions, camera, ground):
                     swing = swing @ Matrix.Translation(eye) @ Matrix.Rotation(math.radians(-min(most, down) * near), 4, "X") \
                         @ Matrix.Translation(-eye)
                 if how == "hang" and name.startswith("Hold"):  # HeldThing.Lift: held up to be seen
-                    swing = Matrix.Translation((0.03, -0.10, 0.15)) @ swing
+                    swing = Matrix.Translation((0.03, -0.17, 0.17)) @ swing
+                if name == "Run" and view == "down":  # WalkerBody: held back and lower when one looks down running
+                    swing = Matrix.Translation((0.0, 0.12, -0.07)) @ swing
                 rig.object.matrix_world = swing
                 if thing:
                     m = swing @ place(thing, how, kept, matrices, 1.0 if name.startswith("Hold") else 0.0)

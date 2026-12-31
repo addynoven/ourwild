@@ -169,7 +169,7 @@ namespace Wildbrush.Tests
                     Vector3 off = frame.Left - frame.Right;
                     float along = Vector3.Dot(off, frame.Along);
                     Assert.Less((off - frame.Along * along).magnitude, .01f, $"{name}: the left hand is off the handle");
-                    Assert.That(Mathf.Abs(along), Is.InRange(.1f, .24f), $"{name}: the left hand has slid along it");
+                    Assert.That(Mathf.Abs(along), Is.InRange(.06f, .11f), $"{name}: the left hand has slid along it");
                 }
         }
     }

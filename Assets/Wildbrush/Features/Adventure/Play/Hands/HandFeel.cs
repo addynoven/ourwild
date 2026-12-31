@@ -32,9 +32,10 @@ namespace Wildbrush.Adventure.Play
         /// <param name="rise">Metres a second up or down.</param>
         /// <param name="free">Metres to the next wall ahead.</param>
         /// <param name="still">0 as always to 1: a deed is done, the hand keeps to its thing.</param>
+        /// <param name="hung">What is held hangs from the hand.</param>
         /// <param name="grounded">On one's feet: a rise is a stair or a landing then, not a fall.</param>
         public void Tick(float step, float speed, float stride, float yaw, float pitch, float rise, float free, float still,
-            bool grounded = false)
+            bool grounded = false, bool hung = false)
         {
             if (step <= 0f) return;
             if (!known)
@@ -83,6 +84,12 @@ namespace Wildbrush.Adventure.Play
                 turnDown + up * 1.2f * walk + Mathf.Sin(breath * 1.4f - .6f) * .25f * (1f - walk) + 13f * run - dip * 90f - 8f * wall,
                 turnRight + side * .9f * walk - 7f * wall,
                 -turnRight * .5f - side * 1.1f * walk) * loose;
+            if (hung)
+            {
+                // A lantern's arm is loose: it goes to and fro with the steps and trails well behind a turn.
+                Offset += new Vector3(0f, -up * .008f, side * .03f) * (walk * lively * loose);
+                Turn += new Vector3(side * 2.2f * walk * lively, turnRight * 1.3f, 0f) * loose;
+            }
 
             Sways(step, speed, stride, right / step);
         }

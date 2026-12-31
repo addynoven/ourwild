@@ -232,7 +232,7 @@ def reel_rod(t, n):
                 drop=0.005, lean=0.03 + 0.004 * math.sin(a), eyez=0.0015 * math.sin(a))
 
 
-LANTERN = hand((0.21, -0.14, 0.45), (-0.95, 0.0, 0.30), (0.20, 0.55, 0.80), "lantern", tool=True)
+LANTERN = hand((0.24, -0.17, 0.33), (-0.95, 0.0, 0.30), (0.20, 0.55, 0.80), "lantern", tool=True)
 
 
 def hold_lantern(t, n):
@@ -245,7 +245,7 @@ def two_handed(at, way, back, **body):
     """Both hands on one handle: the right one leads, the left follows it down the shaft."""
     right = hand(at, way, back, "axe", pole=(0.9, -0.45, 0.0), tool=True)
     left = hand(at, way, (0.35, 0.55, -0.75), "axe", pole=(0.85, -0.5, 0.0), tool=True)
-    return pose(right, left, two=1.0, gap=body.pop("gap", 0.17), **body)
+    return pose(right, left, two=1.0, gap=body.pop("gap", 0.082), **body)   # the axe's haft ends 10 cm below the right grip
 
 
 def carried(way, back):
