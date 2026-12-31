@@ -24,7 +24,7 @@ namespace Wildbrush.Adventure.Play
     public static class CarRules
     {
         public const float Fastest = 9f, Backwards = 3.5f, Wheelbase = 2.4f, MostSteer = 32f, HalfTrack = .75f;
-        public const float WheelWater = .4f, DeepWater = .9f, Round = .9f, Steepest = .9f;
+        public const float WheelWater = .4f, DeepWater = .9f, Round = .9f, Steepest = .9f, Level = .45f;
         public const float NearestToCabin = 250f, FurthestFromCabin = 450f;
         /// <summary>Three circles along the car.</summary>
         private static readonly float[] Along = { 1.15f, 0f, -1.15f };
@@ -57,6 +57,14 @@ namespace Wildbrush.Adventure.Play
             return (land.Height(x + ax * half, z + az * half) - land.Height(x - ax * half, z - az * half)) / Wheelbase;
         }
 
+        /// <summary>How far it leans, along or across: the steeper of the two, metres a metre, never below 0.</summary>
+        public static float Lean(ICarLand land, float x, float z, float yaw)
+        {
+            Way(yaw, out float ax, out float az);
+            float across = land.Height(x + az * HalfTrack, z - ax * HalfTrack) - land.Height(x - az * HalfTrack, z + ax * HalfTrack);
+            return Math.Max(Math.Abs(Slope(land, x, z, yaw)), Math.Abs(across) / (2f * HalfTrack));
+        }
+
         /// <summary>One step. <paramref name="gas"/> and <paramref name="turn"/> from -1 to 1.</summary>
         public static CarState Step(ICarLand land, CarState car, float gas, float turn, float dt)
         {
@@ -80,7 +88,10 @@ namespace Wildbrush.Adventure.Play
             float x = car.X + ax * car.Speed * dt, z = car.Z + az * car.Speed * dt;
             int now = Blocked(land, x, z, yaw), was = Blocked(land, car.X, car.Z, car.Yaw);
             // Never deeper into something; one who is already in it may still come out.
-            if (now > was || Slope(land, x, z, yaw) * Math.Sign(car.Speed) > Steepest)
+            // Nor over the edge of a bank it could not come back up; what leans already may lean less.
+            float lean = Lean(land, x, z, yaw);
+            if (now > was || Slope(land, x, z, yaw) * Math.Sign(car.Speed) > Steepest
+                || lean > Steepest && lean > Lean(land, car.X, car.Z, car.Yaw))
             {
                 car.Speed = 0f;
                 return car;
@@ -101,7 +112,7 @@ namespace Wildbrush.Adventure.Play
                     float a = car.Yaw + 180f + (i % 2 == 0 ? i / 2 : -(i + 1) / 2) * 15f;
                     Way(a, out float ax, out float az);
                     float x = car.X + ax * far, z = car.Z + az * far;
-                    if (land.Depth(x, z) > WheelWater || Blocked(land, x, z, car.Yaw) > 0) continue;
+                    if (land.Depth(x, z) > WheelWater || Blocked(land, x, z, car.Yaw) > 0 || Lean(land, x, z, car.Yaw) > Level) continue;
                     car.X = x;
                     car.Z = z;
                     car.Speed = 0f;
