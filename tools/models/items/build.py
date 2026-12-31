@@ -17,6 +17,8 @@ import held
 import kit
 import made
 import nature
+sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), *up, "common") for up in (("..",), ("..", ".."))]
+import unstack
 
 OUT = sys.argv[sys.argv.index("--") + 1]
 ONLY = set(open(os.path.join(HERE, "only.txt")).read().split()) if os.path.exists(os.path.join(HERE, "only.txt")) else None
@@ -102,6 +104,7 @@ def to_object(model, name, icon=False, offset=(0, 0, 0)):
         data.extend((col[0], col[1], col[2], 0.0) * poly.loop_total)
     attr.data.foreach_set("color", data)
     me.update()
+    unstack.mesh(me)
     ob = bpy.data.objects.new(name, me)
     bpy.context.collection.objects.link(ob)
     return ob

@@ -14,6 +14,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import house
 import workshop as ws
+sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), *up, "common") for up in (("..",), ("..", ".."))]
+import unstack
 OUT = sys.argv[sys.argv.index("--") + 1]
 
 
@@ -93,6 +95,7 @@ def to_object(model, name):
         data.extend((col[0], col[1], col[2], 0.0) * poly.loop_total)
     attr.data.foreach_set("color", data)
     me.update()
+    unstack.mesh(me)
     ob = bpy.data.objects.new(name, me)
     bpy.context.collection.objects.link(ob)
     return ob

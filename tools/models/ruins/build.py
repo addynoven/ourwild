@@ -14,6 +14,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import leaves
 from places import BUILD, LODS, model
 from walk import write as write_plans
+import os as _os
+import sys as _sys
+_sys.path[:0] = [_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), *up, "common") for up in (("..",), ("..", ".."))]
+import unstack
 
 OUT = sys.argv[sys.argv.index("--") + 1]
 MATS = ("Solid", "Leaf", "Glow", "Glass")
@@ -116,6 +120,7 @@ def to_object(mdl, name):
     attr = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
     attr.data.foreach_set("color", cols)
     me.update()
+    unstack.mesh(me)
     ob = bpy.data.objects.new(name, me)
     bpy.context.collection.objects.link(ob)
     return ob
