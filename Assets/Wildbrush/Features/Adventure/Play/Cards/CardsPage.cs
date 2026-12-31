@@ -22,7 +22,6 @@ namespace Wildbrush.Adventure.Play
         private const string NameBox = "card name", WalkName = "cards-try.wild";
         private const float Reach = 28f; // pixels within which a click means a mark on the land
 
-        private static Kit kit;
         /// <summary>The walk now on was begun here: Tab leads back to painting.</summary>
         internal static bool Trying;
 
@@ -526,9 +525,9 @@ namespace Wildbrush.Adventure.Play
                     Directory.CreateDirectory(Application.persistentDataPath);
                     WorldStore.Save(copy, WalkPath);
                 }
-                if (kit == null) kit = Kit.Make();
+                // The studio's own painted kit: painting a second one stops the game for seconds and holds every picture twice.
                 Trying = true;
-                AdventurePlay.Continue(studio, kit, WalkPath);
+                AdventurePlay.Continue(studio, StartPage.KitOf(studio), WalkPath);
             }
             catch (Exception e) when (!(e is OutOfMemoryException))
             {

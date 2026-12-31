@@ -235,6 +235,10 @@ namespace Wildbrush.Adventure.Play
             }
             foreach ((string model, string owner, string _, string opens) in CabinRooms.Plugs)
                 Shown(model, CabinRooms.Plugged(built, owner, opens), root);
+            roofed.Clear();
+            foreach (string room in CabinRooms.All)
+                if (room != "pier" && CabinRooms.Step(built, room) > 0)
+                    roofed.Add((room, Plan.Load(CabinRooms.PlanFile(room))));
             Gather();
         }
 
@@ -493,10 +497,11 @@ namespace Wildbrush.Adventure.Play
         private void Rooms()
         {
             Play.Lamps.Room(house, main, Warmth(CabinRooms.Main));
-            foreach (string room in CabinRooms.All)
-                if (room != "pier" && CabinRooms.Step(Play.State.Built, room) > 0)
-                    Play.Lamps.Room(house, Plan.Load(CabinRooms.PlanFile(room)), Warmth(room));
+            for (int i = 0; i < roofed.Count; i++) Play.Lamps.Room(house, roofed[i].plan, Warmth(roofed[i].room));
         }
+
+        /// <summary>The rooms with a roof that stand, kept from Raise: asking the cards for them made new words in every frame.</summary>
+        private readonly List<(string room, Plan plan)> roofed = new List<(string, Plan)>();
 
         private float Warmth(string room)
         {

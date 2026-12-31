@@ -128,7 +128,8 @@ namespace Wildbrush.Adventure.Play.Wild
                 return;
             }
             b.Call -= dt;
-            float closing = den.Was < 0f ? 0f : (den.Was - b.Far) / dt;
+            // A frame without time (a browser with a coarse clock gives such) says nothing: 0 / 0 would stay for good.
+            float closing = den.Was < 0f || dt <= 0f ? 0f : (den.Was - b.Far) / dt;
             // Only what the walker does counts, not the bear's own steps.
             if (b.Speed > .1f)
             {

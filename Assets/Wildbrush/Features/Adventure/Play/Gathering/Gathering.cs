@@ -98,6 +98,8 @@ namespace Wildbrush.Adventure.Play
                 looked = best;
                 if (looked != null) view.Look(looked, true);
             }
+            // Its count or the tool in the hand may have changed: the words are made anew.
+            offered = null;
             view.Solids(feet, solids.Near);
             glinting.Clear();
             if (Play.Kind("eyes") > 0f) view.Eatable(feet, GlintReach, glinting);
@@ -145,9 +147,21 @@ namespace Wildbrush.Adventure.Play
             Vector3 at = one.Point(Play.Walker.Position);
             float far = Play.Aim(at, one.By == GrownBy.Hand ? 2.6f : 3f);
             if (float.IsInfinity(far)) return false;
-            offer = new Offer { At = at, Far = one.By == GrownBy.Hand ? far : far + .6f, Words = Words(one), Do = () => Press(one) };
+            // The words and the deed are made when the look goes to another thing, ten times a second at most,
+            // not in every frame one looks at it.
+            if (offered != one)
+            {
+                offered = one;
+                offeredWords = Words(one);
+                offeredDo = () => Press(one);
+            }
+            offer = new Offer { At = at, Far = one.By == GrownBy.Hand ? far : far + .6f, Words = offeredWords, Do = offeredDo };
             return true;
         }
+
+        private Lying offered;
+        private string offeredWords;
+        private Action offeredDo;
 
         private string Words(Lying one)
         {

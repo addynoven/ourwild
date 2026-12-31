@@ -111,6 +111,18 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void AFrameWithoutTimeLeavesTheBearItsSenses()
+        {
+            Wilds wilds = Make(out _, 12f, Species.Bear);
+            Run(wilds, 6f, t => At(wilds, -10f, 60f));
+            Beast bear = wilds.Beasts.Single();
+            // Two frames at the same moment, the walker where they were: nothing came nearer in no time.
+            for (int i = 0; i < 3; i++) wilds.Tick(0f, At(wilds, bear.At.x, bear.At.z - 15f));
+            Run(wilds, 1f, t => At(wilds, bear.At.x, bear.At.z - 15f));
+            foreach (Den den in wilds.AllDens) Assert.IsFalse(float.IsNaN(den.Closing), "how fast the walker comes is no number any more");
+        }
+
+        [Test]
         public void TheBearMindsSlowStepsBackAndComesWhenOneRuns()
         {
             float Meet(System.Func<Wilds, float, Vector2, Walker> walker, bool food, out List<string> news)
