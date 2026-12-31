@@ -33,7 +33,7 @@ namespace Wildbrush.Adventure.Play
         private readonly List<Grown> grown = new List<Grown>();
         private readonly Instances still = new Instances();
         private readonly Dictionary<string, Model> models = new Dictionary<string, Model>();
-        private Model standIn, cutStump;
+        private Model standIn;
         private Vector2Int middle = new Vector2Int(int.MinValue, 0);
         private readonly List<Vector2Int> wanted = new List<Vector2Int>();
         private int cursor;
@@ -115,6 +115,7 @@ namespace Wildbrush.Adventure.Play
                 At = new Vector3(one.X, one.Y, one.Z), Yaw = one.Yaw, Reach = 84f, Model = model, Name = one.Model,
                 // As the forest scales it, so that the falling tree is the one that stood.
                 Scale = one.Tall / Mathf.Max(.5f, Mathf.Max(size.x, Mathf.Max(size.y, size.z))),
+                CutAt = DeadCut.HeightOf(one.Model), Thick = DeadCut.ThickOf(one.Model),
                 Dead = true, Living = true, Young = one.Young, Trunkwide = .05f + one.Tall * .012f, Used = used, Grow = 1f, Want = 1f
             };
             lying.CutYaw = DeadTree.Way(used);
@@ -222,7 +223,7 @@ namespace Wildbrush.Adventure.Play
             string rest = Rest(from);
             bool tree = from == "PineBroken" || lying.Living;
             if (tree) rest = "Stump";
-            Model left = tree ? CutStump() : rest != null ? Find(rest) : null;
+            Model left = tree ? CutStump(lying.Name) : rest != null ? Find(rest) : null;
             if (left == null)
             {
                 lying.Want = lying.Grow = 0f;
@@ -339,19 +340,21 @@ namespace Wildbrush.Adventure.Play
             while (wanted.Count > 0 && Flat(wanted[wanted.Count - 1], walker) < 48f) Next(walker, true);
         }
 
-        /// <summary>The stump of a felled dead tree: as thick as its trunk and as high as the cut.</summary>
-        private Model CutStump()
+        /// <summary>The stump of a felled tree (null: the dead pine): as thick as its trunk and as high as the cut.</summary>
+        private Model CutStump(string tree)
         {
-            if (cutStump != null) return cutStump;
+            string called = "StumpCut" + tree;
+            if (models.TryGetValue(called, out Model known)) return known;
             Model stump = Find("Stump");
             if (stump == null) return null;
-            var made = new Model { Name = "StumpCut" };
-            var stretch = Matrix4x4.Scale(new Vector3(DeadTree.StumpWide, DeadTree.CutHeight / DeadTree.StumpHigh, DeadTree.StumpWide));
+            var made = new Model { Name = called };
+            float wide = DeadTree.StumpWide * DeadCut.ThickOf(tree);
+            var stretch = Matrix4x4.Scale(new Vector3(wide, DeadCut.HeightOf(tree) / DeadTree.StumpHigh, wide));
             for (int lod = 0; lod < stump.Lods.Count; lod++)
                 foreach (ModelPart part in stump.Lods[lod])
                     made.Add(lod, new ModelPart { Mesh = part.Mesh, Materials = part.Materials, Local = stretch * part.Local });
             // By name, so that it is known again like any other model.
-            return cutStump = models[made.Name] = made.Done();
+            return models[called] = made.Done();
         }
 
         /// <summary>A standing dead tree becomes a trunk on the ground, and its stump stays where it stood.</summary>
@@ -367,19 +370,19 @@ namespace Wildbrush.Adventure.Play
             // The tree from the cut up, without its roots.
             one.Model = (one.Living ? Find(one.Name + "Felled") : Find("PineFelled")) ?? one.Model;
             // It rests on the ground at both ends: its cut end just off the stump, its top a little lower.
-            Vector3 end = one.Foot + along * (DeadTree.EndOut * one.Scale);
-            float body = one.Long - DeadTree.CutHeight * one.Scale;
+            Vector3 end = one.Foot + along * (DeadTree.EndOut * one.Thick * one.Scale);
+            float body = one.Long - one.CutAt * one.Scale;
             Vector3 top = end + along * body;
-            end.y = Ground(end.x, end.z) + DeadTree.EndRest * one.Scale;
+            end.y = Ground(end.x, end.z) + DeadTree.EndRest * one.Thick * one.Scale;
             one.EndUp = end.y - one.Foot.y;
-            one.Lean = Mathf.Atan2(Ground(top.x, top.z) + .35f * one.Scale - end.y, body) * Mathf.Rad2Deg;
+            one.Lean = Mathf.Atan2(Ground(top.x, top.z) + .35f * one.Scale * Mathf.Max(.4f, one.Thick) - end.y, body) * Mathf.Rad2Deg;
             one.Final = 90f - one.Lean;
             one.Half = body * .47f;
             one.At = end + along * (body * .5f);
             one.At.y = Ground(one.At.x, one.At.z);
             // Along() of a lying trunk runs the way it fell.
             one.Yaw = way - 90f;
-            Model stump = CutStump();
+            Model stump = CutStump(one.Name);
             if (stump != null)
                 patch.All.Add(new Lying
                 {

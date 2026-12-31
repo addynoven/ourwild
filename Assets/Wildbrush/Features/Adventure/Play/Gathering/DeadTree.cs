@@ -82,13 +82,14 @@ namespace Wildbrush.Adventure.Play
 
         /// <summary>
         /// Where the middle of the cut end is while the trunk goes over, <paramref name="over"/> from 0 to 1:
-        /// out early, so that it clears the stump, and down late.
+        /// out early, so that it clears the stump, and down late. Other trees are cut at another
+        /// <paramref name="height"/> and end nearer to a thinner stump.
         /// </summary>
-        public static void CutEnd(float over, float rest, out float out_, out float up)
+        public static void CutEnd(float over, float rest, out float out_, out float up, float height = CutHeight, float far = EndOut)
         {
             over = Math.Max(0f, Math.Min(1f, over));
-            out_ = EndOut * (float)Math.Sin(over * Math.PI / 2);
-            up = CutHeight + (rest - CutHeight) * over * over * over;
+            out_ = far * (float)Math.Sin(over * Math.PI / 2);
+            up = height + (rest - height) * over * over * over;
         }
 
         // ---- the side ----

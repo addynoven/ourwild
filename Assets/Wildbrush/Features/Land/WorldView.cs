@@ -611,6 +611,7 @@ namespace Wildbrush.Land
 
             // The mist puffs are wide and see-through, one over another: too many pixels for a phone.
             if (PhoneLook.On) return;
+            DreamyBeams.Seed = world.Seed;
             var mist = new List<Wisp>();
             var r = new Lcg(world.Seed + 77);
             for (int i = 0; i < 260; i++)

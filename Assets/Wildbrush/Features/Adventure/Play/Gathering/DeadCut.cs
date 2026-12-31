@@ -89,7 +89,26 @@ namespace Wildbrush.Adventure.Play
             }
         };
 
-        private readonly Dictionary<int, Mesh> meshes = new Dictionary<int, Mesh>();
+        private static readonly Dictionary<string, float> thick = new Dictionary<string, float>();
+        private readonly Dictionary<(string, int), Mesh> meshes = new Dictionary<(string, int), Mesh>();
+
+        /// <summary>How high this tree is cut, at scale 1: the smallest one has no trunk left at a metre.</summary>
+        public static float HeightOf(string name) => name == "PineYoungB" ? .5f : DeadTree.CutHeight;
+
+        /// <summary>How thick it is there beside the dead pine, which stump, notch and fall were made for.</summary>
+        public static float ThickOf(string name)
+        {
+            if (name == null || !Barks.TryGetValue(name, out float[] bark)) return 1f;
+            if (!thick.TryGetValue(name, out float found)) thick[name] = found = Mean(bark) / Mean(Bark);
+            return found;
+        }
+
+        private static float Mean(float[] all)
+        {
+            float sum = 0f;
+            foreach (float one in all) sum += one;
+            return sum / all.Length;
+        }
 
         public void Draw(Lying tree, float depth, float way, Vector3 eye)
         {
@@ -97,24 +116,26 @@ namespace Wildbrush.Adventure.Play
             if (step == 0 || (tree.At - eye).sqrMagnitude > Seen * Seen) return;
             // Which side of the model it is on: the bark is another there.
             int side = Mathf.RoundToInt(Mathf.Repeat(way - tree.Yaw, 360f) / (360f / Sides)) % Sides;
-            if (!meshes.TryGetValue(side * (Depths + 1) + step, out Mesh mesh))
-                meshes[side * (Depths + 1) + step] = mesh = Make(step / (float)Depths, side * 360f / Sides);
-            var place = Matrix4x4.TRS(tree.At + Vector3.up * (DeadTree.CutHeight * tree.Scale), Quaternion.Euler(0f, way, 0f), Vector3.one * tree.Scale);
+            var key = (tree.Name ?? "", side * (Depths + 1) + step);
+            if (!meshes.TryGetValue(key, out Mesh mesh))
+                meshes[key] = mesh = Make(step / (float)Depths, side * 360f / Sides, Barks.TryGetValue(key.Item1, out float[] its) ? its : Bark, ThickOf(tree.Name));
+            var place = Matrix4x4.TRS(tree.At + Vector3.up * (tree.CutAt * tree.Scale), Quaternion.Euler(0f, way, 0f), Vector3.one * tree.Scale);
             Graphics.RenderMesh(new RenderParams(Models.Material("Solid")), mesh, 0, place);
         }
 
-        private static float BarkAt(float degrees)
+        private static float BarkAt(float[] bark, float degrees)
         {
             float at = Mathf.Repeat(degrees, 360f) / (360f / Sides);
             int from = (int)at % Sides;
-            return Mathf.Lerp(Bark[from], Bark[(from + 1) % Sides], at - (int)at);
+            return Mathf.Lerp(bark[from], bark[(from + 1) % Sides], at - (int)at);
         }
 
-        private static Mesh Make(float depth, float side)
+        private static Mesh Make(float depth, float side, float[] bark, float thick)
         {
-            float half = .06f + .13f * depth, wide = (12f + 22f * depth) * Mathf.Deg2Rad;
+            // A thin trunk has a low notch that goes further round it.
+            float small = Mathf.Lerp(.3f, 1f, thick), half = (.06f + .13f * depth) * small, wide = (12f + 22f * depth) * Mathf.Lerp(1.6f, 1f, thick) * Mathf.Deg2Rad;
             // Lips at the bark's ridges, the back of the wedge as deep as it goes without hiding in the trunk.
-            float lip = .012f + .014f * depth, back = .004f;
+            float lip = (.012f + .014f * depth) * small, back = .004f;
             Color light = Colour(.86f, .66f, .42f), shade = Colour(.62f, .43f, .25f);
             var points = new Vector3[Across * 12];
             var normals = new Vector3[Across * 12];
@@ -125,7 +146,7 @@ namespace Wildbrush.Adventure.Play
             {
                 float a = -wide + 2f * wide * i / Across, b = -wide + 2f * wide * (i + 1) / Across;
                 float ha = half * Open(a / wide), hb = half * Open(b / wide);
-                float ra = BarkAt(side + a * Mathf.Rad2Deg), rb = BarkAt(side + b * Mathf.Rad2Deg);
+                float ra = BarkAt(bark, side + a * Mathf.Rad2Deg), rb = BarkAt(bark, side + b * Mathf.Rad2Deg);
                 Vector3 ma = Round(a, ra + back, 0f), mb = Round(b, rb + back, 0f);
                 // The floor of the cut, seen from above, and its roof.
                 Quad(Round(a, ra + lip, -ha), ma, mb, Round(b, rb + lip, -hb), light, 1f);
