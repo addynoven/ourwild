@@ -10,6 +10,7 @@ namespace Wildbrush.Studio
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] private static extern void WildProgress(float done);
         [DllImport("__Internal")] private static extern void WildReady();
+        [DllImport("__Internal")] private static extern int WildTitle();
         [DllImport("__Internal")] private static extern void WildWalking(int walking);
         [DllImport("__Internal")] private static extern void WildFlush();
         [DllImport("__Internal")] private static extern void WildOnHide(string receiver);
@@ -20,6 +21,8 @@ namespace Wildbrush.Studio
         /// <summary>How much of the painting of the pictures is done, 0 to 1.</summary>
         public static void Progress(float done) => WildProgress(done);
         public static void Ready() => WildReady();
+        /// <summary>Which still picture the loading page shows (<c>title-N.jpg</c>), or 0.</summary>
+        public static int TitlePicture => WildTitle();
 
         /// <summary>While walking, the page asks for a click whenever the mouse is not held.</summary>
         public static void Walking(bool walking)
@@ -38,6 +41,7 @@ namespace Wildbrush.Studio
         public const bool InBrowser = false;
         public static void Progress(float done) { }
         public static void Ready() { }
+        public static int TitlePicture => 0;
         public static void Walking(bool walking) { }
         public static void Flush() { }
         public static void OnHide(string receiver) { }

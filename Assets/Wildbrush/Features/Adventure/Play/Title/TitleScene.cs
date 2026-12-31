@@ -86,7 +86,8 @@ namespace Wildbrush.Adventure.Play
         public static TitleView Pick(WorldData world, TitleKind kind, Random random)
         {
             var chosen = new List<TitleView>(1);
-            foreach (float _ in Picking(world, kind, random, true, chosen)) { }
+            // A river seen from the bank is a flat strip of water: from above it winds.
+            foreach (float _ in Picking(world, kind, random, kind != TitleKind.River, chosen)) { }
             return chosen[0];
         }
 
