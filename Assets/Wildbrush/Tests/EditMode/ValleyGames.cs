@@ -96,6 +96,14 @@ namespace Wildbrush.Tests
 
             public void Done(bool all) { }
 
+            /// <summary>Plays on without a line: the session runs, nothing arrives.</summary>
+            public void Offline(Action deeds, float seconds)
+            {
+                ((TableWire)Wire).Down = true;
+                deeds();
+                for (float t = 0; t < seconds; t += Step) Session.Update(Step);
+            }
+
             public ValleySave Snapshot()
             {
                 var save = new ValleySave();

@@ -53,6 +53,13 @@ namespace Wildbrush.Adventure.Play
         public int Away;
     }
 
+    /// <summary>Askings of the parts to be made again: who asked them, and each with its number.</summary>
+    public sealed class TogetherAsks
+    {
+        public int Who, Number;
+        public readonly List<(int asking, byte[] message)> Asks = new List<(int, byte[])>();
+    }
+
     /// <summary>
     /// One game's side of a valley: what goes over the wire and what it does to the state. Any game may lead, and
     /// the lead moves in one <see cref="Update"/>. No Unity, so that whole games can be played against a
@@ -115,6 +122,15 @@ namespace Wildbrush.Adventure.Play
         private int snapshots;
         /// <summary>Back without knowing whether the server keeps a state this copy does not come from.</summary>
         private bool unsure, lost;
+        /// <summary>Something was done without a line and may not be safe yet: it is kept on disk as well.</summary>
+        private bool carrying, fileRead;
+        private float through;
+        /// <summary>A guest deletes its file only this long after all was answered: the leader has saved by then.</summary>
+        private const float ThroughFor = 30f;
+        private const int AskingsKept = 4000;
+        /// <summary>The askings of the parts that are in this state, so that one sent again changes nothing. Saved.</summary>
+        private readonly HashSet<(int who, int asking)> askings = new HashSet<(int, int)>();
+        private readonly Queue<(int who, int asking)> askingsInOrder = new Queue<(int, int)>();
         private TogetherGuestCopy guest;
         private float unanswered, look, clock, bagWait, here, retry, budget, silent, ask, ping, saveIn, copyIn, age, leaving, failed;
         private int tries, asleepTold = -1, answered, number, mark, passedMark, version, got, away;
@@ -164,7 +180,18 @@ namespace Wildbrush.Adventure.Play
         public int Mark => mark;
         public int PassedMark => passedMark;
         /// <summary>A part's, over a reload.</summary>
-        public object Carried { get; set; }
+        public TogetherAsks Carried { get; set; }
+        /// <summary>The parts' askings that are not safe yet, for the disk.</summary>
+        public Func<TogetherAsks> PartsUnsent { get; set; }
+
+        /// <summary>Notes an asking as being in this state; false when it was already.</summary>
+        public bool Asked(int who, int asking)
+        {
+            if (!askings.Add((who, asking))) return false;
+            askingsInOrder.Enqueue((who, asking));
+            while (askingsInOrder.Count > AskingsKept) askings.Remove(askingsInOrder.Dequeue());
+            return true;
+        }
         /// <summary>How many snapshots went to the server, and the last of them it took.</summary>
         public int Snapshots => snapshots;
         public int KeptSnapshot { get; private set; }
@@ -430,8 +457,10 @@ namespace Wildbrush.Adventure.Play
             if (seated)
             {
                 Losses++;
-                LostAt = age;
-                lost = true;
+                // A line that goes again before all was said: from the first time on.
+                if (!lost) LostAt = age;
+                lost = carrying = true;
+                through = 0f;
             }
             entered = seated = false;
             syncing = fetching = false;
@@ -596,6 +625,8 @@ namespace Wildbrush.Adventure.Play
                 Publish(before, changes, Slot, wish.Number, wish.Players, null);
             }
             CardsSince(built);
+            foreach (TogetherNow missed in redo) Redo(missed);
+            redo.Clear();
             dirty = true;
             Held();
         }
@@ -848,7 +879,6 @@ namespace Wildbrush.Adventure.Play
             Notice = null;
             Reloading = null;
             Snapshot = null;
-            redo.Clear();
             if (host != null)
             {
                 TogetherShared before = host.Agreed;
@@ -856,13 +886,13 @@ namespace Wildbrush.Adventure.Play
                 if (changes != null) Publish(before, changes, Slot, ++number, State.Players.Count, null);
                 foreach ((float _, TogetherNow now) in past)
                     if (now.Version > keptVersion)
-                        redo.Add(now);
+                        Again_(now);
             }
             else if (guest != null)
             {
                 guest.Compare(State);
                 foreach (TogetherWish wish in guest.Pending)
-                    redo.Add(new TogetherNow { Turn = Turn, From = Slot, Number = wish.Number, Changes = wish.Changes });
+                    Again_(new TogetherNow { Turn = Turn, From = Slot, Number = wish.Number, Changes = wish.Changes });
             }
             keptBag = TogetherBags.Pack(State.Me.Bag);
             IsHost = syncing = unsure = lost = false;
@@ -874,6 +904,126 @@ namespace Wildbrush.Adventure.Play
             past.Clear();
             Phase = TogetherPhase.Loading;
             Arrived_(save, passed);
+        }
+
+        private void Again_(in TogetherNow now)
+        {
+            foreach (TogetherNow had in redo)
+                if (had.From == now.From && had.Number == now.Number)
+                    return;
+            redo.Add(now);
+        }
+
+        // ---- what was done without a line, on disk ----
+
+        private bool Undone(in TogetherNow now) => now.Number > taken[now.From];
+
+        /// <summary>The same list that becomes wishes, beside the copy: the game may be closed before it is through.</summary>
+        private void WriteOffline()
+        {
+            if (!carrying) return;
+            if (IsHost) Flush();
+            var changes = new List<TogetherNow>();
+            foreach (TogetherNow now in redo)
+                if (Undone(now))
+                    changes.Add(now);
+            if (IsHost)
+            {
+                foreach ((float _, TogetherNow now) in past)
+                    if (now.Version > keptVersion)
+                        changes.Add(now);
+            }
+            else if (guest != null)
+                foreach (TogetherWish wish in guest.Pending)
+                    changes.Add(new TogetherNow { From = Slot, Number = wish.Number, Changes = wish.Changes });
+            TogetherAsks parts = Carried ?? PartsUnsent?.Invoke();
+            if (changes.Count == 0 && (parts == null || parts.Asks.Count == 0))
+            {
+                // A guest keeps it a while longer: see Through.
+                if (IsHost) files.DropOffline(Code);
+                return;
+            }
+            var bytes = new MemoryStream();
+            using (var to = new BinaryWriter(bytes))
+            {
+                to.Write(changes.Count);
+                foreach (TogetherNow now in changes) Put_(to, TogetherMessages.Now(now));
+                to.Write(parts?.Who ?? 0);
+                to.Write(parts?.Number ?? 0);
+                to.Write(parts?.Asks.Count ?? 0);
+                if (parts != null)
+                    foreach ((int asking, byte[] message) in parts.Asks)
+                    {
+                        to.Write(asking);
+                        Put_(to, message);
+                    }
+                Put_(to, TogetherBags.Pack(State.Me.Bag));
+            }
+            files.PutOffline(Code, bytes.ToArray());
+        }
+
+        private static void Put_(BinaryWriter to, byte[] bytes)
+        {
+            to.Write(bytes.Length);
+            to.Write(bytes);
+        }
+
+        /// <summary>A game that was closed before all was through: what it kept is done again, each thing once.</summary>
+        private void ReadOffline()
+        {
+            if (fileRead) return;
+            fileRead = true;
+            byte[] file = files?.Offline(Code);
+            if (file == null) return;
+            try
+            {
+                var from = new BinaryReader(new MemoryStream(file));
+                byte[] Block() => from.ReadBytes(from.ReadInt32());
+                bool undone = false;
+                for (int i = from.ReadInt32(); i > 0; i--)
+                    if (TogetherMessages.TryNow(Block(), out TogetherNow now) && now.From >= 0 && now.From < 4 && Undone(now))
+                    {
+                        Again_(now);
+                        undone = true;
+                    }
+                var parts = new TogetherAsks { Who = from.ReadInt32(), Number = from.ReadInt32() };
+                for (int i = from.ReadInt32(); i > 0; i--)
+                {
+                    int asking = from.ReadInt32();
+                    parts.Asks.Add((asking, Block()));
+                    undone |= !askings.Contains((parts.Who, asking));
+                }
+                byte[] bag = Block();
+                if (parts.Asks.Count > 0) Carried = parts;
+                // The bag of then only while something of then is missing; else the one of now is newer.
+                if (undone) keptBag = bag;
+                carrying = true;
+            }
+            catch (Exception e) when (e is IOException || e is ArgumentException) { }
+        }
+
+        /// <summary>A guest: all was answered, and has been for a while.</summary>
+        private void Through(float step)
+        {
+            if (!carrying || IsHost || guest == null) return;
+            redo.RemoveAll(now => !Undone(now));
+            if (wire.State != WireState.Open || syncing || lost || guest.Pending.Count > 0 || redo.Count > 0 || Carried != null
+                || PartsUnsent?.Invoke().Asks.Count > 0)
+            {
+                through = 0f;
+                return;
+            }
+            if ((through += step) < ThroughFor) return;
+            carrying = false;
+            files?.DropOffline(Code);
+        }
+
+        /// <summary>The leader: the server took a state.</summary>
+        private void Safe()
+        {
+            if (!carrying || lost || unsure || redo.Count > 0 || Carried != null) return;
+            carrying = false;
+            files?.DropOffline(Code);
         }
 
         private void Arrive(ValleySave save, int away)
@@ -889,11 +1039,15 @@ namespace Wildbrush.Adventure.Play
             World = null;
             // Only oneself; the others are counted anew.
             while (state.Players.Count > 1) state.Players.RemoveAt(state.Players.Count - 1);
+            ReadOffline();
             TogetherBags.Unpack(keptBag ?? (Lead == Slot ? Bags.Of(Slot.ToString()) : welcome.Bag), state.Me.Bag);
+            bool own = keptBag != null;
             keptBag = null;
             state.Me.Held = null;
             state.Me.Name = name;
             Begin();
+            // The leader has another bag than this one: it is said.
+            if (own) bagSent = null;
         }
 
         private void Begin()
@@ -924,7 +1078,8 @@ namespace Wildbrush.Adventure.Play
                 foreach (TogetherNow now in redo)
                     if (now.From == Slot)
                         guest.Number = Math.Max(guest.Number, now.Number);
-            redo.Clear();
+            // A guest keeps them until they are answered.
+            if (IsHost) redo.Clear();
             Listed();
         }
 
@@ -970,7 +1125,13 @@ namespace Wildbrush.Adventure.Play
                 for (int i = 0; i < 4; i++)
                 {
                     // One's own numbers are all in one's own state.
-                    to.Write(i == Slot ? Math.Max(taken[i], guest?.Number ?? number) : taken[i]);
+                    int most = i == Slot ? Math.Max(taken[i], guest?.Number ?? number) : taken[i];
+                    // What waits to be done again is not in this state.
+                    if (i == Slot)
+                        foreach (TogetherNow now in redo)
+                            if (now.From == i && Undone(now))
+                                most = Math.Min(most, now.Number - 1);
+                    to.Write(most);
                     to.Write(given[i].Count);
                     foreach ((int wish, List<Need> back) in given[i])
                     {
@@ -984,6 +1145,12 @@ namespace Wildbrush.Adventure.Play
                     }
                 }
                 Bags.Write(to);
+                to.Write(askingsInOrder.Count);
+                foreach ((int who, int asking) in askingsInOrder)
+                {
+                    to.Write(who);
+                    to.Write(asking);
+                }
             }
             return bytes.ToArray();
         }
@@ -995,6 +1162,8 @@ namespace Wildbrush.Adventure.Play
                 taken[i] = 0;
                 given[i].Clear();
             }
+            askings.Clear();
+            askingsInOrder.Clear();
             if (!save.Blocks.TryGetValue(ValleySave.Own, out byte[] block)) return;
             try
             {
@@ -1011,6 +1180,9 @@ namespace Wildbrush.Adventure.Play
                     }
                 }
                 Bags.Read(from);
+                // A save of before has no askings.
+                if (from.BaseStream.Position < from.BaseStream.Length)
+                    for (int n = from.ReadInt32(); n > 0; n--) Asked(from.ReadInt32(), from.ReadInt32());
             }
             catch (Exception e) when (e is IOException || e is InvalidDataException || e is ArgumentException) { }
         }
@@ -1025,6 +1197,7 @@ namespace Wildbrush.Adventure.Play
                 if (IsHost && !unsure && (soon || dirty) && !uploading && wire.State == WireState.Open) Upload();
                 return;
             }
+            Through(step);
             if ((copyIn += step) >= CopyEvery) WriteCopy(true);
             if (!IsHost)
             {
@@ -1041,6 +1214,7 @@ namespace Wildbrush.Adventure.Play
             copyIn = 0f;
             if (files == null || State == null) return;
             Listed();
+            WriteOffline();
             byte[] raw = Take().Write();
             string code = Code;
             ValleyFiles to = files;
@@ -1059,6 +1233,8 @@ namespace Wildbrush.Adventure.Play
             uploading = true;
             soon = dirty = false;
             saveIn = 0f;
+            // Numbers the parts' askings first, so that this state knows them as its own.
+            if (carrying) PartsUnsent?.Invoke();
             int shot = ++snapshots, held = Version;
             ValleySave save = Take();
             string path = At("state") + "?turn=" + WireText.Of(save.Turn) + "&version=" + WireText.Of(save.Version);
@@ -1069,6 +1245,7 @@ namespace Wildbrush.Adventure.Play
                 {
                     KeptSnapshot = shot;
                     keptVersion = Math.Max(keptVersion, held);
+                    Safe();
                 }
                 // 409: somebody else leads or is further; theirs counts.
                 if ((answer.Status < 200 || answer.Status >= 300) && answer.Status != 409)
@@ -1281,6 +1458,7 @@ namespace Wildbrush.Adventure.Play
         {
             if (!lost) return;
             lost = false;
+            foreach (TogetherNow now in redo) Send(Lead, TogetherMessages.Lost(now));
             foreach ((float _, TogetherNow now) in past)
                 if (now.Turn > from.BaseTurn || now.Turn == from.BaseTurn && now.Version > from.BaseVersion)
                     Send(Lead, TogetherMessages.Lost(now));

@@ -354,6 +354,105 @@ namespace Wildbrush.Tests
             }
         }
 
+        /// <summary>Ana plays without a line and closes the game; the others play on or stay in.</summary>
+        [Test]
+        public void PlayedWithoutALineThenClosedComesInOnce([Values] bool othersStay, [Values] bool diesInTheMiddle)
+        {
+            UpgradeCard card = Cards()[0];
+            using var valley = new ValleyGames(state =>
+            {
+                if (card.Behind != null) state.Known.Add(card.Behind);
+                foreach (Need need in card.Needs) TogetherRules.PutInStore(state.Store, need.Item, need.Count * 3);
+            });
+            Game ana = valley.Players[0], ben = valley.Players[1];
+            foreach (Game game in new[] { ben, valley.Players[2], valley.Players[3] }) game.Session.Leave();
+            valley.Run(25f);
+            ana.Cut();
+            var gone = ana.Session;
+            // The line stays away while she plays on.
+            ana.Offline(() =>
+            {
+                ana.State.Store.Add("resin", 3);
+                ana.State.Me.Bag.Add("resin", 2);
+                Assert.That(ana.State.Build(ana.State.Me, card));
+                ana.Picked.Add(1);
+                ana.Craft.BedAt("bed1").Sow(Garden.Seeds[1]);
+                ana.Craft.FireAt("fire1").Feed();
+            }, 25f);
+            // Closed, the line still gone.
+            gone.Dispose();
+            ana.Session = null;
+            string file = Path.Combine(ana.Files.Folder(valley.Code), "offline.bin");
+            Assert.That(File.Exists(file), "kept on disk");
+            byte[] kept = File.ReadAllBytes(file);
+            valley.Enter(ben);
+            valley.Run(3f);
+            ben.State.Store.Add("reed", 2);
+            ben.Picked.Add(2);
+            valley.Run(2f);
+            if (!othersStay) ben.Session.Leave();
+            valley.Run(4f);
+            valley.Enter(ana);
+            valley.Run(diesInTheMiddle ? 3f : 45f);
+            if (diesInTheMiddle)
+            {
+                // Dead right after its things went in, or before: the file is still there.
+                ana.Cut();
+                ana.Session = null;
+                File.WriteAllBytes(file, kept);
+                valley.Run(5f);
+                valley.Enter(ana);
+                valley.Run(45f);
+            }
+            if (!othersStay) valley.Enter(ben);
+            valley.Run(3f);
+            // What was sown and picked is taken again by the others: a second time must not bring it back.
+            ben.Craft.BedAt("bed1").Seed = null;
+            valley.Run(1f);
+            foreach (Game game in new[] { valley.Players[2], valley.Players[3] }) valley.Enter(game);
+            valley.Run(5f);
+            valley.AssertSame("after");
+            foreach (Game game in valley.Players)
+            {
+                Assert.That(game.State.Store.Count("resin"), Is.EqualTo(3), game.Name);
+                Assert.That(game.State.Store.Count("reed"), Is.EqualTo(2), game.Name);
+                Assert.That(game.State.Built, Does.Contain(card.Id), game.Name);
+                Assert.That(game.Picked, Is.SupersetOf(new[] { 1, 2 }), game.Name);
+                Assert.That(game.Craft.BedAt("bed1").Seed, Is.Null, game.Name);
+                Assert.That(game.Craft.FireAt("fire1").Fuel, Is.EqualTo(Fire.HoursPerWood).Within(.01f), game.Name);
+            }
+            Assert.That(ana.State.Me.Bag.Count("resin"), Is.EqualTo(2));
+            Assert.That(File.Exists(file), Is.False, "deleted when through");
+        }
+
+        /// <summary>The same for one who was a guest, while the leader plays on.</summary>
+        [Test]
+        public void AGuestsPlayWithoutALineOutlivesTheGame()
+        {
+            using var valley = new ValleyGames();
+            Game ana = valley.Players[0], ben = valley.Players[1];
+            ben.Cut();
+            var gone = ben.Session;
+            ben.Offline(() =>
+            {
+                ben.State.Store.Add("reed", 2);
+                ben.Picked.Add(7);
+                ben.Craft.FireAt("fire1").Feed();
+            }, 25f);
+            gone.Dispose();
+            ben.Session = null;
+            ana.State.Store.Add("resin", 1);
+            valley.Run(3f);
+            valley.Enter(ben);
+            valley.Run(45f);
+            valley.AssertSame("Ben is back");
+            Assert.That(ana.State.Store.Count("reed"), Is.EqualTo(2));
+            Assert.That(ana.State.Store.Count("resin"), Is.EqualTo(1));
+            Assert.That(ana.Picked, Does.Contain(7));
+            Assert.That(ana.Craft.FireAt("fire1").Fuel, Is.EqualTo(Fire.HoursPerWood).Within(.01f));
+            Assert.That(File.Exists(Path.Combine(ben.Files.Folder(valley.Code), "offline.bin")), Is.False);
+        }
+
         [Test]
         public void TheOwnAdventureIsNotTouched()
         {
