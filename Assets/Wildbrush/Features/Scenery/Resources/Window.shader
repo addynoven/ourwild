@@ -38,7 +38,8 @@ Shader "Wildbrush/Window"
                 // After dark the lamps inside show through.
                 float3 warm = float3(1., .66, .30) * (.55 + .8 * dot(pane, float3(.3, .55, .15)));
                 // In winter the rooms glow by day too.
-                return float4(Hazed(lerp(Lit(pane), warm, max(_Lamplight * .9, SeasonWeights().y * .55)), i.w), 1);
+                // On foot they glow warmer still in the evening and at night (_WindowWarm, Look.cs).
+                return float4(Hazed(lerp(Lit(pane), warm * (1. + .5 * _WindowWarm), saturate(max(_Lamplight * .9, SeasonWeights().y * .55) + _WindowWarm)), i.w), 1);
             }
             ENDHLSL
         }

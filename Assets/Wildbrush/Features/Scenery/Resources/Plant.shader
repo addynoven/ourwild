@@ -16,9 +16,11 @@ Shader "Wildbrush/Plant"
             #pragma fragment Frag
             #pragma multi_compile _ WILDBRUSH_PHONE
             #include "Card.hlsl"
+            #include "Holes.hlsl"
 
             TEXTURE2D_ARRAY(_Pictures);
             SAMPLER(sampler_Pictures);
+            float4 _Walker, _GrassEdge;
 
             CardOut Vert(CardIn v)
             {
@@ -29,15 +31,30 @@ Shader "Wildbrush/Plant"
                     o.w.y = lerp(o.w.y, o.foot.y, SeasonAt(o.foot.xz).y * .6);
                     o.cs = TransformWorldToHClip(o.w);
                 }
-#ifdef WILDBRUSH_PHONE
+                if (v.data.w < .5)
+                {
+                    // Grass (Land/ForestCards): the trees' own slow gust, a lean away from the walker's feet, and
+                    // on foot the carpet thins out card by card into the painted ground, so that it has no edge.
+                    float2 away = o.foot.xz - _Walker.xz;
+                    float apart = distance(o.foot.xz, _WorldSpaceCameraPos.xz) + frac(abs(v.data.y) * 7.13) * _GrassEdge.z;
+                    o.w.xz += (float2(.8, .6) * (sin(_Now * .9 + o.foot.x * .21 + o.foot.z * .17) * .07)
+                               + normalize(away + 1e-4) * (smoothstep(1.1, .25, length(away)) * .2 * _Walker.w)) * (v.uv.y * v.uv.y);
+                    o.w = lerp(o.foot, o.w, _GrassEdge.y > 0. ? smoothstep(_GrassEdge.y, _GrassEdge.x, apart) : 1.);
+                    o.cs = TransformWorldToHClip(o.w);
+                }
+                // A card is small and many lie over each other: the ground's colour and the air are worked out at its corners.
                 if (v.data.w < .5)
                     o.ground = float4(GroundColor(o.foot.xz), lerp(ShadeAt(o.foot.xz).g, smoothstep(8., -6., o.foot.x), _SunPatch));
+#ifndef WILDBRUSH_PHONE
+                o.fog = HazeOver(o.w);
+                o.fog.rgb += FireInFog(o.w);
 #endif
                 return o;
             }
 
             float4 Frag(CardOut i) : SV_Target
             {
+                CutHoles(i.foot);
                 float4 t = SAMPLE_TEXTURE2D_ARRAY(_Pictures, sampler_Pictures, i.uv, i.data.x);
                 float a = Coverage(t.a, .45);
                 clip(a - .02);
@@ -46,18 +63,11 @@ Shader "Wildbrush/Plant"
                 if (i.data.w < .5)
                 {
                     float2 p = float2(i.w.x, -i.w.z);
-#ifdef WILDBRUSH_PHONE
                     float3 g = i.ground.rgb * (.82 + .36 * ns(p * float2(2.2, 5.)));
-#else
-                    float3 g = GroundColor(i.w.xz) * (.82 + .36 * fb(p * float2(2.2, 5.)));
-#endif
-                    c = g * lerp(1., 1.75 * ink.r + .55, smoothstep(.05, .9, i.uv.y));
-#ifdef WILDBRUSH_PHONE
-                    float golden = i.ground.a;
-#else
-                    float golden = lerp(ShadeAt(i.w.xz).g, smoothstep(8., -6., i.w.x), _SunPatch);
-#endif
-                    c = lerp(c, c + float3(.20, .12, .03), smoothstep(.55, .95, ink.r) * smoothstep(.4, 1., i.uv.y) * golden);
+                    // On foot (ForestCards) no tip is nearly white: the carpet stays in the ground's hue.
+                    float calm = _GrassEdge.y > 0. ? 1. : 0.;
+                    c = g * lerp(1., min(1.75 * ink.r + .55, lerp(4., 1.45, calm)), smoothstep(.05, .9, i.uv.y));
+                    c = lerp(c, c + float3(.20, .12, .03) * (1. - .6 * calm), smoothstep(.55, .95, ink.r) * smoothstep(.4, 1., i.uv.y) * i.ground.a);
                 }
                 else
                 {
@@ -82,7 +92,11 @@ Shader "Wildbrush/Plant"
 #ifdef WILDBRUSH_PHONE
                 return float4(Lit(Foreground(c, i.w)) * i.fog.a + i.fog.rgb, a);
 #else
-                return float4(Fogged(Foreground(c, i.w), i.w), a);
+                float3 near = Foreground(c, i.w);
+                // Grass keeps a lit edge in the dark front: its tips warm against the low sun, pale under the moon.
+                if (i.data.w < .5)
+                    near += (_GrassEdge.y > 0. ? .35 : 1.) * c * smoothstep(.45, 1., i.uv.y) * (_LookRim.rgb * (2. * smoothstep(.3, -.6, AirX(normalize(i.w - _WorldSpaceCameraPos)))) + _LookMoon.rgb);
+                return float4(Lit(near) * i.fog.a + i.fog.rgb, a);
 #endif
             }
             ENDHLSL

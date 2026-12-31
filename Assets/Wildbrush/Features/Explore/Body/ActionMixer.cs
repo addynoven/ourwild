@@ -14,14 +14,18 @@ namespace Wildbrush.Explore
         private readonly List<string> names = new List<string>();
         private readonly List<AnimationClipPlayable> clips = new List<AnimationClipPlayable>();
 
-        public ActionMixer(GameObject model, IReadOnlyDictionary<string, AnimationClip> actions)
+        private float[] weights = Array.Empty<float>();
+
+        /// <param name="byHand">The pose is made by <see cref="Pose"/>, at once, and not by Unity later in the
+        /// frame: for hands, so that what they hold does not lag behind them.</param>
+        public ActionMixer(GameObject model, IReadOnlyDictionary<string, AnimationClip> actions, bool byHand = false)
         {
             if (actions == null || actions.Count == 0) return;
             if (!model.TryGetComponent(out Animator animator)) animator = model.AddComponent<Animator>();
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             graph = PlayableGraph.Create("Actions");
-            graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
+            graph.SetTimeUpdateMode(byHand ? DirectorUpdateMode.Manual : DirectorUpdateMode.GameTime);
             mixer = AnimationMixerPlayable.Create(graph, actions.Count);
             AnimationPlayableOutput.Create(graph, "Actions", animator).SetSourcePlayable(mixer);
             foreach (KeyValuePair<string, AnimationClip> action in actions)
@@ -31,6 +35,7 @@ namespace Wildbrush.Explore
                 names.Add(action.Key);
                 clips.Add(clip);
             }
+            weights = new float[clips.Count];
             graph.Play();
         }
 
@@ -65,6 +70,26 @@ namespace Wildbrush.Explore
                     if (action == i) own += weight;
                 mixer.SetInputWeight(i, total > 0f ? own / total : i == 0 ? 1f : 0f);
             }
+        }
+
+        /// <summary>So much more of this action in the next <see cref="Pose"/>; -1 for none is ignored.</summary>
+        public void Weigh(int action, float weight)
+        {
+            if (action >= 0 && action < weights.Length) weights[action] += Mathf.Max(0f, weight);
+        }
+
+        /// <summary>Take the pose of all that was weighed since the last time, now.</summary>
+        public void Pose()
+        {
+            if (!graph.IsValid()) return;
+            float total = 0f;
+            foreach (float weight in weights) total += weight;
+            for (int i = 0; i < weights.Length; i++)
+            {
+                mixer.SetInputWeight(i, total > 0f ? weights[i] / total : i == 0 ? 1f : 0f);
+                weights[i] = 0f;
+            }
+            graph.Evaluate(0f);
         }
 
         public void Dispose()

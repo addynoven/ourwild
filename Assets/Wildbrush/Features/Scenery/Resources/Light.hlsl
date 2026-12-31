@@ -6,12 +6,14 @@
 float4 _SpotLights[8]; // xyz, w = metres it reaches
 float4 _SpotColours[8];
 float _SpotCount;
+float4 _SpotsAll; // xyz = the middle of all lights, w = the square of how far any of them reaches, 0 if not said
 
 // What the lights add at a point; n = 0 for something lit from every side.
 float3 SpotGlow(float3 w, float3 n)
 {
-    float3 sum = 0;
-    for (int k = 0; k < (int)_SpotCount; k++)
+    float3 sum = 0, off = w - _SpotsAll.xyz;
+    int spots = _SpotsAll.w > 0. && dot(off, off) > _SpotsAll.w ? 0 : (int)_SpotCount;
+    for (int k = 0; k < spots; k++)
     {
         float3 l = _SpotLights[k].xyz - w;
         float d = length(l);
@@ -20,6 +22,14 @@ float3 SpotGlow(float3 w, float3 n)
         sum += _SpotColours[k].rgb * (fall * fall * face);
     }
     return sum;
+}
+
+// Light that never burns out: many lamps close together come softly up to one and a third and get a little whiter.
+float3 SoftLight(float3 light)
+{
+    float most = max(light.r, max(light.g, light.b));
+    float3 soft = light * (1.33 * (1. - exp(-most / 1.33)) / max(most, 1e-3));
+    return lerp(soft, max(soft.r, max(soft.g, soft.b)), .15 * saturate(most));
 }
 
 #endif

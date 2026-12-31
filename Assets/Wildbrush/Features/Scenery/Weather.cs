@@ -41,8 +41,15 @@ namespace Wildbrush.Scenery
             weather.shown.enabled = false;
         }
 
+        private float windows, outside = 1f;
+
         private void LateUpdate()
         {
+            // Windows glow warm from outside; in a room the glass is clear. It comes and goes softly.
+            windows = Mathf.MoveTowards(windows, Indoors ? 0f : Atmosphere.WindowWarm, Time.deltaTime * 1.5f);
+            Shader.SetGlobalFloat("_WindowWarm", windows);
+            outside = Mathf.MoveTowards(outside, Indoors ? 0f : 1f, Time.deltaTime * 1.5f);
+            Shader.SetGlobalFloat("_RoomGlow", outside * Atmosphere.RoomGlow);
             Vector4 blend = Shader.GetGlobalVector("_SeasonBlend");
             float season = Mathf.Repeat(Shader.GetGlobalFloat("_Season"), 4f);
             bool any = blend.w > .5f ? blend.x + blend.y + blend.z > 0f : season > 0f;

@@ -30,11 +30,17 @@ const MOST_NAMES = 64;
 const LONGEST_NAME = 32;
 const LONGEST_MADE_FROM = 80;
 const PLACE_KINDS = 16;
+/** Version 9: the places of a made map (Spots.cs) and the blocks of a kind of game (WorldData.Blocks). */
+const MOST_SPOTS = 512;
+const SPOT_TYPES = 15;
+const MOST_BLOCKS = 64;
+const LONGEST_BLOCK_NAME = 32;
+const LARGEST_BLOCK = 1 << 20;
 /** A square of the walker's memory is 8 m each way. */
 const SEEN_CELL = 8;
 /** A little more than the largest worlds the format allows: 16 full brushes and 4096 cabins. */
 export const MOST_UNPACKED = 4 * 1024 * 1024;
-export const MOST_UNPACKED_BIG = 56 * 1024 * 1024;
+export const MOST_UNPACKED_BIG = 60 * 1024 * 1024;
 
 export type WorldProblem = "broken" | "newer" | "too-big";
 
@@ -248,6 +254,23 @@ async function parse(from: Cursor): Promise<WorldSummary> {
     }
     await from.short(LONGEST_MADE_FROM);
     await from.skip((size / SEEN_CELL) ** 2 / 8);
+  }
+  // A made map's places, then what a kind of game keeps for itself, each under its name.
+  if (version === TILED) {
+    const places = await from.count(MOST_SPOTS);
+    for (let i = 0; i < places; i++) {
+      if (await from.byte() >= SPOT_TYPES) throw new BadWorld("broken", "an unknown place");
+      await from.float(-HALF, HALF);
+      await from.float(-HALF, HALF);
+      await from.float(-99999, 99999);
+      await from.float(0, size);
+      await from.int();
+    }
+    const blocks = await from.count(MOST_BLOCKS);
+    for (let i = 0; i < blocks; i++) {
+      await from.short(LONGEST_BLOCK_NAME);
+      await from.skip(await from.count(LARGEST_BLOCK));
+    }
   }
   if (!(await from.done())) throw new BadWorld("broken", "there is more after the end");
   return { version, brushes, cabins, big: size === BIG };

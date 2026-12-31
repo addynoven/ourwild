@@ -44,6 +44,8 @@ Shader "Wildbrush/Crag"
                 float3 c = CragPaint(i.w, n, f, i.uv, i.paint, i.facet.w, i.own.x, i.own.z);
                 bool grass = i.facet.w > 1.5 && i.facet.w < 2.5;
                 c = SeasonSnow(c, i.w, n, n.y);
+                // Rocks are darker and shine a little while wet.
+                if (!grass) c = WetOver(c, i.w, n);
                 c = grass ? Foreground(c, i.w) : RockFront(c, distance(_WorldSpaceCameraPos, i.w));
                 return float4(Fogged(c, i.w), 1);
             }

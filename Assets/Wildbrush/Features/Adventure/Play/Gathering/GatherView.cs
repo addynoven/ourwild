@@ -1,0 +1,475 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Wildbrush.Scenery;
+
+namespace Wildbrush.Adventure.Play
+{
+    /// <summary>
+    /// Everything that lies and grows near the walker, cell by cell. What stands still is drawn in one go;
+    /// what grows, sways, hops or leaves is drawn by itself until it has come to rest.
+    /// </summary>
+    internal sealed class GatherView
+    {
+        /// <summary>Cells this near are kept; within <see cref="AtOnce"/> they are simply there, further out they grow in.</summary>
+        private const float Keep = 92f, Forget = 116f, AtOnce = 26f, Shy = 5f;
+        private const int LookParts = 15;
+
+        private sealed class Patch
+        {
+            public Vector2Int Cell;
+            public readonly List<Lying> All = new List<Lying>();
+            public bool Dirty;
+        }
+
+        private readonly Growth growth;
+        private readonly Picks picks;
+        private readonly List<Dropped> drops;
+        private readonly Dictionary<Vector2Int, Patch> patches = new Dictionary<Vector2Int, Patch>();
+        private readonly List<Patch> order = new List<Patch>(), dirty = new List<Patch>();
+        private readonly List<Lying> moving = new List<Lying>();
+        private readonly List<Grown> grown = new List<Grown>();
+        private readonly Instances still = new Instances();
+        private readonly Dictionary<string, Model> models = new Dictionary<string, Model>();
+        private Model standIn;
+        private Vector2Int middle = new Vector2Int(int.MinValue, 0);
+        private readonly List<Vector2Int> wanted = new List<Vector2Int>();
+        private int cursor;
+
+        public GatherView(Growth growth, Picks picks, List<Dropped> drops)
+        {
+            this.growth = growth;
+            this.picks = picks;
+            this.drops = drops;
+        }
+
+        public int Day, Rain;
+
+        // ---- looks ----
+
+        /// <summary>A model by name, or null while its file is missing: that thing is then left out.</summary>
+        private Model Find(string name)
+        {
+            if (!models.TryGetValue(name, out Model model)) models[name] = model = Models.Get(name);
+            return model;
+        }
+
+        /// <summary>What was put down must be found again, so a small stone shows it while its model is missing.</summary>
+        private Model FindItem(string name, out float fit)
+        {
+            Model model = Find(name);
+            fit = model != null ? 1f : .3f;
+            return model ?? (standIn ??= StandIns.Make("rock"));
+        }
+
+        /// <summary>What is left standing when it is picked: the bush without berries, the cut reeds, a stump. Null: nothing.</summary>
+        private static string Rest(string model)
+        {
+            switch (model)
+            {
+                case "BushBerry":
+                case "BushBlueberry": return "BushLeafy";
+                case "Reeds": return "Reeds";
+                case "ClayBank": return "ClayBank";
+                case "PineFallen":
+                case "PineBroken": return "Stump";
+                case "BoulderA":
+                case "BoulderC": return "RockPile";
+                default: return null;
+            }
+        }
+
+        private static float ReachOf(in Grown one)
+        {
+            if (one.By != GrownBy.Hand) return 84f;
+            switch (one.Model)
+            {
+                case "BushBerry":
+                case "BushBlueberry":
+                case "Reeds":
+                case "ClayBank": return 60f;
+                case "BranchesFallen":
+                case "HerbYarrow": return 45f;
+                default: return 34f;
+            }
+        }
+
+        private static bool Bends(ItemKind kind, string model) =>
+            kind == ItemKind.Plant || kind == ItemKind.Mushroom || kind == ItemKind.Food || model == "Reeds" || model == "FeatherLying";
+
+        private Lying Make(in Grown one, Vector2Int cell)
+        {
+            Model model = Find(one.Model);
+            if (model == null) return null;
+            var lying = new Lying
+            {
+                Item = one.Item, Count = one.Count, Times = one.Times, By = one.By, Key = Growth.Key(cell.x, cell.y, one.Number), Cell = cell,
+                At = new Vector3(one.X, one.Y, one.Z), Yaw = one.Yaw, Reach = ReachOf(one), Soft = Bends(Items.Of(one.Item).Kind, one.Model)
+            };
+            lying.Used = picks.Used(lying.Key, Day);
+            lying.Model = model;
+            lying.Scale = one.Scale;
+            if (one.Model == Items.Of(one.Item).Model && one.Item != "resin") Rests(lying);
+            if (one.Model == "PineFallen" || one.Model == "LogLying")
+            {
+                // The trunk runs along its model's length and leans with the ground.
+                lying.Half = lying.Model.Bounds.extents.x * lying.Scale * .92f;
+                Growth.Along(one.Yaw, out float ax, out float az);
+                float a = Ground(one.X - ax * lying.Half, one.Z - az * lying.Half), b = Ground(one.X + ax * lying.Half, one.Z + az * lying.Half);
+                lying.Lean = Mathf.Atan2(b - a, lying.Half * 2f) * Mathf.Rad2Deg;
+            }
+            if (lying.Used >= lying.Times) Spend(lying, one.Model);
+            lying.Size = lying.WantSize;
+            return lying;
+        }
+
+        /// <summary>The height of the land, set by the part.</summary>
+        public Func<float, float, float> Ground;
+
+        /// <summary>Turn it into what is left of it, or into nothing.</summary>
+        private void Spend(Lying lying, string from)
+        {
+            lying.Empty = true;
+            string rest = Rest(from);
+            Model left = rest != null ? Find(rest) : null;
+            if (left == null)
+            {
+                lying.Want = lying.Grow = 0f;
+                lying.Model = null;
+                return;
+            }
+            float high = lying.Model.Bounds.size.y * lying.Scale;
+            lying.Model = left;
+            lying.Size = 1f;
+            if (rest == "Stump" || rest == "RockPile")
+            {
+                lying.Scale = 1f;
+                if (lying.Half > 0f)
+                {
+                    // Where the roots of the lying trunk were: Unity turns the model's x round.
+                    Growth.Along(lying.Yaw, out float ax, out float az);
+                    lying.At += new Vector3(ax, 0f, az) * lying.Half;
+                    // Still in its own cell: that is where it is drawn and forgotten.
+                    lying.At.x = Mathf.Clamp(lying.At.x, lying.Cell.x * Growth.CellSize + .02f, (lying.Cell.x + 1) * Growth.CellSize - .02f);
+                    lying.At.z = Mathf.Clamp(lying.At.z, lying.Cell.y * Growth.CellSize + .02f, (lying.Cell.y + 1) * Growth.CellSize - .02f);
+                    lying.At.y = Ground(lying.At.x, lying.At.z);
+                }
+                lying.Half = lying.Lean = 0f;
+            }
+            else if (rest == from) lying.Scale *= from == "Reeds" ? .4f : .72f;
+            else lying.Scale = high * .94f / Mathf.Max(.05f, lying.Model.Bounds.size.y);
+        }
+
+        private Lying Make(Dropped drop, Vector2Int cell)
+        {
+            Model model = FindItem(Items.Of(drop.Item).Model, out float fit);
+            var lying = new Lying
+            {
+                Item = drop.Item, Count = drop.Count, Drop = drop, Cell = cell, At = drop.At, Yaw = drop.Yaw, Reach = 45f, Model = model,
+                Scale = fit * (drop.Item == "wood" ? 1.7f : Items.Of(drop.Item).Kind == ItemKind.Tool ? 1f : 1.3f)
+            };
+            Rests(lying);
+            return lying;
+        }
+
+        /// <summary>Models for the hand have their origin in the grip: on the ground they rest on their lowest point.</summary>
+        private static void Rests(Lying one) => one.At.y -= one.Model.Bounds.min.y * one.Scale * .9f;
+
+        // ---- cells ----
+
+        private void Load(Vector2Int cell, Vector3 walker, bool now)
+        {
+            var patch = new Patch { Cell = cell };
+            patches[cell] = patch;
+            order.Add(patch);
+            growth.Fill(cell.x, cell.y, Rain, grown);
+            foreach (Grown one in grown)
+                if (Make(one, cell) is Lying made)
+                    patch.All.Add(made);
+            foreach (Dropped drop in drops)
+                if (Instances.CellOf(drop.At.x, drop.At.z) == cell)
+                    patch.All.Add(Make(drop, cell));
+            foreach (Lying one in patch.All)
+            {
+                if (one.Model == null) continue;
+                float far = Flat(one.At, walker);
+                if (far > one.Reach) continue;
+                one.Want = 1f;
+                if (now || far < AtOnce) one.Grow = 1f;
+                if (one.Grow < 1f || one.Half > 0f) Move(one);
+            }
+            Stale(patch);
+        }
+
+        private static float Flat(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
+        private static float Flat(Vector2Int cell, Vector3 b) =>
+            new Vector2((cell.x + .5f) * Growth.CellSize - b.x, (cell.y + .5f) * Growth.CellSize - b.z).magnitude;
+
+        private void Stale(Patch patch)
+        {
+            if (patch.Dirty) return;
+            patch.Dirty = true;
+            dirty.Add(patch);
+        }
+
+        /// <summary>It begins to move: from now on drawn by itself.</summary>
+        private void Move(Lying one)
+        {
+            if (one.Moving) return;
+            one.Moving = true;
+            moving.Add(one);
+            if (patches.TryGetValue(one.Cell, out Patch patch)) Stale(patch);
+        }
+
+        /// <summary>All cells anew: a morning, a new map. What is near is there at once.</summary>
+        public void Reset(Vector3 walker)
+        {
+            foreach (Patch patch in order) still.Remove(patch.Cell);
+            patches.Clear();
+            order.Clear();
+            dirty.Clear();
+            moving.RemoveAll(m => m.Leaving == Leaving.No);
+            middle = new Vector2Int(int.MinValue, 0);
+            Around(walker);
+            while (wanted.Count > 0 && Flat(wanted[wanted.Count - 1], walker) < 48f) Next(walker, true);
+        }
+
+        /// <summary>Which cells there should be, the nearest last.</summary>
+        private void Around(Vector3 walker)
+        {
+            Vector2Int own = Instances.CellOf(walker.x, walker.z);
+            if (own == middle) return;
+            middle = own;
+            for (int i = order.Count - 1; i >= 0; i--)
+            {
+                if (Flat(order[i].Cell, walker) < Forget) continue;
+                foreach (Lying one in order[i].All)
+                    if (one.Moving)
+                        moving.Remove(one);
+                still.Remove(order[i].Cell);
+                patches.Remove(order[i].Cell);
+                dirty.Remove(order[i]);
+                order.RemoveAt(i);
+            }
+            wanted.Clear();
+            int wide = Mathf.CeilToInt(Keep / Growth.CellSize);
+            for (int z = -wide; z <= wide; z++)
+            for (int x = -wide; x <= wide; x++)
+            {
+                var cell = new Vector2Int(own.x + x, own.y + z);
+                if (!patches.ContainsKey(cell) && Flat(cell, walker) < Keep) wanted.Add(cell);
+            }
+            wanted.Sort((a, b) => (b - own).sqrMagnitude.CompareTo((a - own).sqrMagnitude));
+        }
+
+        private void Next(Vector3 walker, bool now)
+        {
+            Vector2Int cell = wanted[wanted.Count - 1];
+            wanted.RemoveAt(wanted.Count - 1);
+            if (!patches.ContainsKey(cell)) Load(cell, walker, now);
+        }
+
+        // ---- every frame ----
+
+        public void Tick(float step, Vector3 walker, Vector3 hand, Camera camera, float now)
+        {
+            Around(walker);
+            if (wanted.Count > 0) Next(walker, false);
+            // A part of the cells each frame: what came near grows in, what is far goes.
+            for (int n = (order.Count + LookParts - 1) / LookParts; n > 0; n--)
+            {
+                cursor = (cursor + 1) % Mathf.Max(1, order.Count);
+                foreach (Lying one in order[cursor].All)
+                {
+                    if (one.Model == null) continue;
+                    float far = Flat(one.At, walker), want = far < one.Reach ? 1f : far > one.Reach + Shy ? 0f : one.Want;
+                    if (want == one.Want) continue;
+                    one.Want = want;
+                    Move(one);
+                }
+            }
+            for (int i = moving.Count - 1; i >= 0; i--)
+            {
+                Lying one = moving[i];
+                if (one.Tick(step, hand)) continue;
+                // A leaning trunk cannot be drawn with the others: it stays here while it is seen.
+                if (one.Leaving == Leaving.No && one.Half > 0f && one.Grow > 0f) continue;
+                moving.RemoveAt(i);
+                one.Moving = false;
+                if (one.Leaving == Leaving.No && patches.TryGetValue(one.Cell, out Patch patch)) Stale(patch);
+            }
+            foreach (Patch patch in dirty)
+            {
+                patch.Dirty = false;
+                still.Remove(patch.Cell);
+                foreach (Lying one in patch.All)
+                    if (!one.Moving && one.Shown)
+                        still.Add(one.Model, one.At, one.Yaw, one.Scale * one.Size, one.Reach + Shy * 2f);
+            }
+            dirty.Clear();
+            still.Draw(camera);
+            Vector3 eye = camera.transform.position;
+            foreach (Lying one in moving)
+                if (one.Shown)
+                    Draw(one, eye, now, camera);
+        }
+
+        private static void Draw(Lying one, Vector3 eye, float now, Camera camera)
+        {
+            Matrix4x4 place = one.Place(now);
+            int level = Instances.Level(Vector3.Distance(eye, one.At), one.Model.Bounds.size.y * one.Scale, one.Model.Lods.Count);
+            foreach (ModelPart part in one.Model.Lods[level])
+                for (int sub = 0; sub < part.Mesh.subMeshCount; sub++)
+                    Graphics.RenderMesh(new RenderParams(part.Materials[Mathf.Min(sub, part.Materials.Length - 1)]) { camera = camera }, part.Mesh, sub, place * part.Local);
+        }
+
+        // ---- deeds ----
+
+        /// <summary>The best aimed thing to take, or null.</summary>
+        public Lying Best(Vector3 feet, Func<Vector3, float, float> aim, out float far)
+        {
+            Lying best = null;
+            far = float.PositiveInfinity;
+            Vector2Int own = Instances.CellOf(feet.x, feet.z);
+            for (int z = -1; z <= 1; z++)
+            for (int x = -1; x <= 1; x++)
+            {
+                if (!patches.TryGetValue(new Vector2Int(own.x + x, own.y + z), out Patch patch)) continue;
+                foreach (Lying one in patch.All)
+                {
+                    if (one.Empty || !one.Shown || one.Want < 1f) continue;
+                    float at = aim(one.Point(feet), one.By == GrownBy.Hand ? 2.6f : 3f);
+                    // What lies on or by a trunk is taken before the trunk is worked on.
+                    if (one.By != GrownBy.Hand) at += .6f;
+                    if (at >= far) continue;
+                    far = at;
+                    best = one;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>Dead trees and boulders near enough to walk into.</summary>
+        public void Solids(Vector3 feet, List<Lying> into)
+        {
+            into.Clear();
+            Vector2Int own = Instances.CellOf(feet.x, feet.z);
+            for (int z = -1; z <= 1; z++)
+            for (int x = -1; x <= 1; x++)
+                if (patches.TryGetValue(new Vector2Int(own.x + x, own.y + z), out Patch patch))
+                    foreach (Lying one in patch.All)
+                        if (one.By != GrownBy.Hand && !one.Empty && one.Shown)
+                            into.Add(one);
+        }
+
+        /// <summary>Berries and mushrooms within this far.</summary>
+        public void Eatable(Vector3 feet, float within, List<Lying> into)
+        {
+            foreach (Patch patch in order)
+            {
+                if (Flat(patch.Cell, feet) > within + Growth.CellSize) continue;
+                foreach (Lying one in patch.All)
+                {
+                    if (one.Empty || one.Drop != null || !one.Shown || Flat(one.At, feet) > within) continue;
+                    ItemKind kind = Items.Of(one.Item).Kind;
+                    if (kind == ItemKind.Food || kind == ItemKind.Mushroom) into.Add(one);
+                }
+            }
+        }
+
+        public void Look(Lying one, bool on)
+        {
+            one.Looked = on;
+            if (on) Move(one);
+        }
+
+        public void Shake(Lying one, float strength = 1f)
+        {
+            one.Shake = strength;
+            Move(one);
+        }
+
+        /// <summary>The model now shown goes this way, and what is left of the thing takes its place.</summary>
+        public void Leave(Lying one, Leaving how, Vector3 from)
+        {
+            string name = NameOf(one.Model);
+            bool keeps = one.Drop == null && Rest(name) != null && Find(Rest(name)) != null;
+            // A bush only loses its berries, a bank gets smaller: it stays itself.
+            bool goes = !keeps || one.By != GrownBy.Hand;
+            if (goes)
+            {
+                Vector3 to = one.At - from;
+                moving.Add(new Lying
+                {
+                    Item = one.Item, By = one.By, Model = one.Model, At = one.At, Yaw = one.Yaw, Scale = one.Scale, Size = one.Size, Half = one.Half, Lean = one.Lean,
+                    Grow = 1f, Want = 1f, Leaving = how, Moving = true, From = from, FallYaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, Cell = one.Cell
+                });
+            }
+            Spend(one, name);
+            one.Looked = false;
+            if (keeps)
+            {
+                if (goes) one.Grow = 0f;
+                one.Want = 1f;
+                Shake(one);
+            }
+            else if (patches.TryGetValue(one.Cell, out Patch patch))
+            {
+                if (one.Drop != null) patch.All.Remove(one);
+                Stale(patch);
+            }
+        }
+
+        private string NameOf(Model model)
+        {
+            foreach (KeyValuePair<string, Model> pair in models)
+                if (pair.Value == model)
+                    return pair.Key;
+            return model.Name;
+        }
+
+        /// <summary>Something new lies here; it hops from <paramref name="from"/> to its place.</summary>
+        public void Put(Dropped drop, Vector3 from)
+        {
+            Vector2Int cell = Instances.CellOf(drop.At.x, drop.At.z);
+            if (!patches.TryGetValue(cell, out Patch patch)) return; // it is there when the cell comes
+            Lying one = Make(drop, cell);
+            one.Grow = one.Want = 1f;
+            one.From = from;
+            one.Hops = true;
+            patch.All.Add(one);
+            Move(one);
+        }
+
+        /// <summary>Some of this heap was eaten: what is left lies on, and with nothing left it goes.</summary>
+        public void Less(Dropped drop)
+        {
+            if (!patches.TryGetValue(Instances.CellOf(drop.At.x, drop.At.z), out Patch patch)) return;
+            Lying one = patch.All.Find(l => l.Drop == drop);
+            if (one == null) return;
+            one.Count = drop.Count;
+            if (drop.Count > 0) Shake(one, .6f);
+            else Leave(one, Leaving.Sinks, one.At);
+        }
+
+        /// <summary>The nearest grown thing one can take, among the cells near the walker.</summary>
+        public bool Nearest(string item, Vector3 from, float within, out Vector3 at)
+        {
+            at = default;
+            float best = within;
+            foreach (Patch patch in order)
+            {
+                if (Flat(patch.Cell, from) > best + Growth.CellSize) continue;
+                foreach (Lying one in patch.All)
+                {
+                    if (one.Empty || one.Drop != null || one.Item != item) continue;
+                    float far = Flat(one.At, from);
+                    if (far > best) continue;
+                    best = far;
+                    at = one.At;
+                }
+            }
+            return best < within;
+        }
+    }
+}
