@@ -127,6 +127,11 @@ namespace Wildbrush.Adventure.Play
             if (!Try(name, view)) yield break;
             if (shootAfter > 0f) yield return new WaitForSeconds(shootAfter);
             else yield return Stands();
+            yield return Take(name);
+        }
+
+        private IEnumerator Take(string name)
+        {
             yield return new WaitForEndOfFrame();
             Try(name, () =>
             {

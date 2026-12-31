@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -51,6 +52,7 @@ namespace Wildbrush.Adventure.Play
             yield return One("together-log-bridge", river, 11f, LogBridge);
             yield return One("together-by-the-fire", valley, 20f, Fire);
 
+            yield return One("mountains-waterfall", Seed(LandKind.Mountains), 11f, Waterfall);
             yield return One("river-mill", river, 11f, () => Ruin(6));
             yield return One("river-bridge", river, 11f, () => Thing(t => t.Kind == ThingKind.Pier, 18f, 7f));
             yield return One("coast-wreck", coast, 11f, () => Thing(t => t.Kind == ThingKind.Driftwood && t.Size > 2.5f, 14f, 5f));
@@ -68,6 +70,33 @@ namespace Wildbrush.Adventure.Play
                 InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState());
                 shootAfter = 3f;
             }, true);
+            // Last of all: it ends the adventure.
+            yield return God(valley);
+        }
+
+        private void Waterfall()
+        {
+            if (!(play.Get<Falls>()?.Stands(out Vector3 lip, out Vector3 pool) ?? false)) throw new InvalidOperationException("no waterfall");
+            Vector3 out_ = new Vector3(pool.x - lip.x, 0f, pool.z - lip.z).normalized;
+            Look(Ground(pool.x + out_.x * 22f, pool.z + out_.z * 22f, 6f), Vector3.Lerp(pool, lip, .5f));
+        }
+
+        /// <summary>God mode on a large made land, as the map's "New world" makes one, seen from above.</summary>
+        private IEnumerator God(int number)
+        {
+            const string name = "god-mode-large-made-land";
+            every = null;
+            if (!Try(name, () =>
+            {
+                var world = new WorldData(number, WorldData.BigSize);
+                foreach (float _ in BigMaker.Steps(number, world)) { }
+                world.Spots.Clear();
+                world.Hour = 11f;
+                play = null;
+                studio.ShowForPictures(world, Path.Combine(folder, "god.wild"));
+            })) yield break;
+            yield return Stands();
+            yield return Take(name);
         }
 
         /// <summary>On foot at this spot, looking at <paramref name="at"/>.</summary>
