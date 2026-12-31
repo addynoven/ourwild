@@ -26,6 +26,7 @@ namespace Wildbrush.Adventure.Play
         private readonly bool[] owned = new bool[Tools.Order.Length];
 
         private WalkerBody body;
+        private PersonClothes clothes;
         private float rowLength, rowing;
         private string told;
         private bool hadIt, bagged, rooted;
@@ -50,7 +51,10 @@ namespace Wildbrush.Adventure.Play
             body = new GameObject("Hands and body").AddComponent<WalkerBody>();
             body.transform.SetParent(Play.Root, false);
             Model arms = Get("PlayerArms", "arms"), own = Get("PlayerBody", "body");
-            body.Make(Models.Spawn(arms, body.transform, true), arms.Actions, Models.Spawn(own, body.transform), own.Actions);
+            GameObject armsShape = Models.Spawn(arms, body.transform, true), ownShape = Models.Spawn(own, body.transform);
+            body.Make(armsShape, arms.Actions, ownShape, own.Actions);
+            clothes = new PersonClothes(armsShape, ownShape);
+            clothes.Wear(Person);
             foreach (string id in Tools.Order) Bring(id);
             Bring("map");
             if (arms.Actions.TryGetValue(Rows[0], out AnimationClip row)) rowLength = row.length;
@@ -64,6 +68,9 @@ namespace Wildbrush.Adventure.Play
             bagged = InBag(told);
             lastHeight = Play.Walker.Position.y;
         }
+
+        /// <summary>Who one is: in a valley what the others see, else what was chosen on the page.</summary>
+        private static int Person => Valley.Session?.Person ?? Together.PlayerPerson;
 
         private static Model Get(string name, string standIn) => Models.Get(name) ?? StandIns.Make(standIn);
 
@@ -167,6 +174,7 @@ namespace Wildbrush.Adventure.Play
                 bagged = inBag && Held != null;
             }
             Told();
+            clothes.Wear(Person);
 
             bool boat = walker.Rowing > 0, oars = boat && walker.Pull > .05f;
             work.Tick(step, oars ? null : Held, body.Speed > Walks && !boat);
@@ -248,6 +256,7 @@ namespace Wildbrush.Adventure.Play
         public override void End()
         {
             if (rooted && Play.Walker != null) Play.Walker.Rooted = false;
+            clothes?.Destroy();
         }
     }
 }

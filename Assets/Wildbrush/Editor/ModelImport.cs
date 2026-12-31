@@ -27,7 +27,7 @@ namespace Wildbrush.Editor
 
         private bool Ours => assetPath.StartsWith(Folder, System.StringComparison.Ordinal);
 
-        public override uint GetVersion() => 1;
+        public override uint GetVersion() => 2;
 
         private void OnPreprocessModel()
         {
@@ -48,6 +48,12 @@ namespace Wildbrush.Editor
             model.generateSecondaryUV = false;
             // Read so that the names are known; taken off the renderers again below.
             model.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
+            // The own arms and body are dyed in the game on a copy (PersonClothes); their UVs name the parts.
+            if (assetPath.EndsWith("/PlayerArms.fbx", System.StringComparison.Ordinal) || assetPath.EndsWith("/PlayerBody.fbx", System.StringComparison.Ordinal))
+            {
+                model.isReadable = true;
+                model.meshCompression = ModelImporterMeshCompression.Off;
+            }
         }
 
         private void OnPreprocessAnimation()
