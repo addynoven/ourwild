@@ -2,6 +2,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { connect } from "node:net";
+import WebSocket from "ws";
 import { key, serve, sleep, somewhere } from "./helpers.mjs";
 
 let server;
@@ -177,4 +178,61 @@ test("a wrong code on the socket is said so, and nothing is made of it", async (
   const game = await server.line("ZZZZ-ZZZZ");
   assert.deepEqual(await game.next(), { is: "no", why: "code" });
   await game.closed;
+});
+
+test("CORS and WebSocket origin: allowed, foreign, and missing", async () => {
+  const socketStatus = (origin) => new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${server.port}/valley/ZZZZZZZZ/play`,
+      { headers: { "CF-Connecting-IP": somewhere(), ...(origin ? { Origin: origin } : {}) } });
+    ws.once("open", () => { ws.close(); resolve(101); });
+    ws.once("unexpected-response", (_req, res) => { res.resume(); resolve(res.statusCode); });
+    ws.once("error", reject);
+  });
+
+  // Allowed origins: OPTIONS (uncounted), HTTP refusal, HTTP success, WebSocket upgrade.
+  const preflightFrom = somewhere();
+  for (const origin of ["https://addynoven.github.io", "http://localhost:8080", "http://127.0.0.1:8788"]) {
+    const preflight = await server.call("OPTIONS", "/valley", { from: preflightFrom, headers: { Origin: origin } });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get("Vary"), "Origin");
+    assert.equal(preflight.headers.get("Access-Control-Allow-Origin"), origin);
+    assert.equal(preflight.headers.get("Access-Control-Allow-Methods"), "GET, POST, PUT");
+    assert.equal(preflight.headers.get("Access-Control-Allow-Headers"), "Authorization, Content-Type");
+    assert.equal(preflight.headers.get("Access-Control-Max-Age"), "86400");
+  }
+  // Six more preflights must not consume LIMIT_NEW (5/min).
+  for (let i = 0; i < 6; i++) {
+    assert.equal((await server.call("OPTIONS", "/valley",
+      { from: preflightFrom, headers: { Origin: "https://addynoven.github.io" } })).status, 204);
+  }
+  const created = await server.call("POST", "/valley?name=Ana",
+    { key: key(), from: preflightFrom, headers: { Origin: "https://addynoven.github.io" } });
+  assert.equal(created.status, 201);
+  assert.equal(created.headers.get("Access-Control-Allow-Origin"), "https://addynoven.github.io");
+  const missed = await server.call("GET", "/valley/ZZZZZZZZ",
+    { key: key(), headers: { Origin: "https://addynoven.github.io" } });
+  assert.equal(missed.status, 404);
+  assert.equal(missed.headers.get("Vary"), "Origin");
+  assert.equal(missed.headers.get("Access-Control-Allow-Origin"), "https://addynoven.github.io");
+  assert.equal(await socketStatus("https://addynoven.github.io"), 101);
+
+  // Foreign origins: refused for OPTIONS, HTTP, and WebSocket without ACAO.
+  for (const origin of ["https://other.example", "https://addynoven.github.io.other.example"]) {
+    const preflight = await server.call("OPTIONS", "/valley", { headers: { Origin: origin } });
+    assert.equal(preflight.status, 403);
+    assert.equal(preflight.headers.get("Vary"), "Origin");
+    assert.equal(preflight.headers.get("Access-Control-Allow-Origin"), null);
+    const http = await server.call("GET", "/valley/ZZZZZZZZ", { key: key(), headers: { Origin: origin } });
+    assert.deepEqual(await refused(http), [403, "not-for-you"]);
+    assert.equal(http.headers.get("Vary"), "Origin");
+    assert.equal(http.headers.get("Access-Control-Allow-Origin"), null);
+    assert.equal(await socketStatus(origin), 403);
+  }
+
+  // Missing origin (the PC game): allowed with Vary: Origin and no ACAO.
+  const pc = await server.call("POST", "/valley?name=Ana", { key: key() });
+  assert.equal(pc.status, 201);
+  assert.equal(pc.headers.get("Vary"), "Origin");
+  assert.equal(pc.headers.get("Access-Control-Allow-Origin"), null);
+  assert.equal(await socketStatus(null), 101);
 });

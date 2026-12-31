@@ -20,6 +20,17 @@ namespace Wildbrush.Studio
         private string own;
         private StudioScreen studio;
         private bool taking;
+        private bool? mayShare;
+
+        private bool CanShare => studio != null && studio.May(Explore.Power.ShareWorld);
+
+        private void TellShare()
+        {
+            bool may = CanShare;
+            if (may == mayShare) return;
+            mayShare = may;
+            WebPage.MayShare(may);
+        }
 
         public static void Open(Kit kit, Camera camera, string own)
         {
@@ -43,6 +54,7 @@ namespace Wildbrush.Studio
         private void Ready()
         {
             Ask();
+            TellShare();
             WebPage.Ready();
         }
 
@@ -77,7 +89,7 @@ namespace Wildbrush.Studio
         /// <summary>From the page: the world as it should open for a friend.</summary>
         public void Gather()
         {
-            if (studio == null || !studio.May(Explore.Power.ShareWorld)) return;
+            if (!CanShare) return;
             WorldStore.Save(studio.Seen(), Passing);
             WebPage.World(File.ReadAllBytes(Passing));
         }
@@ -149,6 +161,7 @@ namespace Wildbrush.Studio
 
         private void Update()
         {
+            TellShare();
             Keyboard keys = Keyboard.current;
             if (WebPage.InBrowser && studio != null && !studio.PageOpen && !taking && keys != null && keys.pKey.wasPressedThisFrame)
                 StartCoroutine(Photo());

@@ -414,7 +414,7 @@ namespace Wildbrush.Adventure.Play
             {
                 var done = new TaskCompletionSource<StoreAnswer>();
                 var request = new UnityWebRequest(server + path, method) { downloadHandler = new DownloadHandlerBuffer(), timeout = 60 };
-                if (body != null) request.uploadHandler = new UploadHandlerRaw(body);
+                if (body != null) request.uploadHandler = new UploadHandlerRaw(body) { contentType = "application/octet-stream" };
                 request.SetRequestHeader("Authorization", "Bearer " + key);
                 request.SendWebRequest().completed += _ =>
                 {
