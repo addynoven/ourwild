@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Wildbrush.Studio;
@@ -27,6 +28,9 @@ namespace Wildbrush.Adventure.Play
         private CarView view;
         private CarEngine engine;
         private CarState car;
+        /// <summary>The first choosing of its spot, a few tries a frame; null when it stands somewhere.</summary>
+        private IEnumerator<CarState?> search;
+        private const double SearchTime = 3; // milliseconds of a frame
         private int seat = -1;
         private bool stuck;
         private float keepIn;
@@ -49,13 +53,44 @@ namespace Wildbrush.Adventure.Play
         {
             land = new CarLand(Play);
             if (Play.State.Numbers.ContainsKey(AtX))
-                car = new CarState { X = (float)Play.State.Number(AtX), Z = (float)Play.State.Number(AtZ), Yaw = (float)Play.State.Number(AtYaw) };
-            else
             {
-                if (!Spots.First(Play.World, PlaceType.Cabin, out MapPlace cabin)) return;
-                car = CarRules.Choose(land, Play.World.Seed, cabin.X, cabin.Z, land.Trees, (x, z) => Spots.Free(Play.World, x, z, 4f));
-                if (!Follows) Keep();
+                Stand(Kept());
+                return;
             }
+            if (!Spots.First(Play.World, PlaceType.Cabin, out MapPlace cabin)) return;
+            search = CarRules.Choosing(land, Play.World.Seed, cabin.X, cabin.Z, land.Trees, (x, z) => Spots.Free(Play.World, x, z, 4f)).GetEnumerator();
+            Search();
+        }
+
+        private CarState Kept() =>
+            new CarState { X = (float)Play.State.Number(AtX), Z = (float)Play.State.Number(AtZ), Yaw = (float)Play.State.Number(AtYaw) };
+
+        private void Search()
+        {
+            if (search == null) return;
+            // The host may have found it first.
+            if (Play.State.Numbers.ContainsKey(AtX))
+            {
+                Stand(Kept());
+                return;
+            }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            do
+            {
+                if (!search.MoveNext()) return;
+                if (search.Current is CarState found)
+                {
+                    Stand(found);
+                    if (!Follows) Keep();
+                    return;
+                }
+            } while (clock.Elapsed.TotalMilliseconds < SearchTime);
+        }
+
+        private void Stand(CarState at)
+        {
+            search = null;
+            car = at;
             view = new CarView(Play.Root);
             view.Place(land, car, 0f);
             view.Hinges(!Runs, 0f);
@@ -65,6 +100,7 @@ namespace Wildbrush.Adventure.Play
 
         public override void Tick(float step)
         {
+            Search();
             if (view == null) return;
             Friend driver = Driver(out SharedCar said);
             if (seat == 0 && driver == null) Drive(step);
@@ -317,6 +353,14 @@ namespace Wildbrush.Adventure.Play
             session.Part += Received;
         }
 
+        /// <summary>A friend who left takes their seat with them: the next in that slot has said nothing yet.</summary>
+        private void Forget()
+        {
+            for (int slot = 0; slot < 4; slot++)
+                if (heard[slot] && Here(slot) == null)
+                    heard[slot] = false;
+        }
+
         private Friend Here(int slot)
         {
             if (room == null || !heard[slot]) return null;
@@ -371,6 +415,7 @@ namespace Wildbrush.Adventure.Play
 
         private void Stepped(float step)
         {
+            Forget();
             if (view == null) return;
             // Two got into one seat: the higher slot moves along.
             if (seat >= 0 && Taken(seat, true))
