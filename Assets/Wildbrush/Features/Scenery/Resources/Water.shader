@@ -138,17 +138,22 @@ Shader "Wildbrush/Water"
                     sea = smoothstep(-3.5, -.8, shore);
                     if (sea > 0.) c = lerp(c, SeaColor(c, i.w, v, d, shore, above), sea);
                 }
+                float iced = SeasonIceShare(i.w, sea);
                 c = SeasonIce(c, i.w, bank, sea, AirAt(x, abs(v.y) + .12));
+                float3 ice = c;
                 // The slowest machines keep the plain rings; the others get the real ripples.
                 if (_RippleCount > .5 && _Quality < .5) c = lerp(c, float3(.90, .97, .98), Rings(i.w.xz) * .55);
                 if (_Quality > .5) c = RipplesOver(c, i.w);
 #ifndef WILDBRUSH_PHONE
                 if (_Weather.x > 0.) c = lerp(c, float3(.86, .93, .96), RainRings(i.w.xz, d) * _Weather.x * _RainLook.z);
 #endif
+                // No rings on ice, neither a step's nor the rain's.
+                c = lerp(c, ice, iced);
                 // The near shallows share the sand's foreground shade, so the waterline has no hard edge.
                 if (sea > 0.) c = lerp(c, Foreground(c, i.w), sea * smoothstep(7., 0., Shore(i.w.xz)));
                 float3 done = Fogged(c, i.w);
-                done = SeaShine(done, i.w, v, d, above, sea, Shore(i.w.xz));
+                // Nor the glints of open water.
+                done = lerp(SeaShine(done, i.w, v, d, above, sea, Shore(i.w.xz)), done, iced);
                 done = CavedWater(done, i.w);
                 return float4(done, 1);
             }

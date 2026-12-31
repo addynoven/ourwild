@@ -26,7 +26,7 @@ namespace Wildbrush.Explore
             for (int i = 0; i < world.Things.Count; i++)
             {
                 Thing t = world.Things[i];
-                if (t.Kind != ThingKind.Boat) continue;
+                if (t.Kind != ThingKind.Boat || IceAt(world, t.X, t.Z)) continue;
                 float far = (t.X - feet.x) * (t.X - feet.x) + (t.Z - feet.z) * (t.Z - feet.z);
                 if (far >= nearest) continue;
                 nearest = far;
@@ -38,6 +38,7 @@ namespace Wildbrush.Explore
         public bool Board(int boat)
         {
             if (boat <= 0 || boat > world.Things.Count || world.Things[boat - 1].Kind != ThingKind.Boat) return false;
+            if (IceAt(world, world.Things[boat - 1].X, world.Things[boat - 1].Z)) return false;
             Rowing = boat;
             rowSpeed = rowTurn = 0f;
             Seated = false;
@@ -94,6 +95,16 @@ namespace Wildbrush.Explore
                 return false;
             }
             Thing boat = world.Things[Rowing - 1];
+            // Winter has come over one: out onto the ice.
+            if (IceAt(world, boat.X, boat.Z))
+            {
+                Rowing = 0;
+                Pull = 0f;
+                feet = new Vector3(boat.X, IceTop, boat.Z);
+                grounded = true;
+                Eye = feet + Vector3.up * EyeHeight;
+                return false;
+            }
             // Painted over since: to the nearest water, so one is never stuck on land.
             if (!Things.Floats(world, boat.X, boat.Z, boat.Yaw)
                 && Things.Afloat(world, boat.X, boat.Z, boat.Yaw, 40f, out float wx, out float wz))

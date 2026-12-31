@@ -60,6 +60,7 @@ namespace Wildbrush.Explore
         private float Support(float x, float z, float height)
         {
             float best = LandHeight(x, z);
+            if (best < IceTop && IceAt(world, x, z) && !Hollowed(x, z)) best = IceTop;
             foreach (Thing t in world.Things)
             {
                 if (t.Kind == ThingKind.Pier)

@@ -516,6 +516,7 @@ namespace Wildbrush.Adventure.Play
         public override bool Offers(out Offer offer)
         {
             offer = new Offer { At = floatAt, Do = use, Far = -1f };
+            if (now == Now.Idle && Frozen(ref offer)) return true;
             switch (now)
             {
                 case Now.Idle:
@@ -534,6 +535,18 @@ namespace Wildbrush.Adventure.Play
                 case Now.Leaving: offer.Words = crowded ? keepWords : null; return true;
                 default: offer.Words = crowded ? "reel in" : null; return true;
             }
+        }
+
+        /// <summary>Looking at a boat that winter holds: it says so, and nothing offers to row.</summary>
+        private bool Frozen(ref Offer offer)
+        {
+            int boat = Walker.FrozenBoatNear();
+            if (boat == 0) return false;
+            var at = new Vector3(Play.World.Things[boat - 1].X, Explorer.IceTop + .4f, Play.World.Things[boat - 1].Z);
+            float far = Play.Aim(at, 3f);
+            if (float.IsPositiveInfinity(far)) return false;
+            offer = new Offer { At = at, Words = "frozen in", Do = () => Play.Say("The boat is frozen in till spring."), Far = far };
+            return true;
         }
 
         public override void Write(BinaryWriter to)
