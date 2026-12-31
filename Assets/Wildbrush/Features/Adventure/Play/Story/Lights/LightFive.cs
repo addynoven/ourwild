@@ -33,6 +33,7 @@ namespace Wildbrush.Adventure.Play
         }
 
         public override Vector3 Lamp => Out(Window);
+        internal override Vector3 Next => Guttering() == 0 ? Out(Window) : Radio.LampOf(Guttering());
 
         private Vector3 Out(Vector3 local) => Play.Get<ICabin>()?.Out(local) ?? Cabin + local;
 

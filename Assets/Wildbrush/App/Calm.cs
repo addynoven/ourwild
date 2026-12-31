@@ -19,7 +19,7 @@ namespace Wildbrush.App
         private const float FindEvery = .25f, HeldFor = 1f;
         private static readonly string[] ByItself =
         {
-            "-auto", "-walk", "-look", "-chop", "-ways", "-pair", "-lead", "-trial",
+            "-auto", "-walk", "-look", "-chop", "-storyrun", "-ways", "-pair", "-lead", "-trial",
             "-title", "-titleviews", "-tour", "-stills", "-seastills", "-film",
             "-shots", "-pages", "-worlds", "-map", "-seasons", "-proof", "-fps", "-sights"
         };

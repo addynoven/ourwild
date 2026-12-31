@@ -47,7 +47,7 @@ namespace Wildbrush.Adventure.Play
             Current = this;
             lived = 0f;
             frameAt = Time.realtimeSinceStartup;
-            end = Now + Longest;
+            end = Now + (Report.Mode == "storyrun" ? 2f : 1f) * Longest;
             Application.runInBackground = true;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = 60; // as the game itself; more only heats the PC
@@ -65,7 +65,7 @@ namespace Wildbrush.Adventure.Play
         {
             yield return Wait(2f);
             while (studio.Moving) yield return null;
-            IEnumerator run = Report.Mode == "look" ? Look() : Report.Mode == "walk" ? Cross() : Report.Mode == "ways" ? Ways() : Report.Mode == "chop" ? Chop() : PlayThrough();
+            IEnumerator run = Report.Mode == "look" ? Look() : Report.Mode == "walk" ? Cross() : Report.Mode == "ways" ? Ways() : Report.Mode == "chop" ? Chop() : Report.Mode == "storyrun" ? StoryRun() : PlayThrough();
 #if !UNITY_WEBGL || UNITY_EDITOR
             if (Report.Mode == "pair") run = Pair();
 #endif

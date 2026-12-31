@@ -38,6 +38,8 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Where the lamp of a chapter hangs.</summary>
         internal Vector3 LampOf(int number) => ((WayChapter)chapters[number - 1]).Lamp;
 
+        internal Vector3 NextOf(int number) => ((WayChapter)chapters[number - 1]).Next;
+
         internal void Sound(AudioClip clip, float loud) => ear.PlayOneShot(clip, loud);
 
         /// <summary>Is she still talking?</summary>

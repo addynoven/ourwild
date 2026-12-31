@@ -30,6 +30,8 @@ namespace Wildbrush.Adventure.Play
 
         /// <summary>Where its lamp hangs.</summary>
         public virtual Vector3 Lamp => Goal;
+        /// <summary>Where the next deed of the work waits.</summary>
+        internal virtual Vector3 Next => Lamp;
 
         /// <summary>Where the lamp is on this map. False: not on this one.</summary>
         protected abstract bool Find(out Vector3 goal);

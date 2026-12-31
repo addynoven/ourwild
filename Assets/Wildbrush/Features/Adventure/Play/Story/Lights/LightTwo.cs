@@ -20,6 +20,7 @@ namespace Wildbrush.Adventure.Play
         public LightTwo() : base(2) { }
 
         public override Vector3 Lamp => lamp;
+        internal override Vector3 Next => Has("chain") ? lamp : landing + Vector3.up * .8f;
 
         protected override bool Find(out Vector3 goal)
         {

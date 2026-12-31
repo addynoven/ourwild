@@ -21,6 +21,7 @@ namespace Wildbrush.Adventure.Play
         public LightThree() : base(3) { }
 
         public override Vector3 Lamp => lamp;
+        internal override Vector3 Next => !Has("rope") ? post + Vector3.up * .3f : !Has("mirror0") ? mirrors[0] : !Has("mirror1") ? mirrors[1] : lamp;
 
         protected override bool Find(out Vector3 goal)
         {
