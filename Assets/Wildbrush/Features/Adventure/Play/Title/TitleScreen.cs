@@ -20,6 +20,8 @@ namespace Wildbrush.Adventure.Play
     public sealed class TitleScreen : MonoBehaviour
     {
         private const float Dark = .6f, Away = 19f, Field = 60f;
+        /// <summary>Seconds the camera takes into the eyes, and how far above and behind them it starts.</summary>
+        private const float Sink = 1.8f, Above = 1.1f, Behindhand = .7f;
         private const int Map = 77;
 
         /// <summary>The screen's page: it stands until a word closes it, and nothing dims the picture behind it.</summary>
@@ -47,6 +49,9 @@ namespace Wildbrush.Adventure.Play
         private Texture2D fall;
         private Vector3 cabin, stand, aside, forward;
         private float yaw, since, veil = 1f, veilTo, choosing, sinking = -1f;
+        /// <summary>The walker whose eyes the camera is sinking into; and that a word led to one.</summary>
+        private Explorer into;
+        private bool toWalker;
         private float[] warm;
         private int at;
         private bool live;
@@ -152,6 +157,8 @@ namespace Wildbrush.Adventure.Play
         {
             float drift = TitleRules.Glide(since);
             Vector3 eye = stand + aside * drift + forward * (drift * .25f);
+            // Setting out, the camera begins to sink while the dark comes.
+            if (toWalker) eye += forward * (veil * .8f) - Vector3.up * (veil * .4f);
             studio.Walker.Put(eye - Vector3.up * Explorer.EyeHeight, yaw - drift * .6f, -2f, true);
         }
 
@@ -275,6 +282,7 @@ namespace Wildbrush.Adventure.Play
         private void Leave(Action then)
         {
             leaveFor = then ?? (() => { });
+            toWalker = then != null;
             veilTo = 1f;
         }
 
@@ -294,6 +302,7 @@ namespace Wildbrush.Adventure.Play
             }
             ahead = null;
             choice = null;
+            into = toWalker ? studio.Walker : null;
             sinking = 0f;
             veilTo = 0f;
         }
@@ -323,7 +332,22 @@ namespace Wildbrush.Adventure.Play
         {
             veil = Mathf.MoveTowards(veil, veilTo, Mathf.Min(Time.unscaledDeltaTime, .05f) / Dark);
             if (leaveFor != null && veil >= 1f) Exchange();
-            else if (sinking >= 0f && veil <= 0f) Destroy(gameObject);
+            else if (sinking >= 0f)
+            {
+                sinking = Mathf.Min(1f, sinking + Mathf.Min(Time.unscaledDeltaTime, .05f) / Sink);
+                if (veil <= 0f && (sinking >= 1f || into == null)) Destroy(gameObject);
+            }
+        }
+
+        /// <summary>The first moments on foot: the camera comes down from above and behind into the walker's eyes.
+        /// After the studio has set the camera, so the walker itself is not touched.</summary>
+        private void LateUpdate()
+        {
+            if (sinking < 0f || into == null || studio.Walker != into || into.Indoors) return;
+            float left = 1f - Mathf.SmoothStep(0f, 1f, sinking);
+            Vector3 back = Quaternion.Euler(0f, into.Yaw, 0f) * Vector3.back;
+            studio.View3.transform.SetPositionAndRotation(into.Eye + (Vector3.up * Above + back * Behindhand) * left,
+                Quaternion.Euler(into.Pitch + 9f * left, into.Yaw, 0f));
         }
 
         private void OnDestroy()
