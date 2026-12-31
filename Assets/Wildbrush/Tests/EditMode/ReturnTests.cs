@@ -90,7 +90,7 @@ namespace Wildbrush.Tests
                 left.Y += over;
                 var walker = new Explorer(world, left);
                 walker.Add(new Floor { At = left.Y, Deep = over < 0f });
-                walker.Again(left);
+                walker.Back(left);
                 Assert.That(walker.Position.x, Is.EqualTo(left.X));
                 Assert.That(walker.Position.y, Is.EqualTo(left.Y).Within(1e-4f), "floor at " + over);
                 Assert.That(walker.Eye.y, Is.EqualTo(left.Y + Explorer.EyeHeight).Within(1e-4f));
