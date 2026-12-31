@@ -56,6 +56,15 @@ Shader "Wildbrush/Model"
                 float gust = sin(_Now * .9 + foot.x * .21 + foot.z * .17);
                 float shiver = sin(_Now * 2.7 + foot.x * 1.3 + o.w.y * 2. + o.w.z);
                 o.w.xz += float2(.8, .6) * ((gust * .09 + shiver * .03) * a.color.a * (1. + 1.8 * _Weather2.x));
+                // Winter's grass (the tufts, 1, and the lawn, 3): fewer stand out of the snow, and shorter.
+                if ((_Floor > 2.5 || (_Floor > .5 && _Floor < 1.5)) && SeasonAny())
+                {
+                    float winter = SeasonAt(foot.xz).y;
+                    float own = frac(sin(dot(foot.xz, float2(39.346, 11.135))) * 24634.6345);
+                    // One that is under goes flat into one point: no pixel of it is drawn.
+                    if (own < winter * (_Floor > 2.5 ? .65 : .45)) o.w = foot - float3(0., .1, 0.);
+                    else o.w.y = lerp(o.w.y, foot.y, winter * .4);
+                }
                 // The floor's growth leans away from the walker's feet.
                 float2 away = foot.xz - _Walker.xz;
                 if (_Floor > .5) o.w.xz += normalize(away + 1e-4) * (smoothstep(1.1, .25, length(away)) * .22 * _Walker.w * a.color.a);
@@ -94,6 +103,18 @@ Shader "Wildbrush/Model"
             if (_Hand < .5) o.haze = HazeAt(o.w);
             if (_Floor > .5) o.ground = GroundColor(o.w.xz);
             return o;
+        }
+
+        // Winter's grass: pale straw and blue-grey in the snow's own tones, the tips dusted. up: 0 foot to 1 tip.
+        float3 WinterGrass(float3 summer, float3 w, float up)
+        {
+            float winter = SeasonAt(w.xz).y;
+            if (winter <= 0.) return summer;
+            float3 snow = SeasonSnowColour(w, float3(0., 1., 0.)) * lerp(float3(1., 1., 1.), float3(.52, .62, .92), ShadeAt(w.xz).r);
+            float3 straw = snow * lerp(float3(.90, .84, .72), float3(.76, .82, .93), smoothstep(.35, .65, ns(w.xz * 1.7 + 4.)));
+            float3 c = lerp(snow * float3(.94, .95, .99), straw, smoothstep(.05, .5, up));
+            c = lerp(c, snow, smoothstep(.62, .92, up + (ns(w.xz * 11.) - .5) * .5));
+            return lerp(summer, c, winter);
         }
 
         // Alpha of the leaf picture, held up in the small mips so that a far crown stays as dense as a near one.
@@ -141,7 +162,8 @@ Shader "Wildbrush/Model"
                     float3 g = i.ground;
                     g = lerp(g, g * float3(1.25, 1.05, .55), wet * .7);
                     float3 tip = g * 1.35 * (1. + float3(.09, .04, -.12) * smoothstep(.68, .85, hue) + float3(-.08, 0., .10) * smoothstep(.32, .15, hue));
-                    return float4(FoggedBy(Foreground(lerp(g, tip, smoothstep(.1, 1., i.color.a * 2.)), i.w), i.w, i.haze), 1);
+                    float3 blade = WinterGrass(lerp(g, tip, smoothstep(.1, 1., i.color.a * 2.)), i.w, i.color.a * 2.);
+                    return float4(FoggedBy(Foreground(blade, i.w), i.w, i.haze), 1);
                 }
                 if (_Floor > .5 && _Floor < 1.5)
                 {
@@ -149,7 +171,8 @@ Shader "Wildbrush/Model"
                     float3 g = i.ground;
                     float sunny = (.5 + .5 * dot(normalize(i.n), _LightDir.xyz)) * (1. - .8 * _Night);
                     float3 top = g * (1.05 + .4 * dot(c, float3(.3, .5, .2))) + float3(.06, .04, .01) * sunny * smoothstep(.5, 1., i.color.a);
-                    return float4(FoggedBy(Foreground(lerp(g, top, smoothstep(.35, .95, i.color.a)), i.w), i.w, i.haze), 1);
+                    float3 tuft = WinterGrass(lerp(g, top, smoothstep(.35, .95, i.color.a)), i.w, i.color.a);
+                    return float4(FoggedBy(Foreground(tuft, i.w), i.w, i.haze), 1);
                 }
                 if (_Unlit > .5) return float4(FoggedBy(Foreground(c, i.w), i.w, i.haze), 1);
                 if (_Kind > 1.5 && _Kind < 2.5) return float4(HazedBy(c * 1.35, i.w, i.haze), 1);
