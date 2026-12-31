@@ -405,7 +405,7 @@ namespace Wildbrush.Adventure
                 using (var again = new BinaryReader(new MemoryStream(bytes))) bag.Read(again);
                 return true;
             }
-            catch (Exception e) when (e is IOException || e is ArgumentException || e is FormatException)
+            catch (Exception e) when (e is IOException || e is InvalidDataException || e is ArgumentException || e is FormatException)
             {
                 return false;
             }

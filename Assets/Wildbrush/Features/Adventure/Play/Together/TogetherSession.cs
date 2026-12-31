@@ -63,7 +63,7 @@ namespace Wildbrush.Adventure.Play
         private TogetherGuestCopy guest;
         private float look, clock, bagWait, here, retry, budget;
         private int tries, asleepTold = -1, answered;
-        private bool entered, syncing;
+        private bool entered, syncing, night, wasNight;
         private TogetherWelcome welcome;
         private byte[] incoming, bagSent;
         private int got;
@@ -92,6 +92,24 @@ namespace Wildbrush.Adventure.Play
         public int HereCount { get; private set; } = 1;
         public int AsleepCount { get; private set; }
         public bool AllAsleep => HereCount >= 2 && AsleepCount >= HereCount;
+
+        /// <summary>
+        /// Once true each time all have come to lie down. Kept until asked: the message that says so and the one
+        /// after somebody has begun to sleep may come in one frame.
+        /// </summary>
+        public bool TakeNight()
+        {
+            bool due = night;
+            night = false;
+            return due;
+        }
+
+        private void Asleeps(int count)
+        {
+            AsleepCount = count;
+            if (AllAsleep && !wasNight) night = true;
+            wasNight = AllAsleep;
+        }
 
         /// <summary>Something that happened elsewhere.</summary>
         public event Action<TogetherTold> Told;
@@ -513,7 +531,7 @@ namespace Wildbrush.Adventure.Play
                 }
             }
             bool changed = asleep != asleepTold;
-            AsleepCount = asleepTold = asleep;
+            Asleeps(asleepTold = asleep);
             if ((clock += step) < ClockEvery && !changed) return;
             clock = 0f;
             byte[] message = TogetherMessages.Clock(new TogetherClock { Day = State.Day, Hour = Hour, Asleep = asleep, Here = HereCount });
@@ -550,7 +568,7 @@ namespace Wildbrush.Adventure.Play
                     break;
                 case TogetherKind.Clock when State != null && TogetherMessages.TryClock(payload, out TogetherClock time):
                     State.Day = time.Day;
-                    AsleepCount = time.Asleep;
+                    Asleeps(time.Asleep);
                     ClockCame?.Invoke(time);
                     break;
             }

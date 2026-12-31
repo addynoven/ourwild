@@ -132,6 +132,45 @@ namespace Wildbrush.Tests
             Run(1f);
             Assert.That(host.AllAsleep);
             Assert.That(ben.AllAsleep);
+            // The host has dozed off before the guest looked: the night is not forgotten.
+            host.Asleep = false;
+            Run(1f);
+            Assert.That(ben.TakeNight());
+            Assert.That(ben.TakeNight(), Is.False);
+        }
+
+        [Test]
+        public void ThreePlayingWithCutLinesEndTheSame([Range(1, 8)] int seed)
+        {
+            var random = new Random(seed);
+            state.Store.Add("wood", 40);
+            TogetherSession ben = Guest("Ben", 'b', out TableWire one);
+            TogetherSession cleo = Guest("Cleo", 'c', out TableWire two);
+            TogetherSession[] players = { host, ben, cleo };
+            for (int step = 0; step < 400; step++)
+            {
+                TogetherSession who = players[random.Next(3)];
+                if (random.Next(2) == 0)
+                {
+                    who.State.Me.Bag.Add("wood", who.State.Store.Take("wood"));
+                }
+                else
+                {
+                    who.State.Store.Add("wood", who.State.Me.Bag.Take("wood"));
+                }
+                if (random.Next(60) == 0) one.Cut();
+                if (random.Next(60) == 0) two.Cut();
+                Run(.1f * random.Next(4));
+            }
+            Run(20f);
+            foreach (TogetherSession guest in new[] { ben, cleo })
+            {
+                Assert.That(guest.Phase, Is.EqualTo(TogetherPhase.Playing));
+                Assert.That(guest.State.Store.Count("wood"), Is.EqualTo(state.Store.Count("wood")), "differs");
+            }
+            int all = state.Store.Count("wood");
+            foreach (TogetherSession player in players) all += player.State.Me.Bag.Count("wood");
+            Assert.That(all, Is.GreaterThanOrEqualTo(40), "nothing is lost");
         }
 
         [Test]

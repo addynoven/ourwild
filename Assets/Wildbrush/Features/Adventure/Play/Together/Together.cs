@@ -64,6 +64,7 @@ namespace Wildbrush.Adventure.Play
             if (part == null) return false;
             Leave();
             Session = TogetherSession.Start(new SocketWire(), address, Named(name), Key(), play.State, part.bags, part.Pack);
+            Session.Hour = play.Hour;
             part.Bind(Session);
             Pumping();
             return true;
@@ -129,6 +130,8 @@ namespace Wildbrush.Adventure.Play
                 string path = Path.Combine(Application.temporaryCachePath, "together-guest.wild");
                 File.WriteAllBytes(path, session.World);
                 AdventurePlay.Continue(joinStudio, joinKit, path);
+                // Nobody took it (the part is left out): do not load it again in every frame.
+                if (session.World != null) Leave();
             }
             catch (Exception e)
             {
@@ -228,8 +231,9 @@ namespace Wildbrush.Adventure.Play
                 X = at.x, Y = at.y, Z = at.z, Yaw = walker.Yaw, Pitch = walker.Pitch, Held = Play.Me.Held ?? "",
                 Deed = hands != null && hands.Busy ? "busy" : "", Flags = flags,
             });
+            bool night = bound.TakeNight();
             if (!bound.Asleep || bound.HereCount < 2) return;
-            if (bound.AllAsleep)
+            if (night || bound.AllAsleep)
             {
                 slept = true;
                 Play.Studio.GoToSleep();
