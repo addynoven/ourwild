@@ -139,6 +139,8 @@ The player takes these arguments:
 - `-pages folder`: scripted pictures of the brush maker page and of our twelve brushes on the same land; silent.
 - `-worlds folder`: scripted pictures of six made worlds, from above and from the start; silent.
 - `-time 21.5`: start with the clock standing at this hour.
+- `-titleviews folder -wordless`: the still pictures a browser and a phone show before their live world, two
+  for each of eight hours, silent; `tools/titlestills.sh folder <8 names>` puts the chosen ones in place.
 - `-stills folder`: scripted pictures of a sample world, and frame rates.
 - `-film out.mp4`: records the game film with its sound (needs `/usr/bin/ffmpeg`), in its own world.
 - `-bay -film out.mp4 [-filmsize 1080x1920]`: the short film of Lighthouse Bay at 30 frames a second; a tall size is framed for itself.
