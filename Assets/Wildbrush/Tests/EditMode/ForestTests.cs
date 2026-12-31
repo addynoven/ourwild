@@ -265,9 +265,14 @@ namespace Wildbrush.Tests
             Assert.IsTrue(ForestRules.Roofed(world, 40f, 2.5f), "in the old house");
             Assert.IsFalse(ForestRules.Roofed(world, 40f, -2.8f), "behind the old house");
             Assert.IsFalse(ForestRules.Roofed(world, 0f, 60f), "a well stands in the grass");
+            // The hole before a cave runs back into the hill, here towards -x.
+            world.Spots.Add(new MapPlace { Type = PlaceType.Cave, X = 0, Z = -60, Yaw = 90, Radius = 9 });
+            Assert.IsTrue(ForestRules.Roofed(world, -4f, -60f), "in the mouth");
+            Assert.IsFalse(ForestRules.Roofed(world, 3f, -60f), "before the cave");
+            Assert.IsFalse(ForestRules.Roofed(world, -4f, -56f), "beside the mouth");
             var houses = new System.Collections.Generic.List<HouseFloor>();
             ForestRules.Houses(world, houses);
-            Assert.AreEqual(2, houses.Count);
+            Assert.AreEqual(3, houses.Count);
         }
 
         [Test]
