@@ -6,8 +6,9 @@ namespace Wildbrush.Adventure.Play
     public static class FriendsPersonSums
     {
         /// <summary>The movements every person's file has (tools/models/people/build.py).</summary>
-        public static readonly string[] Moves = { "Stand", "Walk", "Run", "Sit", "Chop", "PickUp", "Warm", "Fish" };
-        public const int Stand = 0, Walk = 1, Run = 2, Sit = 3, Chop = 4, PickUp = 5, Warm = 6, Fish = 7;
+        public static readonly string[] Moves = { "Stand", "Walk", "Run", "Sit", "Chop", "PickUp", "Warm", "Fish", "Eat", "Drink", "Knock", "Sleep" };
+        public const int Stand = 0, Walk = 1, Run = 2, Sit = 3, Chop = 4, PickUp = 5, Warm = 6, Fish = 7,
+            Eat = 8, Drink = 9, Knock = 10, Sleep = 11;
 
         /// <summary>Four persons to be: two men, two women (tools/models/people/folk.py, in this order).</summary>
         public static readonly string[] People = { "Hiker", "Fisherman", "Explorer", "Pilot" };
@@ -59,6 +60,9 @@ namespace Wildbrush.Adventure.Play
                 case "pet": return (PickUp, 1.55f, false);
                 case "castrod":
                 case "reelrod": return (Fish, 1f, true);
+                case "eat": return (Eat, .9f, false);
+                case "drink": return (Drink, 1f, false);
+                case "knock": return (Knock, 1f, false);
                 case null:
                 case "": return (-1, 1f, true);
                 default: return (Warm, 1f, true); // hands held out: warming, and the nearest for the rest
@@ -68,7 +72,7 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Which movement, when not going: the flags first, then the deed, then the rod in the hand.</summary>
         public static int Resting(TogetherFlags flags, string deed, string held)
         {
-            if ((flags & TogetherFlags.Asleep) != 0) return Stand;
+            if ((flags & TogetherFlags.Asleep) != 0) return Sleep;
             if ((flags & (TogetherFlags.Sitting | TogetherFlags.Boat)) != 0) return Sit;
             int move = Deed(deed).Move;
             return move >= 0 ? move : held == "rod" ? Fish : Stand;

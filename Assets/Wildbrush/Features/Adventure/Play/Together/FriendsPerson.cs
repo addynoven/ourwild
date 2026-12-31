@@ -26,6 +26,9 @@ namespace Wildbrush.Adventure.Play
         private PlayableGraph graph;
         private readonly AnimationMixerPlayable moves;
         private readonly AnimationLayerMixerPlayable layers;
+        /// <summary>What the right arm does over the body: carry the tool, or eat or drink while sitting.</summary>
+        private readonly AnimationMixerPlayable arm;
+        private readonly AnimationClipPlayable eats, drinks;
         private readonly AnimationClipPlayable[] clips = new AnimationClipPlayable[Sums.Moves.Length];
         private readonly float[] lengths = new float[Sums.Moves.Length], weights = new float[Sums.Moves.Length];
         private readonly Renderer near, far;
@@ -120,7 +123,14 @@ namespace Wildbrush.Adventure.Play
                 mask.SetHumanoidBodyPartActive(part, part == AvatarMaskBodyPart.RightArm || part == AvatarMaskBodyPart.RightFingers);
             layers = AnimationLayerMixerPlayable.Create(graph, 2);
             graph.Connect(moves, 0, layers, 0);
-            graph.Connect(AnimationClipPlayable.Create(graph, carried), 0, layers, 1);
+            arm = AnimationMixerPlayable.Create(graph, 3);
+            eats = AnimationClipPlayable.Create(graph, found[Sums.Eat]);
+            drinks = AnimationClipPlayable.Create(graph, found[Sums.Drink]);
+            graph.Connect(AnimationClipPlayable.Create(graph, carried), 0, arm, 0);
+            graph.Connect(eats, 0, arm, 1);
+            graph.Connect(drinks, 0, arm, 2);
+            arm.SetInputWeight(0, 1f);
+            graph.Connect(arm, 0, layers, 1);
             layers.SetInputWeight(0, 1f);
             layers.SetLayerMaskFromAvatarMask(1, mask);
             AnimationPlayableOutput.Create(graph, "friend", animator).SetSourcePlayable(layers);
@@ -194,17 +204,25 @@ namespace Wildbrush.Adventure.Play
             {
                 moves.SetInputWeight(i, sum > 0f ? weights[i] / sum : 0f);
                 float t = i == Sums.Walk || i == Sums.Run ? phase * lengths[i]
-                    : asleep ? 0f
+                    : asleep ? i == Sums.Sleep ? Mathf.Repeat(time, lengths[i]) : 0f
                     : i == move ? loops ? Mathf.Repeat(deedTime * rate, lengths[i]) : Mathf.Min(deedTime * rate, doing == "pet" ? 1.02f : lengths[i])
                     : Mathf.Repeat(time, lengths[i]);
                 clips[i].SetTime(t);
             }
-            bool tool = held.Length > 0 && held != Tools.Lantern && move != Sums.Chop && move != Sums.Fish && !asleep;
-            carry = Mathf.MoveTowards(carry, tool ? 1f - .15f * (1f - going) : 0f, ease);
+            bool mouth = move == Sums.Eat || move == Sums.Drink, seated = sits && mouth;
+            bool tool = held.Length > 0 && held != Tools.Lantern && move != Sums.Chop && move != Sums.Fish
+                && !mouth && move != Sums.Knock && !asleep;
+            // Sitting, the legs stay as they are and the right arm alone eats or drinks.
+            arm.SetInputWeight(0, seated ? 0f : 1f);
+            arm.SetInputWeight(1, seated && move == Sums.Eat ? 1f : 0f);
+            arm.SetInputWeight(2, seated && move == Sums.Drink ? 1f : 0f);
+            eats.SetTime(Mathf.Min(deedTime * rate, lengths[Sums.Eat]));
+            drinks.SetTime(Mathf.Min(deedTime * rate, lengths[Sums.Drink]));
+            carry = Mathf.MoveTowards(carry, seated ? 1f : tool ? 1f - .15f * (1f - going) : 0f, ease);
             layers.SetInputWeight(1, carry);
 
-            // Lying: the feet towards where one looks, the head behind.
-            Vector3 place = asleep ? at + turn * Vector3.forward * .85f + Vector3.up * .12f
+            // Lying on the back: a sleeper's position is where the head rests, the feet lie the way they face.
+            Vector3 place = asleep ? at + turn * Vector3.forward * (1.62f * size) + Vector3.up * .1f
                 : boat ? at - turn * Vector3.forward * .6f - Vector3.up * .2f
                 : at;
             root.transform.SetPositionAndRotation(place, asleep ? turn * Quaternion.Euler(-90f, 0f, 0f) : turn);
@@ -274,6 +292,13 @@ namespace Wildbrush.Adventure.Play
         }
 
         public Quaternion Turn => root.transform.rotation;
+
+        /// <summary>The hand is at the mouth or on a door: whatever else it held is put away for it.</summary>
+        public bool Stows(string held)
+        {
+            int move = Sums.Deed(deed).Move;
+            return held != "mug" && (move == Sums.Eat || move == Sums.Drink || move == Sums.Knock);
+        }
 
         /// <summary>The middle of a fist.</summary>
         public Vector3 Grip(bool right)

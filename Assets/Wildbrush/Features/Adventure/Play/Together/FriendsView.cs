@@ -178,7 +178,7 @@ namespace Wildbrush.Adventure.Play
                 if (one.Lantern != null && one.Person.Hidden) one.Lantern.gameObject.SetActive(false);
                 if (one.Tool != null)
                 {
-                    one.Tool.gameObject.SetActive(!asleep && !one.Person.Hidden);
+                    one.Tool.gameObject.SetActive(!asleep && !one.Person.Hidden && !one.Person.Stows(one.Held));
                     one.Person.Hold(one.Tool, one.ToolBox, one.Held);
                 }
             }

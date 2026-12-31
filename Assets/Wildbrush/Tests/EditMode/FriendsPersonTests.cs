@@ -45,7 +45,7 @@ namespace Wildbrush.Tests
         {
             Assert.AreEqual(Sums.Sit, Sums.Resting(TogetherFlags.Sitting, "warmhands", ""));
             Assert.AreEqual(Sums.Sit, Sums.Resting(TogetherFlags.Boat, "", "rod"));
-            Assert.AreEqual(Sums.Stand, Sums.Resting(TogetherFlags.Asleep, "chop", "axe"));
+            Assert.AreEqual(Sums.Sleep, Sums.Resting(TogetherFlags.Asleep, "chop", "axe"));
             Assert.AreEqual(Sums.Warm, Sums.Resting(TogetherFlags.None, "warmhands", ""));
             Assert.AreEqual(Sums.Fish, Sums.Resting(TogetherFlags.None, "", "rod"));
             Assert.AreEqual(Sums.Stand, Sums.Resting(TogetherFlags.None, "", "axe"));

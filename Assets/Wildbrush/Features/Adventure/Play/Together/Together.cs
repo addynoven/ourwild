@@ -168,10 +168,11 @@ namespace Wildbrush.Adventure.Play
             if (bound.Asleep) flags |= TogetherFlags.Asleep;
             if (walker.Rowing > 0) flags |= TogetherFlags.Boat;
             if ((Play.Get<ICabin>()?.Inside ?? false) || (Play.Get<ICaves>()?.Inside ?? false)) flags |= TogetherFlags.Inside;
-            Vector3 at = walker.Position;
+            // Asleep, one is where the bed is, not where one stood to get into it.
+            Vector3 at = bound.Asleep ? walker.Pillow : walker.Position;
             bound.Pose(new TogetherPose
             {
-                X = at.x, Y = at.y, Z = at.z, Yaw = walker.Yaw, Pitch = walker.Pitch, Held = Play.Me.Held ?? "",
+                X = at.x, Y = at.y, Z = at.z, Yaw = bound.Asleep ? walker.PillowYaw : walker.Yaw, Pitch = walker.Pitch, Held = Play.Me.Held ?? "",
                 Deed = hands?.Doing ?? "", Flags = flags,
             });
             bool night = bound.TakeNight();

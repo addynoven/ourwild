@@ -98,8 +98,10 @@ above:
 - A body whose head or chest is within 0.6 m of the eye is not drawn (two on one spot), nor its tool and lantern.
 - **Movements** (made by `tools/models/people/build.py`, Humanoid in Unity): stand, walk, run, sit (also in the
   boat), chop (also mining; the blow falls when the doer's does), pick up (also stoking, watering, petting), warm
-  hands, fish. Eating, drinking, knocking, doors and the map have no movement of their own yet: hands held out.
-  Sleeping is the standing pose laid flat.
+  hands, fish, eat, drink (sitting: the right arm alone), knock, sleep. Doors and the map have no movement of their
+  own yet: hands held out.
+- Asleep, a friend's position and yaw in `Here` are the bed's: where the head rests and which way the feet point.
+  They lie on their back there.
 - The gait follows the real speed, the feet stand on the slope, the head follows where the friend looks.
 - Past 18 m the coarse body (2,000 triangles, not about 9,000).
 - A model that cannot be loaded: the lantern, the tool beside it and the name, as before.

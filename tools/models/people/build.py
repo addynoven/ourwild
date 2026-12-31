@@ -1102,9 +1102,68 @@ def fish(rig, t):
         place_hand(rig, side, at, pole, over - way * over.dot(way), way, 95)
 
 
+def idle(rig):
+    """Standing easy, the arms hanging: where the hands' own doings start from."""
+    lower(rig, (0, 0, -0.012), 2)
+    plant(rig, (("Left", 1.0, (0.03, -0.06, 0), 10.0), ("Right", -1.0, (-0.02, 0.02, 0), -8.0)))
+    for side, x in (("Left", 1.0), ("Right", -1.0)):
+        relaxed(rig, side, x)
+
+
+def to_mouth(rig, k, at, fingers_way, thumb_way, curl):
+    """The right fist from where it hangs (k 0) to this point (k 1), the elbow out and down."""
+    if k > 0.001:
+        rest = grip(rig, "Right")
+        way = Vector((-0.1, -0.2, -1)).lerp(Vector(fingers_way), k).normalized()
+        thumb = Vector((0, -1, 0)).lerp(Vector(thumb_way), k).normalized()
+        out = Vector((0, -0.14 * math.sin(math.pi * k), 0))  # round the chest, not through it
+        place_hand(rig, "Right", rest.lerp(Vector(at), k) + out, (-1, 0.1, -0.9), way, thumb, curl)
+
+
+def eat(rig, t):
+    """Two seconds, the first bite at 0.7, as the first-person hands have it; a second one after."""
+    k = smooth(0.05, 0.68, t) - 0.35 * smooth(0.8, 1.05, t) + 0.35 * smooth(1.1, 1.35, t) - smooth(1.45, 1.95, t)
+    idle(rig)
+    spin(rig, "Head", (1, 0, 0), 7 * k)
+    to_mouth(rig, k, (-0.025, -0.19, EYE - 0.11), (0.6, -0.1, 0.8), (0.1, 1, 0.2), 70)
+
+
+def drink(rig, t):
+    """The sip: the mug up, at the mouth at 1.1, the head back, and down again."""
+    k = smooth(0.1, 1.05, t) - smooth(1.8, 2.45, t)
+    idle(rig)
+    spin(rig, "Neck", (1, 0, 0), -5 * k)
+    spin(rig, "Head", (1, 0, 0), -10 * k)
+    to_mouth(rig, k, (-0.06, -0.21, EYE - 0.10), (1, -0.1, 0.25), (0, 0.6, 0.8), 85)
+
+
+def knock(rig, t):
+    """Three raps with the knuckles, at 0.45, 0.69 and 0.93 (Deed "knock")."""
+    k = smooth(0.0, 0.32, t) - smooth(1.08, 1.43, t)
+    rap = max(max(0.0, 1 - abs(t - hit) / 0.11) for hit in (0.45, 0.69, 0.93))
+    idle(rig)
+    spin(rig, "UpperChest", (0, 0, 1), 6 * k)
+    to_mouth(rig, k, (-0.15, -0.38 - 0.10 * rap, EYE - 0.20), (0, -0.25, 1), (1, 0, 0), 110)
+
+
+def sleep(rig, t):
+    """Stretched out and breathing slowly; the game lays this on its back."""
+    breath = math.sin(t * math.tau / 4)
+    lower(rig, (0, 0, 0), 0)
+    plant(rig, (("Left", 1.0, (0.02, 0, 0), 16.0), ("Right", -1.0, (-0.02, 0, 0), -16.0)))
+    for side, x in (("Left", 1.0), ("Right", -1.0)):
+        relaxed(rig, side, x)
+        spin(rig, side + "Shoulder", (0, 1, 0), x * -1.5 * breath)
+    spin(rig, "Chest", (1, 0, 0), -1.6 * breath)
+    spin(rig, "UpperChest", (1, 0, 0), -2.2 * breath)
+    spin(rig, "Neck", (1, 0, 0), 4)
+    spin(rig, "Head", (0, 0, 1), 9)
+
+
 # (name, seconds, how to pose him at a moment); those of the game that loop are named in FriendsSums.Loops.
 MOVES = (("Stand", 8.0, stand), ("Chop", SWING, chop), ("PickUp", 2.4, pick_up), ("Sit", 8.0, sit),
-         ("Warm", 3.0, warm), ("Fish", 3.0, fish))
+         ("Warm", 3.0, warm), ("Fish", 3.0, fish), ("Eat", 2.0, eat), ("Drink", 2.5, drink), ("Knock", 1.45, knock),
+         ("Sleep", 4.0, sleep))
 
 
 # ---- pictures ----------------------------------------------------------------------------------
