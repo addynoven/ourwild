@@ -44,7 +44,7 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Seconds in this state.</summary>
         private float since;
         private string bait, unpacked;
-        private bool asked, rod, ahead, crowded, goodSpot;
+        private bool asked, rod, ahead, crowded, beside, goodSpot;
         private float lookAt, power, walkingOff;
         private Vector3 stoodAt;
         private int rowing;
@@ -157,12 +157,22 @@ namespace Wildbrush.Adventure.Play
             lookAt = .2f;
             crowded = now != Now.Idle && (Walker.Rowing == 0 && (Walker.BoatNear() > 0 || Walker.BuildingHint != null));
             if (now != Now.Idle) return;
+            beside = Beside();
             ahead = false;
             if (!rod || Walker.Indoors && !waters.InCave) return;
             Vector3 way = Flat(Walker.Yaw);
             for (float s = 2.5f; s <= 14f && !ahead; s += 1.5f)
                 ahead = waters.At(Walker.Position.x + way.x * s, Walker.Position.z + way.z * s, out float height) && Mathf.Abs(Walker.Position.y - height) < 7f;
             goodSpot = ahead && AtStation();
+        }
+
+        /// <summary>At a boat or a bench, and looking at it: then E is its key, and the left button casts.</summary>
+        private bool Beside()
+        {
+            if (Walker.Rowing > 0 || Walker.BuildingHint == null && Walker.BoatNear() == 0) return false;
+            Vector3 to = Walker.Offered() - Walker.Position;
+            to.y = 0f;
+            return Vector3.Dot(Flat(Walker.Yaw), to.normalized) > .5f;
         }
 
         private bool AtStation()
@@ -510,7 +520,7 @@ namespace Wildbrush.Adventure.Play
                     // Weak: berries or a door at one's hand come first.
                     offer.Far = 2.4f;
                     offer.Words = goodSpot ? "cast from here" : "cast";
-                    return rod && ahead;
+                    return rod && ahead && !beside;
                 case Now.Drawing: offer.Words = "let go to cast"; return true;
                 case Now.Casting:
                 case Now.Flying: offer.Words = "cast"; return true;
