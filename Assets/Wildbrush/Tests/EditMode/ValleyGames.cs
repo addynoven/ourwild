@@ -28,6 +28,14 @@ namespace Wildbrush.Tests
             public float Longest;
             public readonly HashSet<int> Picked = new HashSet<int>();
             private SharedThings shared;
+            /// <summary>The beds and fires of this world.</summary>
+            public CraftData Craft = new CraftData();
+
+            public void Join()
+            {
+                shared?.Dispose();
+                shared = new SharedThings(Session, this, new CraftShares(Craft, () => 1));
+            }
 
             public AdventureState State => Session?.State;
             public bool Playing => Session != null && Session.Phase == TogetherPhase.Playing && !Silent && Wire.State == WireState.Open && !Session.Leaving;
@@ -50,7 +58,7 @@ namespace Wildbrush.Tests
 
             public void Done(bool all) { }
 
-            private ValleySave Snapshot()
+            public ValleySave Snapshot()
             {
                 var save = new ValleySave();
                 var bytes = new MemoryStream();
@@ -58,6 +66,9 @@ namespace Wildbrush.Tests
                     foreach (int one in Picked)
                         to.Write(one);
                 save.Blocks["part.picked"] = bytes.ToArray();
+                var craft = new MemoryStream();
+                using (var to = new BinaryWriter(craft)) Craft.Write(to);
+                save.Blocks["part.craft"] = craft.ToArray();
                 return save;
             }
 
@@ -66,6 +77,7 @@ namespace Wildbrush.Tests
                 shared?.Dispose();
                 shared = null;
                 Picked.Clear();
+                Craft = new CraftData();
             }
 
             public void Run()
@@ -75,12 +87,14 @@ namespace Wildbrush.Tests
                 ValleyWorld world = Session.World;
                 if (world == null) return;
                 Picked.Clear();
+                Craft = new CraftData();
+                if (world.Save.Blocks.TryGetValue("part.craft", out byte[] fires)) Craft.Read(new BinaryReader(new MemoryStream(fires)));
                 if (world.Save.Blocks.TryGetValue("part.picked", out byte[] block))
                     for (var from = new BinaryReader(new MemoryStream(block)); from.BaseStream.Position < from.BaseStream.Length;)
                         Picked.Add(from.ReadInt32());
                 AdventureState state = world.Save.State();
                 Session.Snapshot = Snapshot;
-                shared = new SharedThings(Session, this);
+                Join();
                 Session.Bind(state);
             }
         }
@@ -115,10 +129,9 @@ namespace Wildbrush.Tests
             first.Wire = Table.Wire();
             first.Session = TogetherSession.Share(first.Wire, Address(Code), store, first.Files, Code, first.Name, first.Key, state);
             first.Session.Aside = false;
-            var picked = new MemoryStream();
-            first.Session.Snapshot = () => new ValleySave();
+            first.Session.Snapshot = first.Snapshot;
             // As a game that was already being played: bound at once.
-            new SharedThings(first.Session, first);
+            first.Join();
             Run(1f);
             for (int i = 1; i < 4; i++) Enter(Players[i]);
             Run(3f);
@@ -162,6 +175,10 @@ namespace Wildbrush.Tests
             + " | " + string.Join(",", s.Found.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value.count))
             + " | " + string.Join(",", s.Numbers.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value));
 
+        private static string Text(CraftData c) =>
+            string.Join(",", c.Beds.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value.Seed))
+            + " | " + string.Join(",", c.Fires.Where(p => p.Value.Fuel > 0f).Select(p => p.Key).OrderBy(x => x, StringComparer.Ordinal));
+
         public void AssertSame(string when)
         {
             foreach (Game game in Players)
@@ -173,6 +190,7 @@ namespace Wildbrush.Tests
             {
                 Assert.That(Text(TogetherShared.Of(game.State)), Is.EqualTo(first), when + ": " + game.Name + "'s state");
                 Assert.That(game.Picked, Is.EquivalentTo(Players[0].Picked), when + ": " + game.Name + "'s things of the parts");
+                Assert.That(Text(game.Craft), Is.EqualTo(Text(Players[0].Craft)), when + ": " + game.Name + "'s beds and fires");
             }
         }
 

@@ -153,6 +153,8 @@ namespace Wildbrush.Adventure.Play
                     // From here on the game keeps this world in the valley's folder, never over the own adventure.
                     play.Studio.KeepAdventureIn(Path.Combine(Files.Folder(code), "playing.wild"));
                     play.Me.Name = name;
+                    screen = play.Studio;
+                    looks = play.Kit;
                     Session = TogetherSession.Share(NewWire(), Line(code), store, Files, code, name, Key(), play.State);
                     inside = true;
                     part.Bind(Session);
@@ -255,7 +257,8 @@ namespace Wildbrush.Adventure.Play
             session.Update(step);
             if (session != Session) return;
             // Ended while one walks in it: the pages see that and go back to the title (ValleyWatch).
-            if (!inside && session.World != null && Loading == null) Load(session);
+            // Also a second time: the session gives up a valley that others have played on, to load it anew.
+            if (session.World != null && Loading == null) Load(session);
         }
 
         /// <summary>A valley is begun from a file of its own, never over an adventure that is one's own.</summary>
@@ -265,6 +268,14 @@ namespace Wildbrush.Adventure.Play
             Loading = session;
             try
             {
+                if (inside && screen.Adventure != null)
+                {
+                    // Ended before the file is written over, and without a picture of it.
+                    bool quiet = screen.Quiet;
+                    screen.Quiet = true;
+                    screen.EndAdventure();
+                    screen.Quiet = quiet;
+                }
                 string path = Path.Combine(Files.Folder(session.Code), "playing.wild");
                 Files.Put(path, came.Land);
                 WorldData world = WorldStore.Load(path) ?? throw new FileNotFoundException(path);

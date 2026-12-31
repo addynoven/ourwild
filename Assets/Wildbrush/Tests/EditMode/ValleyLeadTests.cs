@@ -95,8 +95,6 @@ namespace Wildbrush.Tests
                     else other.Session?.Leave();
                     break;
                 default:
-                    // What is on the way just now is nobody's yet: a quarter second without a deed.
-                    valley.Run(.25f);
                     if (random.Next(2) == 0)
                         foreach (Game game in valley.Players) game.Wire.Cut();
                     else
@@ -135,7 +133,7 @@ namespace Wildbrush.Tests
         }
 
         [Test]
-        public void ThreeHundredChangesOfTheLead([Values(1, 2, 3)] int seed)
+        public void ThreeHundredChangesOfTheLead([Values(1, 2, 3, 4, 5, 6)] int seed)
         {
             var random = new Random(seed);
             UpgradeCard[] cards = Cards();
@@ -297,6 +295,63 @@ namespace Wildbrush.Tests
             All(valley, g => g.Wire.Cut());
             All(valley, g => g.Session.Dispose());
             Assert.That(Again(valley), Is.EqualTo(4));
+        }
+
+        [Test]
+        public void ALoneReturnDoesNotWriteOverWhatOthersPlayed()
+        {
+            UpgradeCard card = Cards()[0];
+            using var valley = new ValleyGames(state =>
+            {
+                if (card.Behind != null) state.Known.Add(card.Behind);
+                foreach (Need need in card.Needs) TogetherRules.PutInStore(state.Store, need.Item, need.Count * 3);
+            });
+            Game ana = valley.Players[0], ben = valley.Players[1], cleo = valley.Players[2];
+            foreach (Game game in new[] { ben, cleo, valley.Players[3] }) game.Session.Leave();
+            valley.Run(4f);
+            // A bed ripe for the others to harvest.
+            ana.Craft.BedAt("bed3").Sow(Garden.Seeds[0]);
+            ana.Craft.BedAt("bed3").Grown = 1f;
+            valley.Run(25f);
+            // Ana alone loses the line and plays on.
+            ana.Wire.Cut();
+            ana.State.Store.Add("resin", 3);
+            ana.Picked.Add(1);
+            ana.Craft.BedAt("bed2").Sow(Garden.Seeds[1]);
+            ana.Craft.FireAt("fire2").Feed();
+            valley.Enter(ben);
+            valley.Run(3f);
+            valley.Enter(cleo);
+            valley.Run(3f);
+            Assert.That(ben.State.Build(ben.State.Me, card));
+            ben.State.Store.Add("reed", 2);
+            ben.Picked.Add(2);
+            ben.Craft.BedAt("bed1").Sow(Garden.Seeds[0]);
+            foreach (Need crop in ben.Craft.BedAt("bed3").Harvest(0, 1)) ben.State.Store.Add(crop.Item, crop.Count);
+            cleo.Picked.Add(3);
+            cleo.Craft.FireAt("fire1").Feed();
+            valley.Run(2f);
+            ben.Session.Leave();
+            cleo.Session.Leave();
+            valley.Run(4f);
+            valley.Run(20f); // Ana's line is back
+            Assert.That(valley.Table.LeadOf(valley.Code), Is.EqualTo(0), "alone");
+            Assert.That(ana.Playing, ana.Session.Phase + " " + ana.Session.Why);
+            foreach (Game game in new[] { ben, cleo, valley.Players[3] }) valley.Enter(game);
+            valley.Run(5f);
+            valley.AssertSame("Ana is back");
+            foreach (Game game in valley.Players)
+            {
+                Assert.That(game.State.Built, Does.Contain(card.Id), game.Name);
+                Assert.That(game.State.Store.Count("reed"), Is.EqualTo(2), game.Name);
+                Assert.That(game.State.Store.Count("resin"), Is.EqualTo(3), game.Name);
+                Assert.That(game.Picked, Is.SupersetOf(new[] { 1, 2, 3 }), game.Name);
+                Assert.That(game.Craft.BedAt("bed3").Seed, Is.Null, game.Name + ": harvested");
+                Assert.That(game.State.Store.Count(Garden.Crop(Garden.Seeds[0])), Is.EqualTo(3), game.Name);
+                Assert.That(game.Craft.BedAt("bed1").Seed, Is.EqualTo(Garden.Seeds[0]), game.Name);
+                Assert.That(game.Craft.BedAt("bed2").Seed, Is.EqualTo(Garden.Seeds[1]), game.Name);
+                Assert.That(game.Craft.FireAt("fire1").Burning && game.Craft.FireAt("fire2").Burning, game.Name);
+            }
         }
 
         [Test]

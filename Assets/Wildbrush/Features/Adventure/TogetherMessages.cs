@@ -11,6 +11,8 @@ namespace Wildbrush.Adventure
         Here = 1, Welcome = 2, Piece = 3, Ready = 4, Wish = 5, Now = 6, Clock = 7, Told = 8, BagIs = 9,
         /// <summary>Guest to host, when in: its key, which the server never tells.</summary>
         Hello = 10,
+        /// <summary>To who leads: a <see cref="Now"/> of the lead before, which its copy does not hold.</summary>
+        Lost = 11,
     }
 
     [Flags]
@@ -36,6 +38,8 @@ namespace Wildbrush.Adventure
         public bool Again;
         /// <summary>The last wish of this guest that was taken.</summary>
         public int Taken;
+        /// <summary>The copy (turn, version) the leader's lead began from: what is above it, it may not hold.</summary>
+        public int BaseTurn, BaseVersion;
         /// <summary>The guest's own bag (<see cref="TogetherBags.Pack"/>).</summary>
         public byte[] Bag;
         /// <summary>What was given back for wishes whose answer may have been lost.</summary>
@@ -221,6 +225,8 @@ namespace Wildbrush.Adventure
             to.Write(welcome.Length);
             to.Write(welcome.Again);
             to.Write(welcome.Taken);
+            to.Write(welcome.BaseTurn);
+            to.Write(welcome.BaseVersion);
             to.Write(welcome.Bag.Length);
             to.Write(welcome.Bag);
             to.Write(welcome.Given?.Count ?? 0);
@@ -236,7 +242,7 @@ namespace Wildbrush.Adventure
         {
             var read = new TogetherWelcome
             {
-                Version = from.Int(), Length = from.Int(), Again = from.Byte() != 0, Taken = from.Int(), Bag = from.Bytes(LargestBag),
+                Version = from.Int(), Length = from.Int(), Again = from.Byte() != 0, Taken = from.Int(), BaseTurn = from.Int(), BaseVersion = from.Int(), Bag = from.Bytes(LargestBag),
                 Given = new List<(int, List<Need>)>(),
             };
             if (read.Length < 0 || read.Length == 0 && !read.Again || read.Length > LargestWorld) throw new InvalidDataException("bad length");
@@ -270,6 +276,15 @@ namespace Wildbrush.Adventure
             return read;
         }, out wish);
 
+        public static byte[] Lost(in TogetherNow now)
+        {
+            byte[] bytes = Now(now);
+            bytes[0] = (byte)TogetherKind.Lost;
+            return bytes;
+        }
+
+        public static bool TryLost(byte[] payload, out TogetherNow now) => TryChange(payload, TogetherKind.Lost, out now);
+
         public static byte[] Now(in TogetherNow now)
         {
             TogetherNow n = now;
@@ -284,7 +299,9 @@ namespace Wildbrush.Adventure
             });
         }
 
-        public static bool TryNow(byte[] payload, out TogetherNow now) => Read(payload, TogetherKind.Now,
+        public static bool TryNow(byte[] payload, out TogetherNow now) => TryChange(payload, TogetherKind.Now, out now);
+
+        private static bool TryChange(byte[] payload, TogetherKind kind, out TogetherNow now) => Read(payload, kind,
             from => new TogetherNow { Turn = from.Int(), Version = from.Int(), From = from.Byte(), Number = from.Int(), Changes = Changes(from), Given = Needs(from) }, out now);
 
         public static byte[] Clock(TogetherClock clock) => Make(TogetherKind.Clock, to =>

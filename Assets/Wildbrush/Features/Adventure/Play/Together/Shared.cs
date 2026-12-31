@@ -102,11 +102,15 @@ namespace Wildbrush.Adventure.Play
         private readonly List<Change> changes = new List<Change>(), all = new List<Change>();
         private readonly List<(int number, byte[] message, List<Change> asked)> pending = new List<(int, byte[], List<Change>)>();
         /// <summary>The leader's: what it told and may not have reached the server.</summary>
-        private readonly List<(int mark, Change change)> told_ = new List<(int, Change)>();
+        private readonly List<(int mark, int shot, Change change)> told_ = new List<(int, int, Change)>();
+        /// <summary>What was told of late, by either side: after a lost line the leader may not have it.</summary>
+        private readonly List<(float at, Change change)> recent = new List<(float, Change)>();
+        private const float Lately = 10f;
+        private int losses;
         private bool led;
         /// <summary>Every asking already taken, by who asked, so that a repeat changes nothing. All keep it: any may lead.</summary>
         private readonly HashSet<(int, int)> taken = new HashSet<(int, int)>();
-        private readonly int self = Guid.NewGuid().GetHashCode();
+        private int self = Guid.NewGuid().GetHashCode();
         private int number;
         private float wait;
 
@@ -123,7 +127,38 @@ namespace Wildbrush.Adventure.Play
             session.Part += From;
             session.Arrived += Everything;
             session.Moved += Moved;
+            session.Reloading += Reloading;
+            session.Closing += Compare;
             led = session.IsHost;
+            losses = session.Losses;
+        }
+
+        /// <summary>This world is given up: what the server does not keep of it is asked again of the new one.</summary>
+        private void Reloading()
+        {
+            Compare();
+            var unkept = new List<Change>();
+            foreach ((int _, int shot, Change change) in told_)
+                if (shot >= session.KeptSnapshot)
+                    unkept.Add(change);
+            if (unkept.Count > 0) Send(-2, IsAsk, IsAsk, unkept, self, 0);
+            session.Carried = (self, number, new List<(int, byte[], List<Change>)>(pending));
+        }
+
+        private void Carry()
+        {
+            if (!(session.Carried is ValueTuple<int, int, List<(int, byte[], List<Change>)>> left)) return;
+            session.Carried = null;
+            // The same asker as before: a repeat changes nothing.
+            self = left.Item1;
+            number = left.Item2;
+            foreach ((int asking, byte[] message, List<Change> asked) in left.Item3)
+                if (session.IsHost) From(session.Slot, message);
+                else
+                {
+                    pending.Add((asking, message, asked));
+                    session.SendPart(session.Lead, message);
+                }
         }
 
         public void Dispose()
@@ -132,6 +167,8 @@ namespace Wildbrush.Adventure.Play
             session.Part -= From;
             session.Arrived -= Everything;
             session.Moved -= Moved;
+            session.Reloading -= Reloading;
+            session.Closing -= Compare;
         }
 
         /// <summary>The lead moved.</summary>
@@ -152,10 +189,11 @@ namespace Wildbrush.Adventure.Play
             {
                 // What I told last may not have arrived: ask for it.
                 var again = new List<Change>();
-                foreach ((int mark, Change change) in told_)
+                foreach ((int mark, int _, Change change) in told_)
                     if (mark >= session.PassedMark)
                         again.Add(change);
                 told_.Clear();
+                recent.RemoveAll(r => again.Exists(a => a.Part == r.change.Part && a.SharedThing.Equals(r.change.SharedThing)));
                 if (again.Count > 0) Send(session.Lead, IsAsk, IsAsk, again, self, 0);
             }
             else if (!leads)
@@ -169,6 +207,7 @@ namespace Wildbrush.Adventure.Play
 
         private void Step(float step)
         {
+            Carry();
             if ((wait += step) < Beat) return;
             wait = 0f;
             Compare();
@@ -197,12 +236,36 @@ namespace Wildbrush.Adventure.Play
             if (changes.Count == 0) return;
             if (session.IsHost)
             {
-                told_.RemoveAll(t => t.mark < session.PassedMark);
-                foreach (Change change in changes) told_.Add((session.Mark, change));
+                told_.RemoveAll(t => t.mark < session.PassedMark && t.shot < session.KeptSnapshot);
+                foreach (Change change in changes) told_.Add((session.Mark, session.Snapshots, change));
+                foreach (Change change in changes) Recall(change);
                 if (told_.Count > 4096) told_.RemoveRange(0, told_.Count - 4096);
                 Send(-1, IsTell, IsTell, changes, 0, 0);
             }
             else Send(session.Lead, IsAsk, IsAsk, changes, self, 0);
+        }
+
+        private void Recall(in Change change)
+        {
+            recent.Add((session.Age, change));
+            while (recent.Count > 0 && (session.Age - recent[0].at > 600f || recent.Count > 4096)) recent.RemoveAt(0);
+        }
+
+        /// <summary>A guest back after a lost line, with all the leader has: what of late it has not.</summary>
+        private void Behind()
+        {
+            if (losses == session.Losses) return;
+            losses = session.Losses;
+            var missed = new List<Change>();
+            foreach ((float at, Change change) in recent)
+            {
+                if (at < session.LostAt - Lately) continue;
+                bool has = parts[change.Part].Agreed.TryGetValue(change.SharedThing, out SharedMark now);
+                if (change.Now.HasValue ? !has || !now.Same(change.Now.Value) : has)
+                    missed.Add(change);
+            }
+            recent.Clear();
+            if (missed.Count > 0) Send(session.Lead, IsAsk, IsAsk, missed, self, 0);
         }
 
         /// <summary>One or more messages of at most <see cref="Largest"/> bytes.</summary>
@@ -243,7 +306,7 @@ namespace Wildbrush.Adventure.Play
                 into.Flush();
                 byte[] message = bytes.ToArray();
                 if (first == IsAsk) pending.Add((asking, message, list.GetRange(begin, at - begin)));
-                session.SendPart(to, message);
+                if (to != -2) session.SendPart(to, message);
                 begun = true;
             } while (at < list.Count);
         }
@@ -360,6 +423,13 @@ namespace Wildbrush.Adventure.Play
                         if (!there.Contains(thing))
                             parts[i].Part.Set(thing, null);
                 }
+            if (!everything)
+                foreach (Change change in told)
+                {
+                    Change heard = change;
+                    heard.Before = How(change);
+                    Recall(heard);
+                }
             foreach (Change change in told) parts[change.Part].Part.Set(change.SharedThing, change.Now);
             foreach (Held held in parts)
             {
@@ -371,6 +441,7 @@ namespace Wildbrush.Adventure.Play
             if (!everything) return;
             all.Clear();
             foreach ((int _, byte[] message, List<Change> _) in pending) session.SendPart(session.Lead, message);
+            Behind();
         }
     }
 }

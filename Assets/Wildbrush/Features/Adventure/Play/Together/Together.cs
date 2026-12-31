@@ -107,6 +107,8 @@ namespace Wildbrush.Adventure.Play
             session.ClockCame += Clock;
             session.Notice += Notice;
             session.Moved += Moved;
+            // The adventure ends and begins again; the valley is not left for that.
+            session.Reloading += () => bound = null;
             SharedParts.Join(session, Play);
         }
 
