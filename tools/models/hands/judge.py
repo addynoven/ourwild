@@ -8,6 +8,7 @@ The models come from ../../r4-real beside the source folder, or from JUDGE_MODEL
     scp Assets/Wildbrush/Features/Scenery/Models/Resources/Models/{Axe,Pick,Lantern,ItemWood}.fbx mac:wb-models/r4-real/
 Without them nothing is rendered.
 """
+import json
 import math
 import os
 
@@ -83,6 +84,39 @@ def longest(low, high, but):
             best = Vector((0, 0, 0))
             best[i] = -1.0 if centre[i] < 0 else 1.0
     return best
+
+
+def kimodo(rig, actions):
+    """Kimodo's motion on our arms and grips, to stand beside ours; from ../../r4-real/kimo.json, never exported."""
+    path = os.path.join(MODELS, "kimo.json")
+    if not os.path.isfile(path):
+        return []
+    import motion
+    with open(path) as f:
+        takes = json.load(f)
+    solver = motion.Solver(rig)
+    for name, take in takes.items():
+        def keyed(key):
+            r, l = key["r"], key["l"]
+            if name == "KimoChop":
+                right = Vector(r["at"]) + Vector(r["fore"]) * 0.07
+                left = Vector(l["at"]) + Vector(l["fore"]) * 0.07
+                left.x = -left.x
+                return motion.two_handed(tuple(right), tuple((right - left).normalized()), (0.93, 0.18, 0.30), twist=key["twist"])
+            def free(h, shape):
+                return motion.hand(tuple(h["at"]), tuple(h["fore"]), (1.0, 0.0, 0.0), shape, pole=tuple(h["pole"]))
+            if name == "KimoPick":
+                return motion.pose(free(r, "open" if key["t"] < 1.0 else "fist"), None, twist=key["twist"])
+            return motion.pose(free(r, "hang"), free(l, "hang"), twist=key["twist"], slack=0.999)
+        keys = [(k["t"], keyed(k)) for k in take["keys"]]
+        loop = name != "KimoPick"
+        count = round(take["seconds"] * 30)
+        poses = [solver.solve(motion.spline(keys[:-1] if loop else keys, i / 30, loop, take["seconds"]), name)
+                 for i in range(count + 1)]
+        action, slot = motion.write(rig, name, poses)
+        actions[name] = (action, slot, poses)
+    return [(n, "Axe", "haft", "Chop", ("level",)) if n == "KimoChop" else
+            (n, None, "", "", ("level",) if n == "KimoPick" else ("level", "down")) for n in takes]
 
 
 def judge(out, rig, arms, body, actions, camera, ground):
@@ -165,15 +199,16 @@ def judge(out, rig, arms, body, actions, camera, ground):
         middle = blade + Vector((0, -0.11, 0))
         wood = cylinder(Vector((middle.x, middle.y, 0)), Vector((middle.x, middle.y, 2.6)), 0.13, 0.11, bark, 14)
 
-    for name, thing, how, rest_of, views in STRIPS:
+    taken = kimodo(rig, actions)
+    for name, thing, how, rest_of, views in taken or STRIPS:
         if name not in actions:
             continue
         frames = actions[name][2]
         kept = lies_in_fist(thing, how, rest_of) if thing and how != "hang" else None
         end = len(frames) - 1
-        empty = name in ("Idle", "Walk", "Run")
+        empty = name in ("Idle", "Walk", "Run", "KimoWalk")
         if wood:
-            wood.hide_render = name != "Chop"
+            wood.hide_render = not name.endswith("Chop")
         if thing:
             for ob in held[thing][0]:
                 ob.hide_render = False
@@ -194,8 +229,8 @@ def judge(out, rig, arms, body, actions, camera, ground):
                     ob.hide_render = not (empty and view == "down" and ob.name.endswith("LOD0"))
                 swing = Matrix.Identity(4) if empty else (
                     Matrix.Translation(eye) @ Matrix.Rotation(math.radians(-pitch), 4, "X") @ Matrix.Translation(-eye))
-                if name in AIMS:  # the game turns the arm to the thing, here in the middle of the picture
-                    meets, start, hit, stop, most = AIMS[name]
+                if name in AIMS or name == "KimoPick":  # the game turns the arm to the thing, here in the middle of the picture
+                    meets, start, hit, stop, most = AIMS["PickUp" if name == "KimoPick" else name]
                     t = number / 30.0
                     near = smooth((t - start) / (hit - start)) * (1 - smooth((t - hit - 0.08) / (stop - hit - 0.08)))
                     down = math.degrees(math.atan2(-meets[1], math.hypot(meets[0], meets[2])))

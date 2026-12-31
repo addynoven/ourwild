@@ -138,11 +138,11 @@ def gait(t, n, stride, lift, arms, bob, base, lean):
     late = -math.cos(2 * math.pi * (phase - 0.13))
     up = -math.cos(4 * math.pi * phase)
     return pose(arms(v, late), arms(-v, -late), drop=0.018 + bob * (1 - up) * 0.5, sway=0.018 * a, lean=lean,
-                twist=0.05 * a, eyez=bob * 0.55 * up, eyex=0.010 * a, fry=ry, frz=rz, pr=rp, fly=ly, flz=lz, pl=lp, **base)
+                twist=0.085 * a, eyez=bob * 0.55 * up, eyex=0.010 * a, fry=ry, frz=rz, pr=rp, fly=ly, flz=lz, pl=lp, **base)
 
 
 def walk(t, n):
-    return gait(t, n, 0.56, 0.085, lambda v, late: hang(4 + 15 * v, 20 + 5 * late, 7), 0.030, dict(slack=0.999), 0.035)
+    return gait(t, n, 0.56, 0.085, lambda v, late: hang(-1 + 13 * v, 22 + 6 * late, 7), 0.030, dict(slack=0.999), 0.035)
 
 
 def run(t, n):
@@ -278,11 +278,11 @@ def chop():
             (0.58, two_handed(**top, lean=-0.07, twist=-0.16)),
             (0.76, two_handed(**over, lean=-0.11, twist=-0.20), "stop"),
             (0.872, two_handed(**mid, lean=0.05, twist=-0.06, drop=0.01), "whip"),
-            (0.93, two_handed(**hit, lean=0.26, twist=0.10, drop=0.05), "drive"),
-            (0.98, two_handed(**deep, lean=0.29, twist=0.11, drop=0.062), "stop"),
-            (1.14, two_handed(**bite, lean=0.255, twist=0.095, drop=0.048), "stop"),
+            (0.93, two_handed(**hit, lean=0.26, twist=0.17, drop=0.05), "drive"),
+            (0.98, two_handed(**deep, lean=0.29, twist=0.20, drop=0.062), "stop"),
+            (1.14, two_handed(**bite, lean=0.255, twist=0.17, drop=0.048), "stop"),
             (1.25, two_handed(**tug, lean=0.20, twist=0.04, drop=0.04), "stop"),
-            (1.31, two_handed(**bite, lean=0.23, twist=0.08, drop=0.042), "stop"),
+            (1.31, two_handed(**bite, lean=0.23, twist=0.15, drop=0.042), "stop"),
             (1.45, two_handed(**free, lean=0.10, twist=-0.03, drop=0.015))]
 
 
