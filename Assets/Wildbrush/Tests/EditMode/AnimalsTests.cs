@@ -111,7 +111,7 @@ namespace Wildbrush.Tests
         }
 
         /// <summary>
-        /// Twenty hours of play on twenty maps: out from the cabin and about by day, looking where one goes and
+        /// Twenty hours of play on twenty maps: a first hour, within 150 m of the cabin, looking where one goes and
         /// round now and then. A sighting is a bear within 90 m before one's eyes.
         /// </summary>
         [Test]
@@ -138,7 +138,7 @@ namespace Wildbrush.Tests
                     if ((pause -= dt) <= 0f && (goal - at).magnitude < 2f)
                     {
                         pause = 4f + (float)dice.NextDouble() * 12f;
-                        float angle = (float)dice.NextDouble() * 6.283f, far = 40f + (float)dice.NextDouble() * 260f;
+                        float angle = (float)dice.NextDouble() * 6.283f, far = 20f + (float)dice.NextDouble() * 130f;
                         goal = home + new Vector2(Mathf.Sin(angle), Mathf.Cos(angle)) * far;
                     }
                     float speed = 0f;
@@ -155,7 +155,7 @@ namespace Wildbrush.Tests
                     unseen += dt;
                     foreach (Beast b in wilds.Beasts)
                     {
-                        if (b.Species != Species.Bear || b.Far > 90f) continue;
+                        if (b.Species != Species.Bear || b.Mood == Mood.Sleep || b.Far > 90f) continue;
                         if (Mathf.Abs(Mathf.DeltaAngle(yaw, Mathf.Atan2(b.At.x - at.x, b.At.z - at.y) * Mathf.Rad2Deg)) > 45f) continue;
                         if (unseen > 60f) { sightings++; own++; }
                         unseen = 0f;
@@ -165,7 +165,7 @@ namespace Wildbrush.Tests
                 if (own > 0) hours++;
             }
             TestContext.WriteLine($"bear sightings in 20 hours: {sightings}, hours with one: {hours}, closest: {closest:0} m");
-            System.IO.File.WriteAllText("/storage/programs/games/bear-sightings.txt", $"sightings {sightings}, hours {hours}, closest {closest:0}\n");
+            System.IO.File.WriteAllText("/storage/programs/games/bear-sightings-" + (typeof(Den).GetField("Spot") == null ? "before" : "after") + ".txt", $"sightings {sightings}, hours {hours}, closest {closest:0}\n");
             Assert.That(hours, Is.GreaterThanOrEqualTo(17));
         }
 

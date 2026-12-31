@@ -74,9 +74,10 @@ namespace Wildbrush.Adventure.Play.Wild
                 Vector2 shore = water + (den.Home - water).normalized * (lake.Radius + 5f);
                 if (Footing.Open(shore.x, shore.y, .8f, false, 26f)) den.Round.Add(shore);
             }
-            den.Step = random.Next(den.Round.Count);
+            chance ??= new System.Random(world.Seed * 17 + 3);
+            den.Step = chance.Next(den.Round.Count);
             den.Spot = den.Round[den.Step];
-            den.Stay = Range(60f, RoundTime);
+            den.Stay = Chance(60f, RoundTime);
         }
 
         /// <summary>By day each bear moves on from one place of its round to the next.</summary>
@@ -101,6 +102,9 @@ namespace Wildbrush.Adventure.Play.Wild
         /// <summary>Has whoever plays ever had a bear before their eyes? Until then one comes by soon.</summary>
         public bool SeenBear;
         private float visitIn = -1f, rumbleIn = 40f;
+        // Dice of its own, so that rounds and showings do not move what all other animals do.
+        private System.Random chance;
+        private float Chance(float a, float b) => a + (b - a) * (float)chance.NextDouble();
 
         /// <summary>
         /// Now and then, the first time early, a bear walks across the open ground well ahead of the walker. It
@@ -110,7 +114,7 @@ namespace Wildbrush.Adventure.Play.Wild
         {
             rumbleIn -= dt;
             if (dens.Count == 0 || Without.Contains(Species.Bear)) return;
-            if (visitIn < 0f) visitIn = SeenBear ? Again : Range(FirstAfter, FirstAfter * 1.6f);
+            if (visitIn < 0f) visitIn = SeenBear ? Again : Chance(FirstAfter, FirstAfter * 1.6f);
             foreach (Beast b in Beasts)
             {
                 if (b.Species != Species.Bear) continue;
@@ -149,9 +153,9 @@ namespace Wildbrush.Adventure.Play.Wild
             float best = float.MaxValue;
             for (int i = 0; i < 24; i++)
             {
-                float side = random.Next(2) == 0 ? -1f : 1f;
-                Vector2 at = me + Way(own.Yaw + side * Range(60f, 80f)) * Range(56f, 74f);
-                Vector2 goal = me + Way(own.Yaw + side * Range(0f, 22f)) * Range(46f, 60f);
+                float side = chance.Next(2) == 0 ? -1f : 1f;
+                Vector2 at = me + Way(own.Yaw + side * Chance(60f, 80f)) * Chance(56f, 74f);
+                Vector2 goal = me + Way(own.Yaw + side * Chance(0f, 22f)) * Chance(46f, 60f);
                 if (!Footing.Open(at.x, at.y, .8f, false, 26f) || !Footing.Open(goal.x, goal.y, .8f, false, 30f)) continue;
                 if (!Footing.Straight(at, goal) || !OutOfSight(at)) continue;
                 float cover = 0f;
@@ -424,7 +428,7 @@ namespace Wildbrush.Adventure.Play.Wild
                     if (off.magnitude > 35f) around = Flat(b.At) + off.normalized * 28f;
                     for (int i = 0; i < 6; i++)
                     {
-                        Vector2 at = around + Way(Range(0f, 360f)) * Range(2f, BearSleeps ? 7f : 16f);
+                        Vector2 at = around + Way(Range(0f, 360f)) * Range(2f, BearSleeps ? 7f : 22f);
                         if (!Footing.Open(at.x, at.y, b.Nature.Girth, false, 26f)) continue;
                         b.Goal = at;
                         b.Turn(Mood.Walk, 8f + (at - Flat(b.At)).magnitude / b.Nature.Walk * 1.4f);
