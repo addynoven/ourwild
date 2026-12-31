@@ -83,7 +83,8 @@ asked for, ahead of the walker a few rows a frame, and let go again when far off
 middle 1.3 km is planned as `BigMaker.Steps` plans the 1536 m valley, on the same 4 m squares, but without the
 mountains that close it. Round it the country goes on in 16 m squares: meadow and woods, the coast line, more
 islands or the river. Mountains stand at the rim, unless there is sea. Places, boats and the path to the door are
-all in the middle. `BigMaker.SetOut(seed)` makes such a world. A change of what it lays, and so of `BigMaker`'s land,
+all in the middle. Out in the country (`BigOuter.cs`) every kilometre with land has a place or two, one of them a
+second cabin, and old tracks run to them from the yard. `BigMaker.SetOut(seed)` makes such a world. A change of what it lays, and so of `BigMaker`'s land,
 changes kept huge worlds: once players have them it needs a new number.
 
 Walk in one with `-huge [seed]` (never saved). `World/StandInPlan.cs` is the stand-in that the chunk tests use.
@@ -91,8 +92,8 @@ Time them with `tools/check.sh --only Timing` and `--only TimingOfTheHugeLands`.
 
 The paper map has 4 m cells on a huge world and reads it from afar, so that it lays nothing.
 
-Missing before a huge adventure is offered: surf (`Spray` walks every shore of the map and is off), places out in
-the country, and a button that sets one out.
+Missing before a huge adventure is offered: surf (`Spray` walks every shore of the map and is off), and places out there have no
+huge-world tests yet. New adventure offers it as "Big country · 4 km", not on phones.
 
 ## Sharing
 
