@@ -17,12 +17,15 @@ is corrected in Blender.
 ## What we changed
 
 `tools/models/people/build.py` (run by `run.sh`, on the Mac):
-- 300,000 triangles to about 8,600 near and 2,000 far, most of them on the face, hands and backpack.
+- 300,000 triangles to about 9,100 near and 2,000 far, most of them on the face, hands and backpack.
 - The game's look, not the source's: no picture. His picture is only read to choose each facet's colour from our
   palette (vertex colours, material `Solid`); eyes and brows are flat shapes of our own. `STYLE=real` keeps his
   picture instead.
 - Two finger joints in each hand, and Unity's names for the bones.
-- Walk and run are the source's own. Standing, the chop and the carrying arm are our own.
+- Cuffs cut straight; eyes, brows, moustache and mouth are flat shapes. Jacket and hair are marked in the UVs, so
+  that each seat has its colours.
+- Walk and run are the source's own. All other movements are our own; the chop takes its keys and timing from the
+  first-person chop (`tools/models/hands/motion.py`).
 
 `hiker.glb` (15 MB) is not in the repo: download the rigged GLB from the page above.
 
