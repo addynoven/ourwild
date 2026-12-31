@@ -68,6 +68,71 @@ namespace Wildbrush.Adventure.Play
             return false;
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Join() => AdventureMaker.Make = Moored(AdventureMaker.Make);
+
+        private static AdventureMaker.Maker Moored(AdventureMaker.Maker make)
+        {
+            IEnumerable<float> Made(int seed, int players, WorldData into)
+            {
+                foreach (float step in make(seed, players, into)) yield return step;
+                Moor(into);
+            }
+            return Made;
+        }
+
+        /// <summary>
+        /// The Ferry Light is lit from a boat: where none can be rowed to it, one is put in by its landing. The
+        /// map's own boat may lie on another water.
+        /// </summary>
+        public static void Moor(WorldData world)
+        {
+            if (!Spots.First(world, PlaceType.Cabin, out MapPlace home)) return;
+            var cabin = new Vector3(home.X, world.Height(home.X, home.Z), home.Z);
+            if (!Spot(world, cabin, out Vector3 lamp)) return;
+            // All the water one can row to from the lamp, in the same cells.
+            var reached = new HashSet<(int, int)> { (0, 0) };
+            var next = new Queue<(int a, int b)>();
+            next.Enqueue((0, 0));
+            while (next.Count > 0)
+            {
+                (int a, int b) = next.Dequeue();
+                foreach ((int i, int k) in new[] { (a + 1, b), (a - 1, b), (a, b + 1), (a, b - 1) })
+                {
+                    float x = lamp.x + i * Cell, z = lamp.z + k * Cell;
+                    if (Mathf.Abs(i) > Half || Mathf.Abs(k) > Half || reached.Contains((i, k))) continue;
+                    if (!Ashore(world, x, z) || world.Height(x, z) >= WorldData.WaterLevel - .3f) continue;
+                    reached.Add((i, k));
+                    next.Enqueue((i, k));
+                }
+            }
+            bool On(float x, float z) => reached.Contains((Mathf.RoundToInt((x - lamp.x) / Cell), Mathf.RoundToInt((z - lamp.z) / Cell)));
+            foreach (Thing thing in world.Things)
+                if (thing.Kind == ThingKind.Boat && On(thing.X, thing.Z))
+                    return;
+            Vector3 landing = Shore(world, lamp);
+            // Near enough to dry ground to get in from it.
+            bool Boardable(float x, float z)
+            {
+                for (int i = 0; i < 16; i++)
+                    if (world.Height(x + Mathf.Sin(i * Mathf.PI / 8f) * 2.5f, z + Mathf.Cos(i * Mathf.PI / 8f) * 2.5f) > WorldData.WaterLevel + .03f)
+                        return true;
+                return false;
+            }
+            for (float far = 1f; far < 60f; far += 1f)
+            for (int i = 0; i < 32; i++)
+            {
+                float a = i * Mathf.PI / 16f, x = landing.x + Mathf.Sin(a) * far, z = landing.z + Mathf.Cos(a) * far;
+                if (!On(x, z) || !Boardable(x, z)) continue;
+                for (float yaw = 0f; yaw < 180f; yaw += 45f)
+                {
+                    if (!Things.Floats(world, x, z, yaw)) continue;
+                    world.Things.Add(new Thing { Kind = ThingKind.Boat, X = x, Z = z, Yaw = yaw });
+                    return;
+                }
+            }
+        }
+
         /// <summary>The nearest dry ground.</summary>
         public static Vector3 Shore(WorldData world, Vector3 from)
         {
