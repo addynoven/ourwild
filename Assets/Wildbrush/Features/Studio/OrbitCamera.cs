@@ -32,7 +32,16 @@ namespace Wildbrush.Studio
             pitch = Mathf.Clamp(pitch - pixels.y * .2f, 12f, 86f);
         }
 
-        public void Zoom(float notches) => distance = Mathf.Clamp(distance * Mathf.Pow(.88f, notches), 16f, world.Big ? 1600f : 260f);
+        public void Zoom(float notches) => distance = Mathf.Clamp(distance * Mathf.Pow(.88f, notches), 16f, Farthest);
+
+        private float Farthest => world.Big ? 1600f : 260f;
+
+        /// <summary>The world has become another, maybe a smaller one: come back over its land.</summary>
+        public void Fit()
+        {
+            distance = Mathf.Min(distance, Farthest);
+            Target = Vector3.ClampMagnitude(new Vector3(Target.x, 0, Target.z), world.WalkRadius);
+        }
 
         /// <summary>Slide over the land. <paramref name="by"/> is in screen directions.</summary>
         public void Pan(Vector2 by)

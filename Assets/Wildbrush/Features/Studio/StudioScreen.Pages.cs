@@ -77,6 +77,7 @@ namespace Wildbrush.Studio
             prints?.Clear(World);
             changed = new Area();
             View.Load(World);
+            Orbit.Fit();
             Edited();
         }
 

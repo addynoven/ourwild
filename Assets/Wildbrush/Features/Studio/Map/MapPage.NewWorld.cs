@@ -13,6 +13,11 @@ namespace Wildbrush.Studio
         private IEnumerator<float> building;
         private float built;
         private WorldData next;
+        /// <summary>The leaf's size switch. The maker knows small worlds only: a large one is empty land.</summary>
+        private bool large;
+
+        private Rect SmallWord => Spot(150f, 182f, 100f, 30f);
+        private Rect LargeWord => Spot(260f, 182f, 180f, 30f);
 
         void IWorldChooser.ChooseWorld()
         {
@@ -23,6 +28,7 @@ namespace Wildbrush.Studio
         {
             Lift();
             choosing = true;
+            large = false;
             words = "";
             understood = null;
             building = null;
@@ -70,12 +76,23 @@ namespace Wildbrush.Studio
                 See();
                 return true;
             }
-            typing = true;
-            if (keys != null && (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame) && words.Trim().Length > 0)
+            typing = !large;
+            if (!large && keys != null && (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame) && words.Trim().Length > 0)
                 Make(Maker.FromWords(words, out understood));
             if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return true;
             Vector2 p = mouse.position.ReadValue();
             var at = new Vector2(p.x, Screen.height - p.y);
+            if (SmallWord.Contains(at) || LargeWord.Contains(at))
+            {
+                large = LargeWord.Contains(at);
+                return true;
+            }
+            if (large)
+            {
+                if (Spot(250f, 340f, 160f, 48f).Contains(at)) MakeLarge();
+                else if (Spot(430f, 340f, 100f, 48f).Contains(at) || !Leaf().Contains(at)) choosing = false;
+                return true;
+            }
             for (int i = 0; i < Maker.Kinds.Count; i++)
                 if (Card(i).Contains(at))
                 {
@@ -87,6 +104,14 @@ namespace Wildbrush.Studio
                 Make(words.Trim().Length > 0 ? Maker.FromWords(words, out understood) : Maker.OfKind(kind));
             else if (Spot(430f, 340f, 100f, 48f).Contains(at) || !Leaf().Contains(at)) choosing = false;
             return true;
+        }
+
+        /// <summary>An empty land 1.5 km wide; one step of undo takes the old world back.</summary>
+        private void MakeLarge()
+        {
+            choosing = false;
+            studio.Replace(new WorldData(Random.Range(1, 100000), WorldData.BigSize));
+            See();
         }
 
         private void Make(string code)
@@ -115,6 +140,17 @@ namespace Wildbrush.Studio
             if (building != null)
             {
                 Ui.Name(Spot(0f, 180f, 560f, 44f), "painting it... " + Mathf.RoundToInt(built * 100f) + " %", 24f * u, Cream);
+                return;
+            }
+            Ui.Word(SmallWord, "Small", 20f * u, !large);
+            Ui.Word(LargeWord, "Large · 1.5 km", 20f * u, large);
+            if (large)
+            {
+                Ui.Label(Spot(40f, 100f, 480f, 30f), "an empty land, yours to paint", 17f * u, Cream);
+                Ui.Label(Spot(40f, 240f, 480f, 30f), "made and described worlds come small", 13f * u, Gold);
+                Ui.Label(Spot(40f, 270f, 480f, 30f), "undo brings your old world back", 13f * u, Gold);
+                Ui.Word(Spot(250f, 340f, 160f, 48f), "Make it", 24f * u, true);
+                Ui.Word(Spot(430f, 340f, 100f, 48f), "Back", 20f * u, false);
                 return;
             }
             for (int i = 0; i < Maker.Kinds.Count; i++)

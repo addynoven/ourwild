@@ -15,7 +15,7 @@ namespace Wildbrush.Studio
     public sealed partial class StudioScreen : MonoBehaviour
     {
         private const float DownTime = 2f, UpTime = 1.4f;
-        private const float RebuildEvery = .08f, WalkField = 60f;
+        private const float RebuildEvery = .08f, WalkField = 60f, BigSaveAfter = 3f;
         // A closing tab gives no time to write: in a browser what is painted is kept at once.
         private static readonly float RememberEvery = WebPage.InBrowser ? 4f : 10f, SaveAfter = WebPage.InBrowser ? 0f : 1.5f;
 
@@ -260,7 +260,7 @@ namespace Wildbrush.Studio
             saveAt = -1f;
             if (Visiting || Frozen) return;
             long from = Cost.Start();
-            Adventure.Keep();
+            Adventure?.Keep();
             WorldData now = World.Beside();
             string path = savePath;
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -415,7 +415,8 @@ namespace Wildbrush.Studio
 #endif
             if (saveAt >= 0f && Time.unscaledTime >= saveAt && !brush.Stroking)
             {
-                if (Adventure != null) SaveBeside();
+                // Nobody draws on foot, so a large world may be written beside the walking.
+                if (Adventure != null || World.Big && Walker != null && !climbing) SaveBeside();
                 else Save();
             }
             TellPage();
@@ -476,7 +477,8 @@ namespace Wildbrush.Studio
         {
             if (area.Empty) return;
             changed.Add(area);
-            saveAt = Time.unscaledTime + SaveAfter;
+            // Writing a large world halts the picture for a moment: wait till the hand rests.
+            saveAt = Time.unscaledTime + (World.Big ? Mathf.Max(SaveAfter, BigSaveAfter) : SaveAfter);
         }
 
         private void Paint(Keyboard keys, Mouse mouse)
@@ -588,7 +590,9 @@ namespace Wildbrush.Studio
         {
             Ray ray = view.ScreenPointToRay(screen);
             float last = 0f;
-            for (float t = 1f; t < 700f; t += Mathf.Max(.8f, t * .006f))
+            // From high over a large world the land is much further off.
+            float reach = World.Big ? 4000f : 700f;
+            for (float t = 1f; t < reach; t += Mathf.Max(.8f, t * .006f))
             {
                 Vector3 p = ray.GetPoint(t);
                 if (p.y <= Mathf.Max(World.Height(p.x, p.z), WorldData.WaterLevel))
