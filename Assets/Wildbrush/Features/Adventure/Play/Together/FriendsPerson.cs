@@ -115,6 +115,7 @@ namespace Wildbrush.Adventure.Play
                 }
                 if (renderer.name.EndsWith("LOD1", StringComparison.Ordinal)) far = renderer;
                 else near = renderer;
+                if (who == Hiker) Flatten(skin);
             }
 
             graph = PlayableGraph.Create("friend");
@@ -144,6 +145,47 @@ namespace Wildbrush.Adventure.Play
             layers.SetLayerMaskFromAvatarMask(1, mask);
             AnimationPlayableOutput.Create(graph, "friend", animator).SetSourcePlayable(layers);
             weights[Sums.Stand] = 1f;
+        }
+
+        private const int Hiker = 0;
+        /// <summary>The Hiker's meshes as they are, and with the backpack pressed into the back for a seat.</summary>
+        private readonly List<(SkinnedMeshRenderer skin, Mesh worn, Mesh off)> packs = new List<(SkinnedMeshRenderer, Mesh, Mesh)>(2);
+        private bool sat, packOff;
+
+        /// <summary>
+        /// The pack is one surface with the body, so nothing is cut out: what stands out behind the back (the
+        /// same box tools/models/people/build.py paints as pack) comes in to it. Only before the first movement,
+        /// while the bones still stand as the mesh was bound.
+        /// </summary>
+        private void Flatten(SkinnedMeshRenderer skin)
+        {
+            const float back = -.07f, hood = -.02f;
+            Mesh worn = skin.sharedMesh;
+            if (!worn.isReadable || skin.bones.Length == 0 || skin.bones[0] == null) return;
+            Matrix4x4 stands = root.transform.worldToLocalMatrix * skin.bones[0].localToWorldMatrix * worn.bindposes[0], into = stands.inverse;
+            Vector3[] points = worn.vertices, normals = worn.normals;
+            Vector3 flat = into.MultiplyVector(Vector3.back).normalized;
+            for (int i = 0; i < points.Length; i++)
+            {
+                Vector3 at = stands.MultiplyPoint3x4(points[i]);
+                if (at.z >= back || at.y < .95f || at.y > 1.9f || Mathf.Abs(at.x) > .3f) continue;
+                // Above the shoulders there is only the hood to hide in.
+                at.z = at.y > 1.52f ? hood : back;
+                points[i] = into.MultiplyPoint3x4(at);
+                if (i < normals.Length) normals[i] = flat;
+            }
+            Mesh off = UnityEngine.Object.Instantiate(worn);
+            off.vertices = points;
+            off.normals = normals;
+            dyedMeshes.Add(off);
+            packs.Add((skin, worn, off));
+        }
+
+        private void Pack(bool off)
+        {
+            if (off == packOff) return;
+            packOff = off;
+            foreach ((SkinnedMeshRenderer skin, Mesh worn, Mesh without) in packs) skin.sharedMesh = off ? without : worn;
         }
 
         /// <summary>A copy of the mesh with another jacket or shirt: UV.x names the dyed part, UV.y its shade.</summary>
@@ -176,6 +218,9 @@ namespace Wildbrush.Adventure.Play
         public void Place(Vector3 at, float yaw, float pitch, TogetherFlags flags, string doing, string held,
             Vector3 eye, float step, Func<float, float, float> ground)
         {
+            // Sat in the car last frame or not: Seat comes after this, every frame one rides.
+            Pack(sat);
+            sat = false;
             float distance = Vector3.Distance(eye, at);
             bool asleep = (flags & TogetherFlags.Asleep) != 0, boat = (flags & TogetherFlags.Boat) != 0;
             bool sits = (flags & TogetherFlags.Sitting) != 0 || boat;
@@ -257,6 +302,8 @@ namespace Wildbrush.Adventure.Play
             Quaternion lean = sits.Turn;
             Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
             if (hips == null) return;
+            sat = true;
+            Pack(true);
             root.transform.rotation = lean;
             root.transform.position += cushion + lean * Vector3.up * (.09f * size) - hips.position;
             shade.SetActive(false);
