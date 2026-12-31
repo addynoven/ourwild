@@ -24,7 +24,7 @@ namespace Wildbrush.Studio
         {
             /// <summary>The same object may become a world of another size: see <see cref="Fits"/>.</summary>
             public WorldData World;
-            public bool Fits => Painter.Field.N == World.Size;
+            public bool Fits => Painter.Field.N * Painter.Field.Cell == World.Size;
             public MapPainter Painter;
             public readonly MapMemory Memory = new MapMemory();
             public Texture2D Texture;

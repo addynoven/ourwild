@@ -36,7 +36,7 @@ namespace Wildbrush.World
         private readonly Painting brush;
         private MapTool tool;
         private float radius, lastX, lastZ, wayX, wayZ;
-        private bool[] wet;
+        private Func<int, int, bool> wet;
 
         public MapStroke(Painting brush) => this.brush = brush;
 
@@ -92,7 +92,7 @@ namespace Wildbrush.World
             lastX = x;
             lastZ = z;
             wayX = wayZ = 0f;
-            if (with == MapTool.River) wet = WetCells();
+            if (with == MapTool.River) wet = WaterNow();
             World.Coast.Lazy = true;
             Area area = brush.Begin(With(with), radius, x, z);
             area.Add(Say(x, z));
@@ -201,12 +201,20 @@ namespace Wildbrush.World
             }
         }
 
-        private bool[] WetCells()
+        /// <summary>Where there is water now, asked about later. A huge world keeps what was changed and reads the
+        /// rest from its plan: no square of the whole world.</summary>
+        private Func<int, int, bool> WaterNow()
         {
+            if (World.Huge)
+            {
+                WorldData before = World.Beside().Afar();
+                return (x, z) => before.MapCell(Layer.Water, x, z) >= 128 || before.MapCell(Layer.Sea, x, z) >= 128;
+            }
             var cells = new bool[World.Size * World.Size];
             byte[] water = World.Maps[(int)Layer.Water], sea = World.Maps[(int)Layer.Sea];
             for (int i = 0; i < cells.Length; i++) cells[i] = water[i] >= 128 || sea[i] >= 128;
-            return cells;
+            int size = World.Size;
+            return (x, z) => cells[z * size + x];
         }
 
         /// <summary>A river flows on from where the line stops to the nearest water that was there before.</summary>
@@ -218,7 +226,7 @@ namespace Wildbrush.World
             for (int z = Math.Max(0, cz - reach); z <= Math.Min(World.Size - 1, cz + reach); z++)
             for (int x = Math.Max(0, cx - reach); x <= Math.Min(World.Size - 1, cx + reach); x++)
             {
-                if (!wet[World.Cell(x, z)]) continue;
+                if (!wet(x, z)) continue;
                 float dx = x - cx, dz = z - cz, far = (float)Math.Sqrt(dx * dx + dz * dz);
                 if (far > reach) continue;
                 // Water ahead is preferred to water the river has come past.

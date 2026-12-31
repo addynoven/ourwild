@@ -174,7 +174,7 @@ namespace Wildbrush.World
             {
                 float a = (i / (float)(columns - 1) - .5f) * width, b = row * label.Size * .5f;
                 ToWorld(label.X + cos * a - sin * b, label.Y + sin * a + cos * b, out float x, out float z);
-                if (MapField.At(Field.Wet, x, z) > 0f) wet++;
+                if (Field.Of(Field.Wet, x, z) > 0f) wet++;
             }
             return wet / (columns * 3f);
         }
@@ -299,8 +299,8 @@ namespace Wildbrush.World
             {
                 float a = (i / (float)(columns - 1) - .5f) * width, b = row * label.Size * .4f;
                 ToWorld(label.X + cos * a - sin * b, label.Y + sin * a + cos * b, out float x, out float z);
-                int ground = MapField.At(Field.Wet, x, z) > 0f ? WaterGround
-                    : MapField.At(Field.Woods, x, z) > .22f ? WoodGround : OpenGround;
+                int ground = Field.Of(Field.Wet, x, z) > 0f ? WaterGround
+                    : Field.Of(Field.Woods, x, z) > .22f ? WoodGround : OpenGround;
                 if (ground == OpenGround) open++;
                 else if (ground == WoodGround) woods++;
                 else water++;

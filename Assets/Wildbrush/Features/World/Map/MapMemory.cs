@@ -34,23 +34,41 @@ namespace Wildbrush.World
                 z0 = Math.Min(z0, z);
                 z1 = Math.Max(z1, z);
             }
-            for (int i = 0; i < n * n; i++)
+            if (now.Huge) Chunked();
+            for (int i = 0; i < now.Land.Length; i++)
                 if (was.Land[i] != now.Land[i])
                     Cell(i);
             for (int m = 0; m < WorldData.Layers; m++)
             {
                 byte[] a = was.Maps[m], b = now.Maps[m];
-                for (int i = 0; i < n * n; i++)
+                for (int i = 0; i < a.Length; i++)
                     if (a[i] != b[i])
                         Cell(i);
             }
+            // A huge world: a changed chunk at a time, as a whole.
+            void Chunked()
+            {
+                var changed = new HashSet<int>(was.Chunks.Changed());
+                changed.UnionWith(now.Chunks.Changed());
+                List<int> before = was.Chunks.Changed(), after = now.Chunks.Changed();
+                foreach (int i in changed)
+                {
+                    if (before.BinarySearch(i) >= 0 && after.BinarySearch(i) >= 0 && was.Chunks.At(i).Same(now.Chunks.At(i))) continue;
+                    int cell = i / now.Chunks.Across * LandChunk.Size * n + i % now.Chunks.Across * LandChunk.Size;
+                    Cell(cell);
+                    Cell(cell + (LandChunk.Size - 1) * (n + 1));
+                }
+            }
+
             // Painted brushes, a tile at a time.
             void Tiles(PaintLayer layer, PaintLayer other)
             {
                 for (int t = 0; t < layer.Tiles.Length; t++)
                 {
                     byte[] a = layer.Tiles[t], b = other?.Tiles[t];
-                    if (a == null ? PaintLayer.Blank(b) : b == null ? PaintLayer.Blank(a) : ((ReadOnlySpan<byte>)a).SequenceEqual(b)) continue;
+                    // Over a plan's paint no tile is not a blank one: there the player has wiped it.
+                    bool under = layer.Under != null;
+                    if (a == null ? b == null || !under && PaintLayer.Blank(b) : b == null ? !under && PaintLayer.Blank(a) : ((ReadOnlySpan<byte>)a).SequenceEqual(b)) continue;
                     int cell = t / layer.Across * PaintLayer.Tile * n + t % layer.Across * PaintLayer.Tile;
                     Cell(cell);
                     Cell(cell + (PaintLayer.Tile - 1) * (n + 1));

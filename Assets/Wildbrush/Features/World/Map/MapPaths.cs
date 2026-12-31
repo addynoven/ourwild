@@ -26,17 +26,19 @@ namespace Wildbrush.World
             var paths = new List<float[]>();
             if (ends.Count < 2) return paths;
 
-            int W = world.Size / 4;
+            int W = field.N / 4;
+            // Squares of this many metres.
+            float step = Step * field.Cell;
             var cost = new float[W * W];
             for (int i = 0; i < cost.Length; i++)
             {
-                float x = X(i, W), z = Z(i, W);
-                if (MapField.At(field.Wet, x, z) > -.15f) continue; // 0: no way
-                float gx = (MapField.At(field.Smooth, x + 2f, z) - MapField.At(field.Smooth, x - 2f, z)) / 4f;
-                float gz = (MapField.At(field.Smooth, x, z + 2f) - MapField.At(field.Smooth, x, z - 2f)) / 4f;
+                float x = X(i, W, step), z = Z(i, W, step);
+                if (field.Of(field.Wet, x, z) > -.15f) continue; // 0: no way
+                float gx = (field.Of(field.Smooth, x + 2f, z) - field.Of(field.Smooth, x - 2f, z)) / 4f;
+                float gz = (field.Of(field.Smooth, x, z + 2f) - field.Of(field.Smooth, x, z - 2f)) / 4f;
                 float steep = (float)Math.Sqrt(gx * gx + gz * gz);
                 if (steep > .9f) continue;
-                cost[i] = 1f + steep * 8f + MapField.At(field.Woods, x, z) * .5f + MapNoise.At(x * .07f, z * .07f) * .7f;
+                cost[i] = 1f + steep * 8f + field.Of(field.Woods, x, z) * .5f + MapNoise.At(x * .07f, z * .07f) * .7f;
             }
 
             // Grow one net: the next end is the one nearest to what is joined already.
@@ -55,7 +57,7 @@ namespace Wildbrush.World
                     best = i;
                     to = j;
                 }
-                float[] path = Way(cost, ends[best], joined[to]);
+                float[] path = Way(cost, ends[best], joined[to], step);
                 if (path != null) paths.Add(path);
                 joined.Add(ends[best]);
                 ends.RemoveAt(best);
@@ -63,13 +65,13 @@ namespace Wildbrush.World
             return paths;
         }
 
-        private static float X(int c, int w) => (c % w + .5f) * Step - w * Step / 2f;
-        private static float Z(int c, int w) => (c / w + .5f) * Step - w * Step / 2f;
+        private static float X(int c, int w, float step) => (c % w + .5f) * step - w * step / 2f;
+        private static float Z(int c, int w, float step) => (c / w + .5f) * step - w * step / 2f;
 
-        private static int Nearest(float[] cost, int W, (float x, float z) at)
+        private static int Nearest(float[] cost, int W, (float x, float z) at, float step)
         {
-            float half = W * Step / 2f;
-            int cx = (int)((at.x + half) / Step), cz = (int)((at.z + half) / Step);
+            float half = W * step / 2f;
+            int cx = (int)((at.x + half) / step), cz = (int)((at.z + half) / step);
             for (int far = 0; far <= 10; far++)
             {
                 int best = -1;
@@ -78,7 +80,7 @@ namespace Wildbrush.World
                 for (int x = Math.Max(0, cx - far); x <= Math.Min(W - 1, cx + far); x++)
                 {
                     int c = z * W + x;
-                    float dx = X(c, W) - at.x, dz = Z(c, W) - at.z, d = dx * dx + dz * dz;
+                    float dx = X(c, W, step) - at.x, dz = Z(c, W, step) - at.z, d = dx * dx + dz * dz;
                     if (cost[c] > 0f && d < near)
                     {
                         near = d;
@@ -90,10 +92,10 @@ namespace Wildbrush.World
             return -1;
         }
 
-        private static float[] Way(float[] cost, (float x, float z) from, (float x, float z) to)
+        private static float[] Way(float[] cost, (float x, float z) from, (float x, float z) to, float step)
         {
             int W = (int)Math.Round(Math.Sqrt(cost.Length));
-            int a = Nearest(cost, W, from), b = Nearest(cost, W, to);
+            int a = Nearest(cost, W, from, step), b = Nearest(cost, W, to, step);
             if (a < 0 || b < 0) return null;
             var best = new float[W * W];
             var back = new int[W * W];
@@ -116,7 +118,7 @@ namespace Wildbrush.World
                     if (go >= best[n]) continue;
                     best[n] = go;
                     back[n] = c;
-                    float ex = (X(n, W) - X(b, W)) / Step, ez = (Z(n, W) - Z(b, W)) / Step;
+                    float ex = (X(n, W, step) - X(b, W, step)) / step, ez = (Z(n, W, step) - Z(b, W, step)) / step;
                     open.Push(n, go + (float)Math.Sqrt(ex * ex + ez * ez) * .5f);
                 }
             }
@@ -128,7 +130,7 @@ namespace Wildbrush.World
                 cost[c] = Math.Min(cost[c], .6f);
                 if (c == b) continue;
                 // A foot never walks a ruled line.
-                float cx = X(c, W), cz = Z(c, W);
+                float cx = X(c, W, step), cz = Z(c, W, step);
                 line.Add(cx + (MapNoise.At(cx * .11f, cz * .11f) - .5f) * 3f);
                 line.Add(cz + (MapNoise.At(cz * .11f + 30f, cx * .11f) - .5f) * 3f);
             }
