@@ -238,11 +238,15 @@ namespace Wildbrush.Adventure.Play
             {
                 Part part = parts[i];
                 if (part.Off) continue;
+                long from = Cost.Start();
                 try { part.Tick(step); }
                 catch (Exception e) { Failed(part, "Tick", e); }
+                if (Cost.On) Cost.Stop(part.Name, from);
             }
+            long rest = Cost.Start();
             Props.Draw(Camera);
             Lamps.Tick(Camera.transform.position);
+            Cost.Stop("props and lamps", rest);
             // What happens while telling is heard in the next frame.
             if (waiting.Count == 0) return;
             Happening[] now = waiting.ToArray();
@@ -269,8 +273,10 @@ namespace Wildbrush.Adventure.Play
             {
                 Part part = parts[i];
                 if (part.Off) continue;
+                long from = Cost.Start();
                 try { part.Draw(); }
                 catch (Exception e) { Failed(part, "Draw", e); }
+                if (Cost.On) Cost.Stop(part.Name + ", its words", from);
             }
         }
 

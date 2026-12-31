@@ -19,7 +19,7 @@ rm -f "$out"/[0-9][0-9][0-9]-*.jpg "$out/report.md" "$out/adventure.wild"
 PULSE_SERVER=/dev/null PIPEWIRE_REMOTE=/dev/null SDL_AUDIODRIVER=dummy \
   taskset -c 0-3 nice -n 10 timeout 660 gamescope --backend headless -W 1920 -H 1080 -w 1920 -h 1080 -- \
   "$game" -screen-fullscreen 0 -screen-width 1920 -screen-height 1080 -logFile "$out/$mode.log" \
-  -adventure "${SEED:-77}" "-$mode" "$out" ${WITHOUT:+-without "$WITHOUT"} ${FPS:+-fps "$FPS"} \
+  -adventure "${SEED:-77}" "-$mode" "$out" ${WITHOUT:+-without "$WITHOUT"} ${FPS:+-fps "$FPS"} -cost \
   </dev/null >"$out/$mode-gamescope.log" 2>&1 || echo "adventure: the run did not end cleanly, see $out/$mode.log" >&2
 
 if [ ! -f "$out/report.md" ]; then

@@ -254,6 +254,14 @@ namespace Wildbrush.Studio
 
         private void Update()
         {
+            Cost.Frame();
+            long from = Cost.Start();
+            Live();
+            Cost.Stop("= update in all", from);
+        }
+
+        private void Live()
+        {
             Keyboard keys = Keyboard.current;
             Mouse mouse = Mouse.current;
             FingerPointer();
@@ -286,7 +294,9 @@ namespace Wildbrush.Studio
             else Paint(keys, mouse);
 
             // The key or click that shut a page is not also the adventure's.
+            long from = Cost.Start();
             AdventureTick(paged ? null : keys, paged ? null : mouse);
+            Cost.Stop("= adventure in all", from);
             if (!changed.Empty && (!brush.Stroking || Time.time - lastRebuild >= RebuildEvery))
             {
                 View.Touch(changed);
@@ -296,7 +306,9 @@ namespace Wildbrush.Studio
             bool low = Walker != null;
             Vector3 focus = low ? Walker.Position : Orbit.Target;
             view.farClipPlane = World.Big ? 4000f : 1500f;
+            from = Cost.Start();
             View.Tick(focus, view, low && !Moving, 6, low && Walker.Indoors);
+            Cost.Stop("land and forest", from);
             if (low) life.Tick(World, focus.x, focus.y, focus.z, Mathf.Min(Time.deltaTime, .05f));
             View.Live(life, focus, low);
             View.Things(low ? Walker.Rowing : 0, low ? Walker.Stroke : 0f, low ? Walker.Pull : 0f);
@@ -706,6 +718,13 @@ namespace Wildbrush.Studio
         }
 
         private void OnGUI()
+        {
+            long from = Cost.Start();
+            DrawAll();
+            Cost.Stop("= words and pages (OnGUI)", from);
+        }
+
+        private void DrawAll()
         {
             if (DrawPage()) return;
             if (!Touching)

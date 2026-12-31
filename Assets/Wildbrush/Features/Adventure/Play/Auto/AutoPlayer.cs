@@ -119,6 +119,7 @@ namespace Wildbrush.Adventure.Play
             if (finished) return;
             finished = true;
             if (stops > 0) Report.Note($"stood still {stops} times for {stopped:F0} s in all (the heat guard, or loading); not counted in the times");
+            foreach (string line in Cost.Lines()) Report.Note(line);
             StopAllCoroutines();
             AutoRun.Save(true);
             foreach (string line in Report.Text(true).Split('\n'))

@@ -76,6 +76,8 @@ namespace Wildbrush.Editor
             // The game runs in OpenGL on Linux; making every shader for a second kind of graphics as well took half the build.
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneLinux64, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneLinux64, new[] { GraphicsDeviceType.OpenGLCore });
+            // For runs with -cost (Studio/Cost.cs): the times of the main thread, the render thread and the graphics card.
+            PlayerSettings.enableFrameTimingStats = true;
             string[] args = System.Environment.GetCommandLineArgs();
             int at = System.Array.IndexOf(args, "-linuxFolder");
             // The other builds may be in use.
