@@ -1,7 +1,8 @@
 // The adventure in a Web build, in a private, muted Chrome: begin one, walk, find it saved in the browser, load the
 // page anew and close the tab, and find it again. Prints times, memory, the longest halts and errors.
 //   node tools/browser/adventure.mjs <web build> <picture folder>
-// It clicks where the Adventure page's words stand (StartPage, NewChoice, Paper): move those and move `spots`.
+// It clicks where the title's words and its "New adventure" sheet stand (TitleScreen.WordAt and Sheet, NewChoice,
+// Paper), with a mouse, not under fingers: move those and move `spots`.
 // Look at the pictures: that "Go on" shows the walked-in land again is only seen there.
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -14,13 +15,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Where to click in a window of this size, in pixels of the page. */
 export function spots(wide, high) {
-  const unit = Math.min(high / 720, wide / 1180); // Paper.Unit
-  const at = (x, y) => ({ x: (wide - 1000 * unit) / 2 + x * unit, y: (high - 600 * unit) / 2 + y * unit });
-  return {
-    goOn: at(90 + 150, 420 + 30),
-    code: at(540 + 60 + 150, 40 + 96 + 20),
-    setOut: at(540 + 60 + 150, 40 + 400 + 30)
-  };
+  const unit = Math.max(0.7, Math.min(high / 1080, wide / 1770)); // TitleScreen.Unit
+  const paper = Math.min(high / 720, wide / 1180); // Paper.Unit
+  // The sheet "New adventure" (460 by 560) on the right, the choice 20 inside it.
+  const left = wide - (460 + 60) * paper + 20 * paper, top = (high - 560 * paper) / 2 + 20 * paper;
+  const at = (x, y) => ({ x: left + x * paper, y: top + y * paper });
+  // The first word: "Go on" when an adventure is kept, else "New adventure".
+  const first = { x: wide * 0.075 + 190 * unit, y: high * 0.46 + 27 * unit };
+  return { goOn: first, newAdventure: first, code: at(60 + 150, 96 + 20), setOut: at(60 + 150, 400 + 28) };
 }
 
 let failed = 0;
@@ -135,8 +137,9 @@ async function run(chrome, url, out) {
   const spot = spots(W, H), picture = (page, name) => page.screenshot({ path: path.join(out, name + '.png') });
   let page = await open(chrome, url, 'first');
   await page.locator('#game').focus();
-  await press(page, 'j');
-  await picture(page, '01-adventure-page');
+  await picture(page, '00-title');
+  await click(page, spot.newAdventure);
+  await picture(page, '01-new-adventure');
   await click(page, spot.code);
   await page.keyboard.type('77', { delay: 150 });
   await press(page, 'Enter');
@@ -164,8 +167,7 @@ async function run(chrome, url, out) {
   const again = await kept(page);
   result(again && again.sum === last.sum, 'loading the page anew keeps it');
   await page.locator('#game').focus();
-  await press(page, 'j');
-  await picture(page, '04-go-on-page');
+  await picture(page, '04-title-with-go-on');
   await click(page, spot.goOn);
   await sleep(15000);
   await picture(page, '05-gone-on');

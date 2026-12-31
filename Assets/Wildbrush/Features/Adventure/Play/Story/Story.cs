@@ -143,7 +143,7 @@ namespace Wildbrush.Adventure.Play
             if (due != null)
             {
                 state.Known.Add("said_" + due);
-                Show(FirstEvening.Words(due), 5f);
+                Show(FirstEvening.Words(due, StudioScreen.Touching), 5f);
                 return;
             }
             if (Play.Hour >= Evenings.From && Play.Hour < Evenings.Till && state.Number("story.evening") != state.Day)

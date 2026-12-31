@@ -15,6 +15,7 @@ namespace Wildbrush.Adventure.Play
     /// The first thing one sees: the name and a few words, which answer from the first frame. Behind them comes a
     /// world made for this one time, seen from anywhere in it, in the light of the hour it is where one sits.
     /// Nothing of it is written, and it is gone as soon as one of the words has done its work.
+    /// In a browser and on a phone, where making a world halts everything for seconds, a still picture drifts instead.
     /// </summary>
     [DefaultExecutionOrder(-20)]
     public sealed class TitleScreen : MonoBehaviour
@@ -59,7 +60,7 @@ namespace Wildbrush.Adventure.Play
         private List<TitleWord> words;
         private Action leaveFor;
         private Texture2D fall;
-        /// <summary>Still picture shown behind the words while shaders build on a first start.</summary>
+        /// <summary>Still picture behind the words: while shaders build on a first start, and always where <see cref="Still"/>.</summary>
         private Texture2D first;
         /// <summary>The dark behind the words, until there is a world to see.</summary>
         private float night = 1f;
@@ -74,7 +75,33 @@ namespace Wildbrush.Adventure.Play
         private string said = "";
 
         /// <summary>The title is up, or on its way out.</summary>
-        public static bool Up { get; private set; }
+        public static bool Up
+        {
+            get => up;
+            private set => up = ShareBridge.AtTitle = value;
+        }
+        private static bool up;
+
+        /// <summary>A browser or a phone: the picture, not a live world.</summary>
+        private static bool Still => WebPage.InBrowser || Application.platform == RuntimePlatform.Android;
+
+        /// <summary>Told once, when the words can be clicked (the web page waits for this).</summary>
+        public Action WhenUp;
+        /// <summary>The page was opened, so that its going can be noticed.</summary>
+        private bool paged;
+        private float born;
+        /// <summary>What <c>dreamy</c> was before the title, while it is up.</summary>
+        private static float? undreamt;
+
+        /// <summary>The title alone wears the dreamy look; the rest of the game keeps its own.</summary>
+        private static void Dream(bool on)
+        {
+            if (on) undreamt ??= Atmosphere.Look.Dreamy;
+            else if (!undreamt.HasValue) return;
+            float amount = on ? 1f : undreamt.Value;
+            Atmosphere.Look.Read("{\"dreamy\":" + amount.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}");
+            if (!on) undreamt = null;
+        }
 
         public static TitleScreen Open(StudioScreen studio)
         {
@@ -95,6 +122,7 @@ namespace Wildbrush.Adventure.Play
         private void StepAside()
         {
             steppedAside = true;
+            Dream(false);
             Up = false;
             friends = null;
             Destroy(gameObject);
@@ -111,16 +139,22 @@ namespace Wildbrush.Adventure.Play
             string file = StartPage.Kept;
             bool kept = File.Exists(file);
             if (kept) reading = Beside(() => Read(file));
-            var random = new System.Random(PictureSeed ?? Environment.TickCount);
-            making = Beside(() =>
+            born = Time.unscaledTime;
+            if (!Still)
             {
-                Made made = WorldMaker.Build(TitleView.Code(random));
-                view = TitleView.Pick(made.World, random);
-                return made;
-            });
+                var random = new System.Random(PictureSeed ?? Environment.TickCount);
+                making = Beside(() =>
+                {
+                    Made made = WorldMaker.Build(TitleView.Code(random));
+                    view = TitleView.Pick(made.World, random);
+                    return made;
+                });
+                Dream(true);
+            }
             Say(kept);
             studio.Show(() => new Page(this));
-            if (!ShaderWarm.Done)
+            paged = studio.PageOpen;
+            if (Still || !ShaderWarm.Done)
             {
                 first = Resources.Load<Texture2D>("Title/First");
                 Blind();
@@ -231,13 +265,18 @@ namespace Wildbrush.Adventure.Play
         {
             if (frames++ == 0) Mark("first look");
             // Not in the first frame: the words stand before anything is built.
-            else if (!ShaderWarm.Done)
+            else
             {
-                ShaderWarm.Step();
-                if (ShaderWarm.Done)
+                TellUp();
+                if (!ShaderWarm.Done)
                 {
-                    Mark("shaders built");
-                    See();
+                    ShaderWarm.Step();
+                    if (ShaderWarm.Done)
+                    {
+                        Mark("shaders built");
+                        // Behind the still picture nothing of the camera's is seen.
+                        if (!Still) See();
+                    }
                 }
             }
             Come();
@@ -287,6 +326,13 @@ namespace Wildbrush.Adventure.Play
             // With the sheet open, Enter on its own word sets out.
             if (choice != null && words[at] == TitleWord.NewAdventure) Ask();
             else Take(words[at]);
+        }
+
+        private void TellUp()
+        {
+            Action tell = WhenUp;
+            WhenUp = null;
+            tell?.Invoke();
         }
 
         private void Take(TitleWord word)
@@ -352,7 +398,7 @@ namespace Wildbrush.Adventure.Play
         /// <summary>For tests by script: words are up and take clicks; and where the pointer must go for two of them.</summary>
         public bool PictureReady => sinking < 0f && leaveFor == null;
         /// <summary>The world behind is there to see.</summary>
-        public bool PictureShown => shown && night <= 0f;
+        public bool PictureShown => Still || shown && night <= 0f;
         /// <summary>For pictures by script: this world and this hour, not any and now.</summary>
         public static int? PictureSeed;
         public static float? PictureHour;
@@ -399,6 +445,7 @@ namespace Wildbrush.Adventure.Play
         {
             // Whoever does not wait for the shaders gets the picture with what is built.
             See();
+            Dream(false);
             Action then = leaveFor;
             leaveFor = null;
             making = null;
@@ -440,8 +487,10 @@ namespace Wildbrush.Adventure.Play
             // The dark holds, and the way into the eyes waits, until there is land to see.
             if (studio.Settling) return;
             veil = Mathf.MoveTowards(veil, veilTo, Mathf.Min(Time.unscaledDeltaTime, .05f) / Dark);
+            // Someone else took the screen (a link to a visited world came in): the title is gone.
+            if (paged && !studio.PageOpen && friends == null && leaveFor == null && sinking < 0f) StepAside();
             // Whatever brought the valley in, the title is not needed under it.
-            if (friends != null && leaveFor == null && sinking < 0f && AdventurePlay.Current != null) StepAside();
+            else if (friends != null && leaveFor == null && sinking < 0f && AdventurePlay.Current != null) StepAside();
             else if (leaveFor != null && veil >= 1f) Exchange();
             else if (sinking >= 0f)
             {
@@ -468,7 +517,12 @@ namespace Wildbrush.Adventure.Play
         {
             See();
             // Stepped aside, another title may stand already.
-            if (!steppedAside) Up = false;
+            if (!steppedAside)
+            {
+                Dream(false);
+                Up = false;
+            }
+            TellUp();
             friends?.Close();
             ahead?.Stop();
             if (fall != null) Destroy(fall);
@@ -484,21 +538,45 @@ namespace Wildbrush.Adventure.Play
 
         private static float Unit => Mathf.Max(.7f, Mathf.Min(Screen.height / 1080f, Screen.width / 1770f));
 
+        /// <summary>A finger's height in pixels of this screen. A browser knows it from the page, not from the screen.</summary>
+        private static float Finger => !StudioScreen.Touching ? 0f
+            : WebPage.InBrowser ? Mathf.Max(TouchMath.Finger, TouchMath.Least * StudioScreen.TouchRatio) : TouchMath.Finger;
+
+        /// <summary>What the words may use: under fingers the screen without its notch.</summary>
+        private static Rect Room
+        {
+            get
+            {
+                var all = new Rect(0f, 0f, Screen.width, Screen.height);
+                Rect safe = Screen.safeArea;
+                return !StudioScreen.Touching || safe.width <= 0f || safe.height <= 0f ? all
+                    : new Rect(safe.x, Screen.height - safe.yMax, safe.width, safe.height);
+            }
+        }
+
+        /// <summary>The words' left edge. A browser does not tell of the notch, so there they keep a notch's width free.</summary>
+        private static float Left => Room.x + (StudioScreen.Touching && WebPage.InBrowser
+            ? Mathf.Max(Room.width * .075f, 64f * StudioScreen.TouchRatio) : Room.width * .075f);
+
+        /// <summary>Room for the small line under "Go on".</summary>
+        private static float Under => Mathf.Max(26f * Unit, Finger * .45f);
+
         private Rect WordAt(int i)
         {
             // Under a finger the words stand further apart, and begin higher so that all of them fit.
-            bool finger = StudioScreen.Touching;
-            float u = Unit, pitch = finger ? Mathf.Max(66f * u, TouchMath.Finger + 2f) : 66f * u;
-            float y = Screen.height * (finger ? words.Count > 4 ? .34f : .37f : .46f) + i * pitch;
+            bool finger = StudioScreen.Touching, goOn = words[0] == TitleWord.GoOn;
+            float u = Unit, pitch = finger ? Mathf.Max(66f * u, Finger + 2f) : 66f * u, under = goOn ? Under : 0f;
+            float y = (finger ? TitleRules.Top(Room.y, Room.height, words.Count, pitch, under) : Screen.height * .46f) + i * pitch;
             // "Go on" has its small line under it.
-            if (words[0] == TitleWord.GoOn && i > 0) y += 26f * u;
-            return new Rect(Screen.width * .075f, y, 380f * u, finger ? pitch - 2f : 54f * u);
+            if (i > 0) y += under;
+            return new Rect(Left, y, Mathf.Max(380f * u, Finger * 7f), finger ? pitch - 2f : 54f * u);
         }
 
         private static Rect Sheet()
         {
             float u = Paper.Unit, wide = (NewChoice.Wide + 40f) * u, high = (NewChoice.High + 60f) * u;
-            return new Rect(Screen.width - wide - 60f * u, (Screen.height - high) * .5f, wide, high);
+            Rect room = Room;
+            return new Rect(room.xMax - wide - (StudioScreen.Touching ? 8f : 60f) * u, room.center.y - high * .5f, wide, high);
         }
 
         private static Rect Choice()
@@ -519,8 +597,10 @@ namespace Wildbrush.Adventure.Play
                 {
                     if (Event.current.type == EventType.Repaint)
                     {
+                        (float px, float py, float wide, float high) = TitleRules.Cover(Screen.width, Screen.height,
+                            first.width, first.height, Still ? Time.unscaledTime - born : 0f);
                         GUI.color = new Color(1f, 1f, 1f, night);
-                        GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), first, ScaleMode.ScaleAndCrop, true);
+                        GUI.DrawTexture(new Rect(px, py, wide, high), first, ScaleMode.StretchToFill, true);
                         GUI.color = Color.white;
                     }
                 }
@@ -528,19 +608,29 @@ namespace Wildbrush.Adventure.Play
             }
             // A soft dark that fades to nothing, so that the words read on bright mist too.
             Ui.Picture(new Rect(0f, 0f, Screen.width * .55f, Screen.height), Fall(), Color.white);
-            float x = Screen.width * .075f;
-            Ui.Name(new Rect(x, Screen.height * .24f, 600f * u, 120f * u), "Wildbrush", 96f * u, Ui.Cream, TextAnchor.MiddleLeft);
+            float x = Left, finger = Finger;
+            bool touch = StudioScreen.Touching;
+            // Under fingers the name stands right over the first word.
+            float named = Mathf.Max(96f * u, finger * 1.2f), tall = touch ? Mathf.Min(named * 1.25f, WordAt(0).y - Room.y) : 120f * u;
+            Ui.Name(new Rect(x, touch ? WordAt(0).y - tall : Screen.height * .24f, Mathf.Max(600f * u, named * 6f), tall), "Wildbrush",
+                touch ? Mathf.Min(named, tall * .8f) : named, Ui.Cream, TextAnchor.MiddleLeft);
             for (int i = 0; i < words.Count; i++)
             {
                 Rect box = WordAt(i);
                 box.x += warm[i] * 8f * u;
-                Ui.Name(box, TitleRules.Text(words[i]), 33f * u, Color.Lerp(Ui.Cream, Ui.Gold, warm[i]), TextAnchor.MiddleLeft);
+                Ui.Name(box, TitleRules.Text(words[i]), Mathf.Max(33f * u, finger * .6f), Color.Lerp(Ui.Cream, Ui.Gold, warm[i]), TextAnchor.MiddleLeft);
                 if (words[i] != TitleWord.GoOn) continue;
                 string under = last != null ? ValleyPageRules.Short(last.Title) : kept != null ? TitleRules.Kept(kept.Day, kept.Played) : null;
                 if (under != null)
-                    Ui.Label(new Rect(box.x, box.yMax - 4f * u, box.width, 26f * u), under, 19f * u, Ui.Cream, TextAnchor.MiddleLeft);
+                    Ui.Label(new Rect(box.x, box.yMax - 4f * u, box.width, Under), under, Mathf.Max(19f * u, finger * .36f), Ui.Cream, TextAnchor.MiddleLeft);
             }
-            if (said.Length > 0) Ui.Label(new Rect(x, Screen.height * .86f, 500f * u, 30f * u), said, 20f * u, Ui.Cream, TextAnchor.MiddleLeft);
+            if (said.Length > 0)
+            {
+                // Under fingers the words reach the foot of the screen: what is said stands to their right.
+                float line = Mathf.Max(30f * u, finger * .5f);
+                Rect at = touch ? new Rect(Room.center.x, Room.yMax - line, Room.width * .48f, line) : new Rect(x, Screen.height * .86f, 500f * u, line);
+                Ui.Label(at, said, Mathf.Max(20f * u, finger * .36f), Ui.Cream, touch ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft);
+            }
             if (friends != null)
             {
                 friends.Draw();

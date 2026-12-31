@@ -495,7 +495,7 @@
       painting.hidden = mode !== 'paint';
       menuButton.hidden = mode !== 'walk' && mode !== 'paint';
       mapButton.hidden = mode !== 'walk' && mode !== 'paint';
-      closeButton.hidden = mode !== 'page';
+      closeButton.hidden = mode !== 'page' || !!state.standing; // the title is not closed
       write.hidden = mode !== 'page' || !state.field;
       // A page with a line of its own says where it is: the box lies on it.
       write.style.top = state.line ? 'calc(' + state.line * 100 + 'vh - 22px)' : '';
