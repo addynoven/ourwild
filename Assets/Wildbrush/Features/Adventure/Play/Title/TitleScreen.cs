@@ -59,6 +59,8 @@ namespace Wildbrush.Adventure.Play
         private List<TitleWord> words;
         private Action leaveFor;
         private Texture2D fall;
+        /// <summary>Still picture shown behind the words while shaders build on a first start.</summary>
+        private Texture2D first;
         /// <summary>The dark behind the words, until there is a world to see.</summary>
         private float night = 1f;
         private float since, veil, veilTo, choosing, sinking = -1f;
@@ -118,7 +120,11 @@ namespace Wildbrush.Adventure.Play
             });
             Say(kept);
             studio.Show(() => new Page(this));
-            if (!ShaderWarm.Done) Blind();
+            if (!ShaderWarm.Done)
+            {
+                first = Resources.Load<Texture2D>("Title/First");
+                Blind();
+            }
         }
 
         /// <summary>
@@ -217,6 +223,7 @@ namespace Wildbrush.Adventure.Play
             if (since < .1f || (studio.View.Waiting > 0 || !ShaderWarm.Done) && night >= 1f) return;
             if (night >= 1f) Mark("world shown");
             night = Mathf.MoveTowards(night, 0f, Mathf.Min(Time.unscaledDeltaTime, .05f) / Dark);
+            if (night <= 0f) FreeFirst();
         }
 
         /// <summary>Once a frame under the title's page, before the adventure behind is drawn.</summary>
@@ -465,6 +472,14 @@ namespace Wildbrush.Adventure.Play
             friends?.Close();
             ahead?.Stop();
             if (fall != null) Destroy(fall);
+            FreeFirst();
+        }
+
+        private void FreeFirst()
+        {
+            if (first == null) return;
+            Resources.UnloadAsset(first);
+            first = null;
         }
 
         private static float Unit => Mathf.Max(.7f, Mathf.Min(Screen.height / 1080f, Screen.width / 1770f));
@@ -498,7 +513,19 @@ namespace Wildbrush.Adventure.Play
             if (leaveFor != null && veil >= 1f) return;
             float u = Unit;
             Ui.Alpha = 1f;
-            if (night > 0f) Ui.Fill(new Rect(0f, 0f, Screen.width, Screen.height), new Color(.02f, .02f, .06f, night));
+            if (night > 0f)
+            {
+                if (first != null)
+                {
+                    if (Event.current.type == EventType.Repaint)
+                    {
+                        GUI.color = new Color(1f, 1f, 1f, night);
+                        GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), first, ScaleMode.ScaleAndCrop, true);
+                        GUI.color = Color.white;
+                    }
+                }
+                else Ui.Fill(new Rect(0f, 0f, Screen.width, Screen.height), new Color(.02f, .02f, .06f, night));
+            }
             // A soft dark that fades to nothing, so that the words read on bright mist too.
             Ui.Picture(new Rect(0f, 0f, Screen.width * .55f, Screen.height), Fall(), Color.white);
             float x = Screen.width * .075f;

@@ -19,6 +19,7 @@ namespace Wildbrush.Adventure.Play
         /// <summary>On the sheet of a new valley: no words about who plays.</summary>
         public bool ForValley;
         public string Said = "";
+        private PersonRow people;
         private string typed = "";
         private bool sure;
 
@@ -28,14 +29,16 @@ namespace Wildbrush.Adventure.Play
             return new Rect(at.x + x * u, at.y + y * u, w * u, h * u);
         }
 
-        private static Rect CodeLine(Rect at) => Box(at, 60f, 120f, 300f, 40f);
-        private static Rect SeasonWord(Rect at, int i) => Box(at, 30f + i * 92f, 320f, 92f, 34f);
-        public static Rect SetOut(Rect at) => Box(at, 60f, 400f, 300f, 60f);
+        private static Rect CodeLine(Rect at) => Box(at, 60f, 96f, 300f, 40f);
+        private static Rect People(Rect at) => Box(at, 0f, 178f, Wide, 106f);
+        private static Rect SeasonWord(Rect at, int i) => Box(at, 30f + i * 92f, 348f, 92f, 34f);
+        public static Rect SetOut(Rect at) => Box(at, 60f, 400f, 300f, 56f);
 
         /// <summary>A click on the sheet at <paramref name="at"/>. True when it was on "Set out".</summary>
         public bool Click(Rect at, Vector2 point)
         {
             Typing = CodeLine(at).Contains(point);
+            if (!ForValley) (people ??= new PersonRow()).Click(People(at), point);
             for (int i = 0; i < seasons.Length; i++)
                 if (SeasonWord(at, i).Contains(point))
                     Season = seasons[i];
@@ -68,17 +71,18 @@ namespace Wildbrush.Adventure.Play
         public void Draw(Rect at)
         {
             float u = Paper.Unit;
-            Paper.Write(Box(at, 0f, 0f, Wide, 60f), ForValley ? "A new valley" : "New adventure", 40f, Paper.Ink, TextAnchor.MiddleCenter, true);
-            Paper.Write(Box(at, 30f, 80f, 360f, 30f), "map code, empty for a surprise", 20f, Paper.Pencil);
+            Paper.Write(Box(at, 0f, 0f, Wide, 56f), ForValley ? "A new valley" : "New adventure", 40f, Paper.Ink, TextAnchor.MiddleCenter, true);
+            Paper.Write(Box(at, 30f, 66f, 360f, 26f), "map code, empty for a surprise", 20f, Paper.Pencil);
             Rect line = CodeLine(at);
             Ui.Fill(new Rect(line.x, line.yMax, line.width, 2f * u), Typing ? Paper.Rust : Paper.Fold);
             Code(line, u);
             if (!ForValley)
             {
-                Paper.Write(Box(at, 30f, 190f, 360f, 34f), "1 player", 26f, Paper.Ink);
-                Paper.Write(Box(at, 30f, 222f, 360f, 30f), "friends can come along, from the menu", 20f, Paper.Pencil);
+                Paper.Write(Box(at, 30f, 152f, 360f, 24f), "who you are", 20f, Paper.Pencil);
+                (people ??= new PersonRow()).Draw(People(at));
+                Paper.Write(Box(at, 10f, 290f, 400f, 22f), "friends can come along, from the menu", 16f, Paper.Pencil);
             }
-            Paper.Write(Box(at, 30f, 285f, 360f, 30f), "season", 20f, Paper.Pencil);
+            Paper.Write(Box(at, 30f, 322f, 360f, 24f), "season", 20f, Paper.Pencil);
             for (int i = 0; i < seasons.Length; i++)
                 Paper.Word(SeasonWord(at, i), seasons[i].ToString().ToLowerInvariant(), 24f, seasons[i] == Season);
             Paper.Word(SetOut(at), "Set out", 34f, sure);
