@@ -133,6 +133,32 @@ namespace Wildbrush.Tests
             Assert.IsEmpty(wrong, string.Join("\n", wrong));
         }
 
+        /// <summary>Not in a wall of rock and not in deep water: the finds that lie on the land of real maps.</summary>
+        [Test]
+        public void EveryFindOnTheLandLiesWhereOneCanStand()
+        {
+            var wrong = new List<string>();
+            foreach (int seed in new[] { 3, 77, 4021, 90125, 11 })
+            {
+                WorldData world = AdventureMaker.Whole(seed);
+                foreach (Treasure one in Treasures.Spread(world.Seed, world.Spots))
+                {
+                    MapPlace place = world.Spots[one.Place];
+                    var scene = new Scene(world.Seed, place, one.Place);
+                    SceneNook nook = scene.Nooks[Math.Min(one.Nook, scene.Nooks.Count - 1)];
+                    float x = 0f, z = 0f;
+                    // Nearer to the middle until it is dry, as Places.NookAt has it.
+                    for (float share = 1f; share > .2f; share -= .15f)
+                    {
+                        Scene.Out(place, nook.X * share, nook.Z * share, out x, out z);
+                        if (world.Height(x, z) > WorldData.WaterLevel + .05f) break;
+                    }
+                    if (world.OnWall(x, z) || world.Height(x, z) < WorldData.WaterLevel) wrong.Add($"map {seed}: {one.Id} at the {place.Type}, {x:0} {world.Height(x, z):0.0} {z:0}");
+                }
+            }
+            Assert.IsEmpty(wrong, string.Join("\n", wrong));
+        }
+
         private static float Highest(List<Vector3> all)
         {
             float most = float.NegativeInfinity;
