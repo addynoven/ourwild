@@ -273,6 +273,8 @@ namespace Wildbrush.Tests
                 int fewest = land == LandKind.Valley ? least : type == PlaceType.Lake || type == PlaceType.Cave ? 1
                     : type == PlaceType.Clearing || type == PlaceType.BerryPatch || type == PlaceType.MushroomWood ? 2 : least;
                 int top = type == PlaceType.Lake ? 8 : most;
+                // River land has one ruin more: the mill on its bank.
+                if (type == PlaceType.Ruin && BigMaker.LandOf(world.Seed) == LandKind.River) top++;
                 Check(n >= fewest && n <= top, $"{n} of {type}");
             }
             int towers = new List<MapPlace>(Spots.Of(world, PlaceType.RadioTower)).Count + new List<MapPlace>(Spots.Of(world, PlaceType.Lighthouse)).Count;

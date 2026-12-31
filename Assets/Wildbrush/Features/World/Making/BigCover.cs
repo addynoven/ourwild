@@ -305,14 +305,27 @@ namespace Wildbrush.World
 
             /// <summary>Lays the plan out a metre at a time, smooth in every direction, and hands over the places.</summary>
             /// <summary>
-            /// On the sea's beach these heights are added to the sand: below zero the house and the spot where one
-            /// first stands were under water. About both the land does not dip. In the plan's metres.
+            /// A house by the sea, and the spot where one first stands, lie on the game's beach: there the heights
+            /// are added to the sand, not to the ground as it was, and the yard stood under water. About both the
+            /// land is chosen so that the ground comes out level at the pad's height. In the plan's metres;
+            /// <paramref name="e"/> is tenths of a metre to the water.
             /// </summary>
-            private int Dooryard(int land, int x, int z)
+            private int Dooryard(int land, int x, int z, int e, WorldData on)
             {
-                if (!Salt || land >= 0) return land;
-                int share = Math.Max(Smooth(40, 17, Far(x, z, homeX, homeZ)), Smooth(28, 14, Far(x, z, startX, startZ)));
-                return share == 0 ? land : Mix(land, 0, share);
+                // A dry home by the sea stands on the sand too; inland of it nothing is to be done.
+                // The sea begins where the plan is 25 tenths from water: the sand is counted from there.
+                int d = Math.Max(0, e - 25);
+                if (!Salt || d >= 150) return land;
+                int home = Smooth(40, 17, Far(x, z, homeX, homeZ)), start = Smooth(28, 14, Far(x, z, startX, startZ));
+                if (home == 0 && start == 0) return land;
+                // The first two pads are the house's and the start's, in true heights.
+                // Never lower than a house by the water is built.
+                int level = Math.Max(-65, (pads[0].Level * home + pads[1].Level * start) / (home + start));
+                int sand = (int)Math.Round(WorldData.WaterLevel * M) + d * M * 85 / 10000;
+                int inland = Smooth(60, 130, d);
+                float half = on.Size / 2f, off = (on.Size - WorldData.BigSize) / 2f;
+                int ground = (int)Math.Round(on.Base(x + off + .5f - half, z + off + .5f - half) * M);
+                return Mix(land, level - (sand * (1024 - inland) + ground * inland) / 1024, Math.Max(home, start) * Smooth(150, 100, d) >> 10);
             }
 
             public IEnumerable<int> Lay(WorldData world)
@@ -344,6 +357,7 @@ namespace Wildbrush.World
                 const int whole = 3072, fine = 8;
                 var land = new int[size];
                 var lowest = new int[size];
+                var shoreBy = new int[size];
                 for (int z = 0; z < size; z++)
                 {
                     int k = 2 * z - 3 + 8, i0 = k / 8 - 1, a = k % 8;
@@ -372,7 +386,7 @@ namespace Wildbrush.World
                         }
                         int c = z * size + x;
                         land[x] = Value(0);
-                        int e = Value(1);
+                        int e = shoreBy[x] = Value(1);
                         // By the sea: as low as the heights may go here and leave the beach dry.
                         lowest[x] = Salt && e < 130 ? M / 20 - Math.Max(0, e) * M * 85 / 10000 : int.MinValue;
                         if (e < 25) (Salt ? sea : wet)[c] = (byte)Math.Min(255, (25 - e) * 255 / 35);
@@ -390,7 +404,7 @@ namespace Wildbrush.World
                     // Near the sea the game lays these heights on its beach: below zero they would dig pools behind it.
                     for (int x = 0; x < size; x++)
                         if (land[x] < lowest[x]) land[x] = lowest[x];
-                    for (int x = 0; x < size; x++) land[x] = Dooryard(land[x], x, z);
+                    for (int x = 0; x < size; x++) land[x] = Dooryard(land[x], x, z, shoreBy[x], world);
                     for (int x = 0; x < size; x++) world.Land[z * size + x] = (short)Shaping.Mark(land[x] + 8 >> 4);
                     if (z % 5 == 4) yield return z;
                 }
