@@ -377,6 +377,9 @@ namespace Wildbrush.Tests
                 fox.Saw();
                 fox.Fed();
                 fox.Quiet();
+                // One that follows can be led a way, one that stays at home stroked.
+                if (fox.WillFollow) fox.Led();
+                if (fox.AtHome) fox.Stroked();
                 New("fox seen");
                 return true;
             }
