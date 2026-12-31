@@ -135,6 +135,8 @@ namespace Wildbrush.Land
                 if (lawns[i].Root != null) lawns[i].Root.SetActive(false);
             }
             Frame();
+            // 225 to 318 m in the small world. Fixed at that, a large one was white from there on.
+            Shader.SetGlobalVector("_LandEnd", new Vector4(world.WalkRadius - 4f, world.WalkRadius + 89f));
             Shader.SetGlobalVector("_ShadeRect", new Vector4(-world.Half, -world.Half, 1f / world.Size, 0));
             Aim(windowX, windowZ);
             Shade(new Area { MinX = -world.Half, MinZ = -world.Half, MaxX = world.Half, MaxZ = world.Half });
