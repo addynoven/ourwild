@@ -156,5 +156,79 @@ namespace Wildbrush.Tests
 
             Assert.That(state.Number("did.saw"), Is.EqualTo(1));
         }
+
+        /// <summary>A slow way up: while <see cref="Hold"/>, what is sent between games waits for <see cref="Release"/>.</summary>
+        private sealed class Slow : IWire
+        {
+            public readonly TableWire Inner;
+            public bool Hold;
+            private readonly System.Collections.Generic.List<byte[]> held = new System.Collections.Generic.List<byte[]>();
+
+            public Slow(TableWire inner) => Inner = inner;
+
+            public WireState State => Inner.State;
+            public void Open(string address) => Inner.Open(address);
+            public void Send(string text) => Inner.Send(text);
+            public void Send(ArraySegment<byte> bytes)
+            {
+                if (!Hold) Inner.Send(bytes);
+                else held.Add(new System.Collections.Generic.List<byte>(bytes).ToArray());
+            }
+
+            /// <summary>The oldest held message of this kind goes now; byte 0 is for whom.</summary>
+            public void Release(TogetherKind kind)
+            {
+                int at = held.FindIndex(frame => frame[1] == (byte)kind);
+                Assert.That(at, Is.GreaterThanOrEqualTo(0), "no " + kind + " was sent");
+                Inner.Send(new ArraySegment<byte>(held[at]));
+                held.RemoveAt(at);
+            }
+            public bool Take(out string text, out byte[] bytes) => Inner.Take(out text, out bytes);
+            public void Dispose() => Inner.Dispose();
+        }
+
+        [Test, Explicit("fault: a guest who asked twice takes the first answer, the host counts from the second")]
+        public void AGuestWhoAskedTwiceMissesNothing()
+        {
+            var table = new Table();
+            AdventureState state = AdventureState.Begin("x");
+            TableWire line = table.Wire();
+            TogetherSession host = TogetherSession.Start(line, "", "Ana", new string('a', 32), state, null,
+                () => System.Threading.Tasks.Task.FromResult(state.Write()));
+            host.Update(.1f);
+            var slow = new Slow(table.Wire());
+            TogetherSession ben = TogetherSession.Join(slow, "", host.Code, "Ben", new string('b', 32));
+            void Run(TogetherSession one)
+            {
+                for (int i = 0; i < 20; i++) one.Update(.1f);
+            }
+            Run(ben);
+            Run(host);
+            Run(ben);
+            ben.Bind(AdventureState.Read(ben.World));
+            Run(host);
+
+            // Both lines break; Ben is back first and asks, the host is back before the question arrives.
+            line.Cut();
+            slow.Inner.Cut();
+            slow.Hold = true;
+            ben.Update(1.1f);
+            ben.Update(.1f); // "in": asks
+            Run(host);
+            ben.Update(.1f); // "came": asks again
+            slow.Release(TogetherKind.Hello); // the first question
+            Run(host);
+            Run(ben); // takes the answer and says ready
+            state.Store.Add("resin", 3);
+            Run(host);
+            slow.Release(TogetherKind.Hello); // the second question
+            Run(host);
+            slow.Hold = false;
+            slow.Release(TogetherKind.Ready);
+            Run(host);
+            Run(ben);
+
+            Assert.That(ben.State.Store.Count("resin"), Is.EqualTo(3));
+        }
     }
 }
