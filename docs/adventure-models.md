@@ -23,3 +23,7 @@ No file, picture, trace or measurement from another game. In particular never op
 - **UV and material:** material `Solid` has no picture. Material `Leaf` is cut out by the alpha of `<Part>Leaves.png` (at most 1024x1024, RGB is multiplied with the vertex colour, both sides are seen). Material `Glow` shines by itself. Material `Glass` is see-through. No other materials.
 - Smooth or hard normals chosen on purpose. No hidden faces inside, no loose parts, no part floating.
 - Whole stage 1 download budget: 6 MB for all models together.
+
+## Checks without Blender
+- `python3 tools/models/doubles.py [file.fbx ...]` lists faces of different colours lying in one plane less than 2 mm apart (they flicker or show through). Reads the FBX itself, takes minutes for all models. Exit 1 when it finds any; `--gap` and `--colour` change the limits.
+- `python3 tools/shaders/check.py -I <folder with Packages/> ...` compiles the shaders' HLSL with `glslangValidator` (no Unity). With no shader names it checks all of `Assets/Wildbrush`. It stops with "glslangValidator missing" when glslang is not installed.
