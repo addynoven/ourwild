@@ -77,7 +77,8 @@ namespace Wildbrush.World
                         islands.Add((x + dice.Between(-30, 30), z + dice.Between(-30, 30), dice.Between(110, 140)));
                         joins.Add((0, n + 1));
                     }
-                    // The light's own rock: only a boat goes there.
+                    // The light's own rock, at the end of a causeway from the island on its side.
+                    joins.Add((flip > 0 ? 1 : 3, 4));
                     From(290, flip * dice.Between(20, 90), out int lx, out int lz);
                     islands.Add((lx, lz, 62));
                     From(120, -flip * 30, out bayX, out bayZ);
@@ -306,8 +307,8 @@ namespace Wildbrush.World
                     int far = Far(mx, mz, homeX, homeZ);
                     if (far < (ask < 2 ? 150 : 60) || Far(mx, mz, Mid, Mid) > Reach || !Room(mx, mz, 12) || Slope(c) > 90 + ask * 60) continue;
                     bool afoot = walk[c] != Never;
-                    // On islands the light has its own rock; elsewhere one can walk there.
-                    if (ask == 0 && afoot == (kind == LandKind.Islands)) continue;
+                    // The story needs the light: one walks there on every land.
+                    if (!afoot) continue;
                     int score = Math.Min(far, 420) * 2 - Slope(c) * 3 + Drift(mx, mz, 90, salt + 65) / 8;
                     if (score <= best) continue;
                     best = score;

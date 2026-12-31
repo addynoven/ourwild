@@ -176,13 +176,19 @@ namespace Wildbrush.World
             {
                 // The house itself: level ground half a metre above the lake, a little beyond its walls and its yard.
                 // Away from the water it stands on its own ground, however high.
-                pads.Add(new Pad { X = homeX, Z = homeZ, Flat = 17, Soft = 40, Level = dry ? h[At(homeX, homeZ)] + Meadow : -65 });
+                var house = new Pad { X = homeX, Z = homeZ, Flat = 17, Soft = 40, Level = dry ? h[At(homeX, homeZ)] + Meadow : -65 };
+                pads.Add(house);
                 pads.Add(new Pad { X = startX, Z = startZ, Flat = 5, Soft = 16, Level = dry ? h[At(startX, startZ)] + Meadow : Math.Max(-40, Math.Min(150, h[At(startX, startZ)] + Meadow)) });
                 for (int k = 1; dry && k < 4; k++)
                 {
                     int x = homeX + (startX - homeX) * k / 4, z = homeZ + (startZ - homeZ) * k / 4;
                     pads.Add(new Pad { X = x, Z = z, Flat = 6, Soft = 20, Level = Mix(h[At(homeX, homeZ)], h[At(startX, startZ)], k * 256) + Meadow });
                 }
+                // Once more under the house alone: the way down to the start must not tilt it, and no wider, or its
+                // edge would hide the house from below.
+                house.Flat = 16;
+                house.Soft = 24;
+                if (dry) pads.Add(house);
                 int home = pads.Count;
 
                 if (Find(6, 86, 156, 60, (x, z, c, s) => Deep(x, z) - s * 4, out int fx, out int fz)) Put(PlaceType.FoxDen, fx, fz, DownYaw(fx, fz), 6, 0);

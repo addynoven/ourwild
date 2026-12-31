@@ -188,6 +188,40 @@ namespace Wildbrush.Tests
         [Test, Explicit]
         public void FortyStrangeMapsHaveAllTheyNeed() => AllRight(1001, 1040);
 
+        /// <summary>For each land, on how many of its first 200 seeds every place is in reach on foot.</summary>
+        [Test, Explicit]
+        public void HowManyMapsOfEachLandHaveEveryPlaceInReach()
+        {
+            var of = new int[5];
+            var right = new int[5];
+            string told = Path.Combine(Directory.Exists("/storage/tmp-wildbrush") ? "/storage/tmp-wildbrush" : Path.GetTempPath(), "r8-reach.txt");
+            File.Delete(told);
+            var seeds = new List<(int seed, int land)>();
+            for (int seed = 0, full = 0; full < 5; seed++)
+            {
+                int land = (int)BigMaker.LandOf(seed);
+                if (of[land] == 200) continue;
+                seeds.Add((seed, land));
+                if (++of[land] == 200) full++;
+            }
+            var seen = new int[5];
+            System.Threading.Tasks.Parallel.ForEach(seeds, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 }, one =>
+            {
+                WorldData world = AdventureMaker.Whole(one.seed);
+                Spots.First(world, PlaceType.Cabin, out MapPlace cabin);
+                int[] steps = Reach(Heights(world), cabin.X, cabin.Z);
+                string lost = "";
+                foreach (MapPlace p in world.Spots)
+                    if (p.Type != PlaceType.Lake && steps[Cell(p.X, p.Z)] < 0) lost += " " + p.Type;
+                lock (right)
+                {
+                    seen[one.land]++;
+                    if (lost.Length == 0) right[one.land]++;
+                    File.AppendAllText(told, $"{(LandKind)one.land} seed {one.seed}: {(lost.Length == 0 ? "all" : "no way to" + lost)}; {right[one.land]} of {seen[one.land]}\n");
+                }
+            });
+        }
+
         private static void AllRight(int first, int last)
         {
             var wrong = new List<string>();
@@ -272,9 +306,8 @@ namespace Wildbrush.Tests
                 // The other four lands promise less of some: one water may be all, and there is less ground.
                 int fewest = land == LandKind.Valley ? least : type == PlaceType.Lake || type == PlaceType.Cave ? 1
                     : type == PlaceType.Clearing || type == PlaceType.BerryPatch || type == PlaceType.MushroomWood ? 2 : least;
-                int top = type == PlaceType.Lake ? 8 : most;
-                // River land has one ruin more: the mill on its bank.
-                if (type == PlaceType.Ruin && BigMaker.LandOf(world.Seed) == LandKind.River) top++;
+                // The river land has its mill besides.
+                int top = type == PlaceType.Lake ? 8 : type == PlaceType.Ruin && land == LandKind.River ? most + 1 : most;
                 Check(n >= fewest && n <= top, $"{n} of {type}");
             }
             int towers = new List<MapPlace>(Spots.Of(world, PlaceType.RadioTower)).Count + new List<MapPlace>(Spots.Of(world, PlaceType.Lighthouse)).Count;
