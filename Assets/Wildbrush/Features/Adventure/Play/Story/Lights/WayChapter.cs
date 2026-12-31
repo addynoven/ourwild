@@ -54,6 +54,8 @@ namespace Wildbrush.Adventure.Play
         protected virtual void Dark() { }
         /// <summary>Each frame for ever once it burns.</summary>
         protected abstract void Burn();
+        /// <summary>Instead of <see cref="Burn"/> while it gutters: what stands there still does.</summary>
+        protected virtual void Stands() { }
         /// <summary>The moment it is lit, by whoever.</summary>
         protected virtual void Caught() { }
 
@@ -100,6 +102,7 @@ namespace Wildbrush.Adventure.Play
                 Radio.Lift += Lift(feet);
                 Say("lit");
                 if (Radio.Guttering != Number) Burn();
+                else Stands();
                 return;
             }
             if (!Has("answered"))

@@ -20,7 +20,7 @@ calls the day after the one before it.
 |---|---|---|---|---|
 | 1 | Lighthouse (or an old lamp) | carry oil up, clean the lens, light it | nothing special | whole valley |
 | 2 | Ferry Light on a post in the water | wind the chain at the landing, light it from the boat | one winds, one waits in the boat | around the post |
-| 3 | Deep in a cave (or a ruin) | rope at the mouth, wipe two mirrors, light it holding the lantern | hold the rope; a mirror each | around the mouth |
+| 3 | Deep in the nearest cave within 900 m (or a ruin) | rope at the mouth, wipe two mirrors, light it holding the lantern | hold the rope; a mirror each | around the mouth |
 | 4 | Bell tower of the sunken village | come at low water, light it from the boat | one rings the bell | around the tower |
 | 5 | All four, then the cabin | a night of storm: trim the lamp she names; then light your own | split the walking | all of it |
 

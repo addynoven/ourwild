@@ -99,6 +99,8 @@ namespace Wildbrush.Adventure.Play
         {
             WorldData world = Taken(path) ?? throw new FileNotFoundException(path);
             AdventureState state = world.Blocks.TryGetValue(AdventureState.Block, out byte[] block) ? AdventureState.Read(block) : new AdventureState();
+            // An adventure from before the ferry had a boat of its own: once, so one carried off stays the only one.
+            if (!state.Known.Contains("lights_4_lit") && state.Known.Add("lights_2_boat")) LightWater.Moor(world);
             return Start(studio, kit, world, state, path);
         }
 
