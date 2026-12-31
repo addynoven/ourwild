@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The friends' model, built in Blender on the Mac (never on this PC).
 #   tools/models/people/run.sh <folder with hiker.glb> [shots] [folder for the pictures]
-# Shots: stand,walk,run,chop,bend,face. A Kimodo take named in CHOP must lie on the Mac in wb-models/people/src/kimo/.
+# Shots: stand,walk,run,chop,bend,face,moves,colours. A Kimodo take named in CHOP must lie on the Mac in wb-models/people/src/kimo/.
 # STYLE=real keeps his own picture instead of the game's flat colours.
 # Where hiker.glb comes from: docs/credits/people.md.
 set -euo pipefail

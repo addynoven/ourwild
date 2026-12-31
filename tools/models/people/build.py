@@ -7,6 +7,7 @@ import math
 import os
 import sys
 
+import bmesh
 import bpy
 import numpy
 from mathutils import Matrix, Quaternion, Vector
@@ -194,9 +195,10 @@ PALETTE = {
 }
 
 
-def paint(body, path):
+def paint(body, path, rig):
     """The game's look: no picture, one colour of the palette to a facet with a small step of shade, hard edges,
     and eyes and brows of their own where his picture has them."""
+    wrists = cuffs(body, rig)
     image = bpy.data.images.load(path)
     wide, high = image.size
     pixels = numpy.array(image.pixels[:]).reshape(high, wide, 4)[:, :, :3] * 255
@@ -233,6 +235,23 @@ def paint(body, path):
         at = poly.center
         if parts[i] == "face" and 1.645 < at.z < 1.71 and abs(at.x) < 0.058:
             colours[i] = "#dea07c"
+    # Round the mouth: one skin, and under it one beard. Moustache and lips are shapes of their own.
+    for i, poly in enumerate(body.data.polygons):
+        at = poly.center
+        if parts[i] == "face" and abs(at.x) < 0.036 and 1.590 < at.z < 1.628:
+            colours[i] = "#dea07c"
+        elif parts[i] == "face" and abs(at.x) < 0.042 and 1.555 < at.z <= 1.590:
+            colours[i] = "#a4562a"
+    # The cuff: skin, a darker band, the sleeve, cut along straight lines.
+    top = dominant(body)
+    fixed = set()
+    for i, poly in enumerate(body.data.polygons):
+        bone = top[poly.vertices[0]]
+        for side, (wrist, along) in wrists.items():
+            if bone in (side + "Hand", side + "LowerArm") and (poly.center - wrist).length < 0.11:
+                d = (poly.center - wrist).dot(along)
+                colours[i] = "#d99a76" if d > CUFF else "#932e28" if d > CUFF - 0.028 else "#b23a2c"
+                fixed.add(i)
     # A facet unlike all its neighbours is a speck of the picture, not a shape.
     edges = {}
     for i, poly in enumerate(body.data.polygons):
@@ -241,14 +260,16 @@ def paint(body, path):
     for _ in range(2):
         for i, poly in enumerate(body.data.polygons):
             near = [colours[j] for key in poly.edge_keys for j in edges[key] if j != i]
-            if near and (near.count(colours[i]) == 0 or parts[i] == "face" and near.count(colours[i]) == 1 and len(set(near)) < len(near)):
+            if i not in fixed and near and (near.count(colours[i]) == 0 or parts[i] == "face" and near.count(colours[i]) == 1 and len(set(near)) < len(near)):
                 colours[i] = max(set(near), key=near.count)
     col = body.data.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
     for i, poly in enumerate(body.data.polygons):
         step = 1 + (-1.0, -0.5, 0.0, 0.5, 1.0)[(i * 7919) % 5] * (0.0 if parts[i] == "face" else 0.06)
         rgb = [min(1.0, c * step) for c in linear(colours[i])]
+        part, share = dyed(colours[i], parts[i])
         for loop in poly.loop_indices:
             col.data[loop].color = (*rgb, 0.0)
+            layer[loop].uv = (part, share * step)
         poly.use_smooth = parts[i] == "face"
     eyes = {side: sum(found, Vector()) / len(found) for side, found in blue.items() if found}
     if len(eyes) == 2:
@@ -259,20 +280,38 @@ def paint(body, path):
         z, x, middle = 1.678, 0.032, 0.0
     print("EYES", {k: [round(c, 3) for c in v] for k, v in eyes.items()}, "used", round(z, 3), round(x, 3))
     shapes = []
-    for side in (1, -1):
-        for dz, dx, rx, rz, colour, tilt in ((0.0, 0.0, 0.0105, 0.0062, "#2a242c", 0.0),
-                                             (0.0165, 0.003, 0.020, 0.0038, "#7c3c1a", 0.12)):
-            cx, cz = middle + side * (x + dx), z + dz
-            ring = []
-            for k in range(8):
-                a = math.tau * k / 8
-                px, pz = cx + rx * math.cos(a), cz + rz * math.sin(a) + tilt * side * rx * math.cos(a)
+
+    def strip(cx, cz, half, top, bottom, colour, lift, tilt=0.0):
+        """A flat shape laid on the face: top and bottom edges by -1..1 across."""
+        ring = []
+        for u in [k / 6 - 1 for k in range(13)]:
+            for edge in (bottom, top):
+                px, pz = cx + half * u, cz + edge(u) + tilt * u * half
                 hit, where, _, _ = body.ray_cast(Vector((px, -1, pz)), Vector((0, 1, 0)))
-                ring.append(Vector((px, (where.y if hit else -0.11) - 0.0035, pz)))
-            shapes.append((ring, colour))
-    for ring, colour in shapes:
+                ring.append(Vector((px, (where.y if hit else -0.11) - lift, pz)))
+        shapes.append((ring, [(2 * k, 2 * k + 2, 2 * k + 3, 2 * k + 1) for k in range(12)], colour))
+
+    def round_(u):
+        return math.sqrt(max(0.0, 1 - u * u))
+    for side in (1, -1):
+        cx = middle + side * x
+        strip(cx, z, 0.0125, lambda u: 0.0056 * round_(u), lambda u: -0.0046 * round_(u), "#e6d3c6", 0.0032)
+        strip(cx, z, 0.0054, lambda u: 0.0052 * round_(u), lambda u: -0.0048 * round_(u), "#34465e", 0.0040)
+        strip(cx - 0.0018, z + 0.0017, 0.0017, lambda u: 0.0017 * round_(u), lambda u: -0.0017 * round_(u), "#f6f2ea", 0.0050)
+        # The upper lid: one dark line over the eye, a little longer than it.
+        strip(cx, z, 0.0142, lambda u: 0.0056 * round_(u * 0.92) + 0.0030, lambda u: 0.0056 * round_(u * 0.92) - 0.0002,
+              "#5a2f1c", 0.0056)
+        strip(middle + side * (x + 0.003), z + 0.0170, 0.0205, lambda u: 0.0042 - 0.0014 * u * u,
+              lambda u: -0.0034 + 0.0024 * u * u, "#7c3c1a", 0.0055, 0.10 * side)
+    strip(middle, 1.6115, 0.032, lambda u: 0.0062 - 0.0050 * u * u, lambda u: -0.0022 - 0.0060 * u * u, "#8a4420", 0.0062)
+    strip(middle, 1.6025, 0.021, lambda u: 0.0016 * round_(u), lambda u: -0.0022 * round_(u), "#6e2b25", 0.0050)
+    strip(middle, 1.5985, 0.016, lambda u: 0.0012 * round_(u), lambda u: -0.0040 * round_(u), "#c4766a", 0.0046)
+    for ring, faces, colour in shapes:
         data = bpy.data.meshes.new("face-part")
-        data.from_pydata(ring, [], [list(range(len(ring)))])
+        data.from_pydata(ring, [], faces)
+        data.update()
+        if data.polygons[0].normal.y > 0:
+            data.flip_normals()
         ob = bpy.data.objects.new("face-part", data)
         bpy.context.collection.objects.link(ob)
         ob.vertex_groups.new(name="Head").add(range(len(ring)), 1.0, "REPLACE")
@@ -280,11 +319,12 @@ def paint(body, path):
         for loop in own.data:
             loop.color = (*linear(colour), 0.0)
         data.uv_layers.new(name="UVMap")
+        part, share = dyed(colour, "face")
+        for loop in data.uv_layers[0].data:
+            loop.uv = (part, share)
         data.materials.append(body.data.materials[0])
         select(body, ob)
         bpy.ops.object.join()
-    while body.data.uv_layers:
-        body.data.uv_layers.remove(body.data.uv_layers[0])
     material = flat("Solid")
     node = material.node_tree.nodes.new("ShaderNodeAttribute")
     node.attribute_name = "Col"
@@ -295,6 +335,38 @@ def paint(body, path):
     for poly in body.data.polygons:
         poly.material_index = 0
     os.remove(path)
+
+
+CUFF = 0.004  # metres past the wrist where the sleeve ends
+# The colours a seat can change: part number -> the palette's colours of it, the first the main one.
+DYED = {1: ("#b23a2c", "#932e28"), 2: ("#b4602a", "#8a4824", "#7c3c1a", "#a4562a", "#8a4420")}
+
+
+def dyed(colour, part):
+    """(part number, brightness against the part's main colour): kept in the UVs for the game."""
+    for number, shades in DYED.items():
+        if colour in shades and not (number == 1 and part != "rest"):
+            return number, sum(linear(colour)) / sum(linear(shades[0]))
+    return 0, 1.0
+
+
+def cuffs(body, rig):
+    """Cuts the mesh straight round each wrist, so that skin and sleeve meet in a line."""
+    out = {}
+    for side in ("Left", "Right"):
+        wrist = rig.data.bones[side + "Hand"].head_local.copy()
+        along = (wrist - rig.data.bones[side + "LowerArm"].head_local).normalized()
+        out[side] = (wrist, along)
+        for offset in (CUFF, CUFF - 0.028):
+            mesh = bmesh.new()
+            mesh.from_mesh(body.data)
+            near = [f for f in mesh.faces if (f.calc_center_median() - wrist).length < 0.1]
+            geom = near + list({e for f in near for e in f.edges}) + list({v for f in near for v in f.verts})
+            bmesh.ops.bisect_plane(mesh, geom=geom, plane_co=wrist + along * offset, plane_no=along)
+            mesh.to_mesh(body.data)
+            mesh.free()
+    body.data.update()
+    return out
 
 
 def linear(hex_colour):
@@ -484,7 +556,7 @@ def load():
     for poly in body.data.polygons:
         poly.material_index = 0
     if STYLE == "flat":
-        paint(body, path)
+        paint(body, path, rig)
     rig.name = rig.data.name = "Rig"
     body.name = body.data.name = "Hiker_LOD0"
     print("BOX height", round(max(v.co.z for v in body.data.vertices), 3), "TRIS near", triangles(body))
@@ -610,6 +682,8 @@ def relaxed(rig, side, x):
     fist(rig, side, 18)
 
 
+# Jacket and hair by seat, as FriendsSums.Looks has them.
+LOOKS_OF_FOUR = (("#b23a2c", "#b4602a"), ("#c4901f", "#4a2c1c"), ("#1f7a78", "#d0a052"), ("#6e3566", "#2b2228"))
 LOOKS = [(0, 0), (2.2, 0), (3.1, 30), (4.4, 26), (5.4, 0), (6.3, -13), (7.0, -10), (7.8, 0), (8, 0)]
 
 
@@ -724,66 +798,145 @@ def two_hands(rig):
     return low, way
 
 
-# Our own chop, two seconds: seconds, the low (left) fist, the haft towards the head, the chest's turn (less than
-# nothing: to his right), its lean, the hips. Kimodo's takes wound up across the body and struck at nothing.
+# The chop, one stroke of 1.6 seconds with the blow at 0.93, as the first-person hands have it (Deed.Bites in the
+# game, motion.chop in tools/models/hands): the same keys and pace, the places taken out to a whole body. Each key:
+# seconds, the upper (right) fist, the haft towards the head, the chest's turn (less than nothing: to his right),
+# its lean, the hips, how it is reached.
+SWING, BITES = 1.6, 0.93
+LOW = ((-0.12, -0.36, 1.14), (0.0, -0.69, 0.72), -8, 6, (0.0, 0.0, -0.04))
 CHOPS = [
-    (0.00, (0.06, -0.30, 1.02), (-0.50, -0.55, 0.67), -8, 6, (0.0, 0.0, -0.03)),
-    (0.45, (-0.08, -0.27, 1.28), (-0.70, 0.05, 0.71), -28, 2, (-0.03, 0.03, -0.02)),
-    (0.75, (-0.16, -0.20, 1.42), (-0.45, 0.60, 0.66), -45, -4, (-0.05, 0.07, -0.01)),
-    (0.93, (-0.02, -0.33, 1.30), (-0.72, -0.62, 0.31), -10, 10, (-0.01, -0.03, -0.05)),
-    (1.05, (0.04, -0.40, 1.08), (-0.45, -0.89, -0.03), 8, 22, (0.02, -0.12, -0.10)),
-    (1.40, (0.04, -0.39, 1.08), (-0.47, -0.88, -0.02), 6, 21, (0.02, -0.11, -0.10)),
-    (2.00, (0.06, -0.30, 1.02), (-0.50, -0.55, 0.67), -8, 6, (0.0, 0.0, -0.03)),
+    (0.00, *LOW, ""),
+    (0.14, (-0.16, -0.33, 1.14), (-0.10, -0.58, 0.81), -12, 8, (0.0, 0.01, -0.05), ""),
+    (0.58, (-0.27, -0.12, 1.50), (-0.40, 0.15, 0.90), -32, -2, (-0.02, 0.02, -0.04), ""),
+    (0.76, (-0.25, -0.01, 1.60), (-0.34, 0.76, 0.55), -42, -5, (-0.03, 0.03, -0.035), ""),
+    (0.872, (-0.25, -0.27, 1.52), (-0.50, -0.35, 0.79), -15, 6, (-0.01, -0.01, -0.05), "whip"),
+    (0.93, (-0.07, -0.40, 1.19), (0.32, -0.94, 0.07), 12, 20, (0.02, -0.07, -0.08), "drive"),
+    (0.98, (-0.05, -0.41, 1.16), (0.37, -0.93, 0.02), 16, 23, (0.02, -0.08, -0.09), "out"),
+    (1.14, (-0.06, -0.40, 1.18), (0.33, -0.94, 0.05), 13, 20, (0.02, -0.07, -0.08), ""),
+    (1.25, (-0.08, -0.38, 1.17), (0.30, -0.93, 0.18), 6, 16, (0.01, -0.05, -0.07), ""),
+    (1.45, (-0.11, -0.39, 1.17), (0.05, -0.83, 0.55), -3, 10, (0.0, -0.02, -0.05), ""),
+    (SWING, *LOW, ""),
 ]
+APART = 0.2  # metres between the fists
 
 
-def chop(rig, t):
-    """Poses him at this moment of the chop; gives where the axe lies: the low fist and the haft's way."""
-    for a, b in zip(CHOPS, CHOPS[1:]):
-        if a[0] <= t <= b[0]:
-            break
-    k = (t - a[0]) / (b[0] - a[0])
-    # The blow gathers speed to its end; everything else eases.
-    k = k * k if b[0] == 0.93 else 1 - (1 - k) ** 2 if b[0] == 1.05 else k * k * (3 - 2 * k)
-    low, way, twist, lean, hips_by = (Vector(a[1]).lerp(Vector(b[1]), k), Vector(a[2]).lerp(Vector(b[2]), k).normalized(),
-                                      a[3] + (b[3] - a[3]) * k, a[4] + (b[4] - a[4]) * k, Vector(a[5]).lerp(Vector(b[5]), k))
+def plant(rig, places):
+    for side, x, place, out in places:
+        rest = rig.data.bones[side + "Foot"].head_local
+        reach(rig, side + "UpperLeg", side + "LowerLeg", side + "Foot", rest + Vector(place), (0.2 * x, -1, 0))
+        bone = rig.pose.bones[side + "Foot"]
+        flat_foot = Quaternion((0, 0, 1), math.radians(out)) @ bone.bone.matrix_local.to_quaternion()
+        bone.matrix = Matrix.LocRotScale(bone.head, flat_foot, None)
+        update()
+
+
+def lower(rig, by, lean, twist=0.0):
     clear(rig)
-    rest = {bone.name: bone.head_local.copy() for bone in rig.data.bones}
     hips = rig.pose.bones["Hips"]
     matrix = hips.matrix.copy()
-    matrix.translation += hips_by
+    matrix.translation += Vector(by)
     hips.matrix = matrix
     update()
     spin(rig, "Hips", (0, 0, 1), twist * 0.3)
     for name in ("Spine", "Chest", "UpperChest"):
         spin(rig, name, (0, 0, 1), twist * 0.25)
         spin(rig, name, (1, 0, 0), lean / 3)
+
+
+def place_hand(rig, side, at, pole, fingers_way, thumb_way, curl):
+    """The fist's middle at this point."""
+    wrist = Vector(at)
+    for _ in range(3):
+        reach(rig, side + "UpperArm", side + "LowerArm", side + "Hand", wrist, pole)
+        orient(rig, side, fingers_way, thumb_way)
+        wrist = Vector(at) - (grip(rig, side) - rig.pose.bones[side + "Hand"].head)
+    fist(rig, side, curl)
+
+
+def chop(rig, t):
+    """Poses him at this moment of the stroke; gives where the axe lies: the low fist and the haft's way."""
+    t = t % SWING
+    for a, b in zip(CHOPS, CHOPS[1:]):
+        if a[0] <= t <= b[0]:
+            break
+    k = (t - a[0]) / (b[0] - a[0])
+    how = b[6]
+    k = k * k if how == "whip" else k if how == "drive" else 1 - (1 - k) ** 2 if how == "out" else k * k * (3 - 2 * k)
+    high, way = Vector(a[1]).lerp(Vector(b[1]), k), Vector(a[2]).lerp(Vector(b[2]), k).normalized()
+    twist, lean, hips_by = a[3] + (b[3] - a[3]) * k, a[4] + (b[4] - a[4]) * k, Vector(a[5]).lerp(Vector(b[5]), k)
+    lower(rig, hips_by, lean, twist)
     spin(rig, "Neck", (0, 0, 1), -twist * 0.4)
     spin(rig, "Head", (0, 0, 1), -twist * 0.45)
-    for side, x, place, out in (("Left", 1.0, (0.05, -0.2, 0), 5.0), ("Right", -1.0, (-0.06, 0.12, 0), -30.0)):
-        reach(rig, side + "UpperLeg", side + "LowerLeg", side + "Foot", rest[side + "Foot"] + Vector(place), (0.2 * x, -1, 0))
-        bone = rig.pose.bones[side + "Foot"]
-        flat_foot = Quaternion((0, 0, 1), math.radians(out)) @ bone.bone.matrix_local.to_quaternion()
-        bone.matrix = Matrix.LocRotScale(bone.head, flat_foot, None)
-        update()
+    # Both feet stay on the ground through the whole stroke.
+    plant(rig, (("Left", 1.0, (0.05, -0.15, 0), 5.0), ("Right", -1.0, (-0.06, 0.08, 0), -28.0)))
     spin(rig, "RightShoulder", (0, 0, 1), 8)
     spin(rig, "LeftShoulder", (0, 0, 1), -20)
-    for side, at, pole in (("Left", low, (0.7, 0.2, -1)), ("Right", low + way * 0.13, (-1, 0.3, -0.7))):
-        along, _, _, length = HANDS[side]
-        wrist = at.copy()
-        # The wrist is found from the fist, which turns with the forearm: twice round is enough.
-        for _ in range(3):
-            reach(rig, side + "UpperArm", side + "LowerArm", side + "Hand", wrist, pole)
-            fore = (rig.pose.bones[side + "Hand"].head - rig.pose.bones[side + "LowerArm"].head).normalized()
-            # The fingers wrap the haft from outside; along the forearm alone the fist has no direction to take.
-            over = fore + Vector((-1.0 if side == "Left" else 1.0, -0.2, -0.3))
-            orient(rig, side, over - way * over.dot(way), way)
-            wrist = at - (grip(rig, side) - rig.pose.bones[side + "Hand"].head)
-        fist(rig, side)
-    # A fist that falls short must not swing the axe: its way is the key's, its place the low fist's.
-    print("REACH", round(t, 2), *(round((grip(rig, side) - at).length, 2)
-                                  for side, at in (("Left", low), ("Right", low + way * 0.13))))
+    low = high - way * APART
+    for side, at, pole in (("Left", low, (0.7, 0.2, -1)), ("Right", high, (-1, 0.3, -0.7))):
+        for _ in range(2):
+            fore = rig.pose.bones[side + "Hand"].head - rig.pose.bones[side + "LowerArm"].head
+            over = fore.normalized() + Vector((-1.0 if side == "Left" else 1.0, -0.2, -0.3))
+            place_hand(rig, side, at, pole, over - way * over.dot(way), way, 100)
+    feet = [round(rig.pose.bones[s + "Foot"].head.z - rig.data.bones[s + "Foot"].head_local.z, 3) for s in ("Left", "Right")]
+    short = [round((grip(rig, s) - at).length, 2) for s, at in (("Left", low), ("Right", high))]
+    if max(short) > 0.03 or max(map(abs, feet)) > 0.015:
+        print("CHOP off", round(t, 2), "fists", short, "feet", feet)
     return grip(rig, "Left"), way
+
+
+def sit(rig, t):
+    """On a seat half a metre high, or a log by the fire."""
+    breath = math.sin(t * math.tau / 4)
+    hips_z = rig.data.bones["Hips"].head_local.z
+    lower(rig, (0, 0.04, 0.56 - hips_z), 8)
+    spin(rig, "UpperChest", (1, 0, 0), -1.2 * breath)
+    plant(rig, (("Left", 1.0, (0.06, -0.40, 0), 8.0), ("Right", -1.0, (-0.04, -0.34, 0), -10.0)))
+    for side, x in (("Left", 1.0), ("Right", -1.0)):
+        place_hand(rig, side, (0.13 * x, -0.27, 0.66), (x, 0.3, -0.4), (-0.3 * x, -1, -0.2), (-x, 0, 0.2), 25)
+    spin(rig, "Head", (0, 0, 1), 8 * math.sin(t * math.tau / 8))
+
+
+def warm(rig, t):
+    rub = math.sin(t * math.tau / 1.5)
+    lower(rig, (0, 0.06, -0.09), 24)
+    spin(rig, "Head", (1, 0, 0), -10)
+    plant(rig, (("Left", 1.0, (0.05, -0.08, 0), 8.0), ("Right", -1.0, (-0.05, 0.06, 0), -12.0)))
+    for side, x in (("Left", 1.0), ("Right", -1.0)):
+        place_hand(rig, side, ((0.07 + 0.015 * rub) * x, -0.50, 1.03 + 0.02 * rub * x), (x, 0.1, -0.8),
+                   (-0.1 * x, -0.75, 0.65), (-x, 0.1, 0.2), 8)
+
+
+def pick_up(rig, t):
+    """2.4 seconds, the hand at the thing at 1.02, as the first-person hands have it."""
+    k = smooth(0.1, 1.0, t) - smooth(1.25, 2.3, t)
+    lower(rig, (0, 0.16 * k, -0.40 * k), 58 * k)
+    spin(rig, "Head", (1, 0, 0), -14 * k)
+    plant(rig, (("Left", 1.0, (0.03, -0.12, 0), 8.0), ("Right", -1.0, (-0.03, 0.14, 0), -15.0)))
+    for side, x in (("Left", 1.0), ("Right", -1.0)):
+        relaxed(rig, side, x)
+    rest = grip(rig, "Right")
+    place_hand(rig, "Right", rest.lerp(Vector((-0.10, -0.46, 0.14)), k), (-1, 0.4, 0), (0, -0.3, -1), (0, -1, 0.2), 20 + 60 * k)
+    rest = grip(rig, "Left")
+    place_hand(rig, "Left", rest.lerp(Vector((0.17, -0.28, 0.55)), k), (1, 0.3, 0), (-0.2, -0.3, -1), (-1, -0.3, 0), 20)
+
+
+def fish(rig, t):
+    """The rod held before the belly, both hands, rocking a little."""
+    sway = math.sin(t * math.tau / 3)
+    lower(rig, (0, 0.01, -0.035), 4, -6)
+    spin(rig, "Head", (1, 0, 0), 8)
+    plant(rig, (("Left", 1.0, (0.05, -0.10, 0), 10.0), ("Right", -1.0, (-0.06, 0.06, 0), -18.0)))
+    way = Vector((0, -0.82, 0.57))
+    low = Vector((-0.05, -0.24, 1.02 + 0.012 * sway))
+    for side, at, pole in (("Left", low, (0.8, 0.2, -1)), ("Right", low + way * 0.2, (-1, 0.3, -0.5))):
+        x = 1.0 if side == "Left" else -1.0
+        over = Vector((-x, -0.2, -0.3))
+        place_hand(rig, side, at, pole, over - way * over.dot(way), way, 95)
+
+
+# (name, seconds, how to pose him at a moment); those of the game that loop are named in FriendsSums.Loops.
+MOVES = (("Stand", 8.0, stand), ("Chop", SWING, chop), ("PickUp", 2.4, pick_up), ("Sit", 8.0, sit),
+         ("Warm", 3.0, warm), ("Fish", 3.0, fish))
 
 
 # ---- pictures ----------------------------------------------------------------------------------
@@ -913,9 +1066,9 @@ def pictures(rig, body, actions):
             clear(rig)
             show(rig, frames[min(len(frames) - 1, int(t * FPS))])
             return two_hands(rig)
-        times = (0.0, 0.45, 0.75, 0.93, 1.05, 1.65)
+        times = (0.14, 0.58, 0.76, 0.872, BITES, 1.25)
         # The tree stands where the blade ends up.
-        low, way = moment(1.05)
+        low, way = moment(0.98)
         head = low + way * (tool[1] - 0.09)
         trunk_at = head + Vector((0.19, -0.02, 0))
         print("CHOP axe", round(tool[1], 3), "head at the blow", [round(v, 2) for v in head])
@@ -934,6 +1087,25 @@ def pictures(rig, body, actions):
         cam.data.ortho_scale = 2.3
     bpy.context.scene.render.resolution_x = bpy.context.scene.render.resolution_y = 1000
     tool[0].hide_render = True
+    if "moves" in SHOTS:
+        aim_camera((-1, -0.7, 0.14))
+        for name, t, pose in (("pickup", 1.02, pick_up), ("sit", 0.0, sit), ("warm", 0.4, warm), ("fish", 0.0, fish)):
+            pose(rig, t)
+            render(f"move-{name}")
+    if "colours" in SHOTS:
+        aim_camera((-0.45, -1, 0.1))
+        stand(rig, 0.0)
+        col, layer = body.data.color_attributes["Col"], body.data.uv_layers[0].data
+        had = [tuple(c.color) for c in col.data]
+        for i, (jacket, hair) in enumerate(LOOKS_OF_FOUR):
+            for loop, uv in enumerate(layer):
+                part = round(uv.uv.x)
+                if part:
+                    col.data[loop].color = (*(min(1.0, c * uv.uv.y) for c in linear((jacket, hair)[part - 1])), 0.0)
+            body.data.update()
+            render(f"colour-{i}")
+        for loop, colour in enumerate(had):
+            col.data[loop].color = colour
     if "bend" in SHOTS:
         # The joints at their worst: deep knees, raised arms, bent elbows.
         aim_camera((-0.6, -1, 0.12))
@@ -998,22 +1170,26 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     rig, body, taken = load()
     actions = dict(taken)
-    actions["Stand"] = []
-    for i in range(8 * FPS + 1):
-        stand(rig, i / FPS)
-        actions["Stand"].append(snapshot(rig))
+    for name, seconds, pose in MOVES:
+        actions[name] = []
+        for i in range(int(round(seconds * FPS)) + 1):
+            pose(rig, i / FPS)
+            actions[name].append(snapshot(rig))
     clear(rig)
     carry(rig)
     actions["Carry"] = [snapshot(rig)] * 2
     if CHOP:
         actions["Chop"] = kimodo(rig, CHOP)
-    else:
-        actions["Chop"] = []
-        for i in range(2 * FPS + 1):
-            chop(rig, i / FPS)
-            actions["Chop"].append(snapshot(rig))
     for name, frames in actions.items():
         bake(rig, name, frames)
+    # How fast the ground passes under a standing foot: the game plays the gait by the metres gone.
+    for name in ("Walk", "Run"):
+        frames = actions[name]
+        feet = [[f[s + "Foot"].translation for f in frames] for s in ("Left", "Right")]
+        floor = min(p.z for foot in feet for p in foot)
+        speeds = sorted((b.y - a.y) * FPS for foot in feet for a, b in zip(foot, foot[1:])
+                        if a.z < floor + 0.035 and b.z < floor + 0.035 and b.y > a.y)
+        print("GAIT", name, "speed", round(speeds[len(speeds) // 2], 3), "seconds", round((len(frames) - 1) / FPS, 3))
 
     far = body.copy()
     far.data = body.data.copy()
