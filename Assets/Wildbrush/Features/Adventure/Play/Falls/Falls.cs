@@ -87,7 +87,7 @@ namespace Wildbrush.Adventure.Play
                     float a = turn * Mathf.PI / 4f;
                     var way = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
                     float drop = high - world.Height(x + way.x * Over, z + way.y * Over);
-                    float score = drop - from * .012f;
+                    float score = drop - from * .03f;
                     if (drop < 6f || score <= best) continue;
                     best = score;
                     lip = new Vector3(x, high, z);

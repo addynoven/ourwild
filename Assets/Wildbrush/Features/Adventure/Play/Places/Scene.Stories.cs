@@ -123,16 +123,16 @@ namespace Wildbrush.Adventure.Play
                     AddNook(-.9f, -1.1f);
                     break;
                 case 6:
-                    // A mill by the river: the house, the walls of its race down to the water, its two stones.
+                    // A mill by the river: the house, the walls of its race back to the water, its two stones.
                     Plan = "PlanRuinHouse";
-                    Set("RuinHouse", 0f, -1f, 0f, level: true);
-                    KeepBox(4.6f, 4.8f);
+                    Set("RuinHouse", 0f, 0f, 0f, level: true);
+                    KeepBox(4.6f, 3.8f);
                     for (int i = 0; i < 2; i++)
                     {
                         float x = i == 0 ? 5.6f : 7.6f;
-                        Set("RuinWall", x, 3f, 90f, .6f, room: false);
-                        Wall(x, 3f, .25f, 2.6f, 1.1f);
-                        Keep(x, 3f, 1.6f);
+                        Set("RuinWall", x, -3f, 90f, .6f, room: false);
+                        Wall(x, -3f, .25f, 2.6f, 1.1f);
+                        Keep(x, -3f, 1.6f);
                     }
                     Set("RockSlab", -3.4f, 4.6f, Roll(0f, 360f), .8f);
                     Set("RockSlab", -4.6f, 3.4f, Roll(0f, 360f), .65f);
