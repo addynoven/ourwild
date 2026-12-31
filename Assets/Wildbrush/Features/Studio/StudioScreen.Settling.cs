@@ -45,6 +45,7 @@ namespace Wildbrush.Studio
             if (!stands && Time.unscaledTime - sliceFrom < SettleLongest && (left == 0 || Time.unscaledTime - moved < SettleStuck)) return;
             if (!stands) View.Finish(Walker.Position, view, true);
             Settling = false;
+            Debug.Log($"START: land round the walker built in {Time.unscaledTime - sliceFrom:F1} s{(stands ? "" : ", the rest at once")}");
         }
 
         private void DrawSettling()

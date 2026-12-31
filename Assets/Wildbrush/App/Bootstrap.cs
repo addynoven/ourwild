@@ -27,8 +27,12 @@ namespace Wildbrush.App
             return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
         }
 
+        /// <summary>Seconds since the program began, for the log: where a slow start goes.</summary>
+        private static void Mark(string what) => Debug.Log($"START: {what} at {Time.realtimeSinceStartup:F1} s");
+
         private IEnumerator Start()
         {
+            Mark("first scene up");
             // A calm game has no use for more, and a laptop stays cooler. Scripted runs lift it again.
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = int.TryParse(Argument("-fps"), out int fps) && fps > 0 ? fps : 60;
@@ -45,7 +49,11 @@ namespace Wildbrush.App
                 camera.gameObject.AddComponent<AudioListener>();
             }
             Kit kit = null;
-            if (!WebPage.InBrowser && !phone) kit = Kit.Make();
+            if (!WebPage.InBrowser && !phone)
+            {
+                kit = Kit.Make();
+                Mark("kit made");
+            }
             else
             {
                 // No threads here: one picture per frame, while the page shows how far it is.
@@ -127,6 +135,7 @@ namespace Wildbrush.App
             bool visit = Array.IndexOf(Environment.GetCommandLineArgs(), "-bay") >= 0;
             StudioScreen studio = StudioScreen.Open(kit, camera, Path.GetFullPath(save), scripted == null,
                 visit ? Wildbrush.World.Bay.Make() : null);
+            Mark("studio open");
             string hour = Argument("-time");
             if (hour != null && float.TryParse(hour, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float at))
             {
