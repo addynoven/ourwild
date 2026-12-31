@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { spots } from './adventure.mjs';
 
 /** Run a .jslib the way Emscripten sees it: a `$Name` in it is a variable its functions share. */
 function library(file, around) {
@@ -87,4 +88,9 @@ test('keeping never runs two writes to storage at once, and none is lost', () =>
   assert.equal(running.length, 1); // what was asked meanwhile, once
   running.shift()(null);
   assert.equal(running.length, 0);
+});
+
+test('the adventure script clicks where the page draws its words', () => {
+  assert.deepEqual(spots(1280, 720).goOn, { x: 380, y: 510 });
+  assert.deepEqual(spots(1280, 720).setOut, { x: 890, y: 530 });
 });
