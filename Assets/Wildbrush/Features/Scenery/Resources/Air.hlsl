@@ -467,7 +467,11 @@ float3 Fronted(float3 c, float3 w)
     return done;
 }
 
-float3 Foreground(float3 c, float3 w) { return Fronted(c, w) + Firelight(c, w, float3(0, 0, 0)); }
+// The light of a fire on something the sky lights already: the brighter it is, the less of the fire shows, so by
+// day pale stones round a fire turn warm and not white.
+float3 WithFire(float3 lit, float3 fire) { return lit + fire * saturate(1. - lit * _LandTint.rgb); }
+
+float3 Foreground(float3 c, float3 w) { return WithFire(Fronted(c, w), Firelight(c, w, float3(0, 0, 0))); }
 
 // Wet from the rain: a little darker and deeper, with a soft sheen of the sky on what looks up, most where
 // water stands in the hollows. n = 0 for something with no face of its own. Dry under a roof.
@@ -563,11 +567,27 @@ float3 ForestFloor(float3 c, float3 w, float wet)
     float3 f = lerp(c, needles, under * smoothstep(.22, .55, big + (fine - .5) * .25) * .85);
     float3 moss = lerp(float3(.15, .29, .12), float3(.35, .45, .16), fine);
     f = lerp(f, moss, smoothstep(.50, .66, mid + (fine - .5) * .22) * (.3 + .55 * under) * _LookFloor.y);
-    // Leaves: small flecks, many where they have drifted together, gone before they would shimmer far off.
-    float drift = smoothstep(.42, .68, fb(p * .21 + 40.)) * (.35 + .65 * under);
-    float fleck = smoothstep(.70, .80, ns(p * 5.3 + ns(p * 1.1) * 2.));
-    float3 leaf = lerp(float3(.78, .40, .14), float3(.88, .64, .20), ns(p * 2.9 + 8.));
-    f = lerp(f, leaf, fleck * drift * saturate(1.4 - WB_FWIDTH(p.x) * 3.) * _LookFloor.z);
+    // Close by the earth is strokes of a brush, not a blur; they are gone before they would shimmer far off.
+    float close = saturate(1.5 - WB_FWIDTH(p.x) * 45.);
+    if (close > 0.)
+    {
+        float2 bent = p + ns(p * .7) * 1.3;
+        float stroke = ns(float2(bent.x * 21., bent.y * 5.5)) * .55 + ns(float2(bent.y * 13. + 5., bent.x * 37.)) * .45;
+        f *= 1. + (stroke - .5) * .55 * close;
+        // Leaves: pointed ovals of a hand's width, each turned its own way, many where they have drifted together.
+        float drift = smoothstep(.42, .68, fb(p * .21 + 40.)) * (.35 + .65 * under);
+        for (int k = 0; k < 2; k++)
+        {
+            float2 grid = p * (k == 0 ? 7.5 : 5.2) + k * 13.7, at = frac(grid) - .5;
+            float own = Hash21(int2(floor(grid)) + int2(k * 57, 11)), s, turn;
+            at += (float2(frac(own * 17.3), frac(own * 43.7)) - .5) * .45;
+            sincos(own * 25., s, turn);
+            at = float2(at.x * turn - at.y * s, at.x * s + at.y * turn);
+            float shape = smoothstep(.15, .12, abs(at.y) + at.x * at.x * 2.3) * step(1. - .75 * drift, frac(own * 91.7));
+            float3 leaf = lerp(float3(.70, .33, .12), float3(.86, .60, .20), frac(own * 57.1)) * (at.y > 0. ? 1. : .84);
+            f = lerp(f, leaf, shape * close * _LookFloor.z);
+        }
+    }
     float3 soil = lerp(float3(.12, .10, .10), float3(.22, .16, .13), mid);
     f = lerp(f, soil, smoothstep(.05, .45, wet + (mid - .5) * .2) * _LookFloor.w);
     // The shade of the trees lies on it, lighter than on the old bare earth.

@@ -363,6 +363,7 @@ namespace Wildbrush.Adventure.Play
             front = Ground(front.x, front.z);
             carried = null;
             Report.Note($"the nearest cave is {far:F0} m away");
+            yield return Nearer(front, "the cave mouth");
             yield return GoTo(front, 2f, 60f, "the cave mouth");
             Vector3 deep = frame.Out(new Vector3(0f, -3f, -14f));
             float back = float.PositiveInfinity;
@@ -416,6 +417,7 @@ namespace Wildbrush.Adventure.Play
                 yield return new Trial.Failed("the map has no ruin");
             Report.Note($"the nearest ruin is {far:F0} m away");
             carried = null;
+            yield return Nearer(Ground(ruin.X, ruin.Z), "the ruin");
             yield return GoTo(Ground(ruin.X, ruin.Z), Mathf.Max(3f, ruin.Radius * .6f), 50f, "the ruin");
             yield return FaceAt(Ground(ruin.X, ruin.Z) + Vector3.up);
             yield return Wait(3f);

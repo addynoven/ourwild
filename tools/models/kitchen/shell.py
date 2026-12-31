@@ -9,6 +9,9 @@ WINDOW = (-2.45, 0.45, 1.66, 2.46)          # over the worktop: x0, x1, y0, y1
 SIDE_DOOR = (-5.50, -4.55, F, 2.70)         # in both side walls: z0, z1, y0, y1
 WALL_EDGE = (0.50, 0.30, 0.13)
 ROW = 0.21
+# walls, floor and ceiling run on behind each other and into the house (z = -3), so that no night shows at a joint
+INTO_HOUSE = -2.97
+LAP = 0.06
 # fixed shade for each row of lining, so that a plug carries the same boards as the wall around it
 ROWS = (1.0, 0.91, 1.07, 0.95, 1.1, 0.88, 1.02, 0.93, 1.05, 0.97, 1.09)
 
@@ -45,10 +48,10 @@ def build_shell(lod=0):
     top = lambda u: CEIL
 
     vertical_boards(m, back, -3.90, 0.90, top, [WINDOW], TIMBER, step, bev, fine)
-    lining(m, back, IX0, IX1, [WINDOW], bev if fine else 0, ROW if fine else 9)
+    lining(m, back, IX0 - LAP, IX1 + LAP, [WINDOW], bev if fine else 0, ROW if fine else 9)
     for P in (left, right):
-        vertical_boards(m, P, -6.93, -3.03, top, [SIDE_DOOR], TIMBER, step, bev, fine)
-        lining(m, P, IZ0 - 0.04, -3.03, [SIDE_DOOR], bev if fine else 0, ROW if fine else 9)
+        vertical_boards(m, P, -6.93, INTO_HOUSE, top, [SIDE_DOOR], TIMBER, step, bev, fine)
+        lining(m, P, IZ0 - 0.04, INTO_HOUSE, [SIDE_DOOR], bev if fine else 0, ROW if fine else 9)
         frame(m, P, SIDE_DOOR, WALL_EDGE, t=0.06, depth=(0.0, 0.225), sill=False)
     for x in (-3.93, 0.93):  # back corner posts
         m.box(x - 0.07, x + 0.07, F - 0.18, CEIL, -6.98, -6.84, FRAME, bev)
@@ -70,9 +73,14 @@ def build_shell(lod=0):
     # floor, its beams and feet
     pts = cuts(IX0, IX1, [], 0.21 if fine else 9)
     for a, b in zip(pts, pts[1:]):
-        m.box(a, b, F - 0.08, F, IZ0, -3.03, shade(FLOOR, 0.16 if fine else 0), bev * 0.6, skip=((1, 0),))
-    for x0 in (-3.83, 0.78):
-        m.box(x0, x0 + 0.05, F - 0.08, F, SIDE_DOOR[0], SIDE_DOOR[1], WALL_EDGE, bev * 0.5)
+        a, b = a - (LAP if a == pts[0] else 0), b + (LAP if b == pts[-1] else 0)
+        m.box(a, b, F - 0.08, F, IZ0 - LAP, -3.03, shade(FLOOR, 0.16 if fine else 0), bev * 0.6, skip=((1, 0),))
+    # thresholds through the whole side wall and a little beyond, to the next room's floor; and one into the house.
+    # They lie a few mm under the floors they meet, so that nothing flickers.
+    for x0, x1 in ((X0 - LAP, IX0 + 0.02), (IX1 - 0.02, X1 + 0.02)):
+        m.box(x0, x1, F - 0.09, F - 0.002, SIDE_DOOR[0] - LAP, SIDE_DOOR[1] + LAP, FLOOR, 0)
+    m.box(IX0 - LAP, IX1 + LAP, F - 0.09, F - 0.006, -3.08, INTO_HOUSE, FLOOR, 0)
+    m.box(X0, X0 + 0.05, F - 0.18, CEIL, -3.10, -3.03, TIMBER, 0)  # closes the front corner towards the Greenhouse
     for z in (-6.84, -3.14):
         m.box(-3.96, 0.96, F - 0.28, F - 0.08, z - 0.09, z + 0.09, FRAME, bev)
     for x in (-3.86, 0.86):
@@ -86,8 +94,8 @@ def build_shell(lod=0):
     # flat roof: ceiling boards, dark covering, thin wooden edge
     pts = cuts(-3.95, 0.95, [], 0.30 if fine else 9)
     for a, b in zip(pts, pts[1:]):
-        m.box(a, b, CEIL, CEIL + 0.04, -6.93, -3.04, shade(LIGHT, 0.12 if fine else 0), bev * 0.4, skip=((1, 1),))
-    m.box(-3.96, 0.96, CEIL + 0.04, TOP - 0.03, -6.96, -3.04, ROOF, bev, skip=((1, 0),))
+        m.box(a, b, CEIL, CEIL + 0.04, -6.93, INTO_HOUSE, shade(LIGHT, 0.12 if fine else 0), bev * 0.4, skip=((1, 1),))
+    m.box(-3.96, 0.96, CEIL + 0.04, TOP - 0.03, -6.96, -3.0, ROOF, bev, skip=((1, 0),))
     for x0, x1 in (cuts_pairs(X0, X1, 1.7 if fine else 9)):
         m.box(x0 + 0.004 * fine, x1 - 0.004 * fine, CEIL - 0.015, TOP - rng.uniform(0, 0.008) * fine, Z0, Z0 + 0.05, WALL_EDGE, bev)
     for x0 in (X0, X1 - 0.05):
@@ -116,6 +124,7 @@ def build_plug(name, P, lod):
     bev = 0.012 if fine else 0.0
     z0, z1, y0, y1 = SIDE_DOOR
     pts = cuts(z0, z1, [], 0.23 if fine else 9)
+    y0 -= 0.03  # down behind the threshold
     for n, (a, b) in enumerate(zip(pts, pts[1:])):
         out = (-0.025 if n % 2 else 0.0) if fine else 0.0
         slab(m, P, a, b, y0, y1, y1, out, 0.10, shade(TIMBER, 0.22 if fine else 0), bev, ((2, 1),))

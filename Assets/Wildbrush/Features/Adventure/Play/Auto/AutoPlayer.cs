@@ -366,17 +366,19 @@ namespace Wildbrush.Adventure.Play
                     continue;
                 }
                 Vector3 here = Walker.Position, aim = goal;
-                float far = Pathfinder.Flat(here, goal), reach = near;
+                // One stops a quarter metre short of the last point of a way, so that point must lie nearer than asked.
+                float far = Pathfinder.Flat(here, goal), reach = Mathf.Max(.2f, near - .25f);
+                // Stuck: once round the side, then the goal again.
+                bool aside = stale % 2 == 1;
                 // Under the ground (a cave) the way is searched whole: points on the surface would mislead.
                 bool under = Under(here) || Under(goal);
                 bool distant = far > 12f && !under;
-                if (distant || stale > 0)
+                if (distant || aside)
                 {
                     // Round lakes and cliffs, ten metres at a time.
                     Vector2 on = distant ? AutoRules.Along(RouteTo(goal), 10f, out _) : new Vector2(goal.x, goal.z);
                     AutoRules.LookAt(here, new Vector3(on.x, here.y, on.y), out float yaw, out _);
-                    // Stuck: round the side for a while, then the goal again.
-                    if (stale > 0) yaw += turns[(stale - 1) % turns.Length];
+                    if (aside) yaw += turns[stale / 2 % turns.Length];
                     float a = yaw * Mathf.Deg2Rad, step = Mathf.Min(10f, Mathf.Max(4f, Pathfinder.Flat(here, new Vector3(on.x, 0f, on.y))));
                     aim = Ground(here.x + Mathf.Sin(a) * step, here.z + Mathf.Cos(a) * step);
                     if (under) aim.y = here.y;
@@ -393,8 +395,29 @@ namespace Wildbrush.Adventure.Play
                     closest = now;
                     stale = 0;
                 }
-                else if (++stale > 6)
-                    yield return new Trial.Failed($"no way: {Pathfinder.Flat(Walker.Position, goal):F0} m short, {Walker.Position.y - goal.y:F1} m in height");
+                else if (++stale > 8)
+                    yield return new Trial.Failed($"no way: {Pathfinder.Flat(Walker.Position, goal):F1} m short, {Walker.Position.y - goal.y:F1} m in height, stands at {Walker.Position:F1} on land of {World.Height(Walker.Position.x, Walker.Position.z):F1}, goal {goal:F1}");
+            }
+        }
+
+        /// <summary>
+        /// Something far off: be set down some sixty metres before it, on dry land. The open land between has been
+        /// walked often enough, the last stretch is what can fail.
+        /// </summary>
+        private IEnumerator Nearer(Vector3 goal, string where)
+        {
+            Vector3 here = Walker.Position;
+            if (Pathfinder.Flat(here, goal) < 90f) yield break;
+            AutoRules.LookAt(goal, here, out float yaw, out _);
+            for (int i = 0; i < 36; i++)
+            {
+                float a = (yaw + (i % 2 == 0 ? 10f : -10f) * ((i + 1) / 2)) * Mathf.Deg2Rad;
+                Vector3 at = Ground(goal.x + Mathf.Sin(a) * 60f, goal.z + Mathf.Cos(a) * 60f);
+                if (at.y < Water + .2f || float.IsInfinity(Toil(at.x, at.z))) continue;
+                Walker.Put(at, Walker.Yaw, 0f, false);
+                Report.Note($"{Pathfinder.Flat(here, goal):F0} m to {where}: only the last 60 m were walked");
+                yield return Wait(1f);
+                yield break;
             }
         }
 

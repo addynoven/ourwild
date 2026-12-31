@@ -27,7 +27,7 @@ namespace Wildbrush.Scenery
         private sealed class Data
         {
             public Material Material;
-            public TextureHandle Source, K1, Painted, Mixed, Quarter, QuarterB, Eighth, EighthB, Result;
+            public TextureHandle Source, Squares, K1, Painted, Mixed, Quarter, QuarterB, Eighth, EighthB, Result;
             public Vector4 Step;
             public float Scale;
         }
@@ -108,6 +108,11 @@ namespace Wildbrush.Scenery
             {
                 data.Material = material;
                 data.Source = source;
+                // Half floats: how little a square differs is a very small number.
+                TextureDesc exact = desc;
+                exact.name = "_PaintSquares";
+                exact.colorFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16B16A16_SFloat;
+                data.Squares = graph.CreateTexture(exact);
                 data.K1 = Texture("_PaintK1", 1);
                 data.Painted = Texture("_PaintK2", 1);
                 data.Mixed = Texture("_PaintMixed", 1);
@@ -120,7 +125,7 @@ namespace Wildbrush.Scenery
                 data.Step = new Vector4(data.Scale / w, data.Scale / h);
 
                 builder.UseTexture(data.Source);
-                foreach (TextureHandle t in new[] { data.K1, data.Painted, data.Mixed, data.Quarter, data.QuarterB, data.Eighth, data.EighthB })
+                foreach (TextureHandle t in new[] { data.Squares, data.K1, data.Painted, data.Mixed, data.Quarter, data.QuarterB, data.Eighth, data.EighthB })
                     builder.UseTexture(t, AccessFlags.ReadWrite);
                 builder.UseTexture(data.Result, AccessFlags.Write);
                 builder.AllowPassCulling(false);
@@ -140,8 +145,11 @@ namespace Wildbrush.Scenery
             }
 
             cmd.SetGlobalVector("_Texel", d.Step);
-            Blit(d.Source, d.K1, 0);
-            Blit(d.K1, d.Painted, 0);
+            // The painting, twice over. Each in two halves: 13 reads a pixel in the place of 25, and the same picture.
+            Blit(d.Source, d.Squares, 6);
+            Blit(d.Squares, d.K1, 0);
+            Blit(d.K1, d.Squares, 6);
+            Blit(d.Squares, d.Painted, 0);
             cmd.SetGlobalTexture("_Painted", d.Painted);
             Blit(d.Source, d.Mixed, 1);
 

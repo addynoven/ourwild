@@ -13,6 +13,7 @@ Shader "Wildbrush/Water"
             #pragma fragment Frag
             #pragma multi_compile _ WILDBRUSH_PHONE
             #include "Air.hlsl"
+            #include "Cave.hlsl"
             // Depth, the bottom, the sky on it, foam and ripples.
             #include "Sea/Foam.hlsl"
 
@@ -71,7 +72,9 @@ Shader "Wildbrush/Water"
                     float2 middle = floor((eye.xz + ahead * cell * 26.) / cell + .5) * cell;
                     float2 a = abs(p.xz), over = max(a - SEA_CORE, 0.);
                     float2 xz = middle + sign(p.xz) * (min(a, SEA_CORE) + (pow(SEA_GROWTH, over) - 1.) * SEA_REACH) * cell;
-                    xz = clamp(xz, -330., 330.);
+                    // A little past where the land of this world dissolves: 330 m in a small one, and every lake of a large one.
+                    float reach = max(_LandEnd.y + 12., 330.);
+                    xz = clamp(xz, -reach, reach);
                     float local_ = cell * pow(SEA_GROWTH, max(over.x, over.y));
                     float far = smoothstep(150., 40., distance(xz, eye.xz));
                     float rise = _Quality > .5 ? SeaHeight(xz, _Now, far * smoothstep(3.2, 1.2, local_), smoothstep(1.4, .4, local_)) : 0.;
@@ -146,6 +149,7 @@ Shader "Wildbrush/Water"
                 if (sea > 0.) c = lerp(c, Foreground(c, i.w), sea * smoothstep(7., 0., Shore(i.w.xz)));
                 float3 done = Fogged(c, i.w);
                 done = SeaShine(done, i.w, v, d, above, sea, Shore(i.w.xz));
+                done = CavedWater(done, i.w);
                 return float4(done, 1);
             }
             ENDHLSL

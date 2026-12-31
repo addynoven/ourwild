@@ -17,6 +17,7 @@ Shader "Wildbrush/Model"
         Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" }
         HLSLINCLUDE
         #include "Air.hlsl"
+        #include "Cave.hlsl"
         #define BOW_START .16 // RodBow.Handle
 
         TEXTURE2D(_Picture);
@@ -159,6 +160,8 @@ Shader "Wildbrush/Model"
                 // The warm edge of the low sun, which draws every outline.
                 float rim = pow(1. - saturate(dot(n, view)), 3.) * saturate(n.y * .5 + .6);
                 L += float3(1., .60, .36) * rim * .55 * (1. - .7 * _Night) * (_Kind > .5 && _Kind < 1.5 ? .4 : 1.);
+                // What the player holds is lit from their own side too: a map against the evening sun can still be read.
+                if (_Hand > .5) L = lerp(L, lerp(float3(1., .93, .84), float3(.42, .47, .62), _Night), .5);
                 // Soft shade where crowns and roofs are overhead.
                 L *= 1. - .35 * ShadeAt(i.w.xz).r * smoothstep(2.5, 0., i.w.y);
                 // In a room: the daylight of its windows and the warm fill of its lamps, not the forest's light.
@@ -173,11 +176,13 @@ Shader "Wildbrush/Model"
                 // In the dark front an edge keeps its light, so shapes stay readable: warm from the low sun,
                 // pale from the moon, which also lies on what looks up at it.
                 // Lamps and fires light the thing's own colour, however dark the hour has made it.
-                if (_Hand < .5) done = Fronted(done, i.w) + Firelight(c, i.w, n) * (1. - room.x) + c * (rim * 2. * _LookRim.rgb + (rim * 2. + saturate(n.y) * .6) * _LookMoon.rgb) * (1. - room.x);
-                else done = done * lerp(float3(.72, .80, .95), float3(1, 1, 1), room.x) + c * SoftLight(lamps) * (1. - room.x);
+                if (_Hand < .5) done = WithFire(Fronted(done, i.w), Firelight(c, i.w, n) * (1. - room.x)) + c * (rim * 2. * _LookRim.rgb + (rim * 2. + saturate(n.y) * .6) * _LookMoon.rgb) * (1. - room.x);
+                else done = done * lerp(float3(.88, .90, .97), float3(1, 1, 1), room.x) + c * SoftLight(lamps) * (1. - room.x);
                 // Ferns and flowers of the floor rise out of the ground's own colour and keep theirs above the foot.
                 if (_Floor > 1.5) done = lerp(Foreground(i.ground, i.w), done, smoothstep(0., .45, i.color.a));
                 done = _Hand < .5 ? FoggedBy(done, i.w, i.haze) : lerp(Lit(done), done, room.x);
+                // Under a hill the day goes out by how far in the point lies; lamps stay (Cave.hlsl).
+                done = _Hand < .5 ? Caved(done, c, n, lamps, i.w) : CavedHand(done, c, n, lamps);
                 if (_Kind > 2.5)
                 {
                     // Glass: from outside in the evening and at night the lamps of the room glow through it.

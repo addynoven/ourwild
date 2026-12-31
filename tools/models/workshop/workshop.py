@@ -24,6 +24,9 @@ WARM = (1.0, 0.60, 0.24)
 
 X0, X1, Z0, Z1 = 1.0, 5.5, -7.0, -3.03
 CEIL, TOP = 2.70, 2.85
+# walls, floor and ceiling run on behind each other, into the Kitchen's wall (x = 1) and the house (z = -3),
+# so that no night shows at a joint
+LAP, INTO_KITCHEN, INTO_HOUSE = 0.06, 0.90, -2.97
 IN_X, IN_Z0, IN_Z1 = 5.30, -6.80, -3.23  # inner faces of the right, back and front walls
 RIGHT_WIN = (-6.00, -4.10, 1.55, 2.45)
 FRONT_WIN = (4.35, 5.05, 1.50, 2.40)
@@ -54,9 +57,10 @@ def build_shell(lod=0):
     bev = 0.012 if fine else 0.0
     step = 0.21 if fine else 9.0
     top = lambda u: CEIL
-    for P, a, b, holes in ((back, X0, X1, []), (right, Z0 + 0.2, Z1, [RIGHT_WIN]), (front, 4.03, IN_X, [FRONT_WIN])):
+    for P, a, b, inner, holes in ((back, INTO_KITCHEN, X1, (INTO_KITCHEN, IN_X + LAP), []),
+                                 (right, Z0 + LAP, Z1, (IN_Z0 - LAP, IN_Z1 + LAP), [RIGHT_WIN]),
+                                 (front, 4.03, IN_X + 0.1, (4.03, IN_X + LAP), [FRONT_WIN])):
         vertical_boards(m, P, a, b, top, holes, TIMBER, step, bev, fine)
-        inner = (a, IN_X) if P is back else (IN_Z0, IN_Z1) if P is right else (a, b)
         if fine:
             lining(m, P, *inner, top, holes, LIGHT, 0.21, bev)
         else:
@@ -64,12 +68,17 @@ def build_shell(lod=0):
         for o in holes:
             frame(m, P, o, TRIM, bars=((o[0] + o[1]) / 2,) if fine else ())
             pane(m, P, o)
-    for x, z in ((X1 - 0.11, Z0 + 0.11), (X1 - 0.11, Z1 - 0.11), (X0 + 0.09, Z0 + 0.11)):  # corner posts
-        m.box(x - 0.11, x + 0.11, F - 0.18, CEIL, z - 0.11, z + 0.11, FRAME, bev)
+    # corner posts, wholly behind the inner faces
+    for x0, x1, z0, z1 in ((IN_X + 0.02, X1, Z0, IN_Z0 - 0.02), (IN_X + 0.02, X1, IN_Z1 + 0.02, Z1), (X0, X0 + 0.2, Z0, IN_Z0 - 0.02)):
+        m.box(x0, x1, F - 0.18, CEIL, z0, z1, FRAME, bev)
+    m.box(4.03, 4.10, F - 0.18, CEIL, -3.09, Z1, TIMBER, 0)  # between the front wall and the house's corner
     # floor, and a stone plinth under it
     zs = cuts(IN_Z0, Z1, [], 0.20 if fine else 9)
     for a, b in zip(zs, zs[1:]):
-        m.box(X0, IN_X, F - 0.08, F, a, b, shade(FLOOR, 0.18), bev * 0.6, skip=((1, 0),))
+        m.box(X0, IN_X + LAP, F - 0.08, F, a - (LAP if a == zs[0] else 0), b, shade(FLOOR, 0.18), bev * 0.6, skip=((1, 0),))
+    # under the joints, a few mm below the floors they meet: towards the Kitchen and into the house
+    m.box(0.80, X0 + LAP, F - 0.09, F - 0.004, IN_Z0 - LAP, INTO_HOUSE, FLOOR, 0)
+    m.box(X0 + LAP, 4.06, F - 0.09, F - 0.006, -3.10, INTO_HOUSE, FLOOR, 0)
     for axis, fixed, a, b in (("x", Z0 + 0.10, X0, X1), ("z", X1 - 0.10, Z0 + 0.2, Z1)):
         u = a
         while u < b - 0.05:
@@ -83,10 +92,12 @@ def build_shell(lod=0):
     # ceiling boards, beams, flat roof with a dark metal edge
     xs = cuts(X0, IN_X, [], 0.30 if fine else 9)
     for a, b in zip(xs, xs[1:]):
-        m.box(a, b, CEIL, CEIL + 0.04, IN_Z0, IN_Z1, shade(LIGHT, 0.10), bev * 0.5, skip=((1, 1),))
+        a, b = INTO_KITCHEN if a == xs[0] else a, b + (LAP if b == xs[-1] else 0)
+        m.box(a, b, CEIL, CEIL + 0.04, IN_Z0 - LAP, IN_Z1 + LAP, shade(LIGHT, 0.10), bev * 0.5, skip=((1, 1),))
+    m.box(INTO_KITCHEN, 4.06, CEIL, CEIL + 0.04, IN_Z1 + LAP, INTO_HOUSE, LIGHT, 0, skip=((1, 1),))  # along the house
     if fine:
         for x in (2.1, 3.6, 4.9):
-            m.box(x - 0.06, x + 0.06, CEIL - 0.07, CEIL, IN_Z0, IN_Z1, BEAM, bev)
+            m.box(x - 0.06, x + 0.06, CEIL - 0.07, CEIL, IN_Z0 - LAP, INTO_HOUSE if x < 4 else IN_Z1 + LAP, BEAM, bev)
     m.box(X0, X1, CEIL + 0.04, TOP - 0.03, Z0, Z1, ROOF, bev)
     for b in ((X0, X1, Z0, Z0 + 0.09), (X1 - 0.09, X1, Z0 + 0.09, Z1), (4.03, X1 - 0.09, Z1 - 0.09, Z1)):
         m.box(b[0], b[1], TOP - 0.05, TOP, b[2], b[3], METAL, bev)

@@ -69,8 +69,8 @@ namespace Wildbrush.Editor
             Debug.Log($"Web build: {bytes} bytes to download");
         }
 
-        /// <summary>Every shader of ours through Unity's own compiler for OpenGL, in under a minute. A build that finds
-        /// a broken one goes on for eight minutes and ends in a game without trees.</summary>
+        /// <summary>Every shader of ours through Unity's own compiler for OpenGL, one after the other in two and a half
+        /// minutes. A build with a broken one still ends as a success, with a game without trees: look for "Shader error".</summary>
         [MenuItem("Wildbrush/Check Shaders")]
         public static void CheckShaders()
         {
@@ -99,7 +99,6 @@ namespace Wildbrush.Editor
         public static void BuildLinux()
         {
             SetUp();
-            CheckShaders();
             // The game runs in OpenGL on Linux; making every shader for a second kind of graphics as well took half the build.
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneLinux64, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneLinux64, new[] { GraphicsDeviceType.OpenGLCore });

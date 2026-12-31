@@ -16,7 +16,7 @@ from cabin_bg import build_shell as cabin_shell, build_deck as cabin_deck
 from geo import Model, rng
 
 OUT = sys.argv[sys.argv.index("--") + 1]
-ONLY = os.environ.get("GREENREAD_ONLY", "green-step1 green-step3 read-step3 green-inside read-inside read-desk 15m silhouette")
+ONLY = os.environ.get("GREENREAD_ONLY", "green-inside read-inside 15m")
 
 
 def bl(p):
@@ -314,5 +314,41 @@ def render():
     shot("silhouette", (-18.0, 2.5, 6.0), (-5.5, 1.8, -2.5), 42)
 
 
+def gaps():
+    """Each shell alone against magenta, seen from its middle into every corner and up: a gap shows at once.
+    The house and the kitchen wall are flat stand-ins as far in as their outer faces can be; glass is solid grey."""
+    sc = bpy.context.scene
+    engines = [e.identifier for e in type(sc.render).bl_rna.properties["engine"].enum_items]
+    sc.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
+    sc.eevee.taa_render_samples = 8
+    sc.render.resolution_x, sc.render.resolution_y = 1280, 720
+    sc.view_settings.view_transform = "Standard"
+    for room, name, builder, (x0, x1, z0, z1), eye, (wx, top, door) in (
+            (reading, "read", reading.build_shell, (-8.0, -4.03, -2.95, 1.2), (-5.9, 1.8, -0.9), (-4.004, 3.6, (-0.55, 0.40))),
+            (green, "green", green.build_shell, (-8.0, -4.0, -7.0, -3.03), (-6.0, 1.9, -5.0), (-3.99, 2.75, (-5.5, -4.55)))):
+        clear()
+        ob = put(builder(0), "shell")
+        grey = flat("pane_%s" % name, (0.10, 0.14, 0.18))
+        for i, mm in enumerate(ob.data.materials):
+            if mm.name.startswith("Glass"):
+                ob.data.materials[i] = grey
+        wall = flat("wall_%s" % name, (0.05, 0.08, 0.05))
+        for a, b, y0, y1 in ((z0 - 0.3, door[0], 0.0, top), (door[1], z1 + 0.3, 0.0, top), (door[0], door[1], 2.7, top)):
+            poly([(wx, y0, a), (wx, y0, b), (wx, y1, b), (wx, y1, a)], wall)
+        for dx, dz in ((-0.8, -0.6), (0.8, 0.6)):
+            light("POINT", (eye[0] + dx, 2.3, eye[2] + dz), 30, (1.0, 0.8, 0.6), 0.4)
+        sky((1.0, 0.0, 1.0), (1.0, 0.0, 1.0))
+        for n, (cx, cz) in enumerate(((x0, z0), (x0, z1), (x1, z0), (x1, z1))):
+            shot("gap-%s-corner%d" % (name, n + 1), eye, (cx, 1.85, cz), 13)
+        shot("gap-%s-up" % name, (eye[0], 1.2, eye[2]), (eye[0] - 0.05, 5.0, eye[2]), 11)
+        if name == "read":   # close on the joints: the view from the door, and both corners past the window seat
+            shot("gap-read-door", (-4.5, 2.1, -0.4), (-8.0, 2.05, -0.75), 16)
+            shot("gap-read-nook-front", (-6.6, 2.1, -0.1), (-7.9, 2.0, 1.03), 18)
+            shot("gap-read-nook-back", (-6.6, 2.1, -1.6), (-7.9, 2.0, -2.78), 18)
+
+
 export()
+picked, ONLY = ONLY, ""
+gaps()
+ONLY = picked
 render()
