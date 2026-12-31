@@ -31,7 +31,7 @@ internal static class Runner
             { FrameworkPackageSettings.SynchronousEvents, true },
         };
         runner.Load(Assembly.LoadFrom(tests), settings);
-        Count(runner.Run(TestListener.NULL, Filter(runner.LoadedTest, args[3], args[4])), report);
+        Count(runner.Run(new Watch(Environment.GetEnvironmentVariable("CHECK_PROGRESS"), args[4]), Filter(runner.LoadedTest, args[3], args[4])), report);
 
         report.WriteLine($"check: {passed} tests passed, {failed} failed, {skipped} skipped, {needUnity} need Unity");
         return failed > 0 || passed == 0 ? 1 : 0;
@@ -86,5 +86,29 @@ internal static class Runner
             failed++;
             report.WriteLine($"FAILED {result.FullName}\n  {result.Message}");
         }
+    }
+
+    /// <summary>CHECK_PROGRESS=file: a line as each test begins and ends, so that a hanging or slow one has a name.</summary>
+    private sealed class Watch : ITestListener
+    {
+        private readonly TextWriter to;
+        private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+
+        public Watch(string file, string part)
+        {
+            if (!string.IsNullOrEmpty(file)) to = new StreamWriter(file + "." + part.Split('/')[0]) { AutoFlush = true };
+        }
+
+        public void TestStarted(ITest test)
+        {
+            if (!test.IsSuite) to?.WriteLine($"{clock.Elapsed.TotalSeconds:F1} begins {test.FullName}");
+        }
+
+        public void TestFinished(ITestResult result)
+        {
+            if (!result.Test.IsSuite) to?.WriteLine($"{clock.Elapsed.TotalSeconds:F1} {result.ResultState.Status} {result.Duration:F1} s {result.FullName}");
+        }
+
+        public void TestOutput(TestOutput output) { }
     }
 }
