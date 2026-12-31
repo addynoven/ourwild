@@ -133,7 +133,7 @@ namespace Wildbrush.Studio
             else if (menu && settings) settings = false;
             else if (menu || more) menu = more = false;
             else if (asking) asking = false;
-            else if (state.mode == "page" || state.mode == "sky") studio.Touch("close");
+            else if (state.mode == "page" && !state.standing || state.mode == "sky") studio.Touch("close");
             else if (state.mode == "walk" && state.adventure) studio.KeyTap(InputKey.Escape);
             else if (state.mode == "walk" && !state.visiting) studio.Touch("paint");
             else if (state.mode != "wait") asking = true;

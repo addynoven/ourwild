@@ -159,7 +159,12 @@ namespace Wildbrush.Adventure.Play.PaperPages
             float wheel = mouse.scroll.ReadValue().y;
             if (wheel != 0f) leaves[leaf].Wheel(Mathf.Sign(wheel));
             bool pressed = mouse.leftButton.wasPressedThisFrame;
-            if (StudioScreen.Touching) pressed = Finger(mouse, at);
+            // A finger that rested before it lifted means the whole pile, as Shift does.
+            if (StudioScreen.Touching)
+            {
+                pressed = Finger(mouse, at);
+                all |= pressed && Time.unscaledTime - beganAt >= Rests;
+            }
             // A pointer that lies still does not take the mark from the keys.
             if (pressed || wheel != 0f || (at - pointer).sqrMagnitude > 2f)
             {
@@ -173,6 +178,8 @@ namespace Wildbrush.Adventure.Play.PaperPages
 
         private Vector2 began, last;
         private bool down, slid;
+        private float beganAt;
+        private const float Rests = .45f;
 
         /// <summary>A finger that slides moves the list; only one that lifts where it came down presses.</summary>
         private bool Finger(Mouse mouse, Vector2 at)
@@ -180,6 +187,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
             if (mouse.leftButton.wasPressedThisFrame)
             {
                 began = last = at;
+                beganAt = Time.unscaledTime;
                 down = true;
                 slid = false;
                 return false;
