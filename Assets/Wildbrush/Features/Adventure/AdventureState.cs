@@ -63,10 +63,12 @@ namespace Wildbrush.Adventure
         public static double Share(int players) => players <= 1 ? 1 : players == 2 ? 1.5 : players == 3 ? 1.9 : 2.2;
 
         /// <summary>What this many of something costs for the players there are. Finds and tools are few: they never cost more.</summary>
-        public int Cost(in Need need)
+        public int Cost(in Need need) => Cost(need, Players.Count);
+
+        public static int Cost(in Need need, int players)
         {
             ItemKind kind = Items.Of(need.Item).Kind;
-            return kind == ItemKind.Find || kind == ItemKind.Tool ? need.Count : (int)Math.Ceiling(need.Count * Share(Players.Count) - 1e-6);
+            return kind == ItemKind.Find || kind == ItemKind.Tool ? need.Count : (int)Math.Ceiling(need.Count * Share(players) - 1e-6);
         }
 
         /// <summary>In this player's bag and the store together.</summary>
