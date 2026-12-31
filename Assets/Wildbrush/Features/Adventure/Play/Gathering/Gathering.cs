@@ -11,7 +11,7 @@ namespace Wildbrush.Adventure.Play
     /// Things that lie and grow about: berries, mushrooms, sticks, stones, dead wood. Where they are says
     /// <see cref="Growth"/>, what was taken <see cref="Picks"/>, how they look <see cref="GatherView"/>.
     /// </summary>
-    public sealed partial class Gathering : Part, IPlants, ISharing
+    public sealed partial class Gathering : Part, IPlants, ISharing, ITimeAway
     {
         private const byte Version = 1;
         private const int MostDrops = 5000;
@@ -55,6 +55,14 @@ namespace Wildbrush.Adventure.Play
             view.Rain = Growth.LastRain(Play.World.Seed, view.Day, Play.State.Number("rain"));
             picks.Tidy(view.Day);
             view.Reset(Play.Walker.Position);
+        }
+
+        /// <summary>As after a slept night: what is due is back, and the next look lays it out anew.</summary>
+        public void Pass(float hours, int dawns)
+        {
+            if (dawns <= 0) return;
+            picks.Tidy(Play.State.Day);
+            newDay = true;
         }
 
         public override void Tick(float step)

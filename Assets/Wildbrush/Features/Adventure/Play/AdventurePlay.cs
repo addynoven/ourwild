@@ -15,7 +15,7 @@ namespace Wildbrush.Adventure.Play
     /// One adventure being played: the state, the parts, and what they share. Start one with
     /// <see cref="New"/> or <see cref="Continue"/>.
     /// </summary>
-    public sealed class AdventurePlay : IAdventure
+    public sealed partial class AdventurePlay : IAdventure
     {
         private readonly List<Part> parts;
         private readonly List<Happening> waiting = new List<Happening>();
