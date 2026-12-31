@@ -12,8 +12,8 @@ float4 _SpotsAll; // xyz = the middle of all lights, w = the square of how far a
 float3 SpotGlow(float3 w, float3 n)
 {
     float3 sum = 0, off = w - _SpotsAll.xyz;
-    if (_SpotsAll.w > 0. && dot(off, off) > _SpotsAll.w) return sum;
-    for (int k = 0; k < (int)_SpotCount; k++)
+    int spots = _SpotsAll.w > 0. && dot(off, off) > _SpotsAll.w ? 0 : (int)_SpotCount;
+    for (int k = 0; k < spots; k++)
     {
         float3 l = _SpotLights[k].xyz - w;
         float d = length(l);

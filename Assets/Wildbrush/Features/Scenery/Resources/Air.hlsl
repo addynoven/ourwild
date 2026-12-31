@@ -90,17 +90,14 @@ float _RoomGlow;      // how much a lit room's glass glows, seen from outside; 0
 
 // x = 1 inside a room and 0 outside, soft through the wall; y = the warmth of its lamps;
 // z = 1 in the open room, less where two faces meet; w = 1 in and close round the room (its glass, its sills).
-// A frame asks for the same place several times: the answer is kept, and far from every room there is nothing to ask.
+// Far from every room there is nothing to ask. (Keeping the last answer in a static crashed Unity's shader compiler.)
 float4 _RoomsAll; // xyz = the middle of all rooms, w = the square of how far they and their walls reach, 0 if not said
-static float3 _RoomAsked = float3(1e9, 1e9, 1e9);
-static float4 _RoomFound;
 float4 RoomAt(float3 w)
 {
     float3 off = w - _RoomsAll.xyz;
-    if (_RoomCount < .5 || (_RoomsAll.w > 0. && dot(off, off) > _RoomsAll.w)) return 0;
-    if (all(w == _RoomAsked)) return _RoomFound;
+    int rooms = _RoomsAll.w > 0. && dot(off, off) > _RoomsAll.w ? 0 : (int)_RoomCount;
     float4 best = 0;
-    for (int r = 0; r < (int)_RoomCount; r++)
+    for (int r = 0; r < rooms; r++)
     {
         float3 p = w - _Rooms[r].xyz;
         float s, c;
@@ -114,8 +111,6 @@ float4 RoomAt(float3 w)
         float open = lerp(1., smoothstep(-.1, 1.1, two), _RoomWarm.a);
         if (about > best.w) best = float4(inside, _Rooms[r].w, open, about);
     }
-    _RoomAsked = w;
-    _RoomFound = best;
     return best;
 }
 
@@ -123,9 +118,9 @@ float4 RoomAt(float3 w)
 float UnderFloor(float3 w)
 {
     float3 off = w - _RoomsAll.xyz;
-    if (_RoomsAll.w > 0. && dot(off, off) > _RoomsAll.w) return 1.;
+    int rooms = _RoomsAll.w > 0. && dot(off, off) > _RoomsAll.w ? 0 : (int)_RoomCount;
     float lit = 1.;
-    for (int r = 0; r < (int)_RoomCount; r++)
+    for (int r = 0; r < rooms; r++)
     {
         float3 p = w - _Rooms[r].xyz;
         float s, c;
