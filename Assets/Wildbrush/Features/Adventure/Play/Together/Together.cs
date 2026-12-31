@@ -229,7 +229,7 @@ namespace Wildbrush.Adventure.Play
             bound.Pose(new TogetherPose
             {
                 X = at.x, Y = at.y, Z = at.z, Yaw = walker.Yaw, Pitch = walker.Pitch, Held = Play.Me.Held ?? "",
-                Deed = hands != null && hands.Busy ? "busy" : "", Flags = flags,
+                Deed = hands?.Doing ?? "", Flags = flags,
             });
             bool night = bound.TakeNight();
             if (!bound.Asleep || bound.HereCount < 2) return;

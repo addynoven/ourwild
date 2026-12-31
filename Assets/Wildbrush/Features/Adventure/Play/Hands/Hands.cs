@@ -38,6 +38,7 @@ namespace Wildbrush.Adventure.Play
 
         public string Held => Play.Me.Held;
         public bool Busy => work.Busy;
+        public string Doing => work.Now?.Id;
 
         public Vector3 Tip => work.Raised <= 0f || body == null ? Hip : work.Shown == Tools.Rod ? body.Tip : body.Fist;
 

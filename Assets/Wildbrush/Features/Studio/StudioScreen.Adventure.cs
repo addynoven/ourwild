@@ -23,6 +23,8 @@ namespace Wildbrush.Studio
         void Draw();
         /// <summary>E was pressed. True when it was used.</summary>
         bool Press();
+        /// <summary>False while others are still up: who lies in bed waits.</summary>
+        bool MaySleep();
         /// <summary>"E  pick berries", or null while there is nothing to do; and where that is.</summary>
         string Hint { get; }
         Vector3 HintAt { get; }

@@ -16,6 +16,8 @@ namespace Wildbrush.Adventure.Play
         void Hold(string item);
         /// <summary>Busy with a deed: no other can begin.</summary>
         bool Busy { get; }
+        /// <summary>The deed being done, or null.</summary>
+        string Doing { get; }
         /// <summary>
         /// Do this with the hands: "pickup", "chop", "castrod", "reelrod", "warmhands", "opendoor", "drink",
         /// "readmap", "water", "mine", "eat", "pet", "knock". <paramref name="touch"/> runs each time hand or blade meets the

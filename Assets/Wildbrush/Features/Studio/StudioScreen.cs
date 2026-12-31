@@ -707,7 +707,7 @@ namespace Wildbrush.Studio
                 saveAt = Time.unscaledTime + SaveAfter;
             }
             else if (!Walker.Looking(out _).HasValue && Walker.BuildingHint == null && Walker.BoatNear() > 0) Walker.Board(Walker.BoatNear());
-            else if (Walker.Act()) GoToSleep();
+            else if (Walker.Act() && (Adventure == null || Adventure.MaySleep())) GoToSleep();
         }
 
         /// <summary>A small soft line about what E would do.</summary>

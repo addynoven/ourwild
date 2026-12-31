@@ -384,7 +384,7 @@ namespace Wildbrush.Adventure.Play
                         count++;
             growth.Begin(count);
             // Close by one waits in the soft dark; from far away the room is simply there on coming home.
-            if (near < 60f && !Play.Walker.Rooted)
+            if (near < 60f && !Play.Walker.Rooted && !Play.HearingAfar)
             {
                 Play.Walker.Rooted = true;
                 holding = true;

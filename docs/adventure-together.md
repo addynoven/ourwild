@@ -53,6 +53,7 @@ The payload begins with one byte, the kind. Numbers are little-endian, text is a
 | 7 `Clock` | host, every 2 s | day, hour, how many are asleep, how many are here |
 | 8 `Told` | all through the host | a `Happening` others should hear |
 | 9 `BagIs` | guest to host, after a change, at most once a second | the guest's whole bag, so that the host's save has it |
+| 10 `Hello` | guest to host, when in | its key (text) and whether it has the world already |
 | 32 and up | | the parts: land, animals, fishing (round two) |
 
 An unknown kind is skipped, never an error.
