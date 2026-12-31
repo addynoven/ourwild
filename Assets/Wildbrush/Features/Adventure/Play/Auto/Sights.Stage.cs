@@ -251,9 +251,18 @@ namespace Wildbrush.Adventure.Play
 
         private void SecondCabin(bool track)
         {
-            var cabins = new List<MapPlace>(Spots.Of(World, PlaceType.Cabin));
-            if (cabins.Count < 2) throw new InvalidOperationException("no second cabin");
-            MapPlace home = cabins[0], other = cabins[1];
+            // The far cabin is a house of the world, not a second place on its list: that list's Cabin is home.
+            if (!Spots.First(World, PlaceType.Cabin, out MapPlace home)) throw new InvalidOperationException("no cabin");
+            Cabin other = default;
+            float furthest = 100f;
+            foreach (Cabin cabin in World.Cabins)
+            {
+                float off = new Vector2(cabin.X - home.X, cabin.Z - home.Z).magnitude;
+                if (off <= furthest) continue;
+                furthest = off;
+                other = cabin;
+            }
+            if (furthest <= 100f) throw new InvalidOperationException("no second cabin");
             var way = new Vector2(home.X - other.X, home.Z - other.Z).normalized;
             if (!track)
                 Look(Ground(other.X + way.x * 24f, other.Z + way.y * 24f, 6f), Ground(other.X, other.Z, 2f));

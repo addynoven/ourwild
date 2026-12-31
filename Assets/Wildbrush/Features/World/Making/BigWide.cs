@@ -28,6 +28,14 @@ namespace Wildbrush.World
             }
         }
 
+        /// <summary>How many pieces of old track the huge land of this seed has: none where water parts it all.</summary>
+        public static int TrackPieces(int seed)
+        {
+            // Costs nothing right after a world of this seed was set out: the last plan made is kept.
+            var world = new WorldData(seed, WorldData.HugeSize, WorldPlans.Lands);
+            return ((Plan)world.Chunks.Plan).TrackCount;
+        }
+
         /// <summary>Is this seed's plan made already, so that asking for it costs nothing?</summary>
         public static bool Planned(int seed)
         {
@@ -96,6 +104,7 @@ namespace Wildbrush.World
             /// <summary>Footpaths are trodden only once one knows where one first stands.</summary>
             private bool trodden;
 
+            internal int TrackCount => tracks.Count;
             public int Maker => WorldPlans.Lands;
             public bool Sea => Salt;
             public bool Cliffs => false;

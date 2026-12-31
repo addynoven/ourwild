@@ -49,25 +49,29 @@ namespace Wildbrush.World
         public static IEnumerable<float> Steps(WorldCode code, Made into)
         {
             var plan = new Plan(code);
-            yield return .02f;
-            foreach (bool _ in plan.Shape()) yield return .02f;
-            yield return .2f;
-            foreach (bool _ in plan.Waters()) yield return .2f;
-            yield return .3f;
+            float at = .02f;
+            yield return at;
+            // How many pieces a part has is not known before: each comes closer to the part's end, never to it,
+            // so that the bar goes on with every one.
+            float Nearer(float until) => at += (until - at) * .01f;
+            foreach (bool _ in plan.Shape()) yield return Nearer(.2f);
+            yield return at = .2f;
+            foreach (bool _ in plan.Waters()) yield return Nearer(.3f);
+            yield return at = .3f;
             for (int i = 0; i < 3; i++)
             {
                 plan.Weather(4);
-                yield return .35f + i * .05f;
+                yield return at = .35f + i * .05f;
             }
-            foreach (bool _ in plan.Gullies()) yield return .45f;
-            yield return .55f;
-            foreach (bool _ in plan.River()) yield return .55f;
-            yield return .65f;
-            foreach (bool _ in plan.Places()) yield return .65f;
-            yield return .75f;
-            foreach (bool _ in plan.Cover()) yield return .75f;
-            yield return .92f;
-            foreach (bool _ in plan.Finish(into)) yield return .92f;
+            foreach (bool _ in plan.Gullies()) yield return Nearer(.55f);
+            yield return at = .55f;
+            foreach (bool _ in plan.River()) yield return Nearer(.65f);
+            yield return at = .65f;
+            foreach (bool _ in plan.Places()) yield return Nearer(.75f);
+            yield return at = .75f;
+            foreach (bool _ in plan.Cover()) yield return Nearer(.92f);
+            yield return at = .92f;
+            foreach (bool _ in plan.Finish(into)) yield return Nearer(1f);
             yield return 1f;
         }
     }

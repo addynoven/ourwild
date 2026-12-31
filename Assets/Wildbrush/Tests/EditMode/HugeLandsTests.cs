@@ -54,6 +54,9 @@ namespace Wildbrush.Tests
                     if ((p.Type == PlaceType.Cabin || p.Type == PlaceType.Lighthouse || p.Type == PlaceType.Start) &&
                         world.Height(p.X, p.Z) <= WorldData.WaterLevel)
                         wrong.Add($"seed {seed}: {p.Type} at {world.Height(p.X, p.Z):0.00}");
+                if (world.Cabins.Count != 1 || world.Height(world.Cabins[0].X, world.Cabins[0].Z) <= WorldData.WaterLevel)
+                    wrong.Add($"seed {seed}: {world.Cabins.Count} far cabins");
+                if (kind != LandKind.Islands && BigMaker.TrackPieces(seed) < 20) wrong.Add($"seed {seed}: {BigMaker.TrackPieces(seed)} pieces of old track");
                 float nearest = float.MaxValue;
                 foreach (Thing boat in world.Things.Where(t => t.Kind == ThingKind.Boat))
                 {

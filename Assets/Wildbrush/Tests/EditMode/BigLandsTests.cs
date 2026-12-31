@@ -57,7 +57,8 @@ namespace Wildbrush.Tests
                     (PlaceType.Quarry, 2, 2), (PlaceType.FoxDen, 1, 2), (PlaceType.Clearing, 2, 6), (PlaceType.BerryPatch, 2, 6),
                     (PlaceType.MushroomWood, 2, 6), (PlaceType.Lake, 1, 8)
                 })
-                    if (Count(type) < least || Count(type) > most) wrong.Add($"{who}: {Count(type)} of {type}");
+                    // River land has one ruin more: the mill on its bank.
+                    if (Count(type) < least || Count(type) > (type == PlaceType.Ruin && BigMaker.LandOf(seed) == LandKind.River ? most + 1 : most)) wrong.Add($"{who}: {Count(type)} of {type}");
 
                 Spots.First(world, PlaceType.Start, out MapPlace start);
                 Spots.First(world, PlaceType.Cabin, out MapPlace cabin);
