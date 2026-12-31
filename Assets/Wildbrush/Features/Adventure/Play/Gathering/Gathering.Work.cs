@@ -17,6 +17,8 @@ namespace Wildbrush.Adventure.Play
             public Lying On;
             public bool Swinging;
             public float Waits;
+            /// <summary>A dead tree's count as this press began.</summary>
+            public int Used;
         }
 
         private Job work;
@@ -36,7 +38,7 @@ namespace Wildbrush.Adventure.Play
             if (one.By == GrownBy.Axe) TellDeadOnly();
             var hands = Play.Get<IHands>();
             if (hands != null && hands.Held != tool) hands.Hold(tool);
-            work = new Job { On = one };
+            work = new Job { On = one, Used = one.Used };
         }
 
         private void Work(float step, Vector3 feet)
@@ -76,6 +78,13 @@ namespace Wildbrush.Adventure.Play
         {
             if (work != job) return;
             Lying one = job.On;
+            // Somebody else finished this very press: two who chop at once count once.
+            if (one.Dead && one.Used != job.Used)
+            {
+                work = null;
+                one.Hits = 0;
+                return;
+            }
             Vector3 feet = Play.Walker.Position, at = one.Point(feet), back = feet - at;
             back.y = 0f;
             chips.Burst(one.By == GrownBy.Axe ? ChipKind.Wood : ChipKind.Stone, at, back.normalized, feet.y, 9);
