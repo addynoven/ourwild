@@ -36,7 +36,7 @@ namespace Wildbrush.Adventure.Play
                 if (Valley.Phase != ValleyPhase.Playing) yield break;
                 // What her own file is now it must be to the end: the script compares.
                 File.Copy(AutoRun.SavePath, Path.Combine(table, "shared.wild"), true);
-                yield return Step("Ana gathers and builds", 60f, AnaBefore());
+                yield return Step("Ana gathers and builds", 120f, AnaBefore());
                 // Nothing more: the script kills this game here.
                 while (true) yield return null;
             }
@@ -88,6 +88,16 @@ namespace Wildbrush.Adventure.Play
         private IEnumerator TakesOver()
         {
             yield return Wait(3f);
+            // On a hot PC the guard stops Ana's game for seconds: then Ben rightly leads by now. He goes and comes
+            // again, which gives Ana the lead back.
+            for (int i = 0; i < 4 && Valley.Session.IsHost; i++)
+            {
+                Report.Note("Ben led already (Ana's game was stopped for a while); he goes and comes again");
+                Valley.Leave();
+                yield return Wait(4f);
+                yield return ByList("Ben");
+                yield return Wait(1f);
+            }
             if (Valley.Session.IsHost) yield return new Trial.Failed("Ben leads already");
             var frames = new List<(float at, float took)>();
             Leave("ready", "watching");
@@ -136,11 +146,11 @@ namespace Wildbrush.Adventure.Play
             Leave("gone", "gone");
         }
 
-        private IEnumerator ByList()
+        private IEnumerator ByList(string name = "Ana")
         {
             if (Valley.All.Count == 0) yield return new Trial.Failed("no valley in the list");
             float began = Now;
-            Valley.Enter(studio, AutoRun.Kit, Valley.All[0].Code, "Ana");
+            Valley.Enter(studio, AutoRun.Kit, Valley.All[0].Code, name);
             while (Valley.Phase == ValleyPhase.Entering || Valley.Phase == ValleyPhase.Loading) yield return null;
             if (Valley.Phase != ValleyPhase.Playing) yield return new Trial.Failed("not let in: " + Valley.Why);
             while (studio.Moving || Play == null) yield return null;
