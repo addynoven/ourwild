@@ -120,6 +120,7 @@ namespace Wildbrush.Tests
                     growth.Fill(cx, cz, rain, cell);
                     foreach (Grown one in cell)
                     {
+                        if (one.Living) continue;
                         if (!land.TryGetValue(one.Item, out List<(int, Grown)> same)) land[one.Item] = same = new List<(int, Grown)>();
                         same.Add((Growth.Key(cx, cz, one.Number), one));
                     }

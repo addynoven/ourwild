@@ -6,7 +6,7 @@ using Wildbrush.World;
 
 namespace Wildbrush.Adventure.Play
 {
-    /// <summary>The way of <c>-chop</c>: a standing dead tree from the first stroke to the last log, every frame a picture.</summary>
+    /// <summary>The way of <c>-chop</c>: a standing dead tree from the first stroke to the last log, then a living one (its pictures begin "living-"), every frame a picture.</summary>
     internal sealed partial class AutoPlayer
     {
         private const int ChopRate = 20;
@@ -14,15 +14,17 @@ namespace Wildbrush.Adventure.Play
 
         private IEnumerator Chop()
         {
-            yield return Step("chop a dead tree", 400f, ChopOne());
+            yield return Step("chop a dead tree", 400f, ChopOne(false));
+            yield return Step("fell a living tree", 400f, ChopOne(true));
         }
 
-        private IEnumerator ChopOne()
+        private IEnumerator ChopOne(bool living)
         {
             Hour(16f);
             Gathering gathering = Play.Get<IPlants>() as Gathering;
             Lying tree = null;
             MapPlace home = CabinPlace;
+            string kind = living ? "living" : "dead";
             // Further and further round the cabin until one stands there.
             for (int i = 0; i < 160 && tree == null; i++)
             {
@@ -31,10 +33,12 @@ namespace Wildbrush.Adventure.Play
                 if (World.Height(x, z) < Water + .3f) continue;
                 Walker.Put(Ground(x, z), 0f, 0f, false);
                 yield return Wait(.6f);
-                tree = gathering?.StandingDead(Walker.Position);
+                tree = living ? gathering?.StandingLiving(Walker.Position) : gathering?.StandingDead(Walker.Position);
+                // A living one is offered only with the axe already in the hand.
+                if (living) Play.Get<IHands>()?.Hold("axe");
             }
-            if (tree == null) yield return new Trial.Failed("no dead tree stands anywhere near");
-            Report.Note($"a dead tree {tree.Long:F1} m high at {tree.At.x:F0} {tree.At.z:F0}");
+            if (tree == null) yield return new Trial.Failed($"no {kind} tree stands anywhere near");
+            Report.Note($"a {kind} tree {tree.Long:F1} m high at {tree.At.x:F0} {tree.At.z:F0}");
             used = false;
             for (int i = 0; i < 12 && !used; i++)
             {
@@ -46,12 +50,12 @@ namespace Wildbrush.Adventure.Play
                 if (new Vector2(at.x - feet.x, at.z - feet.z).magnitude > .5f) continue;
                 yield return FaceAt(tree.Point(at));
                 yield return Wait(.3f);
-                used = Says(new[] { "chop" });
+                used = Says(new[] { living ? "fell" : "chop" });
             }
             if (!used) yield return new Trial.Failed("the axe was not offered");
             // From the first stroke to the last log: the notch, the crack, the fall, the thump, the two lying presses.
             filming = true;
-            StartCoroutine(Film());
+            StartCoroutine(Film(living ? "living-" : ""));
             for (int round = 0; round < 8 && !tree.Empty; round++)
             {
                 if (tree.Felled) yield return ByTheTrunk(tree);
@@ -98,7 +102,7 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>The game's clock goes on by one picture's time, however long a picture takes.</summary>
-        private IEnumerator Film()
+        private IEnumerator Film(string prefix)
         {
             Time.captureFramerate = ChopRate;
             studio.Quiet = true;
@@ -106,7 +110,7 @@ namespace Wildbrush.Adventure.Play
             {
                 yield return new WaitForEndOfFrame();
                 Texture2D shot = ScreenCapture.CaptureScreenshotAsTexture();
-                File.WriteAllBytes(Path.Combine(AutoRun.Folder, $"film-{i:000}.jpg"), shot.EncodeToJPG(88));
+                File.WriteAllBytes(Path.Combine(AutoRun.Folder, $"{prefix}film-{i:000}.jpg"), shot.EncodeToJPG(88));
                 Destroy(shot);
             }
             studio.Quiet = false;
