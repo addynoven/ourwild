@@ -49,6 +49,8 @@ namespace Wildbrush.Tests
             private readonly System.Random random = new System.Random(5);
             private readonly Friendship fox;
             private int left, rain = -1, casts;
+            /// <summary>Without a pier the deep water is fished from a bank, the rowing boat or a cave's lake: is there such water here?</summary>
+            public readonly bool BankWater, BoatWater, CaveWater;
 
             public Game(WorldData world, int players)
             {
@@ -66,13 +68,27 @@ namespace Wildbrush.Tests
                     for (int i = 0; i < plan.Spots.Count; i++) spots.Add((CaveVeins.Key(index, i), plan.Spots[i].Kind, cave));
                     index++;
                 }
+                // A char takes a hook where the game reads the water as deep (Waters.Read): 1.65 m down, or 14 m out from
+                // dry land. A cast goes 17 m; further out one rows.
+                bool Wet(float x, float z) => world.Height(x, z) < WorldData.WaterLevel;
+                bool boats = world.Things.Any(t => t.Kind == ThingKind.Boat);
+                for (float x = -world.WalkRadius; x <= world.WalkRadius && !(BankWater || BoatWater); x += 4f)
+                for (float z = -world.WalkRadius; z <= world.WalkRadius && !(BankWater || BoatWater); z += 4f)
+                {
+                    if (x * x + z * z > world.WalkRadius * world.WalkRadius || !Wet(x, z)) continue;
+                    WaterShape.Measure(Wet, x, z, out float shore);
+                    if (Mathf.Max((WorldData.WaterLevel - world.Height(x, z)) / 3f, (shore - 2f) / 22f) < .55f) continue;
+                    if (shore <= 17f) BankWater = true;
+                    else if (boats) BoatWater = true;
+                }
+                CaveWater = Spots.Of(world, PlaceType.Cave).Any(c => c.Look == 1);
                 treasures = Treasures.Spread(world.Seed, world.Spots);
                 places = Enumerable.Range(0, world.Spots.Count).OrderBy(i => Far(world.Spots[i].X, world.Spots[i].Z)).ToList();
             }
 
             private double Far(float x, float z) => (x - cabin.X) * (x - cabin.X) + (z - cabin.Z) * (z - cabin.Z);
 
-            public bool Over => Goals.Now(State).Id == "all" && State.Built.Count == Book.Cards.Count && Unmade.Count == 0;
+            public bool Over => Goals.Now(State).Id == "all" && State.Built.Count == Book.Cards.Count(c => !State.Pierless(c)) && Unmade.Count == 0;
             public List<string> Unmade => Book.Recipes.Where(r => !Made.Contains(r.Id) && !(r.Gives == null && State.Known.Contains(r.Learns))).Select(r => r.Id).ToList();
 
             /// <summary>What lies there on the first day, for the table.</summary>
@@ -185,10 +201,12 @@ namespace Wildbrush.Tests
                 if (!Tool("rod")) return false;
                 casts++;
                 left--;
+                // A char wants deep water: off the pier, else from the boat, else in a cave.
+                bool deep = wanted == "fish_char" && (BankWater || BoatWater || CaveWater);
                 var cast = new Cast
                 {
-                    Water = WaterKind.SmallLake, Reeds = casts % 2 == 0, Hour = new[] { 7f, 12f, 19f, 22f }[casts % 4],
-                    Depth = State.Built.Contains("pier_1") ? .8f : .4f, Season = Season.Autumn
+                    Water = deep && !(BankWater || BoatWater) ? WaterKind.CaveLake : WaterKind.SmallLake, Reeds = casts % 2 == 0, Hour = new[] { 7f, 12f, 19f, 22f }[casts % 4],
+                    Depth = deep || State.Built.Contains("pier_1") ? .8f : .4f, Season = Season.Autumn
                 };
                 string id = Fishes.Pick(cast, random).Id;
                 // What nobody asked for goes back into the water.
@@ -319,13 +337,14 @@ namespace Wildbrush.Tests
                 var game = new Game(AdventureMaker.Whole(seed, players), players);
                 string supply = game.Supply();
                 while (!game.Over && game.State.Day < 60) game.Day();
-                string where = $"map {seed}, {players} players, day {game.State.Day}: " +
+                string where = $"map {seed}, {players} players, day {game.State.Day}: pierless {game.State.Number(AdventureState.NoPier)}, bank water {game.BankWater}, boat water {game.BoatWater}, cave water {game.CaveWater}; " +
                     $"goals open {string.Join(" ", Goals.All.Where(g => !Goals.IsDone(game.State, g)).Select(g => g.Id))}; " +
                     $"cards open {string.Join(" ", Book.Cards.Where(c => !game.State.Built.Contains(c.Id)).Select(c => c.Id))}; never made {string.Join(" ", game.Unmade)}; " +
                     $"finds {game.State.Number("finds")}; fox {game.State.Number("fox"):0.00}; missing until day {string.Join(" ", game.Missing.OrderByDescending(m => m.Value).Select(m => m.Key + ":" + m.Value))}; " +
                     $"no room for {string.Join(", ", game.Lost.Take(9))}";
                 if (Environment.GetEnvironmentVariable("RULES_TABLE") is string file && file.Length > 0) File.AppendAllText(file, where + "\n   there: " + supply + "\n");
                 Assert.IsTrue(game.Over, where);
+                if (game.State.Number(AdventureState.NoPier) > 0) Assert.IsTrue(game.BankWater || game.BoatWater || game.CaveWater, "no pier and no other deep water: " + where);
                 // A day is forty minutes: whoever has nothing left to do but wait for iron stops playing.
                 Assert.LessOrEqual(game.State.Day, players == 1 ? 22 : 34, where);
                 Assert.IsEmpty(game.Lost, where);
