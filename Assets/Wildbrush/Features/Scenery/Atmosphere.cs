@@ -97,6 +97,17 @@ namespace Wildbrush.Scenery
             Show();
         }
 
+        private static float closed;
+
+        /// <summary>The story's fog over the look of the hour: 1 closed in, 0 as ever, below 0 lifted (to -.5).</summary>
+        public static void Closed(float fog)
+        {
+            fog = Mathf.Clamp(fog, -.5f, 1f);
+            if (fog == closed) return;
+            closed = fog;
+            Show();
+        }
+
         /// <summary>A new look: take it and show it at once.</summary>
         public static void Use(Look next)
         {
@@ -169,6 +180,8 @@ namespace Wildbrush.Scenery
             float mist = Plain ? 0f : thick * Look.Get("weather.mist");
             start *= 1f - .45f * Mathf.Min(mist, 1f);
             density *= 1f + .9f * mist;
+            start *= 1f - .5f * closed;
+            density *= 1f + 1.2f * closed;
             float dream = Plain ? 0f : Look.Dreamy;
             Shader.SetGlobalFloat("_FogStart", Mathf.Lerp(start, farNow * (.75f - .2f * dream), above));
             Shader.SetGlobalFloat("_FogDensity", Mathf.Lerp(density, FogDensity * (.27f + .12f * dream), above));
@@ -183,7 +196,7 @@ namespace Wildbrush.Scenery
                 Look.Mood("frontColour", moods, 2), Look.Get("front.down")) * ground);
             Shader.SetGlobalVector("_LookAir", new Vector4(Look.Mood("air", moods, 0), Look.Mood("air", moods, 1), Look.Mood("air", moods, 2),
                 Look.Mood("air", moods, 3) * ground));
-            Shader.SetGlobalVector("_LookAirWay", new Vector4(Look.Mood("airSun", moods), Look.Mood("stars", moods) * ground, Mathf.Min(1f, Look.Mood("mist", moods) + .45f * mist) * ground, 0f));
+            Shader.SetGlobalVector("_LookAirWay", new Vector4(Look.Mood("airSun", moods), Look.Mood("stars", moods) * ground, Mathf.Min(1f, Mathf.Max(0f, Look.Mood("mist", moods) + .45f * mist + .4f * closed)) * ground, 0f));
             Shader.SetGlobalVector("_LookFloor", new Vector4(Look.Get("floor.strength") * ground, Look.Get("floor.moss"), Look.Get("floor.leaves"), Look.Get("floor.damp")));
             Shader.SetGlobalVector("_LookRim", Mood3("rim") * ground);
             Shader.SetGlobalVector("_LookMoon", Mood3("moon") * ground);
