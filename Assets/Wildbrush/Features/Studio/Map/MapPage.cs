@@ -22,7 +22,9 @@ namespace Wildbrush.Studio
         /// <summary>A painted sheet, kept while the page is shut so that it opens at once.</summary>
         private sealed class Kept
         {
+            /// <summary>The same object may become a world of another size: see <see cref="Fits"/>.</summary>
             public WorldData World;
+            public bool Fits => Painter.Field.N == World.Size;
             public MapPainter Painter;
             public readonly MapMemory Memory = new MapMemory();
             public Texture2D Texture;
@@ -60,9 +62,9 @@ namespace Wildbrush.Studio
 
         public bool Typing => typing || renaming >= 0;
 
-        string ITouchTyping.Field => renaming >= 0 ? "Name" : choosing && building == null ? "Say a world" : null;
+        string ITouchTyping.Field => renaming >= 0 ? "Name" : choosing && !large && building == null ? "Say a world" : null;
         string ITouchTyping.FieldValue => words;
-        float ITouchTyping.FieldLine => renaming < 0 && choosing ? WordsLine.center.y / Screen.height : 0f;
+        float ITouchTyping.FieldLine => renaming < 0 && choosing && !large ? WordsLine.center.y / Screen.height : 0f;
 
         void ITouchTyping.Typed(string line)
         {
@@ -113,7 +115,7 @@ namespace Wildbrush.Studio
         {
             WorldData world = studio.World;
             int width = Mathf.Clamp(Mathf.RoundToInt(page.Sheet.W), 480, 1280);
-            if (kept != null && kept.World == world && kept.Painter.Width == width && kept.Painter.Options.Handheld == StudioScreen.Touching)
+            if (kept != null && kept.World == world && kept.Fits && kept.Painter.Width == width && kept.Painter.Options.Handheld == StudioScreen.Touching)
             {
                 sheet = kept;
                 See();
@@ -121,16 +123,17 @@ namespace Wildbrush.Studio
             }
             if (kept?.Texture != null) UnityEngine.Object.Destroy(kept.Texture);
             var next = new Kept { World = world };
-            // An adventure's whole valley is on its sheet, looked at every two metres: a metre is less than a pixel there.
+            // A large world is all on its sheet, looked at every two metres: a metre is less than a pixel there.
+            // An adventure's valley has its own way of being looked at again, as its land stands still.
             bool valley = studio.Adventure != null && world.Big;
             var options = new MapOptions { Width = width, Names = world.Names, Lettering = MapLayout.Lettering, Handheld = StudioScreen.Touching };
             if (onlySeen) options.Seen = world.WasSeen;
-            if (valley)
+            if (world.Big)
             {
                 options.Half = world.Half - 16f;
                 options.FieldStep = 2;
-                next.Walked = (byte[])world.Seen.Clone();
             }
+            if (valley) next.Walked = (byte[])world.Seen.Clone();
             next.Painter = new MapPainter(world, options);
             // Remembering a big world means copying all of it, at every opening and shutting.
             if (!valley) next.Memory.Changed(world);
@@ -147,6 +150,14 @@ namespace Wildbrush.Studio
         /// <summary>Find what the world has that the sheet has not, and have it drawn.</summary>
         private void See()
         {
+            // A new world or an undo may have changed the size: then the sheet is painted anew.
+            if (!sheet.Fits)
+            {
+                pencil.Clear();
+                if (held) walked = sheet = Ready(sheet, true);
+                else drawn = sheet = Ready(sheet, false);
+                return;
+            }
             if (sheet.Walked != null)
             {
                 Area walkedSince = NewlyWalked();
@@ -215,7 +226,7 @@ namespace Wildbrush.Studio
         public bool Tick(Keyboard keys, Mouse mouse)
         {
             // The world holds still behind a page, so a big sheet may take more of each frame.
-            bool stale = sheet.Painter.Work(sheet.Walked != null ? WorkPerFrame * 2f : WorkPerFrame);
+            bool stale = sheet.Painter.Work(sheet.World.Big ? WorkPerFrame * 2f : WorkPerFrame);
             sheet.Stale |= stale;
             if (sheet.Stale && Time.unscaledTime >= uploadAt)
             {
