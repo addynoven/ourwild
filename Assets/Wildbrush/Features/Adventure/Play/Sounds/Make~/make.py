@@ -352,6 +352,18 @@ def log_fall():
                 (1.2, rustle(.8, 700, 4000, 22), .35))
 
 
+def tree_crack():
+    creak = swell(.7, 90, 170, harmonics=(1, .7, .5, .3), vibrato=30, rate=31)
+    return shot(1.0, (0, knock(310, 30, 1.4, 700, 6000), 1), (.07, knock(240, 34, 1.2, 600, 5000), .7),
+                (.16, knock(410, 45, 1.0, 900, 6500), .45), (.12, creak, .4))
+
+
+def tree_thump():
+    return shot(1.8, (0, knock(55, 7, .8, 40, 500), 1), (.01, knock(82, 11, .9, 60, 1200), .8),
+                (.02, rustle(1.2, 600, 4500, 44), .5), (.24, knock(64, 14, .5, 50, 600), .45),
+                (.3, rustle(.9, 1500, 6000, 18), .25))
+
+
 def cook():
     d = 5.0
     sizzle = band(d, 2500, 8000) * np.minimum(1, t(d) / .3) * np.exp(-t(d) * .5) * .4
@@ -508,7 +520,8 @@ SHOTS = dict(gain_wood=gain_wood, gain_stone=gain_stone, gain_plant=gain_plant, 
              craft=craft, build=build, paper=paper, find=find, sow=sow, water=pour, harvest=harvest,
              tool_out=tool_out, tool_in=tool_in, cast=cast, splash=splash, reel=reel, fish_on=fish_on,
              line_gone=line_gone, lit=lit, drop=cave_drop, radio=radio, owl=owl, duck=duck,
-             deer_step=deer_step, deer_snort=deer_snort, fox_yip=fox_yip, bear_growl=bear_growl)
+             deer_step=deer_step, deer_snort=deer_snort, fox_yip=fox_yip, bear_growl=bear_growl,
+             tree_crack=tree_crack, tree_thump=tree_thump)
 
 
 def save(folder, name, x, loop):

@@ -59,12 +59,19 @@ namespace Wildbrush.Adventure.Play
 
         /// <summary>
         /// For a part whose deed is not told: "cast", "splash", "reel", "fish_on", "line_gone", "water",
-        /// "log_fall", "cook". Nothing happens without an adventure; twice in one breath plays once.
+        /// "log_fall", "cook",
+        /// "tree_crack", "tree_thump", "wood_holds". Nothing happens without an adventure; twice in one breath plays once.
         /// </summary>
         public static void Cue(string name, Vector3? at = null, float loud = .5f)
         {
             if (current == null) return;
             if (name == "line_gone") current.rod.In();
+            // Strokes after which nothing gave way: no log falls. It makes no sound of its own.
+            if (name == "wood_holds")
+            {
+                current.chop.Hush();
+                return;
+            }
             current.Now(name, loud, .05f, at ?? current.Play.Walker.Position);
         }
 
