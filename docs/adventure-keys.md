@@ -35,5 +35,5 @@ In points, from the right and bottom edge of the safe area unless said (`TouchMa
 | Extra 0, 1 | 196 | 164, 214 | 84 x 48 | Stop, Put back, Bait, Other seed; tool strip and book list shut |
 | Tool strip | left of the held tool, 62 apart | 178 | 60 x 60 | strip open |
 | Books | 70 | 8 from the top | 56 x 56 | always |
-| Book list | 134 | 70 from the top, 50 apart | 120 x 48 | list open; on a short screen it lies over Use and Jump, and wins |
+| Book list | 262 | 8 from the top, 50 apart | 120 x 48 | list open; ends above Use and Jump on the shortest screen |
 | Two-player deed (G) | right edge of the safe area | 29 % from the top | 170 x 52 of 720 high | drawn by `DeedsPart`, not by the overlay |

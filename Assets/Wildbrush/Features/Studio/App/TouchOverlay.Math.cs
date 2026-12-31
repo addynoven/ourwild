@@ -58,8 +58,8 @@ namespace Wildbrush.Studio
         public static Rect Creep(Rect safe) => new Rect(safe.xMax - 268f, safe.yMax - 84f, 56f, 56f);
         /// <summary>Bag, map, book and plans: where the map button stands in the building game.</summary>
         public static Rect Books(Rect safe) => new Rect(safe.xMax - 70f, safe.y + 8f, 56f, 56f);
-        /// <summary>The list under <see cref="Books"/>.</summary>
-        public static Rect Book(Rect safe, int i) => new Rect(safe.xMax - 134f, safe.y + 70f + i * 50f, 120f, 48f);
+        /// <summary>The list left of <see cref="Books"/>: it ends above the thumb buttons on the shortest screen.</summary>
+        public static Rect Book(Rect safe, int i) => new Rect(safe.xMax - 262f, safe.y + 8f + i * 50f, 120f, 48f);
         /// <summary>Small words over the use button: stop, put back, bait.</summary>
         public static Rect Extra(Rect safe, int i) => new Rect(safe.xMax - 196f, safe.yMax - 164f - i * 50f, 84f, 48f);
         /// <summary>The strip that opens leftward from the held tool.</summary>
