@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Networking;
 using Wildbrush.Explore;
 using Wildbrush.Scenery;
 using Wildbrush.Studio;
@@ -63,8 +64,9 @@ namespace Wildbrush.Adventure.Play
         private Texture2D fall;
         /// <summary>Still picture behind the words: while shaders build on a first start, and always where <see cref="Still"/>.</summary>
         private Texture2D first;
-        /// <summary>In a browser: the picture whose turn it is, coming in over the one the loading page showed.</summary>
-        private Texture2D turn;
+        /// <summary>In a browser the picture is the loading page's own, asked for again from the browser's store.</summary>
+        private UnityWebRequest fetch;
+        private bool fetched;
 
         /// <summary>The world made to stand behind the words, and what it is.</summary>
         private struct Behind
@@ -182,8 +184,7 @@ namespace Wildbrush.Adventure.Play
             paged = studio.PageOpen;
             if (Still || !ShaderWarm.Done)
             {
-                first = Resources.Load<Texture2D>("Title/First");
-                if (Still) TakeTurn();
+                Picture();
                 Blind();
             }
         }
@@ -238,27 +239,36 @@ namespace Wildbrush.Adventure.Play
             }
         }
 
-        /// <summary>The next of the still pictures that is there. A browser starts on the loading page's own and
-        /// lets the other come in over it, so that nothing jumps.</summary>
-        private void TakeTurn()
+        /// <summary>The still picture: the page's in a browser, else another one than last time.</summary>
+        private void Picture()
         {
-            int before = PlayerPrefs.GetInt(PictureKey, -1), count = TitleRules.Pictures.Length;
-            for (int i = 1; i <= count; i++)
+            if (WebPage.InBrowser)
             {
-                int at = (before + i + count) % count;
-                Texture2D found = at == 0 ? first : Resources.Load<Texture2D>("Title/" + TitleRules.Pictures[at]);
-                if (found == null) continue;
-                PlayerPrefs.SetInt(PictureKey, at);
-                PlayerPrefs.Save();
-                if (found == first) return;
-                if (WebPage.InBrowser && first != null) turn = found;
-                else
-                {
-                    if (first != null) Resources.UnloadAsset(first);
-                    first = found;
-                }
+                int shownByPage = WebPage.TitlePicture;
+                if (shownByPage <= 0) return;
+                fetch = UnityWebRequestTexture.GetTexture(new Uri(new Uri(Application.absoluteURL), $"title-{shownByPage}.jpg"), true);
+                fetch.SendWebRequest();
                 return;
             }
+            int number = TitleRules.Picture((float)DateTime.Now.TimeOfDay.TotalHours, PlayerPrefs.GetInt(PictureKey, -1),
+                new System.Random(PictureSeed ?? Environment.TickCount));
+            PlayerPrefs.SetInt(PictureKey, number);
+            PlayerPrefs.Save();
+            first = Resources.Load<Texture2D>("Title/title-" + number);
+        }
+
+        private void Fetched()
+        {
+            if (fetch == null || !fetch.isDone) return;
+            if (fetch.result == UnityWebRequest.Result.Success)
+            {
+                first = DownloadHandlerTexture.GetContent(fetch);
+                first.wrapMode = TextureWrapMode.Clamp;
+                fetched = true;
+            }
+            else Debug.LogWarning("TITLE: no still picture: " + fetch.error);
+            fetch.Dispose();
+            fetch = null;
         }
 
         /// <summary>
@@ -379,7 +389,9 @@ namespace Wildbrush.Adventure.Play
             // Not in the first frame: the words stand before anything is built.
             else
             {
-                TellUp();
+                // The loading page stays until the game has the same picture, a moment at most.
+                Fetched();
+                if (fetch == null || Time.unscaledTime - born > 1.5f) TellUp();
                 if (!ShaderWarm.Done)
                 {
                     ShaderWarm.Step();
@@ -668,10 +680,11 @@ namespace Wildbrush.Adventure.Play
 
         private void FreeFirst()
         {
-            if (turn != null) Resources.UnloadAsset(turn);
-            turn = null;
+            fetch?.Dispose();
+            fetch = null;
             if (first == null) return;
-            Resources.UnloadAsset(first);
+            if (fetched) Destroy(first);
+            else Resources.UnloadAsset(first);
             first = null;
         }
 
@@ -741,12 +754,6 @@ namespace Wildbrush.Adventure.Play
                             first.width, first.height, Still ? Time.unscaledTime - born : 0f);
                         GUI.color = new Color(1f, 1f, 1f, night);
                         GUI.DrawTexture(new Rect(px, py, wide, high), first, ScaleMode.StretchToFill, true);
-                        if (turn != null)
-                        {
-                            (px, py, wide, high) = TitleRules.Cover(Screen.width, Screen.height, turn.width, turn.height, Time.unscaledTime - born);
-                            GUI.color = new Color(1f, 1f, 1f, night * Mathf.Clamp01((Time.unscaledTime - born - 1f) / 2f));
-                            GUI.DrawTexture(new Rect(px, py, wide, high), turn, ScaleMode.StretchToFill, true);
-                        }
                         GUI.color = Color.white;
                     }
                 }
