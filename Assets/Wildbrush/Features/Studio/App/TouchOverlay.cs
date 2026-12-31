@@ -471,13 +471,14 @@ namespace Wildbrush.Studio
 
         private void Write()
         {
-            typing = TouchScreenKeyboard.Open(state.value, TouchScreenKeyboardType.Default, true, false, false, false, state.field);
+            typing = TouchScreenKeyboard.Open(state.value, TouchScreenKeyboardType.Default, false, false, false, false, state.field); // names and codes: nothing corrects them
         }
 
         private void Typing()
         {
             if (typing.status == TouchScreenKeyboard.Status.Visible) return;
-            if (typing.status == TouchScreenKeyboard.Status.Done) studio.Touch("text " + typing.text);
+            // However it was closed, also by Android's back or a tap beside it: what was typed stays.
+            studio.Touch("text " + typing.text);
             typing = null;
         }
 
