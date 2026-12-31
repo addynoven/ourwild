@@ -5,21 +5,22 @@ using Wildbrush.World;
 namespace Wildbrush.Adventure.Play
 {
     /// <summary>
-    /// The cave light: a rope tied at the mouth, two tin mirrors to wipe (one each, with a friend) and a wick lit
+    /// The cave light: the rope of <see cref="DeedsPart"/> tied or held at the mouth, two tin mirrors to wipe (one each, with a friend) and a wick lit
     /// from one's own lantern, deep in the dark. A land without a cave has the light in a ruin. Flags of its own:
     /// rope, mirror0, mirror1.
     /// </summary>
     internal sealed class LightThree : WayChapter
     {
-        private const string Rope = "rope";
-
         private readonly Vector3[] mirrors = new Vector3[2];
         private readonly GameObject[] shown = new GameObject[2];
         private Vector3 post, lamp;
-        private bool cave, took, told, lantern;
-        private GameObject coil, light;
+        private bool cave, told, lantern;
+        private GameObject light;
+        private Transform line;
 
         public LightThree() : base(3) { }
+
+        public override Vector3 Lamp => lamp;
 
         protected override bool Find(out Vector3 goal)
         {
@@ -92,7 +93,7 @@ namespace Wildbrush.Adventure.Play
         {
             cave ? "The third light is in a cave. Deep in. Somebody thought that was sensible."
                 : "The third light is in an old ruin. No cave here, so they made do.",
-            "Take your lantern. And a rope, if you have one. Three reeds, twisted."
+            "Take your lantern. There is a rope by the way in."
         };
 
         protected override string LastLeg(string heading) => "Then " + heading + ". Look for " + (cave ? "the cave mouth." : "old walls.");
@@ -100,6 +101,7 @@ namespace Wildbrush.Adventure.Play
         protected override string[] Arrived() => new[]
         {
             cave ? "That is the mouth. Tie the rope here, so you find your way up." : "That is the place. Tie the rope to the old post.",
+            "Or let a friend hold it.",
             "Then the lamp. Two tin mirrors beside it, both filthy. Company helps, if you have some."
         };
 
@@ -111,8 +113,6 @@ namespace Wildbrush.Adventure.Play
 
         protected override float Lift(Vector3 feet) => -.2f * Near(feet, post, 200f);
 
-        private bool HasRope => Play.State.Have(Play.Me, Rope) > 0;
-
         private void Show()
         {
             if (light == null) light = Lay("Lantern", lamp - Vector3.up * .3f, 1.5f);
@@ -122,16 +122,13 @@ namespace Wildbrush.Adventure.Play
         {
             Show();
             lantern = (Play.Get<IHands>()?.Held ?? Play.Me.Held) == Tools.Lantern;
-            // Nobody is left without: an old coil lies by the post for whoever brought none.
-            bool wanted = !Has("rope") && !HasRope && !took;
-            if (wanted && coil == null) coil = Lay("ItemRope", post + new Vector3(1f, .1f, 0f), 1.4f);
-            if (!wanted) Take(ref coil);
-            if (!Has("rope")) Play.Lamps.Shine(post + Vector3.up * .6f, Warm, 2.5f, .8f);
-            else if (took)
+            if (!Has("rope"))
             {
-                took = false;
-                InHand(Rope, false);
+                Play.Lamps.Shine(post + Vector3.up * .6f, Warm, 2.5f, .8f);
+                // A friend who holds it at the top does as well as the post.
+                if (Play.Get<DeedsPart>()?.RopeHeld(lamp) ?? false) Set("rope");
             }
+            Guideline();
             for (int i = 0; i < mirrors.Length; i++)
             {
                 if (shown[i] == null) shown[i] = Lay("ItemGlass", mirrors[i], 1.6f);
@@ -150,13 +147,9 @@ namespace Wildbrush.Adventure.Play
             offer = default;
             if (!Has("rope"))
             {
-                if (HasRope || took) Better(ref offer, post + Vector3.up * .6f, "tie the rope", Tie);
-                else
-                    Better(ref offer, post + new Vector3(1f, .2f, 0f), "take the old rope", () =>
-                    {
-                        took = true;
-                        InHand(Rope, true);
-                    });
+                DeedsPart deeds = Play.Get<DeedsPart>();
+                if (deeds != null && deeds.Friends) Better(ref offer, post + Vector3.up * .6f, "hold the rope", () => deeds.HoldRope(lamp));
+                Better(ref offer, post + Vector3.up * .3f, "tie the rope", () => Set("rope"));
                 return offer.Do != null;
             }
             for (int i = 0; i < mirrors.Length; i++)
@@ -173,28 +166,25 @@ namespace Wildbrush.Adventure.Play
             return offer.Do != null;
         }
 
-        private void Tie()
+        /// <summary>The tied rope, from the post down to the lamp.</summary>
+        private void Guideline()
         {
-            if (!took)
-            {
-                if (Play.Me.Bag.Take(Rope, 1) == 0 && Play.State.Store.Take(Rope, 1) == 0) return;
-            }
-            took = false;
-            InHand(Rope, false);
-            Set("rope");
+            if (line == null) line = Play.Get<DeedsPart>()?.RopeShape("GuideRope");
+            if (line != null) DeedsPart.Stretch(line, Has("rope"), post + Vector3.up * .8f, lamp - Vector3.up * .5f);
         }
 
         protected override void Burn()
         {
             Show();
-            Take(ref coil);
+            Guideline();
             Play.Lamps.Shine(lamp, Warm, 12f, 1.5f, true);
         }
 
         public override void End()
         {
             base.End();
-            coil = light = shown[0] = shown[1] = null;
+            light = shown[0] = shown[1] = null;
+            line = null;
         }
     }
 }
