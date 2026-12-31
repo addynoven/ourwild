@@ -48,7 +48,7 @@ namespace Wildbrush.Adventure.Play
         private AdventureState kept;
         private LandMaking ahead;
         /// <summary>The world behind being made; and the kept adventure being read, for its day.</summary>
-        private Task<Made> making;
+        private Task<Behind> making;
         private Task<AdventureState> reading;
         private TitleView view;
         private NewChoice choice;
@@ -62,6 +62,17 @@ namespace Wildbrush.Adventure.Play
         private Texture2D fall;
         /// <summary>Still picture behind the words: while shaders build on a first start, and always where <see cref="Still"/>.</summary>
         private Texture2D first;
+        /// <summary>In a browser: the picture whose turn it is, coming in over the one the loading page showed.</summary>
+        private Texture2D turn;
+
+        /// <summary>The world made to stand behind the words, and what it is.</summary>
+        private struct Behind
+        {
+            public WorldData World;
+            public string What;
+        }
+
+        private const string KindKey = "title.scene", PictureKey = "title.picture";
         /// <summary>The dark behind the words, until there is a world to see.</summary>
         private float night = 1f;
         private float since, veil, veilTo, choosing, sinking = -1f;
@@ -143,11 +154,14 @@ namespace Wildbrush.Adventure.Play
             if (!Still)
             {
                 var random = new System.Random(PictureSeed ?? Environment.TickCount);
+                // Never the same kind of picture twice running; asked here, for only this thread may.
+                TitleKind kind = TitleScene.Next(random, PictureSeed.HasValue ? -1 : PlayerPrefs.GetInt(KindKey, -1));
+                if (!PictureSeed.HasValue) PlayerPrefs.SetInt(KindKey, (int)kind);
                 making = Beside(() =>
                 {
-                    Made made = WorldMaker.Build(TitleView.Code(random));
-                    view = TitleView.Pick(made.World, random);
-                    return made;
+                    WorldData world = TitleScene.Make(kind, random, out string what);
+                    view = TitleScene.Pick(world, kind, random);
+                    return new Behind { World = world, What = kind + ": " + what };
                 });
                 Dream(true);
             }
@@ -157,7 +171,31 @@ namespace Wildbrush.Adventure.Play
             if (Still || !ShaderWarm.Done)
             {
                 first = Resources.Load<Texture2D>("Title/First");
+                if (Still) TakeTurn();
                 Blind();
+            }
+        }
+
+        /// <summary>The next of the still pictures that is there. A browser starts on the loading page's own and
+        /// lets the other come in over it, so that nothing jumps.</summary>
+        private void TakeTurn()
+        {
+            int before = PlayerPrefs.GetInt(PictureKey, -1), count = TitleRules.Pictures.Length;
+            for (int i = 1; i <= count; i++)
+            {
+                int at = (before + i + count) % count;
+                Texture2D found = at == 0 ? first : Resources.Load<Texture2D>("Title/" + TitleRules.Pictures[at]);
+                if (found == null) continue;
+                PlayerPrefs.SetInt(PictureKey, at);
+                PlayerPrefs.Save();
+                if (found == first) return;
+                if (WebPage.InBrowser && first != null) turn = found;
+                else
+                {
+                    if (first != null) Resources.UnloadAsset(first);
+                    first = found;
+                }
+                return;
             }
         }
 
@@ -230,7 +268,7 @@ namespace Wildbrush.Adventure.Play
             {
                 if (making.Status == TaskStatus.RanToCompletion)
                 {
-                    Made made = making.Result;
+                    Behind made = making.Result;
                     studio.BeginView(made.World, new Vector3(view.X, made.World.Height(view.X, view.Z), view.Z), view.Yaw, view.Pitch, view.Distance);
                     if (view.Low)
                     {
@@ -238,14 +276,14 @@ namespace Wildbrush.Adventure.Play
                         studio.Walker.Put(new Vector3(x, y - Explorer.EyeHeight, z), view.Yaw, view.Pitch, true);
                     }
                     shown = true;
-                    Mark($"world made ({made.Kind}, {made.Code}, {(view.Low ? "on foot" : "from above")})");
+                    Mark($"world made ({made.What}, {(view.Low ? "on foot" : "from above")})");
                 }
                 else Debug.LogWarning("TITLE FAILED: no world behind it: " + making.Exception?.InnerException);
                 making = null;
             }
             if (!shown) return;
             since += Mathf.Min(Time.unscaledDeltaTime, .05f);
-            studio.World.Hour = PictureHour ?? (float)DateTime.Now.TimeOfDay.TotalHours;
+            studio.World.Hour = PictureHour ?? TitleRules.SoftLight((float)DateTime.Now.TimeOfDay.TotalHours);
             Atmosphere.Day(studio.World.Hour);
             studio.Look(view.Yaw + TitleRules.Sway(since));
             if (view.Low)
@@ -254,7 +292,9 @@ namespace Wildbrush.Adventure.Play
                 studio.View3.fieldOfView = Field;
             }
             // Seen only when the land stands; the first frame after a change still counts none as waiting.
-            if (since < .1f || (studio.View.Waiting > 0 || !ShaderWarm.Done) && night >= 1f) return;
+            // A big land comes in over the frames; it is waited for, but not for ever.
+            bool coming = studio.View.Waiting > 0 || studio.World.Big && studio.View.Left > 0 && since < 4f;
+            if (since < .1f || (coming || !ShaderWarm.Done) && night >= 1f) return;
             if (night >= 1f) Mark("world shown");
             night = Mathf.MoveTowards(night, 0f, Mathf.Min(Time.unscaledDeltaTime, .05f) / Dark);
             if (night <= 0f) FreeFirst();
@@ -541,6 +581,8 @@ namespace Wildbrush.Adventure.Play
 
         private void FreeFirst()
         {
+            if (turn != null) Resources.UnloadAsset(turn);
+            turn = null;
             if (first == null) return;
             Resources.UnloadAsset(first);
             first = null;
@@ -612,6 +654,12 @@ namespace Wildbrush.Adventure.Play
                             first.width, first.height, Still ? Time.unscaledTime - born : 0f);
                         GUI.color = new Color(1f, 1f, 1f, night);
                         GUI.DrawTexture(new Rect(px, py, wide, high), first, ScaleMode.StretchToFill, true);
+                        if (turn != null)
+                        {
+                            (px, py, wide, high) = TitleRules.Cover(Screen.width, Screen.height, turn.width, turn.height, Time.unscaledTime - born);
+                            GUI.color = new Color(1f, 1f, 1f, night * Mathf.Clamp01((Time.unscaledTime - born - 1f) / 2f));
+                            GUI.DrawTexture(new Rect(px, py, wide, high), turn, ScaleMode.StretchToFill, true);
+                        }
                         GUI.color = Color.white;
                     }
                 }
