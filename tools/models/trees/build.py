@@ -14,6 +14,8 @@ import leaves
 import pack
 import preview
 import shapes
+sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), *up, "common") for up in (("..",), ("..", ".."))]
+import unstack
 
 OUT = sys.argv[sys.argv.index("--") + 1]
 
@@ -44,6 +46,7 @@ def to_object(name, mesh, mats):
     # bark keeps its hard ridges, leaf cards shade softly
     me.polygons.foreach_set("use_smooth", [f[3] == shapes.LEAF for f in mesh.faces])
     me.update()
+    unstack.mesh(me)
     ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)
     return ob
