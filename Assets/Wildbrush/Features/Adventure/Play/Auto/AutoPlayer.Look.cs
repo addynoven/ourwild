@@ -391,7 +391,7 @@ namespace Wildbrush.Adventure.Play
                 Report.Frame("walk, all", ms);
                 Report.Frame(Place(Walker.Position), ms);
                 missing = Mathf.Max(missing, studio.View.Waiting);
-                if (ms > AutoReport.Slow && ++slow <= 60) Report.Note($"{ms:F0} ms at {at.x:F0} {at.y:F0} ({Place(Walker.Position)}), {(Now - began):F0} s in");
+                if (ms > AutoReport.Slow && ++slow <= 60) Report.Note($"{ms:F0} ms at {at.x:F0} {at.y:F0} ({Place(Walker.Position)}), {(Now - began):F0} s in{(Wildbrush.Studio.Cost.On ? ": " + Wildbrush.Studio.Cost.Dear() : "")}");
                 if (Now - began >= shot)
                 {
                     shot += 30f;

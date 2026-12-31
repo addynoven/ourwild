@@ -11,7 +11,7 @@ namespace Wildbrush.Studio
     {
         private sealed class One
         {
-            public double Now, All, Worst;
+            public double Now, Was, All, Worst;
         }
 
         public static bool On { get; private set; }
@@ -60,8 +60,24 @@ namespace Wildbrush.Studio
             {
                 one.All += one.Now;
                 if (one.Now > one.Worst) one.Worst = one.Now;
+                one.Was = one.Now;
                 one.Now = 0;
             }
+        }
+
+        /// <summary>What was dear just now, in this frame or the one before: five names at most, over a millisecond.</summary>
+        public static string Dear()
+        {
+            var sorted = new List<(double ms, string name)>();
+            foreach (KeyValuePair<string, One> one in all)
+            {
+                double ms = System.Math.Max(one.Value.Now, one.Value.Was);
+                if (ms >= 1) sorted.Add((ms, one.Key));
+            }
+            sorted.Sort((a, b) => b.ms.CompareTo(a.ms));
+            var words = new List<string>();
+            for (int i = 0; i < sorted.Count && i < 5; i++) words.Add(sorted[i].name.TrimStart('=', ' ') + " " + sorted[i].ms.ToString("F0", CultureInfo.InvariantCulture));
+            return string.Join(", ", words);
         }
 
         /// <summary>The dearest first, those under a hundredth of a millisecond left out.</summary>
