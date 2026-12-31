@@ -85,7 +85,7 @@ namespace Wildbrush.Tests
                 if (world.Underwater(x, z)) wet++;
                 else if (world.Height(x, z) > eye + (floor + 1f - eye) * d / far) Check(false, $"the land hides the cabin {d:F0} m ahead");
             }
-            Check(wet * 3 >= all, $"only {wet} of {all} m to the cabin are water");
+            Check(!Goals.WaterAhead(world) || wet * 3 >= all, $"only {wet} of {all} m to the cabin are water");
 
             // All that grows between here and there.
             var plants = new List<Plant>();
@@ -265,10 +265,15 @@ namespace Wildbrush.Tests
             {
                 if (!right) wrong.Add($"seed {world.Seed}: {what}");
             }
+            LandKind land = BigMaker.LandOf(world.Seed);
             foreach ((PlaceType type, int least, int most) in Counts)
             {
                 int n = new List<MapPlace>(Spots.Of(world, type)).Count;
-                Check(n >= least && n <= most, $"{n} of {type}");
+                // The other four lands promise less of some: one water may be all, and there is less ground.
+                int fewest = land == LandKind.Valley ? least : type == PlaceType.Lake || type == PlaceType.Cave ? 1
+                    : type == PlaceType.Clearing || type == PlaceType.BerryPatch || type == PlaceType.MushroomWood ? 2 : least;
+                int top = type == PlaceType.Lake ? 8 : most;
+                Check(n >= fewest && n <= top, $"{n} of {type}");
             }
             int towers = new List<MapPlace>(Spots.Of(world, PlaceType.RadioTower)).Count + new List<MapPlace>(Spots.Of(world, PlaceType.Lighthouse)).Count;
             Check(towers >= 1 && towers <= 2, $"{towers} lookouts");
@@ -301,7 +306,8 @@ namespace Wildbrush.Tests
                 high = Math.Max(high, At(side, ahead));
             }
             Check(high - low < .3f && floor > WorldData.WaterLevel + .3f, $"the ground under the cabin goes from {low:F2} to {high:F2}");
-            for (float ahead = 12f; ahead <= 40f; ahead += 4f)
+            // In the mountains and in a clearing the cabin stands away from the water.
+            for (float ahead = 12f; ahead <= 40f && Goals.WaterAhead(world); ahead += 4f)
                 Check(At(0f, ahead) < WorldData.WaterLevel - .3f, $"no water {ahead:F0} m before the cabin");
             // Behind a cave the land hides the tunnel.
             foreach (MapPlace p in Spots.Of(world, PlaceType.Cave))
@@ -330,7 +336,7 @@ namespace Wildbrush.Tests
                 foreach (MapPlace p in world.Spots) nearest = Math.Min(nearest, Far(p, x, z) - (p.Type == PlaceType.Lake ? p.Radius : 0f));
                 if (nearest > 250f) empty++;
             }
-            Check(ground > 12600, $"only {ground * 48 / 10000} hectares to walk on");
+            Check(ground > (land == LandKind.Valley || land == LandKind.Mountains ? 12600 : 4000), $"only {ground * 48 / 10000} hectares to walk on");
             Check(empty * 50 < ground, $"{empty * 100 / Math.Max(1, ground)} % of the land has nothing within 250 m");
 
             // No spike and no hole: no metre stands out from its neighbours; and mountains all round.
@@ -342,7 +348,8 @@ namespace Wildbrush.Tests
                 sharpest = Math.Max(sharpest, Math.Abs(world.Land[c] - (world.Land[c - 1] + world.Land[c + 1] + world.Land[c - world.Size] + world.Land[c + world.Size]) / 4f));
             }
             Check(sharpest * WorldData.LandStep < 1f, $"a spike of {sharpest * WorldData.LandStep:F1} m");
-            for (int k = 0; k < 72; k++)
+            // Sea lands are open to the horizon; only the inland ones are closed by mountains.
+            for (int k = 0; k < 72 && land != LandKind.Coast && land != LandKind.Islands && land != LandKind.River; k++)
             {
                 double a = k * Math.PI / 36;
                 float top = 0f;

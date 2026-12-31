@@ -114,7 +114,7 @@ namespace Wildbrush.Adventure.Play
 
             main = Plan.Load(CabinRooms.PlanFile(CabinRooms.Main));
             if (main == null) Debug.LogWarning("adventure cabin: CabinPlan is missing, the cabin stands but cannot be walked in");
-            Show("CabinShell", root);
+            Dye(Show("CabinShell", root), place.Look);
             Show("CabinDeck", root);
             Show("CabinRoom", inner);
             if (main != null) Furnish();
@@ -130,6 +130,26 @@ namespace Wildbrush.Adventure.Play
         private static List<object> Row(Dictionary<string, object> from, string name) =>
             from != null && from.TryGetValue(name, out object value) ? value as List<object> : null;
         private static Vector3 Point(Dictionary<string, object> from) => new Vector3(Plan.Number(from, "x"), Plan.Number(from, "y"), Plan.Number(from, "z"));
+
+        /// <summary>Outside walls and roof by the land (the cabin place's Look, 1 + LandKind): linear colours.</summary>
+        private static readonly (Vector3 wall, Vector3 roof)[] Dyes =
+        {
+            (new Vector3(.55f, .52f, .45f), new Vector3(.045f, .085f, .14f)),  // coast: limewash and slate
+            (new Vector3(.07f, .17f, .15f), new Vector3(.23f, .04f, .025f)),   // islands: sea green and red
+            (new Vector3(.028f, .017f, .011f), new Vector3(.045f, .08f, .02f)),// mountains: tar and moss
+            (new Vector3(.32f, .18f, .045f), new Vector3(.10f, .03f, .02f))    // river: ochre and brick
+        };
+
+        /// <summary>The valley's cabin, and one on a map made before (Look 0), keep their own colours.</summary>
+        private static void Dye(GameObject shell, int look)
+        {
+            int i = look - 2;
+            if (shell == null || i < 0 || i >= Dyes.Length) return;
+            var paint = new MaterialPropertyBlock();
+            paint.SetVector("_DyeWall", new Vector4(Dyes[i].wall.x, Dyes[i].wall.y, Dyes[i].wall.z, 1f));
+            paint.SetVector("_DyeRoof", new Vector4(Dyes[i].roof.x, Dyes[i].roof.y, Dyes[i].roof.z, 1f));
+            foreach (Renderer renderer in shell.GetComponentsInChildren<Renderer>(true)) renderer.SetPropertyBlock(paint);
+        }
 
         private GameObject Show(string name, Transform under, Vector3 at = default, float yaw = 0f)
         {
