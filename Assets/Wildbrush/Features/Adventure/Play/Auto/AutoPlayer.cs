@@ -331,6 +331,26 @@ namespace Wildbrush.Adventure.Play
 
         private static bool Under(Vector3 at) => at.y < World.Height(at.x, at.z) - .8f;
 
+        /// <summary>From where the walker stands over the land to there.</summary>
+        private List<Vector2> RouteTo(Vector3 goal)
+        {
+            skip = Mathf.Max(skip, 2); // the time this takes is not the game's
+            var here = new Vector2(Walker.Position.x, Walker.Position.z);
+            List<Vector2> way = AutoRules.Route(here, new Vector2(goal.x, goal.z), Toil);
+            way.Insert(0, here);
+            return way;
+        }
+
+        /// <summary>What a metre on foot costs at a spot: no deeper than the knee, up no cliff, rather not steep.</summary>
+        private static float Toil(float x, float z)
+        {
+            float low = World.Height(x, z);
+            if (low < Water - .35f || World.CliffAt(x, z) > .25f) return float.PositiveInfinity;
+            float across = World.Height(x + 1.5f, z) - World.Height(x - 1.5f, z), along = World.Height(x, z + 1.5f) - World.Height(x, z - 1.5f);
+            float steep = Mathf.Sqrt(across * across + along * along) / 3f;
+            return steep > 1.1f ? float.PositiveInfinity : 1f + steep * 1.5f + (low < Water ? 1.5f : 0f);
+        }
+
         /// <summary>On foot to the goal, round what is in the way. Fails when no nearer can be got.</summary>
         private IEnumerator WalkTo(Vector3 goal, float near)
         {
@@ -351,10 +371,12 @@ namespace Wildbrush.Adventure.Play
                 bool distant = far > 12f && !under;
                 if (distant || stale > 0)
                 {
-                    AutoRules.LookAt(here, goal, out float yaw, out _);
+                    // Round lakes and cliffs, ten metres at a time.
+                    Vector2 on = distant ? AutoRules.Along(RouteTo(goal), 10f, out _) : new Vector2(goal.x, goal.z);
+                    AutoRules.LookAt(here, new Vector3(on.x, here.y, on.y), out float yaw, out _);
                     // Stuck: round the side for a while, then the goal again.
                     if (stale > 0) yaw += turns[(stale - 1) % turns.Length];
-                    float a = yaw * Mathf.Deg2Rad, step = Mathf.Min(10f, Mathf.Max(4f, far));
+                    float a = yaw * Mathf.Deg2Rad, step = Mathf.Min(10f, Mathf.Max(4f, Pathfinder.Flat(here, new Vector3(on.x, 0f, on.y))));
                     aim = Ground(here.x + Mathf.Sin(a) * step, here.z + Mathf.Cos(a) * step);
                     if (under) aim.y = here.y;
                     reach = 1.5f;
@@ -362,7 +384,9 @@ namespace Wildbrush.Adventure.Play
                 var path = new Pathfinder(here, aim, reach, Probe, distant ? 2500 : 6000);
                 yield return Search(path);
                 yield return Follow(path.Way());
+                // Round a lake one first goes away from the goal: what counts is the way that is left.
                 float now = Pathfinder.Flat(Walker.Position, goal) + Mathf.Abs(Walker.Position.y - goal.y) * .5f;
+                if (now > 12f && !under) now = AutoRules.Length(RouteTo(goal));
                 if (now < closest - .5f)
                 {
                     closest = now;

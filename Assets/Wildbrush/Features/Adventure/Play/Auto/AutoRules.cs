@@ -82,6 +82,58 @@ namespace Wildbrush.Adventure.Play
             pitch = (float)(-Math.Atan2(y, Math.Sqrt(x * x + z * z)) * 180.0 / Math.PI);
         }
 
+        /// <summary>
+        /// A way over the land from one spot to another in squares of <paramref name="cell"/> metres, round lakes and
+        /// cliffs. <paramref name="toil"/> says what a metre costs at a spot, at least 1; infinity cannot be walked. When the
+        /// goal cannot be reached the way leads as near to it as it gets. Without the start; never empty.
+        /// </summary>
+        public static List<Vector2> Route(Vector2 from, Vector2 to, Func<float, float, float> toil, float cell = 3f, int most = 60000)
+        {
+            var gone = new Dictionary<(int, int), (float far, (int, int) before)> { { (0, 0), (0f, (0, 0)) } };
+            var shut = new HashSet<(int, int)>();
+            var open = new SortedSet<(float, int, int)>();
+            float Left((int, int) c)
+            {
+                float x = from.x + c.Item1 * cell - to.x, y = from.y + c.Item2 * cell - to.y;
+                return (float)Math.Sqrt(x * x + y * y);
+            }
+            (int, int) best = (0, 0);
+            open.Add((Left(best), 0, 0));
+            while (open.Count > 0 && shut.Count < most)
+            {
+                (float, int, int) first = open.Min;
+                open.Remove(first);
+                (int, int) at = (first.Item2, first.Item3);
+                if (!shut.Add(at)) continue;
+                if (Left(at) < Left(best)) best = at;
+                if (Left(at) <= cell) break;
+                for (int i = -1; i <= 1; i++)
+                    for (int j = -1; j <= 1; j++)
+                    {
+                        (int, int) next = (at.Item1 + i, at.Item2 + j);
+                        if (i == 0 && j == 0 || shut.Contains(next)) continue;
+                        float each = toil(from.x + next.Item1 * cell, from.y + next.Item2 * cell);
+                        if (float.IsPositiveInfinity(each)) continue;
+                        float far = gone[at].far + each * cell * (i != 0 && j != 0 ? 1.41421f : 1f);
+                        if (gone.TryGetValue(next, out (float far, (int, int) before) known) && known.far <= far) continue;
+                        gone[next] = (far, at);
+                        open.Add((far + Left(next), next.Item1, next.Item2));
+                    }
+            }
+            var way = new List<Vector2>();
+            for ((int, int) at = best; at != (0, 0); at = gone[at].before) way.Add(new Vector2(from.x + at.Item1 * cell, from.y + at.Item2 * cell));
+            way.Reverse();
+            if (way.Count == 0 || Left(best) <= cell) way.Add(to);
+            return way;
+        }
+
+        public static float Length(IReadOnlyList<Vector2> way)
+        {
+            float all = 0f;
+            for (int i = 1; i < way.Count; i++) all += (float)Math.Sqrt((way[i].x - way[i - 1].x) * (way[i].x - way[i - 1].x) + (way[i].y - way[i - 1].y) * (way[i].y - way[i - 1].y));
+            return all;
+        }
+
         /// <summary>So far along a line through these points; holds at the end.</summary>
         public static Vector2 Along(IReadOnlyList<Vector2> way, float metres, out float yaw)
         {

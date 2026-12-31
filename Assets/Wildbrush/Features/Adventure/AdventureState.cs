@@ -146,6 +146,9 @@ namespace Wildbrush.Adventure
             return true;
         }
 
+        /// <summary>Hours since the beginning. The day turns at six (<see cref="Dawn"/>): what comes after midnight is still its night.</summary>
+        public double Clock(float hour) => Day * 24.0 + hour + (hour < Dawn.Hour ? 24 : 0);
+
         /// <summary>
         /// Eat a meal out of the bag or the store, at this hour of the day. One cooks, all at the table have the
         /// good of it. Null when there is none, or it is no meal.
@@ -158,7 +161,7 @@ namespace Wildbrush.Adventure
             // The weaker meal never takes away from the better one.
             float much = Math.Max(kindness.Much, Kind(kindness.Id, hour));
             double hours = kindness.Hours * (Known.Contains("long_table") ? 1.5 : 1);
-            Numbers[name + ".till"] = Day * 24.0 + hour + hours;
+            Numbers[name + ".till"] = Clock(hour) + hours;
             Numbers[name + ".hours"] = hours;
             Numbers[name] = much;
             return kindness;
@@ -167,7 +170,7 @@ namespace Wildbrush.Adventure
         /// <summary>How much of this kindness there is at this hour: 0, or a share like .1. See <see cref="Kindness.Id"/>.</summary>
         public float Kind(string id, float hour)
         {
-            double left = Number("kind." + id + ".till") - (Day * 24.0 + hour);
+            double left = Number("kind." + id + ".till") - Clock(hour);
             // Staying up past midnight does not count a day on.
             if (left > Number("kind." + id + ".hours")) left -= 24;
             return left > 0 ? (float)Number("kind." + id) : 0f;

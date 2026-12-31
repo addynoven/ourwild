@@ -221,8 +221,9 @@ namespace Wildbrush.Adventure.Play
         private void Taken(Spot spot)
         {
             if (!There(spot)) return;
+            // A full bag says so by itself, and it stays.
+            if (Play.Gather(spot.Item, CaveVeins.Gives(spot.Kind), spot.At) == 0) return;
             veins.Mine(spot.Key, Play.State.Day);
-            Play.Gather(spot.Item, 1, spot.At);
             Flash(spot.At + Vector3.up * .25f, spot.Kind == "iron" ? Warm : Cool);
             Refill();
         }

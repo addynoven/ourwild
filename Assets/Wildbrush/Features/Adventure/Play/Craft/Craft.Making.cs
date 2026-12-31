@@ -38,24 +38,31 @@ namespace Wildbrush.Adventure.Play
             if (recipe == null) return;
             if (!Place(recipe, out Station station, out Vector3 at))
             {
-                Play.Say(recipe.At == Station.Campfire ? "This needs a burning fire" : recipe.At == Station.Stove ? "This needs the stove" :
+                Refuse(recipe.At == Station.Campfire ? "This needs a burning fire" : recipe.At == Station.Stove ? "This needs the stove" :
                     recipe.At == Station.Workbench ? "This needs the workbench" : "This needs the desk");
                 return;
             }
-            if (data.Jobs.ContainsKey(station))
+            if (data.Jobs.TryGetValue(station, out Job other))
             {
-                Play.Say("One thing at a time here");
+                Refuse(other.Waiting > 0 ? "First take what is ready here" : "One thing at a time here");
                 return;
             }
             if (!Play.State.CanMake(Play.Me, recipe, station) || !Play.State.Pay(Play.Me, recipe.Needs, false))
             {
-                Play.Say("Something is still missing");
+                Refuse("Something is still missing");
                 return;
             }
             var job = new Job { Recipe = id, Left = Job.Takes(recipe, Play.Kind("hands")), X = at.x, Y = at.y, Z = at.z };
             data.Jobs[station] = job;
             Play.Get<IHands>()?.Do("pickup", at);
             Look(station, job);
+        }
+
+        /// <summary>Not now, and why. The page that asked hears it and says it; nothing was paid.</summary>
+        private void Refuse(string words)
+        {
+            if (!Play.Studio.PageOpen) Play.Say(words);
+            Play.Tell("refused", words);
         }
 
         /// <summary>The nearest place here that can make this, and where on it the thing sits.</summary>

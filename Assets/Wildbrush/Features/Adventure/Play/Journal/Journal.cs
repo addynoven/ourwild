@@ -79,6 +79,11 @@ namespace Wildbrush.Adventure.Play
             Ui.Alpha = 1f;
         }
 
+        private static readonly string[] Winds = { "N", "E", "S", "W" };
+        private MapPlace cabin;
+        private bool cabinAsked, hasCabin;
+        private int lastSpot = -1;
+
         private void Compass(float u)
         {
             Ui.Alpha = compass;
@@ -90,20 +95,27 @@ namespace Wildbrush.Adventure.Play
                 if (!JournalRules.OnStrip(i * 15f, yaw, out float tick)) continue;
                 float x = strip.center.x + tick * half;
                 Ui.Alpha = compass * (1f - tick * tick * .8f);
-                if (i % 6 == 0) Ui.Name(new Rect(x - 12f * u, strip.y + 6f * u, 24f * u, 22f * u), "NESW"[i / 6].ToString(), (i == 0 ? 20f : 14f) * u, i == 0 ? Ui.Gold : Ui.Cream);
+                if (i % 6 == 0) Ui.Name(new Rect(x - 12f * u, strip.y + 6f * u, 24f * u, 22f * u), Winds[i / 6], (i == 0 ? 20f : 14f) * u, i == 0 ? Ui.Gold : Ui.Cream);
                 else Ui.Fill(new Rect(x - u * .5f, strip.center.y - 3f * u, u, 6f * u), Ui.Cream);
             }
             Vector3 at = Play.Walker.Position;
-            if (Spots.First(Play.World, PlaceType.Cabin, out MapPlace cabin)) Mark(strip, half, u, at, yaw, cabin, home);
+            // OnGUI comes several times a frame: the cabin is looked for once, and a place's kind is only put
+            // into words when the last place found is another one.
+            if (!cabinAsked)
+            {
+                cabinAsked = true;
+                hasCabin = Spots.First(Play.World, PlaceType.Cabin, out cabin);
+            }
+            if (hasCabin) Mark(strip, half, u, at, yaw, cabin, home);
             int spot = (int)Play.State.Number(JournalRules.LastPlace) - 1;
             if (spot < 0 || spot >= Play.World.Spots.Count) return;
             MapPlace found = Play.World.Spots[spot];
-            string kind = found.Type.ToString();
             // Made in OnGUI only for places without an icon, which all of them are: plain pen lines, no read back.
-            if (kind != lastKind)
+            if (spot != lastSpot)
             {
-                lastKind = kind;
-                last = Paper.Drawing(kind, true);
+                lastSpot = spot;
+                lastKind = found.Type.ToString();
+                last = Paper.Drawing(lastKind, true);
             }
             Mark(strip, half, u, at, yaw, found, last);
         }

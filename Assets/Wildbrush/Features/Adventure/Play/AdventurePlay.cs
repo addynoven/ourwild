@@ -21,6 +21,7 @@ namespace Wildbrush.Adventure.Play
         private readonly List<Happening> waiting = new List<Happening>();
         private Offer offer;
         private bool offered;
+        private readonly Dawn dawn = new Dawn();
         private float second;
 
         /// <summary>The adventure now being played, or null.</summary>
@@ -165,12 +166,14 @@ namespace Wildbrush.Adventure.Play
             Current = this;
             Root = new GameObject("Adventure").transform;
             Lamps = new Lamps(Root);
-            foreach (Part part in parts)
+            for (int i = 0; i < parts.Count; i++)
             {
-                if (World.Blocks.TryGetValue("part." + part.Name, out byte[] block))
-                    Safe(part, () => part.Read(new BinaryReader(new MemoryStream(block))), "Read");
+                if (World.Blocks.TryGetValue("part." + parts[i].Name, out byte[] block)) parts[i] = Parts.Read(parts[i], block);
+                Part part = parts[i];
+                part.Play = this;
                 Safe(part, part.Begin, "Begin");
             }
+            if (World.Left.HasValue) Walker.Again(World.Left.Value);
             Goals.Begin(State, World);
             ForestPath way = ForestPath.Of(World);
             if (way != null) Walker.Open = (x, z) => way.Distance(x, z) < ForestRules.PathBare;
@@ -226,6 +229,7 @@ namespace Wildbrush.Adventure.Play
         /// <summary>One frame of all parts, their things drawn, and what was told passed on.</summary>
         private void Live(float step)
         {
+            if (dawn.Runs(World.Hour)) Morning();
             for (int i = 0; i < parts.Count; i++)
             {
                 Part part = parts[i];
@@ -289,8 +293,16 @@ namespace Wildbrush.Adventure.Play
             if (wake != 7f)
             {
                 World.Hour = wake;
+                if (dawn.Sleeps(wake)) Morning();
                 return;
             }
+            if (dawn.Sleeps(World.Hour)) Morning();
+            Tell("slept", "", State.Day);
+        }
+
+        /// <summary>A new day, for whoever slept and whoever sat up.</summary>
+        private void Morning()
+        {
             State.Day++;
             Tell("morning", "", State.Day);
         }

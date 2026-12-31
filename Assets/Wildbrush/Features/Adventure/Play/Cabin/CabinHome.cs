@@ -20,7 +20,8 @@ namespace Wildbrush.Adventure.Play
         private static void Join() => Parts.Add("cabin", 20, () => new CabinHome());
 
         private const float Girth = .3f;
-        private static readonly Color Warm = new Color(1f, .52f, .2f);
+        /// <summary>Of fire, and of lamps: warm, but wood, sofa and plants keep colours of their own in it.</summary>
+        private static readonly Color Warm = new Color(1f, .52f, .2f), Bulb = new Color(1f, .78f, .52f);
         private static readonly Need[] OneLog = { new Need("wood", 1) };
 
         private sealed class Lamp
@@ -65,7 +66,7 @@ namespace Wildbrush.Adventure.Play
         private int fixedBeds = -1;
 
         /// <summary>
-        /// The hour to wake at for the one who last lay down in a bed here: 7, or 12 and 18 for a nap once
+        /// The hour to wake at for the one who lies in a bed here: 7, or 12 and 18 for a nap once
         /// "sleep_any" is known. The host sets the clock; this only says when.
         /// </summary>
         public float WakeHour { get; private set; } = 7f;
@@ -234,6 +235,10 @@ namespace Wildbrush.Adventure.Play
             }
             foreach ((string model, string owner, string _, string opens) in CabinRooms.Plugs)
                 Shown(model, CabinRooms.Plugged(built, owner, opens), root);
+            roofed.Clear();
+            foreach (string room in CabinRooms.All)
+                if (room != "pier" && CabinRooms.Step(built, room) > 0)
+                    roofed.Add((room, Plan.Load(CabinRooms.PlanFile(room))));
             Gather();
         }
 
@@ -354,13 +359,16 @@ namespace Wildbrush.Adventure.Play
         public override void Heard(in Happening what)
         {
             if (!there) return;
-            // Nobody fed it through the night: the morning finds it cold.
             if (what.What == "morning")
             {
-                fire.Out();
-                // A real bed: the mornings begin lighter.
+                // Nobody fed it through the night: the morning finds it cold. Before open eyes it burns down.
+                if (Play.Studio.Asleep) fire.Out();
+                else fire.Low();
+            }
+            // A real bed: the mornings begin lighter.
+            if (what.What == "slept")
+            {
                 if (lay && Play.State.Known.Contains("rested")) CabinBeds.Rested(Play.State, Play.Hour);
-                lay = false;
             }
             if (what.What != "built") return;
             string room = CabinRooms.Of(what.Which);
@@ -392,6 +400,12 @@ namespace Wildbrush.Adventure.Play
                 WakeHour = 7f;
             }
             fire.Tick(step);
+            if (!Play.Studio.Asleep)
+            {
+                // Only in these beds, and by the hour it is now: a tent, or the bear, knows no naps.
+                lay &= Play.Walker.Abed;
+                WakeHour = CabinBeds.Wake(Play.Hour, lay && Play.State.Known.Contains("sleep_any"));
+            }
             Vector3 me = Play.Walker.Position;
             look -= step;
             if (look <= 0f)
@@ -488,10 +502,11 @@ namespace Wildbrush.Adventure.Play
         private void Rooms()
         {
             Play.Lamps.Room(house, main, Warmth(CabinRooms.Main));
-            foreach (string room in CabinRooms.All)
-                if (room != "pier" && CabinRooms.Step(Play.State.Built, room) > 0)
-                    Play.Lamps.Room(house, Plan.Load(CabinRooms.PlanFile(room)), Warmth(room));
+            for (int i = 0; i < roofed.Count; i++) Play.Lamps.Room(house, roofed[i].plan, Warmth(roofed[i].room));
         }
+
+        /// <summary>The rooms with a roof that stand, kept from Raise: asking the cards for them made new words in every frame.</summary>
+        private readonly List<(string room, Plan plan)> roofed = new List<(string, Plan)>();
 
         private float Warmth(string room)
         {
@@ -503,7 +518,7 @@ namespace Wildbrush.Adventure.Play
         }
 
         private void Shine(Lamp lamp) =>
-            Play.Lamps.Shine(lamp.At, Warm, lamp.Fire ? 6.5f : 4.5f, (lamp.Fire ? 1.5f : .9f) * lamp.Glow, lamp.Fire);
+            Play.Lamps.Shine(lamp.At, lamp.Fire ? Warm : Bulb, lamp.Fire ? 6.5f : 4.5f, (lamp.Fire ? 1.5f : .9f) * lamp.Glow, lamp.Fire);
 
         /// <summary>The soft glow round every lit lamp, and the smoke over the chimney. Made again only when a light changed.</summary>
         private void Wisps()
@@ -607,9 +622,9 @@ namespace Wildbrush.Adventure.Play
         private void Feed() => Hands("pickup", fireAt, () =>
         {
             if (!fire.Takes || !Play.State.Pay(Play.Me, OneLog, false)) return;
-            bool cold = !fire.Burning;
             fire.Add();
-            if (cold) Play.Tell("lit", "stove", 1f, fireAt);
+            // Also when it still burned: whoever keeps the fire has a fire.
+            Play.Tell("lit", "stove", 1f, fireAt);
             Play.Say("crackle", 1.6f);
         });
 
@@ -637,7 +652,6 @@ namespace Wildbrush.Adventure.Play
         {
             if (aimedBed == null) return;
             lay = true;
-            WakeHour = CabinBeds.Wake(Play.Hour, Play.State.Known.Contains("sleep_any"));
             Play.Walker.SitAt(aimedBed.Eye, aimedBed.Yaw, 12f, bed: true);
         }
 

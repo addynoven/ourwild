@@ -47,6 +47,12 @@ namespace Wildbrush.Adventure.Play
 
         public static int Key(int cave, int spot) => cave * 1024 + spot;
 
+        /// <summary>
+        /// Pieces from one vein by bare hands. A map has only three to six of iron, and the cabin wants thirty pieces,
+        /// with four players twice as many (WholeGameTests counts the days).
+        /// </summary>
+        public static int Gives(string kind) => kind == "iron" ? 4 : kind == "crystal" ? 2 : 1;
+
         public bool There(int key, int today) => !mined.TryGetValue(key, out int day) || today - day >= Regrow;
         public void Mine(int key, int today) => mined[key] = today;
         /// <summary>The find of this cave was taken.</summary>

@@ -76,7 +76,8 @@ namespace Wildbrush.Adventure.Play.PaperPages
                     case "cook": words = "cook"; act = openStove; break;
                     case "craft": words = "make something"; act = openBench; break;
                     case "store": words = "open the store"; act = openStore; break;
-                    case "read": words = "draw at the desk"; act = openDesk; break;
+                    // The nook in the main house is a desk only for whoever has learned to draw.
+                    case "read" when Play.State.Learned(Book.Brings(Station.Desk)): words = "draw at the desk"; act = openDesk; break;
                     default: continue;
                 }
                 float turn = one.Yaw * Mathf.Deg2Rad;
@@ -98,6 +99,8 @@ namespace Wildbrush.Adventure.Play.PaperPages
         {
             offer = default;
             if (stationDo == null) return false;
+            // Before an armchair E sits down first, and in it one draws.
+            if (stationBehind > 0f && !Play.Walker.Seated && Play.Walker.BuildingHint != null) return false;
             float far = Play.Aim(stationAt, Reach);
             if (float.IsInfinity(far)) return false;
             offer = new Offer { At = stationAt, Words = stationWords, Do = stationDo, Far = far + stationBehind };
@@ -181,6 +184,8 @@ namespace Wildbrush.Adventure.Play.PaperPages
         /// <summary>What was finished last and when, for the page.</summary>
         public string Finished { get; private set; }
         public float FinishedAt { get; private set; } = -99f;
+        /// <summary>Why the last one was not begun, for the page; null when it was.</summary>
+        public string Refusal { get; private set; }
 
         public Work(AdventurePlay play)
         {
@@ -194,6 +199,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
             if (!Now.Begin(recipe, home, WordsArrive, play.Kind("hands"))) return false;
             if (WordsArrive) play.Tell("make", recipe.Id);
             saidFull = false;
+            Refusal = null;
             // Whoever cooks on the stove has lit it.
             if (Now.By == Making.Hand.Ours && recipe.At == Station.Stove) play.Tell("lit", "stove");
             return true;
@@ -202,7 +208,19 @@ namespace Wildbrush.Adventure.Play.PaperPages
         public void Heard(in Happening what)
         {
             if (what.What == "opened") WordsArrive = Watched;
-            else if (what.What == "crafted" || what.What == "cooked") Now.Done(what.Which);
+            else if (what.What == "refused")
+            {
+                if (Now.Refused()) Refusal = what.Which;
+            }
+            else if (what.What == "crafted" || what.What == "cooked")
+            {
+                if (Now.By == Making.Hand.Theirs && Now.Recipe.Id == what.Which)
+                {
+                    Finished = what.Which;
+                    FinishedAt = Time.unscaledTime;
+                }
+                Now.Done(what.Which);
+            }
         }
 
         public void Tick(float step)

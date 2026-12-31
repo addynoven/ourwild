@@ -73,7 +73,7 @@ namespace Wildbrush.Adventure.Play
                 case Slot.Reed: return One("reed", "Reeds", 2);
                 case Slot.TreeMoss:
                 case Slot.Moss: return One("moss", "MossPatch", 1);
-                case Slot.Clay: return One("clay", "ClayBank", 2);
+                case Slot.Clay: return One("clay", "ClayBank", 4);
                 case Slot.Resin: return One("resin", "ItemResin", 1);
                 case Slot.Feather: return One("feather", "FeatherLying", 1);
                 case Slot.Bolete: return One("mush_bolete", "MushroomBolete", roll.Next() < .3f ? 2 : 1);
