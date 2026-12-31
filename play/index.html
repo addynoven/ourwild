@@ -175,7 +175,11 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
       devicePixelRatio: sharp,
       autoSyncPersistentDataPath: true,
       // The file names carry their own hash, so what was fetched once never needs asking again.
-      cacheControl: function () { return 'immutable'; }
+      // Only the game's own files never change under their name. What the friends' server says changes all the time.
+      cacheControl: function (url) {
+        var at = new URL(url, location.href);
+        return at.origin !== location.origin ? 'no-store' : at.pathname.indexOf('/Build/') >= 0 ? 'immutable' : 'must-revalidate';
+      }
     }, function (progress) {
       if (painting) return;
       fill.style.width = (progress * 100) + '%';
