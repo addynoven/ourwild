@@ -363,7 +363,7 @@ namespace Wildbrush.World
                         land[x] = Value(0);
                         int e = Value(1);
                         // By the sea: as low as the heights may go here and leave the beach dry.
-                        lowest[x] = Salt && e < 130 ? M / 20 - Math.Max(0, e) * M * 85 / 10000 : int.MinValue;
+                        lowest[x] = Salt && e < 130 ? e < 0 ? M / 20 : -M / 8 : int.MinValue;
                         if (e < 25) (Salt ? sea : wet)[c] = (byte)Math.Min(255, (25 - e) * 255 / 35);
                         int bare = Value(2);
                         if (bare >= 14) ground[c] = GroundPaint.Pack(GroundKind.Rock, bare);
