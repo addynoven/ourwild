@@ -6,11 +6,13 @@
 float4 _SpotLights[8]; // xyz, w = metres it reaches
 float4 _SpotColours[8];
 float _SpotCount;
+float4 _SpotsAll; // xyz = the middle of all lights, w = the square of how far any of them reaches, 0 if not said
 
 // What the lights add at a point; n = 0 for something lit from every side.
 float3 SpotGlow(float3 w, float3 n)
 {
-    float3 sum = 0;
+    float3 sum = 0, off = w - _SpotsAll.xyz;
+    if (_SpotsAll.w > 0. && dot(off, off) > _SpotsAll.w) return sum;
     for (int k = 0; k < (int)_SpotCount; k++)
     {
         float3 l = _SpotLights[k].xyz - w;

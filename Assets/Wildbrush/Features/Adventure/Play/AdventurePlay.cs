@@ -347,6 +347,8 @@ namespace Wildbrush.Adventure.Play
             // Else the last lamps and warm rooms stay lit in the next world, and the holes of its caves stay open.
             Shader.SetGlobalFloat("_SpotCount", 0f);
             Shader.SetGlobalFloat("_RoomCount", 0f);
+            Shader.SetGlobalVector("_SpotsAll", Vector4.zero);
+            Shader.SetGlobalVector("_RoomsAll", Vector4.zero);
             Shader.SetGlobalFloat("_HoleCount", 0f);
             Current = null;
         }

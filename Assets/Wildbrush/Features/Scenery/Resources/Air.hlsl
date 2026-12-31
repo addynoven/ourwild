@@ -8,11 +8,14 @@
 
 // The phone path (keyword WILDBRUSH_PHONE, set by Scenery/PhoneLook.cs): noise is read from a baked picture,
 // and colour and fog are worked out at the corners, where there is no pixel width to ask for.
+// So it is for the corners of the models and the grass everywhere.
 #ifdef WILDBRUSH_PHONE
 #define WB_FWIDTH(x) ((x) * 0. + 2.)
 TEXTURE2D(_NoiseMap);
-#else
+#elif defined(SHADER_STAGE_FRAGMENT)
 #define WB_FWIDTH(x) fwidth(x)
+#else
+#define WB_FWIDTH(x) ((x) * 0. + 2.)
 #endif
 
 
@@ -87,8 +90,15 @@ float _RoomGlow;      // how much a lit room's glass glows, seen from outside; 0
 
 // x = 1 inside a room and 0 outside, soft through the wall; y = the warmth of its lamps;
 // z = 1 in the open room, less where two faces meet; w = 1 in and close round the room (its glass, its sills).
+// A frame asks for the same place several times: the answer is kept, and far from every room there is nothing to ask.
+float4 _RoomsAll; // xyz = the middle of all rooms, w = the square of how far they and their walls reach, 0 if not said
+static float3 _RoomAsked = float3(1e9, 1e9, 1e9);
+static float4 _RoomFound;
 float4 RoomAt(float3 w)
 {
+    float3 off = w - _RoomsAll.xyz;
+    if (_RoomCount < .5 || (_RoomsAll.w > 0. && dot(off, off) > _RoomsAll.w)) return 0;
+    if (all(w == _RoomAsked)) return _RoomFound;
     float4 best = 0;
     for (int r = 0; r < (int)_RoomCount; r++)
     {
@@ -104,12 +114,16 @@ float4 RoomAt(float3 w)
         float open = lerp(1., smoothstep(-.1, 1.1, two), _RoomWarm.a);
         if (about > best.w) best = float4(inside, _Rooms[r].w, open, about);
     }
+    _RoomAsked = w;
+    _RoomFound = best;
     return best;
 }
 
 // 1 in the open, 0 on the ground under a room's floor: no lamp shines through the boards.
 float UnderFloor(float3 w)
 {
+    float3 off = w - _RoomsAll.xyz;
+    if (_RoomsAll.w > 0. && dot(off, off) > _RoomsAll.w) return 1.;
     float lit = 1.;
     for (int r = 0; r < (int)_RoomCount; r++)
     {
@@ -282,35 +296,53 @@ float3 Lit(float3 c)
     return SeasonGrade(c * _LandTint.rgb + _LandLift.rgb);
 }
 
-void HazeParts(float3 w, out float3 k, out float f, out float3 mist, out float thick)
+// What of the air changes slowly from one place to the next: the far colour and its share, the mist's colour,
+// and how much of the low mist and of the layers there is where they are thickest.
+void HazeSlow(float3 w, out float4 distant, out float4 mist, out float layers)
 {
     float3 v = w - _WorldSpaceCameraPos;
     float d = length(v);
     v /= max(d, 1e-4);
     // In rain the air is thicker: the trees behind it stand paler.
-    f = 1. - exp(-pow(max(d - _FogStart, 0.) * _FogDensity * (1. + _Weather.x * _SkyLook.y), 1.15));
+    float f = 1. - exp(-pow(max(d - _FogStart, 0.) * _FogDensity * (1. + _Weather.x * _SkyLook.y), 1.15));
     // The last of the land always dissolves, so the world never shows an edge.
     f = max(f, smoothstep(_LandEnd.x, _LandEnd.y, length(w.xz)));
-    float far = d - (_FogStart - 7.);
-    float l = exp(-max(w.y + .6, 0.) * .30) * smoothstep(10., 46., far) * min(.62 * _Haze, .9);
-    l = SeasonMist(l, w, d);
+    mist.a = smoothstep(10., 46., d - (_FogStart - 7.)) * min(.62 * _Haze, .9);
+    layers = 0.;
     if (_LookAirWay.z > 0.)
     {
         // Fog in layers on foot: it thickens in soft steps with the distance, in ragged banks, so each row
-        // of trunks stands dark against a paler one. It lies low, by the height of the eye's own feet.
-        float low = exp(-max(w.y - _WorldSpaceCameraPos.y + 1.7, 0.) * .22);
+        // of trunks stands dark against a paler one.
         float t = max(d - 6. + (ns(w.xz * .07 + _Now * .008) - .5) * 10., 0.) / 11.;
-        float stair = saturate((floor(t) + smoothstep(.3, .7, frac(t))) * .27);
-        l = max(l, low * stair * _LookAirWay.z);
+        layers = saturate((floor(t) + smoothstep(.3, .7, frac(t))) * .27) * _LookAirWay.z;
     }
     float x = AirX(v);
     float3 a = AirAt(x, max(v.y, 0.) * .7 + .02);
     float3 deep = lerp(a * float3(.80, .66, .80), a * float3(.50, .76, .94), smoothstep(-.8, .7, x));
     deep = lerp(deep, a, Above() * .5);
-    k = deep;
-    if (f > .62) k = lerp(deep, SkyColor(v), smoothstep(.62, 1., f));
-    mist = lerp(a, MistTint(x), .25);
-    thick = l * (1. - f * .4) * (1. - smoothstep(.75, 1., f));
+    distant = float4(deep, f);
+    if (f > .62) distant.rgb = lerp(deep, SkyColor(v), smoothstep(.62, 1., f));
+    mist.rgb = lerp(a, MistTint(x), .25);
+}
+
+// How thick the mist lies on this very spot: it thins out fast with the height.
+float HazeThick(float3 w, float f, float most, float layers)
+{
+    float l = SeasonMist(exp(-max(w.y + .6, 0.) * .30) * most, w, distance(w, _WorldSpaceCameraPos));
+    // The layers lie low, by the height of the eye's own feet.
+    if (layers > 0.) l = max(l, exp(-max(w.y - _WorldSpaceCameraPos.y + 1.7, 0.) * .22) * layers);
+    return l * (1. - f * .4) * (1. - smoothstep(.75, 1., f));
+}
+
+void HazeParts(float3 w, out float3 k, out float f, out float3 mist, out float thick)
+{
+    float4 distant, low;
+    float layers;
+    HazeSlow(w, distant, low, layers);
+    k = distant.rgb;
+    f = distant.a;
+    mist = low.rgb;
+    thick = HazeThick(w, f, low.a, layers);
 }
 
 // A fire glows in the fog between it and the eye. (The colour's alpha says how much of a fire a lamp is.)
@@ -349,6 +381,41 @@ float4 HazeOver(float3 w)
     HazeParts(w, k, f, mist, thick);
     _RidgeLod = 0.;
     return float4(lerp(k * f, mist, thick), (1. - f) * (1. - thick));
+}
+
+// The same air worked out at the corners of a model and laid over its colour in every pixel: thousands of
+// leaves and trunks lie over each other, and the sky behind each of them is far too much to ask per pixel.
+struct Haze
+{
+    float4 distant : TEXCOORD5;
+    float4 mist : TEXCOORD6;
+    float4 more : TEXCOORD7; // x = the layers, yzw = fires glowing in the fog
+};
+
+Haze HazeAt(float3 w)
+{
+    Haze h;
+    _RidgeLod = 5.;
+    HazeSlow(w, h.distant, h.mist, h.more.x);
+    _RidgeLod = 0.;
+    h.more.yzw = FireInFog(w);
+    return h;
+}
+
+float3 HazedBy(float3 c, float3 w, Haze h)
+{
+    float f = saturate(h.distant.a);
+    return lerp(lerp(c, h.distant.rgb, f), h.mist.rgb, HazeThick(w, f, h.mist.a, h.more.x)) + h.more.yzw;
+}
+
+float3 FoggedBy(float3 c, float3 w, Haze h)
+{
+    float4 room = RoomAt(w);
+    if (room.x <= 0.) return HazedBy(Lit(c), w, h);
+    float3 own = lerp(Lit(c), c, room.x);
+    float d = distance(w, _WorldSpaceCameraPos);
+    float clear = lerp(smoothstep(16., 9., d), .35 + .65 * smoothstep(90., 24., d), room.y);
+    return lerp(HazedBy(own, w, h), own, room.x * clear);
 }
 
 // In a room the light is the room's own, not the hour's, and seen from close by no mist lies in it.
