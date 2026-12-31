@@ -18,14 +18,34 @@ namespace Wildbrush.Adventure.Play
         private static GUIStyle style;
         private static readonly GUIContent measured = new GUIContent();
 
-        /// <summary>One unit of the drawing: a pixel of a screen 720 high.</summary>
-        public static float Unit => Mathf.Min(Screen.height / 720f, Screen.width / 1180f);
+        private static Rect Room
+        {
+            get
+            {
+                if (!StudioScreen.Touching) return new Rect(0f, 0f, Screen.width, Screen.height);
+                Rect safe = Screen.safeArea;
+                return safe.width > 0f && safe.height > 0f
+                    ? new Rect(safe.x, Screen.height - safe.yMax, safe.width, safe.height)
+                    : new Rect(0f, 0f, Screen.width, Screen.height);
+            }
+        }
 
-        /// <summary>A sheet in the middle of the screen, this large in units.</summary>
+        /// <summary>One unit of the drawing: a pixel of a screen 720 high (the safe area on touch).</summary>
+        public static float Unit
+        {
+            get
+            {
+                Rect room = Room;
+                return Mathf.Min(room.height / 720f, room.width / 1180f);
+            }
+        }
+
+        /// <summary>A sheet in the middle of the screen (the safe area on touch), this large in units.</summary>
         public static Rect Middle(float wide, float high)
         {
-            float u = Unit;
-            return new Rect((Screen.width - wide * u) * .5f, (Screen.height - high * u) * .5f, wide * u, high * u);
+            Rect room = Room;
+            float u = Mathf.Min(room.height / 720f, room.width / 1180f);
+            return new Rect(room.center.x - wide * u * .5f, room.center.y - high * u * .5f, wide * u, high * u);
         }
 
         public static void Lay(Rect at)
