@@ -441,6 +441,34 @@ namespace Wildbrush.Adventure.Play
             Move(one);
         }
 
+        /// <summary>Somebody else took from this: show what is left. Null: not near, or nothing changed.</summary>
+        public Lying Took(int key)
+        {
+            foreach (Patch patch in order)
+                foreach (Lying one in patch.All)
+                {
+                    if (one.Key != key || one.Empty) continue;
+                    one.Used = picks.Used(key, Day);
+                    if (one.Used <= 0) return null;
+                    if (one.Model != null && one.Used >= one.Times) Leave(one, Leaving.Sinks, one.At);
+                    else
+                    {
+                        one.Empty = one.Used >= one.Times;
+                        Shake(one);
+                    }
+                    return one;
+                }
+            return null;
+        }
+
+        /// <summary>Somebody else took the whole heap.</summary>
+        public void Gone(Dropped drop)
+        {
+            if (!patches.TryGetValue(Instances.CellOf(drop.At.x, drop.At.z), out Patch patch)) return;
+            Lying one = patch.All.Find(l => l.Drop == drop);
+            if (one != null) Leave(one, Leaving.Sinks, one.At);
+        }
+
         /// <summary>Some of this heap was eaten: what is left lies on, and with nothing left it goes.</summary>
         public void Less(Dropped drop)
         {

@@ -8,7 +8,7 @@ using Wildbrush.Scenery;
 namespace Wildbrush.Adventure.Play
 {
     /// <summary>Making things: campfires, what takes its time at a place, meals and the garden.</summary>
-    public sealed partial class Craft : Part
+    public sealed partial class Craft : Part, ISharing
     {
         /// <summary>Beyond this far nothing is moved or drawn.</summary>
         private const float Near = 120f;
@@ -40,7 +40,9 @@ namespace Wildbrush.Adventure.Play
         {
             float hours = data.Pass(Play.Hour);
             if (hours > 0f) data.Burn(hours);
-            data.Nights(Play.State.Day, Play.State.Known.Contains("grow_warm"));
+            // With friends the host's beds grow and are told: a guest's own night would count twice.
+            if (Play.Get<Together>()?.Follows ?? false) data.Day = Play.State.Day;
+            else data.Nights(Play.State.Day, Play.State.Known.Contains("grow_warm"));
             TickFires(step);
             TickBeds(step);
             TickJobs(step);
@@ -109,6 +111,10 @@ namespace Wildbrush.Adventure.Play
         }
 
         private bool Far(Vector3 at) => (at - Play.Walker.Position).sqrMagnitude > Near * Near;
+
+        private CraftShares shares;
+
+        public IShares Shares => shares ??= new CraftShares(data, () => Play.State.Day);
 
         public override void Write(BinaryWriter to) => data.Write(to);
 

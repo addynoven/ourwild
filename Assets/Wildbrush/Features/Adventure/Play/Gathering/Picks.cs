@@ -28,6 +28,26 @@ namespace Wildbrush.Adventure.Play
         /// <summary>How often this was taken from since it last was whole.</summary>
         public int Used(int key, int day) => all.TryGetValue(key, out Pick pick) && day < pick.Day + Growth.Back(key) ? pick.Used : 0;
 
+        /// <summary>All there is, as it stands (playing together).</summary>
+        public void Each(Action<int, int, int> seen)
+        {
+            foreach (KeyValuePair<int, Pick> pair in all) seen(pair.Key, pair.Value.Day, pair.Value.Used);
+        }
+
+        /// <summary>As the host says it is.</summary>
+        public void Set(int key, int day, int used) => all[key] = new Pick { Day = day, Used = (byte)Math.Min(255, Math.Max(0, used)) };
+
+        public void Remove(int key) => all.Remove(key);
+
+        /// <summary>Somebody else took from it: never less than is known, so that two at once count once.</summary>
+        public void Merge(int key, int day, int used, int today)
+        {
+            day = Math.Min(day, today);
+            if (today >= day + Growth.Back(key)) return;
+            if (all.TryGetValue(key, out Pick had) && today < had.Day + Growth.Back(key)) Set(key, Math.Max(day, had.Day), Math.Max(used, had.Used));
+            else Set(key, day, used);
+        }
+
         /// <summary>Once more on this day.</summary>
         public void Take(int key, int day) => all[key] = new Pick { Day = day, Used = (byte)Math.Min(255, Used(key, day) + 1) };
 

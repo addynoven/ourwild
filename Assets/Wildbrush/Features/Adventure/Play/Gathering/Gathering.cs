@@ -11,7 +11,7 @@ namespace Wildbrush.Adventure.Play
     /// Things that lie and grow about: berries, mushrooms, sticks, stones, dead wood. Where they are says
     /// <see cref="Growth"/>, what was taken <see cref="Picks"/>, how they look <see cref="GatherView"/>.
     /// </summary>
-    public sealed partial class Gathering : Part, IPlants
+    public sealed partial class Gathering : Part, IPlants, ISharing
     {
         private const byte Version = 1;
         private const int MostDrops = 5000;
@@ -239,7 +239,7 @@ namespace Wildbrush.Adventure.Play
             float ground = Mathf.Max(Play.World.Height(at.x, at.z), WorldData.WaterLevel + .02f);
             bool roof = (Play.Get<ICabin>()?.Inside ?? false) || (Play.Get<ICaves>()?.Inside ?? false);
             if (!roof) at.y = Mathf.Max(ground, Play.Walker.Floor(at.x, at.z, at.y));
-            var drop = new Dropped { Item = item, Count = count, At = at, Yaw = (float)Play.Random.NextDouble() * 360f };
+            var drop = new Dropped { Id = Play.Random.Next(1, int.MaxValue), Item = item, Count = count, At = at, Yaw = (float)Play.Random.NextDouble() * 360f };
             drops.Add(drop);
             view?.Put(drop, from);
         }
@@ -272,6 +272,35 @@ namespace Wildbrush.Adventure.Play
             if (drop != null) at = drop.At;
             return drop != null;
         }
+
+        // ---- playing together ----
+
+        private GatherShares shares;
+
+        public IShares Shares => shares ??= new GatherShares(picks, drops, () => Play.State.Day)
+        {
+            Picked = key =>
+            {
+                Lying one = view?.Took(key);
+                if (one == null || !one.Empty) return;
+                if (looked == one) looked = null;
+                solids.Near.Remove(one);
+            },
+            Put = drop => view?.Put(drop, drop.At + Vector3.up * .3f),
+            Less = drop =>
+            {
+                if (looked != null && looked.Drop == drop && drop.Count <= 0) looked = null;
+                if (drop.Count > 0) view?.Less(drop);
+                else view?.Gone(drop);
+            },
+            Anew = () =>
+            {
+                looked = null;
+                work = null;
+                glinting.Clear();
+                view?.Reset(Play.Walker.Position);
+            }
+        };
 
         // ---- the rest ----
 
@@ -313,7 +342,7 @@ namespace Wildbrush.Adventure.Play
             for (int i = 0; i < count; i++)
                 drops.Add(new Dropped
                 {
-                    Item = from.ReadString(), Count = Math.Max(1, from.ReadInt32()),
+                    Id = i + 1, Item = from.ReadString(), Count = Math.Max(1, from.ReadInt32()),
                     At = new Vector3(from.ReadSingle(), from.ReadSingle(), from.ReadSingle()), Yaw = from.ReadSingle()
                 });
         }

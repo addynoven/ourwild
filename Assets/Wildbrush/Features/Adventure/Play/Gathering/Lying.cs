@@ -7,6 +7,8 @@ namespace Wildbrush.Adventure.Play
     /// <summary>A thing somebody put down. It stays until it is picked up, and is saved.</summary>
     internal sealed class Dropped
     {
+        /// <summary>Which one it is, the same for all who play together. Not saved.</summary>
+        public int Id;
         public string Item;
         public int Count;
         public Vector3 At;

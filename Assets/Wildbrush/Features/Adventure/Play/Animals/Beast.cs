@@ -69,6 +69,8 @@ namespace Wildbrush.Adventure.Play.Wild
         public bool Low;
         /// <summary>In the cabin or a cave: not there at all for them.</summary>
         public bool Away;
+        /// <summary>Whose it is when several play: the place at the table, 0 the host.</summary>
+        public int Slot;
         public bool Running => Speed > 4f;
         public bool Still => Speed < .4f;
     }
@@ -79,6 +81,10 @@ namespace Wildbrush.Adventure.Play.Wild
         public Species Species;
         public Nature Nature;
         public bool Stag;
+        /// <summary>Which one it is, the same for all who play together.</summary>
+        public int Id;
+        /// <summary>The place at the table of the one it last minded: the nearest.</summary>
+        public int With;
         public Mood Mood;
         public Vector3 At;
         /// <summary>The slope it stands on, eased.</summary>

@@ -17,6 +17,7 @@ namespace Wildbrush.Adventure.Play.Wild
         /// <summary>How fast the walker comes nearer, metres a second, eased.</summary>
         public float Closing;
         internal float Was = -1f, Rest;
+        internal int Who;
         internal Food Meal;
     }
 
@@ -128,6 +129,12 @@ namespace Wildbrush.Adventure.Play.Wild
                 return;
             }
             b.Call -= dt;
+            // Another one is nearest now: that is no coming closer.
+            if (den.Who != b.With)
+            {
+                den.Who = b.With;
+                den.Was = -1f;
+            }
             // A frame without time (a browser with a coarse clock gives such) says nothing: 0 / 0 would stay for good.
             float closing = den.Was < 0f || dt <= 0f ? 0f : (den.Was - b.Far) / dt;
             // Only what the walker does counts, not the bear's own steps.
