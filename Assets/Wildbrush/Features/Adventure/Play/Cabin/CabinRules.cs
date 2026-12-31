@@ -85,7 +85,7 @@ namespace Wildbrush.Adventure.Play
         public static void Rested(AdventureState state, float hour)
         {
             const double hours = 6;
-            double now = state.Day * 24.0 + hour;
+            double now = state.Clock(hour);
             float much = Math.Max(.06f, state.Kind("walk", hour));
             double till = Math.Max(now + hours, state.Kind("walk", hour) > 0f ? state.Number("kind.walk.till") : 0);
             state.Numbers["kind.walk"] = much;
@@ -136,6 +136,9 @@ namespace Wildbrush.Adventure.Play
             Wood = 0f;
             Glow = 0f;
         }
+
+        /// <summary>The night is over: only the embers of its last minute are left.</summary>
+        public void Low() => Wood = Mathf.Min(Wood, 60f);
 
         public void Tick(float step)
         {

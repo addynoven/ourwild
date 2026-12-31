@@ -21,6 +21,7 @@ namespace Wildbrush.Adventure.Play
         private readonly List<Happening> waiting = new List<Happening>();
         private Offer offer;
         private bool offered;
+        private readonly Dawn dawn = new Dawn();
         private float second;
 
         /// <summary>The adventure now being played, or null.</summary>
@@ -226,6 +227,7 @@ namespace Wildbrush.Adventure.Play
         /// <summary>One frame of all parts, their things drawn, and what was told passed on.</summary>
         private void Live(float step)
         {
+            if (dawn.Runs(World.Hour)) Morning();
             for (int i = 0; i < parts.Count; i++)
             {
                 Part part = parts[i];
@@ -289,8 +291,16 @@ namespace Wildbrush.Adventure.Play
             if (wake != 7f)
             {
                 World.Hour = wake;
+                if (dawn.Sleeps(wake)) Morning();
                 return;
             }
+            if (dawn.Sleeps(World.Hour)) Morning();
+            Tell("slept", "", State.Day);
+        }
+
+        /// <summary>A new day, for whoever slept and whoever sat up.</summary>
+        private void Morning()
+        {
             State.Day++;
             Tell("morning", "", State.Day);
         }

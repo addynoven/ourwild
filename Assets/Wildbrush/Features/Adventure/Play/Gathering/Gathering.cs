@@ -29,6 +29,7 @@ namespace Wildbrush.Adventure.Play
         private GatherChips chips;
         private Func<Vector3, float, float> aim;
         private Lying looked;
+        private bool newDay;
         private float lookIn, now;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -46,6 +47,7 @@ namespace Wildbrush.Adventure.Play
         /// <summary>What is due has come back, and rain has moved the mushrooms.</summary>
         private void Morning()
         {
+            newDay = false;
             looked = null;
             work = null;
             glinting.Clear();
@@ -58,6 +60,8 @@ namespace Wildbrush.Adventure.Play
         public override void Tick(float step)
         {
             now += step;
+            // Not under a hand that is picking or chopping: it would hold a thing of yesterday, and the same lie there again.
+            if (newDay && work == null && !(Play.Get<IHands>()?.Busy ?? false)) Morning();
             Vector3 feet = Play.Walker.Position;
             Work(step, feet);
             lookIn -= step;
@@ -258,7 +262,7 @@ namespace Wildbrush.Adventure.Play
         public override void Heard(in Happening what)
         {
             if (what.What == "gained") notes.Add(what.Which, Mathf.RoundToInt(what.Amount));
-            else if (what.What == "morning") Morning();
+            else if (what.What == "morning") newDay = true;
         }
 
         public override void Draw() => notes.Draw();

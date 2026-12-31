@@ -85,6 +85,20 @@ namespace Wildbrush.Adventure.Play
                     sites.Find(s => s.Index == one.Place).Finds.Add(new Lying { What = one });
             Play.Walker.Add(solids);
             BeginTower();
+            StandWhereOneLeft();
+        }
+
+        /// <summary>Whoever left on a ruin, the tower or a bridge finds it standing: that place is built at once, not piece by piece.</summary>
+        private void StandWhereOneLeft()
+        {
+            if (!Play.World.Left.HasValue) return;
+            Departure left = Play.World.Left.Value;
+            foreach (Site site in sites)
+            {
+                if (site.Scene.Plan == null || Flat(site.At, new Vector3(left.X, 0f, left.Z)) > site.Place.Radius + 10f) continue;
+                site.Still = new Instances();
+                while (site.Next <= site.Scene.Pieces.Count) Build(site);
+            }
         }
 
         public override void Tick(float step)

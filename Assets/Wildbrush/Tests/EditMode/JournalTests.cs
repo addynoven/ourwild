@@ -25,6 +25,11 @@ namespace Wildbrush.Tests
             JournalRules.Heard(state, world, "gained", "fish_trout", 1f, 0f, 0f);
             JournalRules.Heard(state, world, "caught", "fish_trout", 2.4f, 0f, 0f);
             JournalRules.Heard(state, world, "caught", "fish_trout", 1f, 0f, 0f);
+            // The first pike: seen at the rod, counted when it goes into the bag.
+            JournalRules.Heard(state, world, "caught", "fish_pike", 3f, 0f, 0f);
+            Assert.IsNotNull(state.Find("fish_pike"));
+            state.Note("fish_pike");
+            Assert.AreEqual(1, state.Find("fish_pike").Count);
             JournalRules.Heard(state, world, "met", "Fox", 1f, 0f, 0f);
             JournalRules.Heard(state, world, "met", "Fox", 1f, 0f, 0f);
             Assert.AreEqual(1, state.Find("fish_trout").Count);
