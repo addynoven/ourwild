@@ -5,8 +5,7 @@ using Wildbrush.Studio;
 namespace Wildbrush.Adventure.Play
 {
     /// <summary>
-    /// What the pages still have to do once their sheet is shut: keep one's own adventure out of a new valley's way,
-    /// and go back to the title when the valley is left or over.
+    /// What the pages still have to do once their sheet is shut: go back to the title when the valley is left or over.
     /// </summary>
     internal sealed class ValleyWatch : MonoBehaviour
     {
@@ -15,11 +14,11 @@ namespace Wildbrush.Adventure.Play
 
         private static ValleyWatch one;
         private StudioScreen studio;
-        private bool sharing, leaving, inside;
+        private bool leaving, inside;
         private float since;
 
-        /// <summary>Where an adventure goes on once it is a valley. One's own file is not written after that.</summary>
-        public static string Copy => Path.Combine(Path.GetDirectoryName(StartPage.Kept), "adventure-shared.wild");
+        /// <summary>Where the land of a new valley begins: never one's own adventure's file.</summary>
+        public static string NewLand => Path.Combine(Application.temporaryCachePath, "valley-new.wild");
 
         private static ValleyWatch On(StudioScreen studio)
         {
@@ -32,20 +31,11 @@ namespace Wildbrush.Adventure.Play
             return one;
         }
 
-        public static void Share(StudioScreen studio, string name)
-        {
-            ValleyWatch watch = On(studio);
-            watch.sharing = true;
-            watch.leaving = false;
-            watch.since = 0f;
-            Valley.Share(name, ValleyPageRules.TitleOf(name));
-        }
-
         /// <summary>Saves, goes, and the title is there again.</summary>
         public static void Leave(StudioScreen studio)
         {
             ValleyWatch watch = On(studio);
-            watch.sharing = watch.inside = false;
+            watch.inside = false;
             watch.leaving = true;
             watch.since = 0f;
             Valley.Leave();
@@ -60,18 +50,8 @@ namespace Wildbrush.Adventure.Play
             since += Time.unscaledDeltaTime;
             if (studio.Adventure == null)
             {
-                sharing = leaving = inside = false;
+                leaving = inside = false;
                 return;
-            }
-            if (sharing)
-            {
-                if (phase == ValleyPhase.Playing)
-                {
-                    sharing = false;
-                    // Only while it is still one's own file that would be written.
-                    studio.KeepAdventureIn(StartPage.Kept, Copy);
-                }
-                else if (phase == ValleyPhase.Over || phase == ValleyPhase.None && since > 1f) sharing = false;
             }
             if (leaving && (phase == ValleyPhase.None || phase == ValleyPhase.Over || since > LongestLeave))
             {

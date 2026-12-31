@@ -252,8 +252,10 @@ namespace Wildbrush.Adventure.Play
         {
             trying = true;
             tried = Time.unscaledTime;
-            ValleyWatch.Share(studio, Together.PlayerName);
+            Share(Together.PlayerName);
         }
+
+        private static void Share(string name) => Valley.Share(name, ValleyPageRules.TitleOf(name));
 
         private void FromMine()
         {
@@ -264,7 +266,7 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Set out from the title, and the menu's sheet stands there to show the code.</summary>
         private static void SharedFromTitle(StudioScreen studio, string name)
         {
-            ValleyWatch.Share(studio, name);
+            Share(name);
             studio.Show(() => new MenuPage(true));
         }
 
@@ -278,7 +280,7 @@ namespace Wildbrush.Adventure.Play
             string named = Together.PlayerName;
             setOut(() =>
             {
-                StartPage.Begin(screen, land, season, ValleyWatch.Copy);
+                StartPage.Begin(screen, land, season, ValleyWatch.NewLand);
                 SharedFromTitle(screen, named);
             });
         }
