@@ -810,11 +810,11 @@ CHOPS = [
     (0.58, (-0.27, -0.12, 1.50), (-0.40, 0.15, 0.90), -32, -2, (-0.02, 0.02, -0.04), ""),
     (0.76, (-0.25, -0.01, 1.60), (-0.34, 0.76, 0.55), -42, -5, (-0.03, 0.03, -0.035), ""),
     (0.872, (-0.25, -0.27, 1.52), (-0.50, -0.35, 0.79), -15, 6, (-0.01, -0.01, -0.05), "whip"),
-    (0.93, (-0.07, -0.47, 1.14), (0.32, -0.94, 0.07), 14, 25, (0.02, -0.09, -0.09), "drive"),
-    (0.98, (-0.05, -0.48, 1.11), (0.37, -0.93, 0.02), 18, 28, (0.02, -0.10, -0.10), "out"),
-    (1.14, (-0.06, -0.47, 1.13), (0.33, -0.94, 0.05), 15, 25, (0.02, -0.09, -0.09), ""),
-    (1.25, (-0.08, -0.45, 1.13), (0.30, -0.93, 0.18), 6, 16, (0.01, -0.05, -0.07), ""),
-    (1.45, (-0.11, -0.39, 1.17), (0.05, -0.83, 0.55), -3, 10, (0.0, -0.02, -0.05), ""),
+    (0.93, (-0.02, -0.58, 1.14), (0.16, -0.985, 0.05), 14, 25, (0.02, -0.09, -0.09), "drive"),
+    (0.98, (-0.01, -0.59, 1.11), (0.20, -0.98, 0.0), 18, 28, (0.02, -0.10, -0.10), "out"),
+    (1.14, (-0.02, -0.58, 1.13), (0.17, -0.985, 0.03), 15, 25, (0.02, -0.09, -0.09), ""),
+    (1.25, (-0.04, -0.56, 1.14), (0.14, -0.97, 0.18), 6, 16, (0.01, -0.05, -0.07), ""),
+    (1.45, (-0.09, -0.48, 1.17), (0.05, -0.83, 0.55), -3, 10, (0.0, -0.02, -0.05), ""),
     (SWING, *LOW, ""),
 ]
 APART = 0.2  # metres between the fists
@@ -872,11 +872,11 @@ def chop(rig, t):
     spin(rig, "RightShoulder", (0, 0, 1), 8)
     spin(rig, "LeftShoulder", (0, 0, 1), -20)
     low = high - way * APART
-    for side, at, pole in (("Left", low, (0.7, 0.2, -1)), ("Right", high, (-1, 0.3, -0.7))):
+    for side, at, pole in (("Left", low, (0.5, -0.45, -1)), ("Right", high, (-1, 0.3, -0.7))):
         for _ in range(2):
             fore = rig.pose.bones[side + "Hand"].head - rig.pose.bones[side + "LowerArm"].head
             over = fore.normalized() + Vector((-1.0 if side == "Left" else 1.0, -0.2, -0.3))
-            place_hand(rig, side, at, pole, over - way * over.dot(way), way, 100)
+            place_hand(rig, side, at, pole, over - way * over.dot(way), way, 115)
     feet = [round(rig.pose.bones[s + "Foot"].head.z - rig.data.bones[s + "Foot"].head_local.z, 3) for s in ("Left", "Right")]
     short = [round((grip(rig, s) - at).length, 2) for s, at in (("Left", low), ("Right", high))]
     if max(short) > 0.03 or max(map(abs, feet)) > 0.015:
@@ -1084,6 +1084,13 @@ def pictures(rig, body, actions):
             hold(tool, low - way * 0.01, way, Vector((1, 0.1, -0.5)))
             render(f"chop-{i}")
         bpy.data.objects.remove(trunk)
+        # From the front left, where both fists show.
+        cam.data.ortho_scale = 1.3
+        aim_camera((0.55, -1, 0.25), 1.3)
+        for name, t in (("back", 0.76), ("hit", BITES)):
+            low, way = moment(t)
+            hold(tool, low - way * 0.01, way, Vector((1, 0.1, -0.5)))
+            render(f"grip-{name}")
         cam.data.ortho_scale = 2.3
     bpy.context.scene.render.resolution_x = bpy.context.scene.render.resolution_y = 1000
     tool[0].hide_render = True
