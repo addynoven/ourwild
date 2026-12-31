@@ -17,6 +17,14 @@ namespace Wildbrush.World
         {
             if (!into.Big) throw new ArgumentException("an adventure needs a big world", nameof(into));
             into.Seed = seed;
+            if (into.Huge)
+            {
+                // The huge land is planned in one go and its chunks are laid as they are walked to.
+                yield return 0f;
+                ((Plan)into.Chunks.Plan).HandOver(into);
+                yield return 1f;
+                yield break;
+            }
             var plan = new Plan(seed);
             yield return 0f;
             var pieces = new (IEnumerable<int> work, float until)[]

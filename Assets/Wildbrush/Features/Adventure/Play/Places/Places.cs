@@ -70,7 +70,7 @@ namespace Wildbrush.Adventure.Play
 
         public override void Begin()
         {
-            WorldData world = Play.World;
+            WorldData world = Play.World, far = world.Afar();
             for (int i = 0; i < world.Spots.Count; i++)
             {
                 MapPlace place = world.Spots[i];
@@ -78,7 +78,7 @@ namespace Wildbrush.Adventure.Play
                 var scene = new Scene(world.Seed, place, i);
                 float reach = 0f;
                 foreach (Piece piece in scene.Pieces) reach = Mathf.Max(reach, piece.Reach);
-                sites.Add(new Site { Scene = scene, Place = place, Index = i, At = new Vector3(place.X, world.Height(place.X, place.Z), place.Z), Reach = reach });
+                sites.Add(new Site { Scene = scene, Place = place, Index = i, At = new Vector3(place.X, far.Height(place.X, place.Z), place.Z), Reach = reach });
             }
             foreach (Treasure one in Treasures.Spread(world.Seed, world.Spots))
                 if (!taken.Contains(one.Id))
