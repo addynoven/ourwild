@@ -9,10 +9,6 @@ namespace Wildbrush.Adventure.Play
     /// <summary>What the title says and how its camera drifts, without a picture.</summary>
     public static class TitleRules
     {
-        public const float FirstHour = 17f + 50f / 60f, LastHour = 18.5f;
-        /// <summary>Real seconds from the first hour to the last.</summary>
-        public const float Dusk = 240f;
-
         /// <param name="together">This build can play together.</param>
         public static List<TitleWord> Words(bool kept, bool together = false)
         {
@@ -35,10 +31,7 @@ namespace Wildbrush.Adventure.Play
             return "Day " + day + ", " + time;
         }
 
-        /// <summary>The hour of the title's evening after so many seconds.</summary>
-        public static float Hour(float since) => FirstHour + (LastHour - FirstHour) * Math.Max(0f, Math.Min(1f, since / Dusk));
-
-        /// <summary>Metres aside of the middle: 2.5 m one way in 20 seconds, then softly back.</summary>
-        public static float Glide(float since) => (float)(-1.25 * Math.Cos(Math.PI * since / 20.0));
+        /// <summary>Degrees the camera has turned after so many seconds: a few to one side and softly back.</summary>
+        public static float Sway(float since) => (float)(4.0 * Math.Sin(Math.PI * since / 40.0));
     }
 }

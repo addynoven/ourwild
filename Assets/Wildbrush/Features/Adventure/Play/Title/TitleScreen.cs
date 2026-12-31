@@ -1,28 +1,27 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Wildbrush.Explore;
 using Wildbrush.Scenery;
 using Wildbrush.Studio;
-using Plant = Wildbrush.Core.Plant;
 using Wildbrush.World;
 
 namespace Wildbrush.Adventure.Play
 {
     /// <summary>
-    /// The first thing one sees: the cabin at dusk, the camera drifting over the water, and four words. Behind
-    /// it runs a throwaway copy of the last adventure (else map 77), which is never written over the kept one.
-    /// It is gone, with all it made, as soon as one of the words has done its work.
+    /// The first thing one sees: the name and a few words, which answer from the first frame. Behind them comes a
+    /// world made for this one time, seen from anywhere in it, in the light of the hour it is where one sits.
+    /// Nothing of it is written, and it is gone as soon as one of the words has done its work.
     /// </summary>
     [DefaultExecutionOrder(-20)]
     public sealed class TitleScreen : MonoBehaviour
     {
-        private const float Dark = .6f, Away = 19f, Field = 60f;
+        private const float Dark = .6f, Field = 60f;
         /// <summary>Seconds the camera takes into the eyes, and how far above and behind them it starts.</summary>
         private const float Sink = 1.8f, Above = 1.1f, Behindhand = .7f;
-        private const int Map = 77;
 
         /// <summary>The screen's page: it stands until a word closes it, and nothing dims the picture behind it.</summary>
         private sealed class Page : IStudioPage, IStandingPage, ITouchTyping
@@ -46,7 +45,11 @@ namespace Wildbrush.Adventure.Play
 
         private StudioScreen studio;
         private AdventureState kept;
-        private LandMaking behind, ahead;
+        private LandMaking ahead;
+        /// <summary>The world behind being made; and the kept adventure being read, for its day.</summary>
+        private Task<Made> making;
+        private Task<AdventureState> reading;
+        private TitleView view;
         private NewChoice choice;
         /// <summary>The sheet "Join a friend", while it is open.</summary>
         private TogetherPage friend;
@@ -54,14 +57,15 @@ namespace Wildbrush.Adventure.Play
         private List<TitleWord> words;
         private Action leaveFor;
         private Texture2D fall;
-        private Vector3 cabin, stand, aside, forward;
-        private float yaw, since, veil = 1f, veilTo = 1f, choosing, sinking = -1f;
+        /// <summary>The dark behind the words, until there is a world to see.</summary>
+        private float night = 1f;
+        private float since, veil, veilTo, choosing, sinking = -1f;
         /// <summary>The walker whose eyes the camera is sinking into; and that a word led to one.</summary>
         private Explorer into;
         private bool toWalker;
         private float[] warm;
         private int at;
-        private bool live;
+        private bool shown;
         private string said = "";
 
         /// <summary>The title is up, or on its way out.</summary>
@@ -87,8 +91,6 @@ namespace Wildbrush.Adventure.Play
         {
             steppedAside = true;
             Up = false;
-            behind?.Stop();
-            behind = null;
             friend = null;
             End();
             Destroy(gameObject);
@@ -103,131 +105,99 @@ namespace Wildbrush.Adventure.Play
         private void Begin()
         {
             string file = StartPage.Kept;
-            if (File.Exists(file))
+            bool kept = File.Exists(file);
+            if (kept) reading = Beside(() => Read(file));
+            var random = new System.Random(PictureSeed ?? Environment.TickCount);
+            making = Beside(() =>
             {
-                try
-                {
-                    WorldData world = WorldStore.Load(file);
-                    if (world != null && world.Blocks.TryGetValue(AdventureState.Block, out byte[] block))
-                    {
-                        kept = AdventureState.Read(block);
-                        Behind(world);
-                    }
-                }
-                catch (Exception e) when (!(e is OutOfMemoryException))
-                {
-                    Debug.LogWarning("Could not read the adventure: " + e.Message);
-                    said = "The last adventure cannot be read.";
-                    kept = null;
-                }
-            }
-            if (!live) behind = new LandMaking(Map, "");
-            words = TitleRules.Words(kept != null, Together.Possible);
+                Made made = WorldMaker.Build(TitleView.Code(random));
+                view = TitleView.Pick(made.World, random);
+                return made;
+            });
+            Say(kept);
+            studio.Show(() => new Page(this));
+        }
+
+        private void Say(bool kept)
+        {
+            words = TitleRules.Words(kept, Together.Possible);
 #if UNITY_WEBGL && !UNITY_EDITOR
             words.Remove(TitleWord.Leave); // a tab is left by closing it
 #endif
             warm = new float[words.Count];
-            studio.Show(() => new Page(this));
+            at = 0;
         }
 
-        /// <summary>Set the kept adventure's land living behind the title, out of a copy of its file.</summary>
-        private void Behind(WorldData world)
+        /// <summary>On a thread of its own, so that the words answer meanwhile. A browser has none.</summary>
+        private static Task<T> Beside<T>(Func<T> work)
         {
-            string copy = Path.Combine(Application.temporaryCachePath, "title.wild");
-            // The cabin's own notes are left out: its stove burns and its lamps are lit.
-            world.Blocks.Remove("part.cabin");
-            world.Left = null;
-            Directory.CreateDirectory(Path.GetDirectoryName(copy));
-            WorldStore.Save(world, copy);
-            AdventurePlay.Continue(studio, StartPage.KitOf(studio), copy);
-            Settle();
+#if UNITY_WEBGL && !UNITY_EDITOR
+            try { return Task.FromResult(work()); }
+            catch (Exception e) { return Task.FromException<T>(e); }
+#else
+            return Task.Run(work);
+#endif
         }
 
-        /// <summary>The adventure behind has begun: nothing of it is saved, and the camera takes its place.</summary>
-        private void Settle()
+        private static AdventureState Read(string file)
         {
-            studio.Frozen = true;
-            live = true;
-            // Nothing in the hands: an axe or a lantern would hang before the camera.
-            if (AdventurePlay.Current != null) AdventurePlay.Current.Me.Held = null;
-            WorldData world = studio.World;
-            world.Hour = TitleRules.Hour(since);
-            Spots.First(world, PlaceType.Cabin, out MapPlace home);
-            cabin = new Vector3(home.X, world.Height(home.X, home.Z), home.Z);
-            // In front of the deck, over the water, a little to one side; else wherever no trunk is in the way.
-            float best = 28f;
-            foreach (float turn in new[] { 28f, 10f, 45f, -15f, -35f, 65f })
-                if (Clear(world, home, turn))
-                {
-                    best = turn;
-                    break;
-                }
-            float a = (home.Yaw + best) * Mathf.Deg2Rad;
-            float x = home.X + Mathf.Sin(a) * Away, z = home.Z + Mathf.Cos(a) * Away;
-            stand = new Vector3(x, Mathf.Max(world.Height(x, z), WorldData.WaterLevel) + Explorer.EyeHeight, z);
-            yaw = Mathf.Atan2(home.X - x, home.Z - z) * Mathf.Rad2Deg;
-            forward = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
-            aside = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
-            // The words stand on the left: the cabin a little right of the middle.
-            yaw -= 9f;
-            Aim();
-            studio.View.Finish(studio.Walker.Position, studio.View3, true);
-            studio.View.Light(studio.Walker.Position);
-            veilTo = 0f;
+            WorldData world = WorldStore.Load(file);
+            return world != null && world.Blocks.TryGetValue(AdventureState.Block, out byte[] block) ? AdventureState.Read(block)
+                : throw new InvalidDataException("there is no adventure in it");
         }
 
-        private static bool Clear(WorldData world, in MapPlace home, float turn)
+        /// <summary>What was begun beside is taken up when it is done.</summary>
+        private void Come()
         {
-            float a = (home.Yaw + turn) * Mathf.Deg2Rad, sin = Mathf.Sin(a), cos = Mathf.Cos(a);
-            var trees = new List<Plant>();
-            Scatter.Trees(world, home.X - Away - 2f, home.Z - Away - 2f, (Away + 2f) * 2f, trees);
-            foreach (Plant tree in trees)
+            if (reading != null && reading.IsCompleted)
             {
-                float dx = tree.X - home.X, dz = tree.Z - home.Z, along = dx * sin + dz * cos, off = Mathf.Abs(dx * cos - dz * sin);
-                if (along > 5f && along < Away + 2f && off < 2.5f) return false;
+                if (reading.Status == TaskStatus.RanToCompletion) kept = reading.Result;
+                else
+                {
+                    Debug.LogWarning("Could not read the adventure: " + reading.Exception?.InnerException?.Message);
+                    said = "The last adventure cannot be read.";
+                    Say(false);
+                }
+                reading = null;
             }
-            return true;
-        }
-
-        private void Aim()
-        {
-            float drift = TitleRules.Glide(since);
-            Vector3 eye = stand + aside * drift + forward * (drift * .25f);
-            // Setting out, the camera begins to sink while the dark comes.
-            if (toWalker) eye += forward * (veil * .8f) - Vector3.up * (veil * .4f);
-            studio.Walker.Put(eye - Vector3.up * Explorer.EyeHeight, yaw - drift * .6f, -2f, true);
+            if (making != null && making.IsCompleted)
+            {
+                if (making.Status == TaskStatus.RanToCompletion)
+                {
+                    Made made = making.Result;
+                    studio.BeginView(made.World, new Vector3(view.X, made.World.Height(view.X, view.Z), view.Z), view.Yaw, view.Pitch, view.Distance);
+                    if (view.Low)
+                    {
+                        view.Where(made.World, out float x, out float y, out float z);
+                        studio.Walker.Put(new Vector3(x, y - Explorer.EyeHeight, z), view.Yaw, view.Pitch, true);
+                    }
+                    shown = true;
+                    Mark($"world made ({made.Kind}, {made.Code}, {(view.Low ? "on foot" : "from above")})");
+                }
+                else Debug.LogWarning("TITLE FAILED: no world behind it: " + making.Exception?.InnerException);
+                making = null;
+            }
+            if (!shown) return;
+            since += Mathf.Min(Time.unscaledDeltaTime, .05f);
+            studio.World.Hour = PictureHour ?? (float)DateTime.Now.TimeOfDay.TotalHours;
+            Atmosphere.Day(studio.World.Hour);
+            studio.Look(view.Yaw + TitleRules.Sway(since));
+            if (view.Low)
+            {
+                Atmosphere.Fog(0f, 90f);
+                studio.View3.fieldOfView = Field;
+            }
+            // Seen only when the land stands; the first frame after a change still counts none as waiting.
+            if (since < .1f || studio.View.Waiting > 0 && night >= 1f) return;
+            if (night >= 1f) Mark("world shown");
+            night = Mathf.MoveTowards(night, 0f, Mathf.Min(Time.unscaledDeltaTime, .05f) / Dark);
         }
 
         /// <summary>Once a frame under the title's page, before the adventure behind is drawn.</summary>
         private void PageTick(Keyboard keys, Mouse mouse)
         {
-            if (!live)
-            {
-                // Nobody sees this one being made: no waiting for its line of ink.
-                if (behind == null) return;
-                if (frames++ == 0) Mark("first look");
-                behind.Step(Time.unscaledDeltaTime);
-                if (behind.Made)
-                {
-                    behind.Stop();
-                    Mark("valley made");
-                    WorldData world = behind.World;
-                    behind = null;
-                    // Beginning closes this page: it is opened again at once.
-                    AdventurePlay.New(studio, StartPage.KitOf(studio), world, "77", 1, Path.Combine(Application.temporaryCachePath, "title.wild"));
-                    Mark("valley begun");
-                    Settle();
-                    Mark("valley shown");
-                    studio.Show(() => new Page(this));
-                }
-                return;
-            }
-            since += Mathf.Min(Time.unscaledDeltaTime, .05f);
-            studio.World.Hour = TitleRules.Hour(since);
-            Atmosphere.Day(studio.World.Hour);
-            Atmosphere.Fog(0f, 90f);
-            studio.View3.fieldOfView = Field;
-            Aim();
+            if (frames++ == 0) Mark("first look");
+            Come();
             if (leaveFor != null) return;
             if (friend != null)
             {
@@ -314,9 +284,15 @@ namespace Wildbrush.Adventure.Play
 
         /// <summary>For pictures by script: what a player's keys would do.</summary>
         public void PictureNew() => Take(TitleWord.NewAdventure);
+        public void PictureBuild() => Take(TitleWord.BuildWorld);
 
         /// <summary>For tests by script: words are up and take clicks; and where the pointer must go for two of them.</summary>
-        public bool PictureReady => live && veil <= 0f;
+        public bool PictureReady => sinking < 0f && leaveFor == null;
+        /// <summary>The world behind is there to see.</summary>
+        public bool PictureShown => shown && night <= 0f;
+        /// <summary>For pictures by script: this world and this hour, not any and now.</summary>
+        public static int? PictureSeed;
+        public static float? PictureHour;
         public Vector2 PictureNewAt => Pointer(WordAt(words.IndexOf(TitleWord.NewAdventure)));
         public Vector2 PictureSetOutAt => Pointer(NewChoice.SetOut(Choice()));
         private static Vector2 Pointer(Rect at) => new Vector2(at.center.x, Screen.height - at.center.y);
@@ -355,14 +331,20 @@ namespace Wildbrush.Adventure.Play
         {
             Action then = leaveFor;
             leaveFor = null;
-            End();
+            making = null;
+            reading = null;
+            // An adventure takes the place of the world behind by itself.
+            if (!toWalker) End();
             try
             {
                 then();
+                shown = false;
             }
             catch (Exception e) when (e is IOException || e is InvalidDataException || e is UnauthorizedAccessException)
             {
                 Debug.LogWarning("Could not set out: " + e.Message);
+                toWalker = false;
+                End();
                 studio.Tell("That adventure cannot be read", 4f);
             }
             ahead = null;
@@ -372,25 +354,13 @@ namespace Wildbrush.Adventure.Play
             veilTo = 0f;
         }
 
-        /// <summary>The adventure behind goes, with nothing written, and the studio's own world is back.</summary>
+        /// <summary>The world behind goes, with nothing written, and the studio's own is back.</summary>
         private void End()
         {
-            if (!live) return;
-            live = false;
-            // Quiet, so that the book takes no picture of the title for the kept adventure.
-            bool quiet = studio.Quiet;
-            studio.Quiet = true;
-            studio.EndAdventure();
-            studio.Quiet = quiet;
-            studio.Frozen = false;
-            try
-            {
-                File.Delete(Path.Combine(Application.temporaryCachePath, "title.wild"));
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-            {
-                Debug.LogWarning("Could not clear the title's copy: " + e.Message);
-            }
+            making = null;
+            if (!shown) return;
+            shown = false;
+            studio.EndView();
         }
 
         private void Update()
@@ -425,7 +395,6 @@ namespace Wildbrush.Adventure.Play
                 Up = false;
                 Together.Arriving = null;
             }
-            behind?.Stop();
             ahead?.Stop();
             if (fall != null) Destroy(fall);
         }
@@ -461,6 +430,7 @@ namespace Wildbrush.Adventure.Play
             if (leaveFor != null && veil >= 1f) return;
             float u = Unit;
             Ui.Alpha = 1f;
+            if (night > 0f) Ui.Fill(new Rect(0f, 0f, Screen.width, Screen.height), new Color(.02f, .02f, .06f, night));
             // A soft dark that fades to nothing, so that the words read on bright mist too.
             Ui.Picture(new Rect(0f, 0f, Screen.width * .55f, Screen.height), Fall(), Color.white);
             float x = Screen.width * .075f;
@@ -470,7 +440,7 @@ namespace Wildbrush.Adventure.Play
                 Rect box = WordAt(i);
                 box.x += warm[i] * 8f * u;
                 Ui.Name(box, TitleRules.Text(words[i]), 33f * u, Color.Lerp(Ui.Cream, Ui.Gold, warm[i]), TextAnchor.MiddleLeft);
-                if (words[i] == TitleWord.GoOn)
+                if (words[i] == TitleWord.GoOn && kept != null)
                     Ui.Label(new Rect(box.x, box.yMax - 4f * u, box.width, 26f * u), TitleRules.Kept(kept.Day, kept.Played), 19f * u,
                         Ui.Cream, TextAnchor.MiddleLeft);
             }
@@ -522,9 +492,6 @@ namespace Wildbrush.Adventure.Play
             GUI.color = new Color(.02f, .02f, .06f, veil);
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = Color.white;
-            // While the first land is made there is nothing behind yet but the name.
-            if (!live && leaveFor == null && sinking < 0f)
-                Ui.Name(new Rect(0f, Screen.height * .4f, Screen.width, 120f * Unit), "Wildbrush", 96f * Unit, new Color(Ui.Cream.r, Ui.Cream.g, Ui.Cream.b, veil));
         }
     }
 }

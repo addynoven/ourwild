@@ -114,11 +114,11 @@ namespace Wildbrush.App
                 GetComponent<PhoneApp>().Ready(app);
                 yield break;
             }
-            string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film"), coast = Argument("-seastills"), shots = Argument("-shots"), pages = Argument("-pages"), worlds = Argument("-worlds"), map = Argument("-map"), seasons = Argument("-seasons"), titles = Argument("-title");
+            string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film"), coast = Argument("-seastills"), shots = Argument("-shots"), pages = Argument("-pages"), worlds = Argument("-worlds"), map = Argument("-map"), seasons = Argument("-seasons"), titles = Argument("-title"), views = Argument("-titleviews");
             string auto = adventure ? Argument("-auto") : null, look = adventure ? Argument("-look") : null, walk = adventure ? Argument("-walk") : null, ways = adventure ? Argument("-ways") : null, pair = adventure ? Argument("-pair") : null, chop = adventure ? Argument("-chop") : null;
             string mode = auto != null ? "auto" : look != null ? "look" : walk != null ? "walk" : ways != null ? "ways" : pair != null ? "pair" : chop != null ? "chop" : null, run = auto ?? look ?? walk ?? ways ?? pair ?? chop;
             // A scripted run has a world file of its own, never the player's.
-            string scripted = tour ?? stills ?? coast ?? shots ?? pages ?? worlds ?? map ?? seasons ?? titles ?? run ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);
+            string scripted = tour ?? stills ?? coast ?? shots ?? pages ?? worlds ?? map ?? seasons ?? titles ?? views ?? run ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);
             string save = Argument("-world") ?? (scripted != null
                 ? Path.Combine(scripted, "scripted.world")
                 : Path.Combine(Application.persistentDataPath, "world.wild"));
@@ -149,6 +149,7 @@ namespace Wildbrush.App
             else if (map != null) MapStills.Start(studio, Path.GetFullPath(map));
             else if (seasons != null) SeasonStills.Start(studio, Path.GetFullPath(seasons));
             else if (titles != null) TitleShots.Start(studio, Path.GetFullPath(titles));
+            else if (views != null) TitleShots.Start(studio, Path.GetFullPath(views), true);
             // Started with nothing asked of it, the game begins at its title.
             else if (!adventure && !visit && hour == null && Argument("-world") == null) TitleScreen.Open(studio);
 #endif

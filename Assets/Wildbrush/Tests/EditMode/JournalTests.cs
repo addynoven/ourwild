@@ -111,9 +111,26 @@ namespace Wildbrush.Tests
             Assert.AreEqual(4, TitleRules.Words(true).Count);
             Assert.AreEqual("Day 3, 1 h 20", TitleRules.Kept(3, 4800));
             Assert.AreEqual("Day 1, 12 min", TitleRules.Kept(1, 730));
-            Assert.AreEqual(TitleRules.FirstHour, TitleRules.Hour(0f), 1e-4);
-            Assert.AreEqual(TitleRules.LastHour, TitleRules.Hour(9999f), 1e-4);
-            Assert.AreEqual(2.5f, TitleRules.Glide(20f) - TitleRules.Glide(0f), 1e-4);
+            Assert.AreEqual(0f, TitleRules.Sway(0f), 1e-4);
+            Assert.AreEqual(4f, TitleRules.Sway(20f), 1e-4);
+        }
+
+        [Test]
+        public void TheTitleLooksFromAnywhereButNotFromInsideSomething()
+        {
+            int low = 0, high = 0;
+            for (int seed = 0; seed < 24; seed++)
+            {
+                var random = new System.Random(seed);
+                WorldData world = WorldMaker.Make(TitleView.Code(random));
+                TitleView view = TitleView.Pick(world, random);
+                view.Where(world, out float x, out float y, out float z);
+                Assert.IsTrue(TitleView.Free(world, x, y, z), "world " + seed);
+                if (view.Low) low++;
+                else high++;
+            }
+            Assert.Greater(low, 4);
+            Assert.Greater(high, 4);
         }
 
         [Test]

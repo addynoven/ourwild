@@ -18,11 +18,14 @@ namespace Wildbrush.App
         private StudioScreen studio;
         private string folder;
 
-        public static void Start(StudioScreen studio, string folder)
+        private bool views;
+
+        public static void Start(StudioScreen studio, string folder, bool views = false)
         {
             var shots = studio.gameObject.AddComponent<TitleShots>();
             shots.studio = studio;
             shots.folder = folder;
+            shots.views = views;
         }
 
         private void LateUpdate()
@@ -40,6 +43,30 @@ namespace Wildbrush.App
             Destroy(shot);
         }
 
+        /// <summary>A dozen worlds behind the title, each at another hour of the day.</summary>
+        private IEnumerator Views()
+        {
+            TitleScreen.KeepIn(Path.Combine(folder, "none.wild"));
+            float[] hours = { 7f, 9f, 11f, 13f, 15f, 16.5f, 17.5f, 18.5f, 20f, 22f, 1f, 5.5f };
+            int first = System.Environment.TickCount & 0xffff;
+            for (int i = 0; i < hours.Length; i++)
+            {
+                TitleScreen.PictureSeed = first + i;
+                TitleScreen.PictureHour = hours[i];
+                TitleScreen title = TitleScreen.Open(studio);
+                float from = Time.realtimeSinceStartup;
+                while (!title.PictureShown && Time.realtimeSinceStartup < from + 30f) yield return null;
+                yield return new WaitForSecondsRealtime(1f);
+                yield return new WaitForEndOfFrame();
+                Texture2D shot = ScreenCapture.CaptureScreenshotAsTexture();
+                File.WriteAllBytes(Path.Combine(folder, $"{i:00}-{hours[i]:00.0}h.jpg"), shot.EncodeToJPG(90));
+                Destroy(shot);
+                title.PictureBuild();
+                while (TitleScreen.Up) yield return null;
+            }
+            Application.Quit();
+        }
+
         private Mouse mouse;
 
         /// <summary>Until the title takes clicks, or a minute has gone; how long that was goes to the log.</summary>
@@ -47,7 +74,7 @@ namespace Wildbrush.App
         {
             while (!title.PictureReady && Time.realtimeSinceStartup < from + 60f) yield return null;
             float took = Time.realtimeSinceStartup - from;
-            Debug.Log((took > 8f ? "TITLE FAILED: " : "TITLE: ") + what + $" takes clicks after {took:F1} s");
+            Debug.Log((took > 2f ? "TITLE FAILED: " : "TITLE: ") + what + $" takes clicks after {took:F1} s");
         }
 
         private IEnumerator Click(Vector2 at)
@@ -67,6 +94,11 @@ namespace Wildbrush.App
             Directory.CreateDirectory(folder);
             Application.runInBackground = true;
             Scripted.TakeOver();
+            if (views)
+            {
+                yield return Views();
+                yield break;
+            }
             string kept = Path.Combine(folder, "adventure.wild");
             TitleScreen.KeepIn(kept);
             File.Delete(kept);
@@ -74,6 +106,7 @@ namespace Wildbrush.App
             TitleScreen title = TitleScreen.Open(studio);
             float opened = Time.realtimeSinceStartup;
             yield return Ready(title, "the first title", opened);
+            while (!title.PictureShown && Time.realtimeSinceStartup < opened + 60f) yield return null;
             yield return Picture("1-title-first-time");
 
             // Set out from it once, so that there is an adventure to go on with.

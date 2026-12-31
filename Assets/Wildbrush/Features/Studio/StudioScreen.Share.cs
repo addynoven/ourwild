@@ -1,6 +1,7 @@
 using UnityEngine;
 using Wildbrush.World;
 using Wildbrush.Explore;
+using Wildbrush.Scenery;
 
 namespace Wildbrush.Studio
 {
@@ -34,6 +35,57 @@ namespace Wildbrush.Studio
             Frozen = false;
             ShutPage();
             Swap(LoadOrNew());
+        }
+
+        /// <summary>Where the painter's camera was before the title's worlds took its place.</summary>
+        private (float yaw, float pitch, float distance, Vector3 target)? above;
+
+        /// <summary>
+        /// A world to look at behind the title, which goes on standing. It is nobody's and is never saved: like a visit,
+        /// but nobody glides down. From above round <paramref name="at"/>, or (no distance) on foot there.
+        /// </summary>
+        public void BeginView(WorldData shown, Vector3 at, float yaw, float pitch, float distance)
+        {
+            if (Adventure != null) return;
+            if (!Visiting) PageHidden(); // the player's own is kept first
+            above ??= (Orbit.Yaw, Orbit.Pitch, Orbit.Distance, Orbit.Target);
+            Visiting = false;
+            Swap(shown);
+            Visiting = true;
+            travel = -1f;
+            climbing = false;
+            bool low = distance <= 0f;
+            Orbit.Place(yaw, low ? 35f : pitch, low ? 70f : distance, at);
+            Frame();
+            if (!low) return;
+            Walker = new Explorer(World, at, yaw, life);
+            if (!PhoneLook.On) Walker.Boulders = new Boulders(World).Round;
+            View.Light(at);
+        }
+
+        /// <summary>The player's own world again, seen from where they saw it last.</summary>
+        public void EndView()
+        {
+            if (!Visiting || Adventure != null) return;
+            Visiting = false;
+            Walker = null;
+            Swap(LoadOrNew());
+            if (above.HasValue) Orbit.Place(above.Value.yaw, above.Value.pitch, above.Value.distance, above.Value.target);
+            above = null;
+            Frame();
+        }
+
+        /// <summary>Turn the camera of a world that is only looked at.</summary>
+        public void Look(float yaw)
+        {
+            if (Walker == null)
+            {
+                Orbit.Place(yaw, Orbit.Pitch, Orbit.Distance, Orbit.Target);
+                Frame();
+                return;
+            }
+            Walker.Put(Walker.Position, yaw, Walker.Pitch, true);
+            view.transform.SetPositionAndRotation(Walker.Eye, Quaternion.Euler(Walker.Pitch, yaw, 0f));
         }
 
         private void Swap(WorldData next)
