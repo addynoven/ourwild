@@ -121,6 +121,7 @@ namespace Wildbrush.Adventure.Play.Wild
                 case "hoot": Play(hoot, .4f, 95f); break;
                 case "sing": if (songs.Length > 0) Play(songs[random.Next(songs.Length)], .3f, 45f); break;
                 case "growl": Play(growl, .55f, 60f); break;
+                case "rumble": Play(growl, .6f, 170f); break;
                 case "stood":
                 case "came": Play(huff, .45f, 60f); break;
                 case "yip": Play(yip, .22f, 60f); break;

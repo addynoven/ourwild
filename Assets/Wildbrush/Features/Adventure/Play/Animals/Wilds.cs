@@ -142,6 +142,8 @@ namespace Wildbrush.Adventure.Play.Wild
             foreach (Band band in Bands)
                 if (band.Out)
                     BandTick(band, dt);
+            DenRounds(dt);
+            Visit(dt);
             // The fox and the birds come to one walker after the other.
             if (Others.Count > 0)
             {

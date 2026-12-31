@@ -19,6 +19,15 @@ namespace Wildbrush.Adventure.Play.Wild
         internal float Was = -1f, Rest;
         internal int Who;
         internal Food Meal;
+        /// <summary>Where its round has it now: the den, berries, water.</summary>
+        public Vector2 Spot;
+        public readonly List<Vector2> Round = new List<Vector2>();
+        internal float Stay;
+        internal int Step;
+        /// <summary>Where it began to come: it goes no further than its leash from here.</summary>
+        internal Vector2 From;
+        /// <summary>It walks out to show itself.</summary>
+        internal bool Visits;
     }
 
     /// <summary>
@@ -29,6 +38,8 @@ namespace Wildbrush.Adventure.Play.Wild
     {
         public const float Warns = 18f, Reaches = 2.1f;
         private const float StandUp = 5.3f, GrowlTime = 2.5f, Leash = 75f, Amble = 1.3f;
+        /// <summary>Seconds: how long at one place of its round, till the first showing, and between showings.</summary>
+        private const float RoundTime = 150f, FirstAfter = 300f, Again = 1200f;
         private readonly List<Den> dens = new List<Den>();
         public IReadOnlyList<Den> AllDens => dens;
 
@@ -43,7 +54,157 @@ namespace Wildbrush.Adventure.Play.Wild
                     den.HasPatch = true;
                     den.Patch = new Vector2(patch.X, patch.Z);
                 }
+                Rounds(den);
                 dens.Add(den);
+            }
+        }
+
+        private void Rounds(Den den)
+        {
+            den.Round.Add(den.Home);
+            foreach (MapPlace place in world.Spots)
+            {
+                var at = new Vector2(place.X, place.Z);
+                float far = (at - den.Home).magnitude;
+                if (place.Type == PlaceType.BerryPatch && far < 230f && den.Round.Count < 4) den.Round.Add(at);
+            }
+            if (Spots.Nearest(world, PlaceType.Lake, den.Home.x, den.Home.y, out MapPlace lake, out float off) && off < 320f)
+            {
+                var water = new Vector2(lake.X, lake.Z);
+                Vector2 shore = water + (den.Home - water).normalized * (lake.Radius + 5f);
+                if (Footing.Open(shore.x, shore.y, .8f, false, 26f)) den.Round.Add(shore);
+            }
+            den.Step = random.Next(den.Round.Count);
+            den.Spot = den.Round[den.Step];
+            den.Stay = Range(60f, RoundTime);
+        }
+
+        /// <summary>By day each bear moves on from one place of its round to the next.</summary>
+        private void DenRounds(float dt)
+        {
+            foreach (Den den in dens)
+            {
+                if (BearSleeps)
+                {
+                    den.Spot = den.Home;
+                    continue;
+                }
+                if ((den.Stay -= dt) > 0f) continue;
+                den.Stay = RoundTime;
+                den.Step = (den.Step + 1) % den.Round.Count;
+                den.Spot = den.Round[den.Step];
+            }
+        }
+
+        // ---- showing itself ----
+
+        /// <summary>Has whoever plays ever had a bear before their eyes? Until then one comes by soon.</summary>
+        public bool SeenBear;
+        private float visitIn = -1f, rumbleIn = 40f;
+
+        /// <summary>
+        /// Now and then, the first time early, a bear walks across the open ground well ahead of the walker. It
+        /// starts beside their view, so that nobody sees it appear, and never comes nearer than a safe way.
+        /// </summary>
+        private void Visit(float dt)
+        {
+            rumbleIn -= dt;
+            if (dens.Count == 0 || Without.Contains(Species.Bear)) return;
+            if (visitIn < 0f) visitIn = SeenBear ? Again : Range(FirstAfter, FirstAfter * 1.6f);
+            foreach (Beast b in Beasts)
+            {
+                if (b.Species != Species.Bear) continue;
+                Walker = own;
+                float far = (Flat(b.At) - Flat(own.At)).magnitude;
+                if (far < 90f && Watched(b, 45f))
+                {
+                    SeenBear = true;
+                    visitIn = Again;
+                }
+                else if (rumbleIn <= 0f && far > 45f && far < 140f && b.Mood != Mood.Sleep && !own.Away)
+                {
+                    rumbleIn = 240f;
+                    Say("rumble", b);
+                }
+            }
+            if (own.Away || !Between(7f, 19f) || (visitIn -= dt) > 0f) return;
+            visitIn = ComeBy() ? 240f : 4f;
+        }
+
+        private bool ComeBy()
+        {
+            Den den = null;
+            float least = float.MaxValue;
+            foreach (Den one in dens)
+            {
+                // One that is about near somebody stays where it is.
+                if (one.Out != null && (!Unseen(one.Out.At.x, one.Out.At.z) || one.Out.Mood == Mood.Come)) continue;
+                float far = (one.Home - Flat(own.At)).sqrMagnitude;
+                if (far >= least) continue;
+                least = far;
+                den = one;
+            }
+            if (den == null) return false;
+            Vector2 me = Flat(own.At), from = default, to = default;
+            float best = float.MaxValue;
+            for (int i = 0; i < 24; i++)
+            {
+                float side = random.Next(2) == 0 ? -1f : 1f;
+                Vector2 at = me + Way(own.Yaw + side * Range(60f, 80f)) * Range(56f, 74f);
+                Vector2 goal = me + Way(own.Yaw + side * Range(0f, 22f)) * Range(46f, 60f);
+                if (!Footing.Open(at.x, at.y, .8f, false, 26f) || !Footing.Open(goal.x, goal.y, .8f, false, 30f)) continue;
+                if (!Footing.Straight(at, goal) || !OutOfSight(at)) continue;
+                float cover = 0f;
+                for (int k = 1; k <= 5; k++)
+                {
+                    Vector2 look = Vector2.Lerp(me, goal, k / 5f);
+                    cover += world.Cover(look.x, look.y);
+                }
+                if (cover >= best) continue;
+                best = cover;
+                from = at;
+                to = goal;
+            }
+            if (best == float.MaxValue) return false;
+            if (den.Out != null) Drop(den.Out);
+            MakeRoom();
+            Walker = own;
+            Beast bear = den.Out = Add(Species.Bear, from.x, from.y);
+            bear.Yaw = bear.Heading = Toward(to.x - from.x, to.y - from.y);
+            bear.Goal = to;
+            bear.Turn(Mood.Walk, 100f);
+            den.Nerve = 0f;
+            den.Was = -1f;
+            den.Meal = null;
+            den.Visits = true;
+            return true;
+        }
+
+        private bool OutOfSight(Vector2 at)
+        {
+            foreach (Walker other in Others)
+                if (!Unseen(other, at.x, at.y, 70f))
+                    return false;
+            return true;
+        }
+
+        /// <summary>A bear gets its place before the small ones: the farthest of them nobody sees goes.</summary>
+        private void MakeRoom()
+        {
+            while (Room <= 0)
+            {
+                Beast goes = null;
+                float most = -1f;
+                foreach (Beast b in Beasts)
+                {
+                    if (b.Species == Species.Bear || b.Species == Species.Fox) continue;
+                    float far = (Flat(b.At) - Flat(own.At)).magnitude + (Unseen(b.At.x, b.At.z) ? 1000f : 0f);
+                    if (far <= most) continue;
+                    most = far;
+                    goes = b;
+                }
+                if (goes == null) return;
+                Drop(goes);
             }
         }
 
@@ -57,14 +218,16 @@ namespace Wildbrush.Adventure.Play.Wild
             {
                 den.Rest -= .25f;
                 den.Full -= .25f;
-                if (den.Out != null || den.Rest > 0f || Room <= 0) continue;
-                Vector2 home = den.HasPatch && !BearSleeps && random.Next(2) == 0 ? den.Patch : den.Home;
+                if (den.Out != null || den.Rest > 0f) continue;
+                Vector2 home = den.Spot;
                 if ((home - Flat(Walker.At)).magnitude > Wakes) continue;
                 for (int i = 0; i < 8; i++)
                 {
                     Vector2 at = home + Way(Range(0f, 360f)) * Range(3f, 9f);
                     if (!Unseen(at.x, at.y) || !Footing.Open(at.x, at.y, .8f, false, 26f)) continue;
+                    MakeRoom();
                     den.Out = Add(Species.Bear, at.x, at.y);
+                    den.Visits = false;
                     den.Nerve = 0f;
                     den.Was = -1f;
                     den.Meal = null;
@@ -163,7 +326,7 @@ namespace Wildbrush.Adventure.Play.Wild
             {
                 case Mood.Come:
                     den.Nerve = Mathf.Clamp01(den.Nerve + (Walker.Still && b.Far > 5f ? -.3f : Temper(Walker, b.Far, den.Closing)) * dt);
-                    if (!there || b.Far > b.Nature.Safe || homeFar > Leash || den.Nerve > 0f && b.Stuck > 1.2f)
+                    if (!there || b.Far > b.Nature.Safe || (Flat(b.At) - den.From).magnitude > Leash || den.Nerve > 0f && b.Stuck > 1.2f)
                     {
                         GoHome(b, den);
                         return;
@@ -190,6 +353,7 @@ namespace Wildbrush.Adventure.Play.Wild
                     if (there && b.Far < warns + 3f) den.Nerve = Mathf.Clamp01(den.Nerve + Temper(Walker, b.Far, den.Closing) * dt);
                     if (den.Nerve >= 1f)
                     {
+                        den.From = Flat(b.At);
                         b.Turn(Mood.Come, 60f);
                         Say("came", b);
                         return;
@@ -203,7 +367,9 @@ namespace Wildbrush.Adventure.Play.Wild
                 den.Nerve = Mathf.Clamp01(den.Nerve + Temper(Walker, b.Far, den.Closing) * dt);
                 if (den.Nerve >= 1f)
                 {
-                    b.Turn(Mood.Come, 60f);
+                    den.Visits = false;
+                    den.From = Flat(b.At);
+                        b.Turn(Mood.Come, 60f);
                     Say("came", b);
                     return;
                 }
@@ -229,6 +395,13 @@ namespace Wildbrush.Adventure.Play.Wild
                 case Mood.Leave:
                     bool way = Go(b, ToGoal(b), b.Mood == Mood.Leave ? Amble : b.Nature.Walk, dt);
                     if (!Reached(b, 1.5f) && way && b.Timer > 0f) return;
+                    if (den.Visits)
+                    {
+                        // There it stands up and looks about: a bear tall in the open.
+                        den.Visits = false;
+                        RearUp(b);
+                        return;
+                    }
                     bool berries = den.HasPatch && (Flat(b.At) - den.Patch).magnitude < 14f;
                     b.Turn(berries ? Mood.Eat : Mood.Idle, Range(6f, 14f));
                     return;
@@ -245,10 +418,13 @@ namespace Wildbrush.Adventure.Play.Wild
                         b.Turn(b.Mood == Mood.Idle ? Mood.Look : Mood.Idle, Range(3f, 7f));
                         return;
                     }
-                    Vector2 around = BearSleeps || !den.HasPatch || random.NextDouble() < .4 ? den.Home : den.Patch;
+                    Vector2 around = BearSleeps ? den.Home : den.Spot;
+                    Vector2 off = around - Flat(b.At);
+                    // Far from where its round has it: a long leg towards there.
+                    if (off.magnitude > 35f) around = Flat(b.At) + off.normalized * 28f;
                     for (int i = 0; i < 6; i++)
                     {
-                        Vector2 at = around + Way(Range(0f, 360f)) * Range(2f, BearSleeps ? 7f : 22f);
+                        Vector2 at = around + Way(Range(0f, 360f)) * Range(2f, BearSleeps ? 7f : 16f);
                         if (!Footing.Open(at.x, at.y, b.Nature.Girth, false, 26f)) continue;
                         b.Goal = at;
                         b.Turn(Mood.Walk, 8f + (at - Flat(b.At)).magnitude / b.Nature.Walk * 1.4f);
