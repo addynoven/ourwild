@@ -347,7 +347,8 @@ namespace Wildbrush.Adventure.Play.Wild
                 if (b.Mood == Mood.Eyes || b.Mood == Mood.Sleep || b.Mood == Mood.Eat || b.Mood == Mood.Flee || b.Mood == Mood.Curl) continue;
                 if (!bear && !wilds.Watched(b, 50f)) continue;
                 bool lies = false;
-                foreach (Food food in wilds.Foods) lies |= food.Left > 0f && (food.At - b.At).sqrMagnitude < 40f * 40f;
+                // Only what was left for it: berries on the deck, out of its reach, must not stand in the way.
+                foreach (Food food in wilds.Foods) lies |= food.Given && food.Left > 0f && (food.At - b.At).sqrMagnitude < 40f * 40f;
                 if (lies) continue;
                 feed = FoodFor(bear);
                 if (feed == null) continue;
