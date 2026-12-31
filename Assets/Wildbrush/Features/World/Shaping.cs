@@ -262,11 +262,13 @@ namespace Wildbrush.World
         public static Ground Start(Dab dab)
         {
             WorldData world = dab.World;
-            return now = new Ground(world)
+            now = new Ground(world)
             {
                 Dab = dab, number = ++strokes, Level = world.Height(dab.X, dab.Z), SpotX = dab.X, SpotZ = dab.Z,
                 Seed = (int)(Hash.Seeded(world.Seed).Add("shape").Add(dab.X).Add(dab.Z).Unit * 250)
             };
+            now.Aim();
+            return now;
         }
 
         public static Ground Of(Dab dab)
