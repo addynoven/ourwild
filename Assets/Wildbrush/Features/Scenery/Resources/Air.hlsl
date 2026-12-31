@@ -71,7 +71,7 @@ float4 _LookMoon;   // rgb = the moon's edge on trunks and tree tops
 float4 _LookFire;   // x = how much a fire keeps its own warm colour in the light of the hour, y = its glow in the fog
 float4 _LookWater;  // x = calmer lakes, y = more mirror, z = a dark edge under the bank
 float4 _DreamAir;   // the dreamy look: x = soft layers of fog by height, y = their glow towards the sun, z = how much of it shows on foot, w = 1: one sheet less
-float _DreamHigh;   // the same seen from above: banks of mist in the low places
+float _DreamHigh;   // the same seen from above, 0 on foot: the land stays clear, mist in its low places and at the far edges
 // Windows glow warm from outside in the evening and at night; 0 while the eye is in a room (Scenery/Weather.cs).
 float _WindowWarm;
 // Rooms with a roof (Play.Lamps.Room): the daylight of their windows, and with lamps or a stove on a warm
@@ -294,6 +294,14 @@ float3 Lit(float3 c)
     return SeasonGrade(c * _LandTint.rgb + _LandLift.rgb);
 }
 
+// From above with the soft fog: 0 over the land one looks at, 1 at the far edge, where the fog may take all. It is
+// whole where the trees are left out (ForestRules.FogReach), so none of them goes while it can still be seen.
+float HighFar(float d)
+{
+    float end = _FogStart + 3. / max(_FogDensity * (1. + _Weather.x * _SkyLook.y), 1e-5);
+    return smoothstep(.65 * end, end, d);
+}
+
 // What of the air changes slowly from one place to the next: the far colour and its share, the mist's colour,
 // and how much of the low mist and of the layers there is where they are thickest.
 void HazeSlow(float3 w, out float4 distant, out float4 mist, out float layers)
@@ -305,6 +313,8 @@ void HazeSlow(float3 w, out float4 distant, out float4 mist, out float layers)
     float f = 1. - exp(-pow(max(d - _FogStart, 0.) * _FogDensity * (1. + _Weather.x * _SkyLook.y), 1.15));
     // However soft the fog: at 60 m an animal still stands out, and only further off may it take all.
     if (_DreamAir.z > 0.) f = min(f, lerp(1., lerp(.55, 1., smoothstep(60., 86., d)), _DreamAir.z));
+    // From above no veil over everything: the land keeps its own colours and shapes.
+    if (_DreamHigh > 0.) f = min(f, lerp(1., lerp(.2, 1., HighFar(d)), _DreamHigh));
     // The last of the land always dissolves, so the world never shows an edge.
     if (_LandEnd.y > 0.) f = max(f, smoothstep(_LandEnd.x, _LandEnd.y, length(w.xz)));
     mist.a = smoothstep(10., 46., d - (_FogStart - 7.)) * min(.62 * _Haze, .9);
@@ -350,13 +360,23 @@ float HazeThick(float3 w, float f, float most, float layers)
         if (_DreamAir.w < .5) sheets = max(sheets, exp(-(y - 7.6) * (y - 7.6) * .3) * .5);
         l = max(l, sheets * smoothstep(7., 30., length(from.xz)) * _DreamAir.x);
     }
+    float bank = 0.;
     if (_DreamHigh > 0.)
-        l = max(l, smoothstep(.42, .75, ns(w.xz * .028 + _Now * .012)) * exp(-max(w.y - .4, 0.) * .22) * .38 * _DreamHigh);
+    {
+        // Seen from above: ragged banks, only low down.
+        bank = smoothstep(.5, .75, ns(w.xz * .028 + _Now * .012)) * exp(-max(w.y - .4, 0.) * .3);
+        l = max(l, bank * .5 * _DreamHigh);
+    }
     l *= (1. - f * .4) * (1. - smoothstep(.75, 1., f));
     if (_DreamAir.z > 0.)
         l = min(l, lerp(1., lerp(.45, .92, smoothstep(55., 170., distance(w, _WorldSpaceCameraPos))), _DreamAir.z));
+    if (_DreamHigh > 0.)
+        l = min(l, lerp(1., lerp(lerp(.12, .55, bank), 1., HighFar(distance(w, _WorldSpaceCameraPos))), _DreamHigh));
     return l;
 }
+
+// The moon from above, on what of the night land turns to it or stands high (0 on foot and by day).
+float MoonHigh() { return _DreamHigh * _Night; }
 
 void HazeParts(float3 w, out float3 k, out float f, out float3 mist, out float thick)
 {
