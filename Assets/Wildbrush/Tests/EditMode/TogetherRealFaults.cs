@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 using Wildbrush.Adventure;
 using Wildbrush.Adventure.Play;
@@ -30,6 +31,104 @@ namespace Wildbrush.Tests
             Assert.That(host.Phase, Is.EqualTo(TogetherPhase.Playing), "the host is back");
             // "in" lists who has a place; who is not on the list is gone.
             Assert.That(host.Friends, Is.Empty);
+        }
+
+        /// <summary>As <see cref="SocketWire"/> when the line breaks: lost, and what had arrived can still be taken.</summary>
+        private sealed class Breaking : IWire
+        {
+            private readonly TableWire inner;
+            public bool Broken;
+
+            public Breaking(TableWire inner) => this.inner = inner;
+
+            public WireState State => Broken ? WireState.Lost : inner.State;
+            public void Open(string address)
+            {
+                if (!Broken) inner.Open(address);
+            }
+
+            public void Send(string text)
+            {
+                if (!Broken) inner.Send(text);
+            }
+
+            public void Send(ArraySegment<byte> bytes)
+            {
+                if (!Broken) inner.Send(bytes);
+            }
+
+            public bool Take(out string text, out byte[] bytes) => inner.Take(out text, out bytes);
+            public void Dispose() => inner.Dispose();
+        }
+
+        [Test, Explicit("fault: news read after the line broke overwrites what was just done")]
+        public void WhatAGuestDidJustBeforeTheLineBrokeIsKept()
+        {
+            var table = new Table();
+            AdventureState state = AdventureState.Begin("x");
+            byte[] world = null;
+            TogetherSession host = TogetherSession.Start(table.Wire(), "", "Ana", new string('a', 32), state, null,
+                () => System.Threading.Tasks.Task.FromResult(world = state.Write()));
+            host.Update(.1f);
+            var line = new Breaking(table.Wire());
+            TogetherSession ben = TogetherSession.Join(line, "", host.Code, "Ben", new string('b', 32));
+            for (int i = 0; i < 10; i++)
+            {
+                ben.Update(.1f);
+                host.Update(.1f);
+            }
+            ben.Bind(AdventureState.Read(ben.World));
+            host.Update(.1f);
+
+            state.Store.Add("stone", 1);
+            host.Update(.3f); // the news is on its way to Ben
+            ben.State.Numbers["did.saw"] = 1; // done since his last look
+            line.Broken = true;
+            ben.Update(.01f);
+
+            Assert.That(ben.State.Store.Count("stone"), Is.EqualTo(1), "the news was read");
+            Assert.That(ben.State.Number("did.saw"), Is.EqualTo(1), "and his deed is still there");
+        }
+
+        [Test, Explicit("fault: a wish carries how many play now, not how many the card was paid for")]
+        public void ACardPaidTwiceComesBackInFullWhenSomebodyJustLeft()
+        {
+            var table = new Table();
+            UpgradeCard card = Book.Cards[0];
+            AdventureState state = AdventureState.Begin("x");
+            state.Known.Add(card.Behind);
+            foreach (Need need in card.Needs) state.Store.Add(need.Item, 60);
+            TogetherSession host = TogetherSession.Start(table.Wire(), "", "Ana", new string('a', 32), state, null,
+                () => System.Threading.Tasks.Task.FromResult(state.Write()));
+            host.Update(.1f);
+            var all = new System.Collections.Generic.List<TogetherSession> { host };
+            void Run()
+            {
+                for (int i = 0; i < 20; i++)
+                    foreach (TogetherSession one in all)
+                        one.Update(.1f);
+            }
+            foreach (char key in "bc")
+            {
+                TogetherSession guest = TogetherSession.Join(table.Wire(), "", host.Code, "Guest " + key, new string(key, 32));
+                all.Add(guest);
+                Run();
+                guest.Bind(AdventureState.Read(guest.World));
+                Run();
+            }
+            TogetherSession ben = all[1], cleo = all[2];
+
+            // Ana and Ben build it at the same moment, for three; then Cleo goes before Ben's next look.
+            Assert.That(state.Build(state.Me, card));
+            Assert.That(ben.State.Build(ben.State.Me, card));
+            cleo.Leave();
+            all.Remove(cleo);
+            ben.Update(.3f);
+            Run();
+
+            foreach (Need need in card.Needs)
+                Assert.That(state.Store.Count(need.Item) + ben.State.Me.Bag.Count(need.Item),
+                    Is.EqualTo(60 - AdventureState.Cost(need, 3)), need.Item + " paid once");
         }
     }
 }
