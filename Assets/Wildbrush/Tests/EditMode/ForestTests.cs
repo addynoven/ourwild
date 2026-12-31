@@ -214,6 +214,25 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void TheNearLawnIsLowAndClosedAndABushNeverStandsAlone()
+        {
+            for (long id = 1; id < 3000; id++)
+            {
+                float scale = ForestRules.LawnScale(id);
+                Assert.That(.24f * scale, Is.InRange(.16f, .32f), "low");
+                Assert.Greater(.5f * scale, .34f, "wide enough to reach its neighbour");
+                Assert.That(ForestRules.BushGroup(id), Is.InRange(3, 4));
+            }
+            Assert.AreEqual(1f, ForestRules.Lawn(0f, float.MaxValue, false), "closed in the open");
+            Assert.AreEqual(.5f, ForestRules.Lawn(0f, float.MaxValue, true), "half on a steep or wet bank");
+            Assert.AreEqual(0f, ForestRules.Lawn(0f, 0f, false), "none on the way");
+            Assert.AreEqual(.2f, ForestRules.Lawn(.9f, float.MaxValue, false), 1e-4f, "sparse deep in the wood");
+            Assert.IsTrue(ForestRules.IsGrass("GrassTallB"));
+            Assert.IsFalse(ForestRules.IsGrass("FernA"));
+            Assert.IsFalse(ForestRules.IsGrass(null));
+        }
+
+        [Test]
         public void TheCarpetIsClosedRoundTheWalkerAndHasNoEdge()
         {
             foreach (float grassFar in new[] { 62f, 48f, 36f, 24f })

@@ -28,7 +28,7 @@ Shader "Wildbrush/Model"
         float4 _BowFrom, _BowAlong, _BowBy;
         // The forest floor (Land/ForestView): 1 grass in the ground's colour, 2 growth that keeps its own above its foot.
         float _Floor;
-        float4 _Walker;
+        float4 _Walker, _LawnEdge;
 
         struct A
         {
@@ -53,6 +53,12 @@ Shader "Wildbrush/Model"
                 // The floor's growth leans away from the walker's feet.
                 float2 away = foot.xz - _Walker.xz;
                 if (_Floor > .5) o.w.xz += normalize(away + 1e-4) * (smoothstep(1.1, .25, length(away)) * .22 * _Walker.w * a.color.a);
+                if (_Floor > 2.5)
+                {
+                    // The near lawn (Land/ForestLawn) sinks into the ground towards its rim, every clump at its own distance.
+                    float last = _LawnEdge.x + frac(sin(dot(foot.xz, float2(12.9898, 78.233))) * 43758.5453) * _LawnEdge.y;
+                    o.w = lerp(foot, o.w, smoothstep(last, last - _LawnEdge.z, distance(foot.xz, _WorldSpaceCameraPos.xz)));
+                }
             }
             else if (_BowAlong.w > 0.)
             {
@@ -111,12 +117,23 @@ Shader "Wildbrush/Model"
                     clip(leaf - .5);
                     c *= tint;
                 }
+                if (_Floor > 2.5)
+                {
+                    // The near lawn: the ground's colour at the foot, at most 1.35 times lighter at the tips, a patch
+                    // here and there a little yellower or bluer, olive on the wet bank.
+                    float2 at = WindowUv(i.w.xz);
+                    float wet = SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, at, 0).a * InWindow(at), hue = ns(i.w.xz * .8);
+                    float3 g = GroundColor(i.w.xz);
+                    g = lerp(g, g * float3(1.25, 1.05, .55), wet * .7);
+                    float3 tip = g * 1.35 * (1. + float3(.09, .04, -.12) * smoothstep(.68, .85, hue) + float3(-.08, 0., .10) * smoothstep(.32, .15, hue));
+                    return float4(Fogged(Foreground(lerp(g, tip, smoothstep(.1, 1., i.color.a * 2.)), i.w), i.w), 1);
+                }
                 if (_Floor > .5 && _Floor < 1.5)
                 {
                     // The ground's own colour at the foot; only the upper half is lighter, warm on the sun's side. Lit as the ground is.
                     float3 g = GroundColor(i.w.xz);
                     float sunny = (.5 + .5 * dot(normalize(i.n), _LightDir.xyz)) * (1. - .8 * _Night);
-                    float3 top = g * (1.1 + .8 * dot(c, float3(.3, .5, .2))) + float3(.14, .09, .02) * sunny * smoothstep(.5, 1., i.color.a);
+                    float3 top = g * (1.05 + .4 * dot(c, float3(.3, .5, .2))) + float3(.06, .04, .01) * sunny * smoothstep(.5, 1., i.color.a);
                     return float4(Fogged(Foreground(lerp(g, top, smoothstep(.35, .95, i.color.a)), i.w), i.w), 1);
                 }
                 if (_Unlit > .5) return float4(Fogged(Foreground(c, i.w), i.w), 1);
