@@ -174,7 +174,7 @@ namespace Wildbrush.App
             else if (seasons != null) SeasonStills.Start(studio, Path.GetFullPath(seasons));
             else if (measure != null) Measure.Start(studio, kit, Path.GetFullPath(measure));
             else if (titles != null) TitleShots.Start(studio, Path.GetFullPath(titles));
-            else if (views != null) TitleShots.Start(studio, Path.GetFullPath(views), true);
+            else if (views != null) TitleShots.Start(studio, Path.GetFullPath(views), true, Array.IndexOf(Environment.GetCommandLineArgs(), "-wordless") >= 0);
             else if (sights != null) {
                 string[] args = Environment.GetCommandLineArgs();
                 int next = Array.IndexOf(args, "-sights") + 2;

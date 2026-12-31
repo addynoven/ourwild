@@ -68,20 +68,18 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   function stop(message) { status.textContent = message; fill.parentNode.style.display = 'none'; }
 
   // The picture behind the loading and then the title: title-1.jpg on, with the hour each one shows (the game keeps
-  // the same list). Never the last one, of the others the nearest to the clock; only that one is fetched.
+  // the same list); only that one is fetched.
   (function () {
     var hours = [17.5, 17.5, 17.5, 17.5], now = new Date(), hour = now.getHours() + now.getMinutes() / 60, last = 0;
     try { last = Number(localStorage.getItem('wildbrush.title')) || 0; } catch (e) {}
-    var near = [], least = Infinity;
-    hours.forEach(function (at, i) {
-      if (i + 1 === last && hours.length > 1) return;
-      var off = Math.abs(at - hour);
-      off = Math.min(off, 24 - off);
-      if (off > least) return;
-      if (off < least) near = [];
-      least = off;
-      near.push(i + 1);
+    // One near the clock, midnight being no edge; not the last one while another is about as near.
+    var off = hours.map(function (at) {
+      var apart = Math.abs(at - hour);
+      return Math.min(apart, 24 - apart);
     });
+    var least = Math.min.apply(null, off), near = [];
+    off.forEach(function (o, i) { if (o <= least + 1.5) near.push(i + 1); });
+    if (near.length > 1) near = near.filter(function (n) { return n !== last; });
     var chosen = near[Math.floor(Math.random() * near.length)];
     try { localStorage.setItem('wildbrush.title', chosen); } catch (e) {}
     window.wildtitle = chosen;

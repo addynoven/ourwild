@@ -57,21 +57,28 @@ namespace Wildbrush.Adventure.Play
         /// <summary>The hour each still picture shows, <c>title-1</c> on. The web page keeps the same list.</summary>
         public static readonly float[] PictureHours = { 17.5f, 17.5f, 17.5f, 17.5f };
 
-        /// <summary>The number of a still picture: never the last one, of the others the nearest to the clock.</summary>
+        /// <summary>Hours by which pictures may be farther from the clock than the nearest and still be about as near.</summary>
+        private const float AboutAsNear = 1.5f;
+
+        /// <summary>
+        /// The number of a still picture: one near the clock's hour, midnight being no edge, and not the last one
+        /// while another is about as near.
+        /// </summary>
         public static int Picture(float hour, int last, Random random)
         {
-            var near = new List<int>();
+            var off = new float[PictureHours.Length];
             float least = float.MaxValue;
-            for (int i = 1; i <= PictureHours.Length; i++)
+            for (int i = 0; i < off.Length; i++)
             {
-                if (i == last && PictureHours.Length > 1) continue;
-                float off = Math.Abs(PictureHours[i - 1] - hour);
-                off = Math.Min(off, 24f - off);
-                if (off > least) continue;
-                if (off < least) near.Clear();
-                least = off;
-                near.Add(i);
+                float apart = Math.Abs(PictureHours[i] - hour);
+                off[i] = Math.Min(apart, 24f - apart);
+                least = Math.Min(least, off[i]);
             }
+            var near = new List<int>();
+            for (int i = 0; i < off.Length; i++)
+                if (off[i] <= least + AboutAsNear)
+                    near.Add(i + 1);
+            if (near.Count > 1) near.Remove(last);
             return near[random.Next(near.Count)];
         }
 
