@@ -417,7 +417,7 @@ namespace Wildbrush.Adventure.Play
                     trees.Clear();
                     if (large)
                     {
-                        Scatter.Trees(world, x - 8f, z - 8f, 16f, trees);
+                        Scatter.Trees(world, x - 8f, z - 8f, 16f, trees, true);
                         if (!Room(ref one, x, z, ref roll)) continue;
                     }
                     else

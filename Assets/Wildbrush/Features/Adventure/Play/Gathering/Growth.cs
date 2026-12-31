@@ -159,12 +159,13 @@ namespace Wildbrush.Adventure.Play
         {
             float edge = ForestRules.EdgeAt(world, tree.X, tree.Z);
             ForestTree look = ForestRules.Tree(tree.Look, tree.Height, edge, tree.Id);
-            // One that lies already is only cut up, for half of what a tall one gives.
+            // Where the painting has a broken or a fallen pine, the forest shows an old one standing (ForestView.Name).
+            ForestTree stands = look == ForestTree.PineBroken || look == ForestTree.PineFallen ? ForestTree.PineTallA : look;
             into.Add(new Grown
             {
-                Item = "wood", Model = ForestRules.TreeNames[(int)look], Count = 3, Times = DeadTree.Standing + DeadTree.Lying - 1, By = GrownBy.Axe,
+                Item = "wood", Model = ForestRules.TreeNames[(int)stands], Count = 3, Times = DeadTree.Standing + DeadTree.Lying - 1, By = GrownBy.Axe,
                 Number = Number(Slot.Living, i), X = tree.X, Y = tree.Y, Z = tree.Z, Yaw = ForestRules.Unit(tree.Id, 6) * 360f, Scale = 1f,
-                Living = true, Young = look == ForestTree.PineYoungA || look == ForestTree.PineYoungB || look == ForestTree.PineFallen,
+                Living = true, Young = look == ForestTree.PineYoungA || look == ForestTree.PineYoungB,
                 Tall = ForestRules.Tall(look, tree.Height, edge, tree.Id)
             });
         }
