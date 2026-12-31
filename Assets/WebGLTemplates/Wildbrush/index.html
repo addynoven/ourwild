@@ -63,6 +63,14 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   var SHARE_SERVER = 'https://wildbrush-share.wildbrush-share.workers.dev';
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) SHARE_SERVER = 'http://127.0.0.1:8787';
 
+  // A refused full screen or pointer is no fault of the game's: without this, Unity shows it as a crash.
+  window.addEventListener('unhandledrejection', function (e) {
+    var why = String(e.reason && (e.reason.name + ' ' + e.reason.message) || e.reason);
+    if (!/not granted|fullscreen|pointer ?lock|user gesture/i.test(why)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  });
+
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $('game'), stage = $('stage'), status = $('status'), fill = $('fill');
   function stop(message) { status.textContent = message; fill.parentNode.style.display = 'none'; }
@@ -137,7 +145,8 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   canvas.addEventListener('pointerdown', function () { canvas.focus(); });
   $('full').addEventListener('click', function () {
-    if (document.fullscreenElement) document.exitFullscreen(); else stage.requestFullscreen();
+    var asked = document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen && stage.requestFullscreen();
+    if (asked && asked.catch) asked.catch(function () {});
     canvas.focus();
   });
 

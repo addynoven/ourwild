@@ -112,6 +112,8 @@ namespace Wildbrush.Adventure.Play
         /// <summary>The page was opened, so that its going can be noticed.</summary>
         private bool paged;
         private float born;
+        /// <summary>Seconds the still picture has drifted: from the moment the menu stands, and never a leap after a halt.</summary>
+        private float drift;
         /// <summary>What <c>dreamy</c> was before the title, while it is up.</summary>
         private static float? undreamt;
 
@@ -406,6 +408,7 @@ namespace Wildbrush.Adventure.Play
                     }
                 }
             }
+            if (Still && ShaderWarm.Done && WhenUp == null) drift += Mathf.Min(Time.unscaledDeltaTime, .05f);
             GrowSome();
             Come();
             if (leaveFor != null || !ShaderWarm.Done) return;
@@ -784,9 +787,11 @@ namespace Wildbrush.Adventure.Play
                     if (Event.current.type == EventType.Repaint)
                     {
                         (float px, float py, float wide, float high) = TitleRules.Cover(Screen.width, Screen.height,
-                            first.width, first.height, Still ? Time.unscaledTime - born : 0f);
+                            first.width, first.height, drift);
                         GUI.color = new Color(1f, 1f, 1f, night);
-                        GUI.DrawTexture(new Rect(px, py, wide, high), first, ScaleMode.StretchToFill, true);
+                        // A rectangle is laid on whole pixels, and a slow drift would go in jerks: the part shown moves instead.
+                        GUI.DrawTextureWithTexCoords(new Rect(0f, 0f, Screen.width, Screen.height), first,
+                            new Rect(-px / wide, 1f - (Screen.height - py) / high, Screen.width / wide, Screen.height / high), true);
                         GUI.color = Color.white;
                     }
                 }

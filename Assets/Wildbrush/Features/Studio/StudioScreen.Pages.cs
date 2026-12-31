@@ -114,7 +114,8 @@ namespace Wildbrush.Studio
         /// <summary>Open, run and close pages. True while the keys and the pointer are a page's.</summary>
         private bool RunPage(Keyboard keys, Mouse mouse)
         {
-            if (keys != null && keys.f11Key.wasPressedThisFrame) Screen.fullScreen = !Screen.fullScreen;
+            // A browser fills the screen on F11 by itself; asked by the game too, it refuses, and that ends the game.
+            if (!WebPage.InBrowser && keys != null && keys.f11Key.wasPressedThisFrame) Screen.fullScreen = !Screen.fullScreen;
             if (page == null)
             {
                 if (keys == null || Moving || sleeping >= 0f || Quiet) return false;
