@@ -44,9 +44,59 @@ namespace Wildbrush.World
                         if (lake[At(sx, sz)] < -80) Stand(world, ThingKind.SeaStack, sx, sz, 230, 3);
                     }
                 }
+                else if (kind == LandKind.River)
+                    Bridge(world);
                 else if (kind == LandKind.Valley && Giant(out int gx, out int gz))
                     // An old tree much taller than all the others, to stand under.
                     Stand(world, ThingKind.Tree, gx, gz, 270, 1);
+            }
+
+            /// <summary>
+            /// A wooden bridge over the water near the cabin: decks of piers end to end, from dry ground to dry
+            /// ground, where the way over is short.
+            /// </summary>
+            private void Bridge(WorldData world)
+            {
+                const int most = 70;
+                int best = int.MaxValue, fromX = 0, fromZ = 0, turned = 0, across = 0;
+                for (int z = 6; z < C - 6; z++)
+                for (int x = 6; x < C - 6; x++)
+                {
+                    int c = z * C + x, mx = Middle(x), mz = Middle(z), far = Far(mx, mz, homeX, homeZ);
+                    if (lake[c] < 10 || lake[c] > 60 || walk[c] == Never || far < 70 || far > 300 || !Room(mx, mz, 4)) continue;
+                    for (int turn = 0; turn < 16; turn++)
+                    {
+                        Way(turn, out int wx, out int wz);
+                        int wet = 0, length = 0;
+                        for (int s = 2; s <= most; s += 2)
+                        {
+                            int e = lake[At(mx + wx * s / 1024, mz + wz * s / 1024)];
+                            if (e < -5) wet += 2;
+                            else if (wet > 0 && e > 10)
+                            {
+                                length = s + 2;
+                                break;
+                            }
+                        }
+                        // Over real water, not a puddle; and the shorter and nearer the better.
+                        int score = length * 6 + far;
+                        if (length == 0 || wet < 16 || score >= best || OffLine(mx, mz, homeX, homeZ, startX, startZ) < 40) continue;
+                        best = score;
+                        fromX = mx;
+                        fromZ = mz;
+                        turned = turn;
+                        across = length;
+                    }
+                }
+                if (best == int.MaxValue) return;
+                Way(turned, out int ux, out int uz);
+                const int piece = (int)Things.LongestPier;
+                for (int at = 0; at < across; at += piece)
+                    world.Things.Add(new Thing
+                    {
+                        Kind = ThingKind.Pier, X = fromX + ux * at / 1024 - Mid, Z = fromZ + uz * at / 1024 - Mid,
+                        Yaw = Field.Yaw(ux, uz), Length = Math.Min(piece, across - at)
+                    });
             }
 
             private void Stand(WorldData world, ThingKind what, int x, int z, int percent, int n) =>
