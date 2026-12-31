@@ -61,7 +61,7 @@ namespace Wildbrush.Adventure.Play
             yield return Step("rooms", 45f, Rooms());
             yield return Step("sleep", 40f, SleepOneNight());
             yield return Step("cave", 120f, Cave());
-            yield return Step("animal", 45f, Animal());
+            yield return Step("animal", 90f, Animal());
             yield return Step("ruin", 60f, Ruin());
             yield return Step("save and load", 30f, SaveAndLoad());
         }
@@ -190,18 +190,10 @@ namespace Wildbrush.Adventure.Play
             }
             Play.Get<IHands>()?.Hold("rod");
             if (Play.Get<IHands>() == null) Play.Me.Held = "rod";
-            if (!Spots.Nearest(World, PlaceType.Lake, CabinPlace.X, CabinPlace.Z, out MapPlace lake, out _)) yield return new Trial.Failed("no lake");
-            var middle = new Vector2(lake.X, lake.Z);
-            Vector2 towards = (new Vector2(CabinPlace.X, CabinPlace.Z) - middle).normalized, shore = middle;
-            for (float r = 0f; r < lake.Radius * 2f; r += .25f)
-            {
-                shore = middle + towards * r;
-                if (World.Height(shore.x, shore.y) > Water + .02f) break;
-            }
-            shore += towards * .5f;
+            if (!AutoRules.Shore(new Vector2(CabinPlace.X, CabinPlace.Z), Water, World.Height, Toil, out Vector2 shore, out Vector2 over)) yield return new Trial.Failed("no shore to get to on foot");
             carried = null;
             yield return GoTo(Ground(shore.x, shore.y), 1f, 40f, "the shore");
-            var water = new Vector3(lake.X, Water, lake.Z);
+            var water = new Vector3(over.x, Water, over.y);
             yield return FaceAt(water);
             yield return Wait(1f);
             int before = Heard("caught");
@@ -401,6 +393,7 @@ namespace Wildbrush.Adventure.Play
             {
                 if (Heard("met") > 0) break;
                 if (!Spots.Nearest(World, type, Walker.Position.x, Walker.Position.z, out MapPlace place, out _)) continue;
+                yield return Nearer(Ground(place.X, place.Z), $"the {type}");
                 // Short of the middle: not into the den.
                 Vector2 to = new Vector2(Walker.Position.x - place.X, Walker.Position.z - place.Z).normalized;
                 float keep = type == PlaceType.Lake ? place.Radius + 3f : type == PlaceType.BearDen ? 14f : 6f;

@@ -179,6 +179,37 @@ namespace Wildbrush.Adventure.Play
             return way;
         }
 
+        /// <summary>
+        /// The nearest bank one gets to on foot: dry, with deep water a cast in front of it (<paramref name="over"/>).
+        /// Not from the lake's middle outwards: the first dry spot there may be an islet, and whoever is set down
+        /// on it does not get home again.
+        /// </summary>
+        public static bool Shore(Vector2 from, float water, Func<float, float, float> height, Func<float, float, float> toil, out Vector2 bank, out Vector2 over, float cell = 2f, int most = 30000)
+        {
+            bank = over = from;
+            var seen = new HashSet<(int, int)> { (0, 0) };
+            var next = new Queue<(int x, int z)>();
+            next.Enqueue((0, 0));
+            while (next.Count > 0 && seen.Count < most)
+            {
+                (int x, int z) = next.Dequeue();
+                bank = new Vector2(from.x + x * cell, from.y + z * cell);
+                // Not at the house itself: its deck hangs over the water.
+                if ((x * x + z * z) * cell * cell > 14f * 14f && height(bank.x, bank.y) > water + .02f)
+                    for (int i = 0; i < 12; i++)
+                    {
+                        double a = i * Math.PI / 6;
+                        over = bank + new Vector2((float)Math.Sin(a), (float)Math.Cos(a)) * 9f;
+                        Vector2 half = (bank + over) * .5f;
+                        if (height(over.x, over.y) < water - .7f && height(half.x, half.y) < water - .4f) return true;
+                    }
+                foreach ((int dx, int dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                    if (seen.Add((x + dx, z + dz)) && !float.IsPositiveInfinity(toil(from.x + (x + dx) * cell, from.y + (z + dz) * cell)))
+                        next.Enqueue((x + dx, z + dz));
+            }
+            return false;
+        }
+
         public static float Length(IReadOnlyList<Vector2> way)
         {
             float all = 0f;
