@@ -71,6 +71,26 @@ namespace Wildbrush.Adventure.Play
         /// <summary>The little shiver after the crack, degrees to either side of upright.</summary>
         public static float Tremble(float t) => t <= 0f || t >= Shake ? 0f : (float)Math.Sin(t * 45f) * .8f * (t / Shake);
 
+        // ---- the cut and the two ends it leaves, at scale 1 ----
+
+        /// <summary>Where the axe goes through: the notch, the cut end of the trunk and the top of the stump.</summary>
+        public const float CutHeight = 1f;
+        /// <summary>The model Stump is this high and is stretched to the cut and to the thickness of the trunk.</summary>
+        public const float StumpHigh = .745f, StumpWide = 1.2f;
+        /// <summary>How far from the foot the cut end comes to rest, just off the stump, and how high its middle then is.</summary>
+        public const float EndOut = .95f, EndRest = .5f;
+
+        /// <summary>
+        /// Where the middle of the cut end is while the trunk goes over, <paramref name="over"/> from 0 to 1:
+        /// out early, so that it clears the stump, and down late.
+        /// </summary>
+        public static void CutEnd(float over, float rest, out float out_, out float up)
+        {
+            over = Math.Max(0f, Math.Min(1f, over));
+            out_ = EndOut * (float)Math.Sin(over * Math.PI / 2);
+            up = CutHeight + (rest - CutHeight) * over * over * over;
+        }
+
         // ---- the side ----
 
         private static readonly float[] Aside = { 33f, 37f };

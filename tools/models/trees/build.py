@@ -77,16 +77,17 @@ def far_atlas(objects, mats_far):
     return atlas, boxes
 
 
-def far_mesh(box, extent):
+def far_mesh(box, extent, bottom=0.0):
     (u0, v0, u1, v1), (half, top) = box, extent
     m = shapes.Mesh()
+    low = v0 + (v1 - v0) * bottom / top
     for axis, flip in ((Vector((1, 0, 0)), False), (Vector((0, 1, 0)), True)):
-        a = m.v(-axis * half, 0.0)
-        b = m.v(axis * half, 0.0)
+        a = m.v(-axis * half + Vector((0, 0, bottom)), 0.0)
+        b = m.v(axis * half + Vector((0, 0, bottom)), 0.0)
         c = m.v(axis * half + Vector((0, 0, top)), 0.3)
         d = m.v(-axis * half + Vector((0, 0, top)), 0.3)
         left, right = (u1, u0) if flip else (u0, u1)
-        m.face([a, b, c, d], (1.0, 1.0, 1.0), shapes.LEAF, [(left, v0), (right, v0), (right, v1), (left, v1)])
+        m.face([a, b, c, d], (1.0, 1.0, 1.0), shapes.LEAF, [(left, low), (right, low), (right, v1), (left, v1)])
     return m
 
 
@@ -142,6 +143,10 @@ def main():
     far_img = save_png(os.path.join(OUT, "TreesFar.png"), atlas)
     for name, box in boxes.items():
         objects[name].append(to_object(f"{name}_LOD3", far_mesh(box[0], box[1]), mats))
+    # The felled tree wears PineBroken's far picture from the cut up, so that the pictures stay as they are.
+    felled = [to_object(f"PineFelled_LOD{i}", m, mats) for i, m in enumerate(shapes.felled())]
+    felled.append(to_object("PineFelled_LOD3", far_mesh(*boxes["PineBroken"], shapes.CUT), mats))
+    objects["PineFelled"] = felled
     for name, obs in objects.items():
         path = export(name, obs)
         check(path, obs)
@@ -149,6 +154,7 @@ def main():
         print(f"MODEL {name} tris={tris} bytes={os.path.getsize(path)}")
     print("TOTAL", sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT) if not f.startswith("preview-")))
     preview.render_all(OUT, objects, leaf_img, far_img)
+    preview.render_felled(OUT, objects, leaf_img)
 
 
 main()

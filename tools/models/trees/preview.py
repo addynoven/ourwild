@@ -214,6 +214,36 @@ def ground(fog):
     bpy.context.scene.collection.objects.link(ob)
 
 
+def render_felled(out, objects, leaf_img):
+    """The dead pine down beside its stump, as it was (roots and all) and as it is, and the cut end close."""
+    setup(8)
+    world(SKY_LOW, SKY_HIGH)
+    lit = materials(leaf_img, fog=0.0)
+
+    def lay(name, at):
+        ob = stand(objects[name][0], lit, (0, 0, 0))
+        ob.rotation_euler = (0, math.pi / 2, 0)  # up becomes +x
+        ob.location = at
+        return ob
+
+    for tag in ("before", "after"):
+        clear()
+        ground(0.0)
+        stump = stand(objects["Stump"][0], lit, (0, 0, 0))
+        if tag == "before":
+            lay("PineBroken", (0.5, 0, 0.4))  # over about its foot
+        else:
+            stump.scale = (1.2, 1.2, 1.0 / 0.745)
+            lay("PineFelled", (0.95 - 1.0, 0, 0.5))
+        camera((1.0, -6.5, 2.4), (1.2, 0, 0.6), 35)
+        shot(os.path.join(out, f"preview-felled-{tag}.png"))
+
+    clear()
+    ob = stand(objects["PineFelled"][0], lit, (0, 0, 0))
+    camera((1.1, -1.1, -0.5), (0, 0, 1.15), 35)
+    shot(os.path.join(out, "preview-felled-end.png"))
+
+
 def render_all(out, objects, leaf_img, far_img):
     setup(8)
     for obs in objects.values():  # the originals stay out of the pictures; copies stand in

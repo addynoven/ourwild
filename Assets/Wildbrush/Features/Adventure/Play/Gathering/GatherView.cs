@@ -31,7 +31,7 @@ namespace Wildbrush.Adventure.Play
         private readonly List<Grown> grown = new List<Grown>();
         private readonly Instances still = new Instances();
         private readonly Dictionary<string, Model> models = new Dictionary<string, Model>();
-        private Model standIn;
+        private Model standIn, cutStump;
         private Vector2Int middle = new Vector2Int(int.MinValue, 0);
         private readonly List<Vector2Int> wanted = new List<Vector2Int>();
         private int cursor;
@@ -141,7 +141,7 @@ namespace Wildbrush.Adventure.Play
         {
             lying.Empty = true;
             string rest = Rest(from);
-            Model left = rest != null ? Find(rest) : null;
+            Model left = from == "PineBroken" ? CutStump() : rest != null ? Find(rest) : null;
             if (left == null)
             {
                 lying.Want = lying.Grow = 0f;
@@ -153,7 +153,8 @@ namespace Wildbrush.Adventure.Play
             lying.Size = 1f;
             if (rest == "Stump" || rest == "RockPile")
             {
-                lying.Scale = 1f;
+                // The stump of a dead tree is as thick as that tree.
+                if (from != "PineBroken") lying.Scale = 1f;
                 if (lying.Half > 0f)
                 {
                     // Where the roots of the lying trunk were: Unity turns the model's x round.
@@ -250,6 +251,21 @@ namespace Wildbrush.Adventure.Play
             while (wanted.Count > 0 && Flat(wanted[wanted.Count - 1], walker) < 48f) Next(walker, true);
         }
 
+        /// <summary>The stump of a felled dead tree: as thick as its trunk and as high as the cut.</summary>
+        private Model CutStump()
+        {
+            if (cutStump != null) return cutStump;
+            Model stump = Find("Stump");
+            if (stump == null) return null;
+            var made = new Model { Name = "StumpCut" };
+            var stretch = Matrix4x4.Scale(new Vector3(DeadTree.StumpWide, DeadTree.CutHeight / DeadTree.StumpHigh, DeadTree.StumpWide));
+            for (int lod = 0; lod < stump.Lods.Count; lod++)
+                foreach (ModelPart part in stump.Lods[lod])
+                    made.Add(lod, new ModelPart { Mesh = part.Mesh, Materials = part.Materials, Local = stretch * part.Local });
+            // By name, so that it is known again like any other model.
+            return cutStump = models[made.Name] = made.Done();
+        }
+
         /// <summary>A standing dead tree becomes a trunk on the ground, and its stump stays where it stood.</summary>
         private void Lay(Lying one, Patch patch)
         {
@@ -260,20 +276,27 @@ namespace Wildbrush.Adventure.Play
             one.Foot = one.At;
             one.FootYaw = one.Yaw;
             one.FallYaw = way;
-            Vector3 top = one.Foot + along * one.Long;
-            one.Lean = Mathf.Atan2(Ground(top.x, top.z) - one.Foot.y, one.Long) * Mathf.Rad2Deg;
+            // The tree from the cut up, without its roots.
+            one.Model = Find("PineFelled") ?? one.Model;
+            // It rests on the ground at both ends: its cut end just off the stump, its top a little lower.
+            Vector3 end = one.Foot + along * (DeadTree.EndOut * one.Scale);
+            float body = one.Long - DeadTree.CutHeight * one.Scale;
+            Vector3 top = end + along * body;
+            end.y = Ground(end.x, end.z) + DeadTree.EndRest * one.Scale;
+            one.EndUp = end.y - one.Foot.y;
+            one.Lean = Mathf.Atan2(Ground(top.x, top.z) + .35f * one.Scale - end.y, body) * Mathf.Rad2Deg;
             one.Final = 90f - one.Lean;
-            one.Half = one.Long * .47f;
-            one.At = one.Foot + along * (one.Half + .5f);
+            one.Half = body * .47f;
+            one.At = end + along * (body * .5f);
             one.At.y = Ground(one.At.x, one.At.z);
             // Along() of a lying trunk runs the way it fell.
             one.Yaw = way - 90f;
-            Model stump = Find("Stump");
+            Model stump = CutStump();
             if (stump != null)
                 patch.All.Add(new Lying
                 {
                     Item = one.Item, By = one.By, Key = one.Key, Cell = one.Cell, Empty = true, Model = stump, At = one.Foot,
-                    Yaw = one.FootYaw, Reach = one.Reach, Grow = 1f, Want = 1f
+                    Yaw = one.FootYaw, Scale = one.Scale, Reach = one.Reach, Grow = 1f, Want = 1f
                 });
             Stale(patch);
         }
@@ -299,11 +322,12 @@ namespace Wildbrush.Adventure.Play
             patch.All.Remove(one);
             moving.Remove(one);
             one.Moving = false;
+            Quaternion over = Quaternion.AngleAxis(one.Final, Quaternion.Euler(0f, one.FallYaw, 0f) * Vector3.right);
             moving.Add(new Lying
             {
-                Item = one.Item, By = one.By, Model = one.Model, At = one.Foot + Quaternion.Euler(0f, one.FallYaw, 0f) * Vector3.forward * .5f + Vector3.up * .4f,
+                Item = one.Item, By = one.By, Model = one.Model, At = one.Origin(over * Quaternion.Euler(0f, one.FootYaw, 0f), 1f),
                 Yaw = one.FootYaw, Scale = one.Scale, Grow = 1f, Want = 1f, Moving = true, Cell = one.Cell, Leaving = Leaving.Sinks,
-                Sinking = Quaternion.AngleAxis(one.Final, Quaternion.Euler(0f, one.FallYaw, 0f) * Vector3.right)
+                Sinking = over
             });
             Stale(patch);
         }
@@ -506,7 +530,7 @@ namespace Wildbrush.Adventure.Play
                 Vector3 to = one.At - from;
                 moving.Add(new Lying
                 {
-                    Item = one.Item, By = one.By, Model = one.Model, At = one.At, Yaw = one.Yaw, Scale = one.Scale, Size = one.Size, Half = one.Half, Lean = one.Lean,
+                    Item = one.Item, By = one.By, Model = how == Leaving.Falls && one.Dead ? Find("PineFelled") ?? one.Model : one.Model, At = one.At, Yaw = one.Yaw, Scale = one.Scale, Size = one.Size, Half = one.Half, Lean = one.Lean,
                     Grow = 1f, Want = 1f, Leaving = how, Moving = true, From = from, FallYaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, Cell = one.Cell
                 });
             }
