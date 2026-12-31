@@ -64,6 +64,40 @@ namespace Wildbrush.Tests
             Assert.That(walker.Position.y, Is.GreaterThan(left.Y + .5f));
         }
 
+        /// <summary>A house with its floor over the grass, or a hall deep under it.</summary>
+        private sealed class Floor : Building
+        {
+            public float At;
+            public bool Deep;
+            public override float Yaw => 0f;
+            public override bool Indoors(Vector3 feet) => Mathf.Abs(feet.x) < 3f && Mathf.Abs(feet.z) < 3f && Mathf.Abs(feet.y - At) < 1f;
+            public override float Support(float x, float z, float height) =>
+                !Deep && Mathf.Abs(x) < 3f && Mathf.Abs(z) < 3f && height > At - .42f ? At : float.NegativeInfinity;
+            public override bool Hollow(float x, float z, float height, out float floor)
+            {
+                floor = At;
+                return Deep && Mathf.Abs(x) < 3f && Mathf.Abs(z) < 3f && height < At + 2f;
+            }
+        }
+
+        [Test]
+        public void ComesBackOntoTheFloorOfABuildingThatIsAddedLater()
+        {
+            foreach (float over in new[] { .6f, 2.9f, -4.8f })
+            {
+                var world = new WorldData(5);
+                Departure left = At(world, 1f, 1f);
+                left.Y += over;
+                var walker = new Explorer(world, left);
+                walker.Add(new Floor { At = left.Y, Deep = over < 0f });
+                walker.Again(left);
+                Assert.That(walker.Position.x, Is.EqualTo(left.X));
+                Assert.That(walker.Position.y, Is.EqualTo(left.Y).Within(1e-4f), "floor at " + over);
+                Assert.That(walker.Eye.y, Is.EqualTo(left.Y + Explorer.EyeHeight).Within(1e-4f));
+                Assert.That(walker.Yaw, Is.EqualTo(123f));
+            }
+        }
+
         [Test]
         public void TheSpotIsSavedWithTheWorld()
         {
