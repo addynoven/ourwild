@@ -154,7 +154,7 @@ namespace Wildbrush.Adventure.Play
 
         private void TakePicture()
         {
-            if (Play.Studio.Quiet || Play.Camera == null) return;
+            if (Play.Studio.Quiet || Play.Camera == null || (Play.Get<Together>()?.Follows ?? false)) return;
             RenderTexture shot = Ui.Shot(Play.Camera, 320);
             RenderTexture before = RenderTexture.active;
             RenderTexture.active = shot;
