@@ -43,6 +43,7 @@ namespace Wildbrush.Editor
             PlayerSettings.SetManagedStrippingLevel(web, ManagedStrippingLevel.Medium);
             PlayerSettings.stripEngineCode = true;
             PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL, new[] { GraphicsDeviceType.OpenGLES3 });
+            WebSounds();
 
             // Another folder by argument, so that a check does not replace the published build.
             string[] args = System.Environment.GetCommandLineArgs();
@@ -67,6 +68,29 @@ namespace Wildbrush.Editor
             File.WriteAllText(page, File.ReadAllText(page).Replace("__MEGABYTES__",
                 (bytes / 1e6).ToString("F1", System.Globalization.CultureInfo.InvariantCulture)));
             Debug.Log($"Web build: {bytes} bytes to download");
+        }
+
+        /// <summary>
+        /// The browser's own settings for every sound, the other builds keep theirs: half the quality, and the long
+        /// ones stay packed in memory (unpacked, a minute takes some ten megabytes).
+        /// </summary>
+        private static void WebSounds()
+        {
+            const float Long = 5f; // seconds
+            foreach (string guid in AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/Wildbrush" }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var importer = AssetImporter.GetAtPath(path) as AudioImporter;
+                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+                if (importer == null || clip == null) continue;
+                AudioImporterSampleSettings web = importer.defaultSampleSettings;
+                web.compressionFormat = AudioCompressionFormat.AAC; // what a browser plays
+                web.quality = .5f;
+                web.loadType = clip.length > Long ? AudioClipLoadType.CompressedInMemory : AudioClipLoadType.DecompressOnLoad;
+                if (importer.ContainsSampleSettingsOverride("WebGL") && importer.GetOverrideSampleSettings("WebGL").Equals(web)) continue;
+                importer.SetOverrideSampleSettings("WebGL", web);
+                importer.SaveAndReimport();
+            }
         }
 
         /// <summary>Every shader of ours through Unity's own compiler for OpenGL, one after the other in two and a half
