@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Wildbrush.Scenery;
 using Wildbrush.Studio;
 using Wildbrush.World;
 
@@ -151,6 +152,8 @@ namespace Wildbrush.Adventure.Play
         private const float Drawn = .55f;
         /// <summary>Milliseconds of a frame for it. There are almost a thousand steps: one a frame took 16 seconds.</summary>
         private const double Share = 10;
+        /// <summary>Of the line: the land's part; the rest is for loading what stands in it.</summary>
+        private const float Land = .9f;
 
         public readonly WorldData World;
         public readonly string Code;
@@ -161,10 +164,28 @@ namespace Wildbrush.Adventure.Play
         {
             Code = code;
             World = new WorldData(AdventureMaker.Fold(number), WorldData.BigSize);
-            steps = AdventureMaker.Make(number, 1, World).GetEnumerator();
+            steps = Steps(number, World).GetEnumerator();
         }
 
-        /// <summary>The land is made, whether or not the line is drawn.</summary>
+        /// <summary>
+        /// The land, and then what its first frame would else load all at once: the cabin, its plan, the player's
+        /// own body and tools. One a step, so that the picture goes on moving.
+        /// </summary>
+        private static IEnumerable<float> Steps(int number, WorldData world)
+        {
+            foreach (float share in AdventureMaker.Make(number, 1, world)) yield return share * Land;
+            var models = new List<string> { "CabinShell", "CabinDeck", "CabinRoom", "PlayerArms", "PlayerBody" };
+            foreach ((string model, string _, string _, string _) in CabinRooms.Plugs) models.Add(model);
+            foreach (string tool in Tools.Order) models.Add(Items.Of(tool).Model);
+            Plan.Load(CabinRooms.PlanFile(CabinRooms.Main));
+            for (int i = 0; i < models.Count; i++)
+            {
+                yield return Land + (1f - Land) * i / models.Count;
+                if (!string.IsNullOrEmpty(models[i])) Models.Get(models[i]);
+            }
+        }
+
+        /// <summary>The land is made and loaded, whether or not the line is drawn.</summary>
         public bool Made => share >= 1f;
 
         /// <summary>Some steps. True when the land is made and the line is drawn.</summary>
