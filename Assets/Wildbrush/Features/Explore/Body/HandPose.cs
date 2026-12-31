@@ -43,5 +43,7 @@ namespace Wildbrush.Explore
         /// <summary>A rod only: how far its line bends it, 0 to 1, and the point in the world it pulls towards. A compass's needle points there.</summary>
         public float Bend;
         public Vector3 Towards;
+        /// <summary>The arms belong to what one sits in (hands on a wheel): they stand as this is turned, about the eye, however one looks round.</summary>
+        public Quaternion? Held;
     }
 }
