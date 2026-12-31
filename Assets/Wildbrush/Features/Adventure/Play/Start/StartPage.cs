@@ -133,12 +133,13 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>Set out in a land just made. The adventure before it is kept aside, once.</summary>
-        public static void Begin(StudioScreen studio, LandMaking land, Season season)
+        public static void Begin(StudioScreen studio, LandMaking land, Season season, string path = null)
         {
+            path ??= Kept;
             land.World.Season = season;
-            Directory.CreateDirectory(Path.GetDirectoryName(Kept));
-            Keeping.KeepAside(Kept);
-            AdventurePlay.New(studio, KitOf(studio), land.World, land.Code, 1, Kept);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            Keeping.KeepAside(path);
+            AdventurePlay.New(studio, KitOf(studio), land.World, land.Code, 1, path);
             // Written down soon, so that it is there to go on with.
             studio.KeepSoon();
         }

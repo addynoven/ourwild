@@ -181,6 +181,24 @@ namespace Wildbrush.Adventure.Play
                     bed.Night(Day, warm);
         }
 
+        /// <summary>
+        /// Time that passed with nobody there, up to this hour of this day: the fires burn down, and the beds have
+        /// their nights as if somebody had watered them each day.
+        /// </summary>
+        public void Away(float hour, float hours, int dawns, int day, bool warm)
+        {
+            Burn(hours);
+            // Counted here: the next look must not count it again.
+            Hour = hour;
+            if (Day <= 0) Day = day - dawns;
+            for (; Day < day; Day++)
+                foreach (Bed bed in Beds.Values)
+                {
+                    bed.WateredDay = Day;
+                    bed.Night(Day, warm);
+                }
+        }
+
         public void Write(BinaryWriter to)
         {
             to.Write(Version);

@@ -8,7 +8,7 @@ using Wildbrush.Scenery;
 namespace Wildbrush.Adventure.Play
 {
     /// <summary>Making things: campfires, what takes its time at a place, meals and the garden.</summary>
-    public sealed partial class Craft : Part, ISharing
+    public sealed partial class Craft : Part, ISharing, ITimeAway
     {
         /// <summary>Beyond this far nothing is moved or drawn.</summary>
         private const float Near = 120f;
@@ -35,6 +35,8 @@ namespace Wildbrush.Adventure.Play
             BeginBeds();
             BeginJobs();
         }
+
+        public void Pass(float hours, int dawns) => data.Away(Play.Hour, hours, dawns, Play.State.Day, Play.State.Known.Contains("grow_warm"));
 
         public override void Tick(float step)
         {
