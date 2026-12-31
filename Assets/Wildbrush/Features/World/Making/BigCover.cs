@@ -362,9 +362,18 @@ namespace Wildbrush.World
                         int c = z * size + x;
                         land[x] = Value(0);
                         int e = Value(1);
-                        // By the sea: as low as the heights may go here and leave the beach dry.
-                        lowest[x] = Salt && e < 130 ? e < 0 ? M / 20 : -M / 8 : int.MinValue;
-                        if (e < 25) (Salt ? sea : wet)[c] = (byte)Math.Min(255, (25 - e) * 255 / 35);
+                        // About the house and where one sets out the water is painted as a lake's: the sea's beach
+                        // would tilt the ground there and leave only a shallow before the deck. The sea begins a
+                        // little further out, and the two overlap so that no bar is left between them.
+                        int fromHome = Salt ? Far(x, z, homeX, homeZ) : 0, fromStart = Salt ? Far(x, z, startX, startZ) : 0;
+                        // By the sea: as low as the heights may go here and leave causeway and beach dry.
+                        lowest[x] = Salt && e < 130 && fromHome >= 30 && fromStart >= 18 ? e < 0 ? M / 20 : -M / 8 : int.MinValue;
+                        if (e < 25)
+                        {
+                            byte wetness = (byte)Math.Min(255, (25 - e) * 255 / 35);
+                            if (!Salt || fromHome < 60 || fromStart < 40) wet[c] = wetness;
+                            if (Salt && fromHome >= 45 && fromStart >= 28) sea[c] = wetness;
+                        }
                         int bare = Value(2);
                         if (bare >= 14) ground[c] = GroundPaint.Pack(GroundKind.Rock, bare);
                         if (e < 15) continue;
