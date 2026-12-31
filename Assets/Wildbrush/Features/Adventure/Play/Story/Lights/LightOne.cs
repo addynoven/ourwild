@@ -17,7 +17,7 @@ namespace Wildbrush.Adventure.Play
         private const string From = "story.lights.from";
         private static readonly Color Warm = new Color(1f, .74f, .42f);
         /// <summary>In the metres of the cabin's plan: on the low table beside where the letters lie.</summary>
-        private static readonly Vector3 Table = new Vector3(-1.4f, 1.08f, 1.4f);
+        private static readonly Vector3 Table = new Vector3(-1.25f, 1.08f, 1.4f);
 
         private List<Mark> marks = new List<Mark>();
         private Vector3 cabin, light, can, lamp;
@@ -113,6 +113,8 @@ namespace Wildbrush.Adventure.Play
             {
                 Radio.Fog = -.25f;
                 Say("lit");
+                // No tower, so no beam: the old lamp glows by itself.
+                if (!tower) Play.Lamps.Shine(lamp, Warm, 12f, 1.5f);
                 Take(ref jug);
                 return;
             }
@@ -151,11 +153,15 @@ namespace Wildbrush.Adventure.Play
             heard = at;
             Radio.Hush();
             if (at == "lit")
+            {
+                // Also when a friend struck the match.
+                if (tower) LighthouseLife.Of(Play.World, house).Set = true;
                 Radio.Say("There it goes. I can see it from here.",
                     "The fog will not come back as thick. Not in your valley.",
                     "I went to look at new lamps and found five old ones gone dark.",
                     "That was one. The next is the Ferry Light. Not today.",
                     "Go and put the kettle on. Ida, out.");
+            }
             else if (at == "there")
                 Radio.Say("You found it. Well done.",
                     "Three small things. Oil from downstairs, up to the lamp.",
@@ -236,12 +242,15 @@ namespace Wildbrush.Adventure.Play
             if (!wanted) Take(ref jug);
             if (wanted) Play.Lamps.Shine(can + Vector3.up * .4f, Warm, 2f, 1f);
             // Once, at a dry lamp.
-            if (!asked && wanted && Flat(feet, lamp) < 2.4f && Mathf.Abs(feet.y + 1.4f - lamp.y) < 1.5f)
+            if (!asked && wanted && Flat(feet, lamp) < 2.4f && AtLamp(feet))
             {
                 asked = true;
                 Radio.Say("The lamp is dry. There is a can of oil " + (tower ? "downstairs." : "close by."));
             }
         }
+
+        /// <summary>On the floor the lamp stands on.</summary>
+        private bool AtLamp(Vector3 feet) => Mathf.Abs(feet.y + 1.4f - lamp.y) < 1.5f;
 
         public override bool Offers(out Offer offer)
         {
@@ -271,7 +280,8 @@ namespace Wildbrush.Adventure.Play
                 }
             }
             float far = Play.Aim(lamp, 2.5f);
-            if (float.IsInfinity(far)) return false;
+            // Not through the floor from the room below.
+            if (float.IsInfinity(far) || !AtLamp(Play.Walker.Position)) return false;
             if (!Has("oil") && carrying)
                 offer = Radio.Deed(lamp, "pour in the oil", far, () =>
                 {
@@ -286,15 +296,9 @@ namespace Wildbrush.Adventure.Play
                     Radio.Say("Clean. The gulls will be offended.");
                 });
             else if (Has("oil"))
-                offer = Radio.Deed(lamp, "light the lamp", far, Light);
+                offer = Radio.Deed(lamp, "light the lamp", far, () => Set("lit"));
             else return false;
             return true;
-        }
-
-        private void Light()
-        {
-            Set("lit");
-            if (tower) LighthouseLife.Of(Play.World, house).Set = true;
         }
 
         private GameObject Lay(string name, Vector3 at, float scale)

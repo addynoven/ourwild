@@ -90,7 +90,7 @@ namespace Wildbrush.Scenery
         public static void Closed(float fog)
         {
             fog = Mathf.Clamp(fog, -.5f, 1f);
-            if (Mathf.Abs(fog - closed) < .002f && fog != 0f && fog != 1f || fog == closed) return;
+            if (fog == closed) return;
             closed = fog;
             Show();
         }
