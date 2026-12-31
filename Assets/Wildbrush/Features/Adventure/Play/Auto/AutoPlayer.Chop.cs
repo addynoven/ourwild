@@ -6,7 +6,7 @@ using Wildbrush.World;
 
 namespace Wildbrush.Adventure.Play
 {
-    /// <summary>The way of <c>-chop</c>: the last strokes at a standing dead tree and its fall, every frame a picture.</summary>
+    /// <summary>The way of <c>-chop</c>: a standing dead tree from the first stroke to the last log, every frame a picture.</summary>
     internal sealed partial class AutoPlayer
     {
         private const int ChopRate = 20;
@@ -34,7 +34,7 @@ namespace Wildbrush.Adventure.Play
                 tree = gathering?.StandingDead(Walker.Position);
             }
             if (tree == null) yield return new Trial.Failed("no dead tree stands anywhere near");
-            Report.Note($"a dead tree {tree.High:F1} m high at {tree.At.x:F0} {tree.At.z:F0}, {tree.Times - tree.Used} rounds left");
+            Report.Note($"a dead tree {tree.Long:F1} m high at {tree.At.x:F0} {tree.At.z:F0}");
             used = false;
             for (int i = 0; i < 12 && !used; i++)
             {
@@ -49,42 +49,52 @@ namespace Wildbrush.Adventure.Play
                 used = Says(new[] { "chop" });
             }
             if (!used) yield return new Trial.Failed("the axe was not offered");
+            // From the first stroke to the last log: the notch, the crack, the fall, the thump, the two lying presses.
+            filming = true;
+            StartCoroutine(Film());
             for (int round = 0; round < 8 && !tree.Empty; round++)
             {
+                if (tree.Felled) yield return ByTheTrunk(tree);
                 yield return FaceAt(tree.Point(Walker.Position));
                 yield return Wait(.3f);
-                if (tree.Used == tree.Times - 1)
-                {
-                    filming = true;
-                    StartCoroutine(Film());
-                }
                 int was = tree.Used;
                 yield return Tap(Key.E);
-                Vector3 foot = tree.At;
-                float high = tree.High, until = Now + 60f;
+                float until = Now + 60f;
                 while (tree.Used == was && Now < until) yield return null;
-                if (!tree.Empty)
-                {
-                    yield return Wait(1.5f);
-                    continue;
-                }
-                // Up at it, and down with it as it goes.
-                Vector3 away = foot - Walker.Position;
-                away.y = 0f;
-                away.Normalize();
-                for (float t = 0f; t < 4f; t += Time.deltaTime)
-                {
-                    float over = Mathf.Pow(Mathf.Clamp01(t / Lying.FallTime), 3f) * 86f * Mathf.Deg2Rad;
-                    Vector3 middle = foot + (away * Mathf.Sin(over) + Vector3.up * Mathf.Cos(over)) * high * .45f;
-                    AutoRules.LookAt(Walker.Eye, middle, out float yaw, out float pitch);
-                    studio.Drive = new Explore.Controls { Look = AutoRules.Turn(Walker.Yaw, Walker.Pitch, yaw, Mathf.Clamp(pitch, -50f, 60f), 90f * Mathf.Min(Time.deltaTime, .05f)) };
-                    yield return null;
-                }
-                studio.Drive = default;
+                if (tree.Used == was) yield return new Trial.Failed($"press {round + 1} did nothing");
+                if (tree.Falling) yield return Watch(tree);
+                else yield return Wait(1.5f);
             }
+            yield return Wait(2f);
             filming = false;
             Time.captureFramerate = 0;
             if (!tree.Empty) yield return new Trial.Failed("it still stands");
+        }
+
+        /// <summary>Up at it, and down with it as it goes.</summary>
+        private IEnumerator Watch(Lying tree)
+        {
+            for (float t = 0f; t < DeadTree.Total + 1.5f; t += Time.deltaTime)
+            {
+                float over = DeadTree.Angle(t, tree.Final) * Mathf.Deg2Rad;
+                Vector3 way = Quaternion.Euler(0f, tree.FallYaw, 0f) * Vector3.forward;
+                Vector3 middle = tree.Foot + (way * Mathf.Sin(over) + Vector3.up * Mathf.Cos(over)) * tree.Long * .45f;
+                AutoRules.LookAt(Walker.Eye, middle, out float yaw, out float pitch);
+                studio.Drive = new Explore.Controls { Look = AutoRules.Turn(Walker.Yaw, Walker.Pitch, yaw, Mathf.Clamp(pitch, -50f, 60f), 90f * Mathf.Min(Time.deltaTime, .05f)) };
+                yield return null;
+            }
+            studio.Drive = default;
+        }
+
+        /// <summary>A step from the lying trunk, on the side one is on.</summary>
+        private IEnumerator ByTheTrunk(Lying tree)
+        {
+            Vector3 along = Quaternion.Euler(0f, tree.FallYaw, 0f) * Vector3.forward, side = Vector3.Cross(Vector3.up, along);
+            Vector3 middle = tree.Foot + along * (tree.Long * .35f);
+            if (Vector3.Dot(side, Walker.Position - middle) < 0f) side = -side;
+            Vector3 feet = middle + side * 1.6f;
+            Walker.Put(Ground(feet.x, feet.z), Mathf.Atan2(-side.x, -side.z) * Mathf.Rad2Deg, 25f, false);
+            yield return Wait(.8f);
         }
 
         /// <summary>The game's clock goes on by one picture's time, however long a picture takes.</summary>
@@ -92,7 +102,7 @@ namespace Wildbrush.Adventure.Play
         {
             Time.captureFramerate = ChopRate;
             studio.Quiet = true;
-            for (int i = 0; filming && i < 400; i++)
+            for (int i = 0; filming && i < 900; i++)
             {
                 yield return new WaitForEndOfFrame();
                 Texture2D shot = ScreenCapture.CaptureScreenshotAsTexture();
