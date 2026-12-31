@@ -10,7 +10,12 @@ namespace Wildbrush.Adventure.Play
         private const float Wide = 420f, High = 480f, Slowest = .4f, Fastest = 2.4f, Notch = .2f;
         private const string SpeedKey = "look.speed";
         private const int Friends = 1, Sound = 2, SpeedRow = 3, Full = 4, Title = 5;
-        private static int Rows => Together.Possible ? 7 : 6;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        private const int Leaving = 0; // a tab is left by closing it: Application.Quit would only freeze the page
+#else
+        private const int Leaving = 1;
+#endif
+        private static int Rows => (Together.Possible ? 6 : 5) + Leaving;
         /// <summary>What the row is: without playing together its row is left out.</summary>
         private static int What(int row) => Together.Possible || row < Friends ? row : row + 1;
         /// <summary>The sheet "Play together", while it is open over the menu.</summary>

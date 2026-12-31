@@ -229,6 +229,9 @@ namespace Wildbrush.Studio
         {
             // One at a time: this is the last word, and whoever reads the file next finds a whole one.
             writing.Wait();
+#if UNITY_WEBGL && !UNITY_EDITOR
+            DropPieces(); // what follows is newer, and whole
+#endif
             saveAt = -1f;
             if (Visiting || Frozen) return;
             try
@@ -250,6 +253,9 @@ namespace Wildbrush.Studio
         /// </summary>
         private void SaveBeside()
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (pieces != null) return; // still due: right after this one
+#endif
             if (!writing.IsCompleted) return; // still due: right after this one
             saveAt = -1f;
             if (Visiting || Frozen) return;
@@ -257,6 +263,11 @@ namespace Wildbrush.Studio
             Adventure.Keep();
             WorldData now = World.Beside();
             string path = savePath;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // A browser has no threads: the file is written a few milliseconds a frame (WriteOn).
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            pieces = WorldStore.Writing(now, path).GetEnumerator();
+#else
             writing = Task.Run(() =>
             {
                 try
@@ -269,8 +280,36 @@ namespace Wildbrush.Studio
                     Debug.LogWarning("Could not save the world: " + e);
                 }
             });
+#endif
             Cost.Stop("saving, what the frame waits for", from);
         }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        private const double WritingAFrame = 4; // milliseconds
+        private System.Collections.Generic.IEnumerator<bool> pieces;
+
+        private void WriteOn()
+        {
+            if (pieces == null) return;
+            try
+            {
+                if (WorldStore.Step(pieces, WritingAFrame)) return;
+                DropPieces();
+                WebPage.Flush();
+            }
+            catch (Exception e) when (!(e is OutOfMemoryException))
+            {
+                DropPieces();
+                Debug.LogWarning("Could not save the world: " + e);
+            }
+        }
+
+        private void DropPieces()
+        {
+            pieces?.Dispose(); // closes the unfinished file; the saved one is untouched
+            pieces = null;
+        }
+#endif
 
         private void OnApplicationQuit()
         {
@@ -370,10 +409,12 @@ namespace Wildbrush.Studio
                 Vector3? call = sea.Tick(World, focus, boat, Herd.Hour, step, Scenery.Quality.Step);
                 if (call.HasValue) sounds.Gull(call.Value, focus, Walker.Yaw);
             }
+#if UNITY_WEBGL && !UNITY_EDITOR
+            WriteOn();
+#endif
             if (saveAt >= 0f && Time.unscaledTime >= saveAt && !brush.Stroking)
             {
-                // A browser has no threads.
-                if (Adventure != null && !WebPage.InBrowser) SaveBeside();
+                if (Adventure != null) SaveBeside();
                 else Save();
             }
             TellPage();

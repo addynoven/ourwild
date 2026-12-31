@@ -1,6 +1,3 @@
-#if !UNITY_WEBGL || UNITY_EDITOR
-#define SOCKETS
-#endif
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -91,8 +88,7 @@ namespace Wildbrush.Adventure.Play
         /// <summary>False while in a room somebody is still up: who lies in bed waits.</summary>
         public bool MaySleep() => bound == null || bound.Phase != TogetherPhase.Playing || bound.HereCount < 2 || bound.AllAsleep;
 
-#if SOCKETS
-        /// <summary>This build can play together (a browser cannot yet).</summary>
+        /// <summary>This build can play together.</summary>
         public static bool Possible => true;
         /// <summary>The friend's valley is about to be begun: whoever holds the screen steps aside.</summary>
         internal static Action Arriving;
@@ -110,7 +106,7 @@ namespace Wildbrush.Adventure.Play
             Together part = play?.Get<Together>();
             if (part == null) return false;
             Leave();
-            Session = TogetherSession.Start(line = new TogetherPageWire(new SocketWire()), address, Named(name), Key(), play.State, part.bags, part.Pack);
+            Session = TogetherSession.Start(line = new TogetherPageWire(NewWire()), address, Named(name), Key(), play.State, part.bags, part.Pack);
             Session.Hour = play.Hour;
             part.Bind(Session);
             Pumping();
@@ -123,7 +119,7 @@ namespace Wildbrush.Adventure.Play
             Leave();
             joinStudio = studio;
             joinKit = kit;
-            Session = TogetherSession.Join(line = new TogetherPageWire(new SocketWire()), address, code, Named(name), Key());
+            Session = TogetherSession.Join(line = new TogetherPageWire(NewWire()), address, code, Named(name), Key());
             Pumping();
         }
 
@@ -141,6 +137,13 @@ namespace Wildbrush.Adventure.Play
             if (name.Length > 16) name = name.Substring(0, 16).Trim();
             return name.Length > 0 ? name : "Somebody";
         }
+
+        private static IWire NewWire() =>
+#if UNITY_WEBGL && !UNITY_EDITOR
+            new BrowserWire();
+#else
+            new SocketWire();
+#endif
 
         /// <summary>Who comes back: made once and kept.</summary>
         private static string Key()
@@ -206,6 +209,9 @@ namespace Wildbrush.Adventure.Play
             here.Flying = false;
             now.Left = here;
             string path = Path.Combine(Application.temporaryCachePath, "together-send-" + ++packed + ".wild");
+#if UNITY_WEBGL && !UNITY_EDITOR
+            return BrowserPacking.Pack(now, path);
+#else
             return Task.Run(() =>
             {
                 WorldStore.Save(now, path);
@@ -213,14 +219,8 @@ namespace Wildbrush.Adventure.Play
                 File.Delete(path);
                 return bytes;
             });
-        }
-#else
-        public static bool Possible => false;
-        internal static Action Arriving;
-        public static bool Host(string address, string name) => false;
-        public static void Join(StudioScreen studio, Kit kit, string address, string code, string name) { }
-        public static void Leave() { }
 #endif
+        }
 
         private void Bind(TogetherSession session)
         {
@@ -233,11 +233,9 @@ namespace Wildbrush.Adventure.Play
 
         public override void Begin()
         {
-#if SOCKETS
             if (loading == null) return;
             Bind(loading);
             loading.Bind(Play.State);
-#endif
         }
 
         private void Heard(TogetherTold told)
@@ -337,9 +335,7 @@ namespace Wildbrush.Adventure.Play
     /// <summary>Keeps the wire going, also while no adventure has begun yet.</summary>
     internal sealed class TogetherPump : MonoBehaviour
     {
-#if !UNITY_WEBGL || UNITY_EDITOR
         private void Update() => Together.Pump(Mathf.Min(Time.unscaledDeltaTime, .25f));
-#endif
         private void OnApplicationQuit() => Together.Leave();
     }
 }
