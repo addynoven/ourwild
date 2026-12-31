@@ -31,6 +31,7 @@ The payload begins with one byte, the kind. Numbers are little-endian, text is a
 | 33 `Animals` | host to all, 4 a second | the animals near any player (3.2) |
 | 34 `AnimalWish` | guest to host | noise, food left, fox stroked, crouching |
 | 35 `Line` | guest to host, host to the others | a float, or a catch |
+| 39 `Deed` | guest to host, host to the others, 10 a second while one does something | what one holds or gestures (`Together/Deeds`): boat, rope, log, wave, point |
 
 An unknown kind is skipped, never an error.
 
