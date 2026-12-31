@@ -70,6 +70,56 @@ namespace Wildbrush.App
 
         private Mouse mouse;
 
+        /// <summary>A click on a word of the sheet "Play with friends"; it is waited for.</summary>
+        private IEnumerator Sheet(string words, float longest = 5f)
+        {
+            float until = Time.realtimeSinceStartup + longest;
+            while (TitleScreen.PictureSheetAt(words) == null && Time.realtimeSinceStartup < until) yield return null;
+            Vector2? at = TitleScreen.PictureSheetAt(words);
+            if (at == null) Debug.Log("TITLE FAILED: not on the sheet: " + words);
+            else yield return Click(at.Value);
+        }
+
+        /// <summary>The sheets of "Play with friends", by clicks. With the local valley server also a valley made of the kept adventure.</summary>
+        private IEnumerator Friends()
+        {
+            TitleScreen title = TitleScreen.Open(studio);
+            yield return Ready(title, "the title for the sheets", Time.realtimeSinceStartup);
+            yield return Click(title.PictureFriendsAt);
+            yield return Picture("6-friends");
+            yield return Sheet("I have a code");
+            yield return Picture("7-code");
+            yield return Sheet("Go in");
+            yield return Picture("8-code-too-short");
+            yield return Sheet("Back");
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Sheet("Start a valley");
+            yield return Picture("9-start");
+            TitleScreen.PictureName("Ana");
+            yield return Sheet("Back");
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Sheet("Back");
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Click(title.PictureFriendsAt);
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Sheet("Start a valley");
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Sheet("A new one");
+            yield return Picture("10-new-land");
+            yield return Sheet("Back");
+            yield return new WaitForSecondsRealtime(.5f);
+            float from = Time.realtimeSinceStartup;
+            yield return Sheet("From my adventure");
+            while (TitleScreen.PictureSheetAt("Copy invitation") == null && Time.realtimeSinceStartup < from + 40f) yield return null;
+            Debug.Log(TitleScreen.PictureSheetAt("Copy invitation") == null ? "TITLE FAILED: no valley was made" : $"TITLE: a valley was made in {Time.realtimeSinceStartup - from:F1} s");
+            yield return Picture("11-in-the-valley");
+            yield return Sheet("Leave the valley");
+            from = Time.realtimeSinceStartup;
+            while (!TitleScreen.Up && Time.realtimeSinceStartup < from + 20f) yield return null;
+            Debug.Log(TitleScreen.Up ? "TITLE: back at the title after leaving" : "TITLE FAILED: leaving did not lead to the title");
+            yield return Picture("12-title-after");
+        }
+
         /// <summary>Until the title takes clicks, or a minute has gone; how long that was goes to the log.</summary>
         private static IEnumerator Ready(TitleScreen title, string what, float from)
         {
@@ -141,6 +191,10 @@ namespace Wildbrush.App
             bool on = !TitleScreen.Up && studio.Adventure != null && !studio.Visiting && !studio.PageOpen;
             Debug.Log(on ? $"TITLE: went on by a click in {Time.realtimeSinceStartup - went:F1} s" : "TITLE FAILED: the click did not go on");
             yield return Picture("5-gone-on");
+            studio.Quiet = true;
+            studio.EndAdventure();
+            studio.Quiet = false;
+            yield return Friends();
             Application.Quit();
         }
     }

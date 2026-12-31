@@ -47,6 +47,17 @@ namespace Wildbrush.Adventure.Play
             needsName = TogetherPageRules.Name(name).Length == 0;
         }
 
+        /// <summary>For pictures and tests by script: the sheet looked at last, and where on it a word or the line for the code or name is.</summary>
+        internal static ValleyPage Latest;
+
+        internal Vector2? PictureAt(string words)
+        {
+            for (int i = 0; i < rows.Count && i < boxes.Count; i++)
+                if (rows[i].Text == words || words == "code" && rows[i].Kind == ValleyRowKind.CodeLine || words == "name" && rows[i].Kind == ValleyRowKind.NameLine)
+                    return new Vector2(boxes[i].center.x, Screen.height - boxes[i].center.y);
+            return null;
+        }
+
         public bool Typing => writing.HasValue || view == ValleyView.Land && choice.Typing;
 
         /// <summary>"Go on" on the title, when a valley was played last.</summary>
@@ -356,6 +367,7 @@ namespace Wildbrush.Adventure.Play
 
         public void Draw()
         {
+            Latest = this;
             Lay();
             Paper.Lay(sheet);
             float u = Paper.Unit;
