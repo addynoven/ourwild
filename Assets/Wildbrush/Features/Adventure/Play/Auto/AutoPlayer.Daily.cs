@@ -329,7 +329,7 @@ namespace Wildbrush.Adventure.Play
             int done = 0;
             foreach ((string what, Func<IEnumerator> body) in deeds)
             {
-                if (done >= 3 || Crew.Kept + 7f + EndLong > Most || Real > NoMoreDeeds) break;
+                if (done >= 3 || Crew.Kept + 10f + EndLong > Most || Real > NoMoreDeeds) break;
                 float before = Crew.Kept;
                 yield return InFilm(what, 90f, body());
                 if (Crew.Kept > before) done++;
