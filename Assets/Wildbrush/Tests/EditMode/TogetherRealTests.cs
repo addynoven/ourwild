@@ -83,7 +83,7 @@ namespace Wildbrush.Tests
             int rounds = int.TryParse(Asked("WILDBRUSH_ROUNDS"), out int r) ? r : 20;
             IEnumerable<int> seeds = int.TryParse(Asked("WILDBRUSH_SEED"), out int one) ? new[] { one } : Enumerable.Range(101, rounds);
             // Odd seeds have the unlucky net.
-            Play(seeds.Select(s => (s, s % 2 == 1)), 30);
+            Play(seeds.Select(s => (s, s % 2 == 1)), 26);
         }
 
         [Test]

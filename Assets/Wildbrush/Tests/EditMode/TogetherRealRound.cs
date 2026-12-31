@@ -27,10 +27,12 @@ namespace Wildbrush.Tests
             public int Index;
             public string Name, Key;
             public TogetherRealProxy Proxy;
+            public IWire Wire;
             public TogetherSession Session;
             public bool Left;
             public double NextAct, NextCut, NextHalt, IdleFrom = double.MaxValue;
             public long UpAt, DownAt;
+            public double Since, Till;
             public float X, Z;
             public AdventureState State => Session?.State;
         }
@@ -77,7 +79,7 @@ namespace Wildbrush.Tests
             }
             foreach (string tool in state.Me.Bag.Order) books.Made(tool, state.Me.Bag.Count(tool));
             foreach (string card in new[] { "plan_kitchen", "plan_reading" }) state.Known.Add(card);
-            ana.Session = TogetherSession.Start(Wire(), ana.Proxy.Address, ana.Name, ana.Key, state, new TogetherBags(), () =>
+            ana.Session = TogetherSession.Start(ana.Wire = new SocketWire(), ana.Proxy.Address, ana.Name, ana.Key, state, new TogetherBags(), () =>
             {
                 var world = (byte[])padding.Clone();
                 ana.State.Write().CopyTo(world, 0);
@@ -88,8 +90,6 @@ namespace Wildbrush.Tests
             Listen(ana);
         }
 
-        private static IWire Wire() => new SocketWire();
-
         private One Add(int index)
         {
             var one = new One
@@ -97,6 +97,7 @@ namespace Wildbrush.Tests
                 Index = index, Name = Names[index], Key = new string((char)('a' + index), 32),
                 Proxy = new TogetherRealProxy(host, port, seed * 31 + index) { Unlucky = unlucky },
             };
+            one.Since = TogetherRealProxy.Now;
             players.Add(one);
             return one;
         }
@@ -104,7 +105,7 @@ namespace Wildbrush.Tests
         private void Join(int index)
         {
             One one = Add(index);
-            one.Session = TogetherSession.Join(Wire(), one.Proxy.Address, players[0].Session.Code, one.Name, one.Key);
+            one.Session = TogetherSession.Join(one.Wire = new SocketWire(), one.Proxy.Address, players[0].Session.Code, one.Name, one.Key);
             // What everyone begins with.
             foreach (string tool in new[] { "axe", "lantern", "mug" }) books.Made(tool, 1);
             Listen(one);
@@ -147,14 +148,17 @@ namespace Wildbrush.Tests
             At(.40, () =>
             {
                 One dan = players[3];
-                if (TogetherRealProxy.Now - dan.IdleFrom < 2.5 || dan.Session.Phase != TogetherPhase.Playing) return false;
+                // Only over an open line: else the goodbye is never sent and the place stays taken for ten minutes.
+                if (TogetherRealProxy.Now - dan.IdleFrom < 2.5 || dan.Session.Phase != TogetherPhase.Playing || dan.Wire.State != WireState.Open) return false;
                 dan.Session.Leave();
                 dan.Left = true;
+                dan.Till = TogetherRealProxy.Now;
                 return true;
             });
             At(.46, () =>
             {
-                if (!players[3].Left || players[0].Session.Friends.Count > 2) return false;
+                // A moment for the server to have heard the goodbye.
+                if (!players[3].Left || TogetherRealProxy.Now - players[3].Till < 1.5) return false;
                 Join(4);
                 return true;
             });
@@ -287,6 +291,7 @@ namespace Wildbrush.Tests
                 {
                     one.UpAt = one.Proxy.Up;
                     one.DownAt = one.Proxy.Down;
+                    one.Since = now;
                 }
                 Plan();
             }
@@ -298,17 +303,20 @@ namespace Wildbrush.Tests
             for (int i = 0; i < plan.Count; i++)
                 if (now >= plan[i].at && plan[i].what())
                     plan.RemoveAt(i--);
-            if (now - from < length || plan.Count > 0)
+            // Who came late plays a while too.
+            One late = players.Count > 4 ? players[4] : null;
+            if (late != null && late.State != null && late.Till == 0) late.Till = now + 6;
+            if (now - from < length || plan.Count > 0 || late == null || late.Till == 0 || now < late.Till)
             {
                 if (now - from > length + 30) Finish("the plan of the evening got stuck: " + Where());
                 return;
             }
             settling = now;
             foreach (One one in players) one.Proxy.Calm();
+            // The late one's figure holds the world it was sent, the host's what it sent after the evening began.
             traffic = string.Join(", ", players.Select(p =>
             {
-                // The late one's time is shorter; its figure holds the world it was sent.
-                double seconds = p.Index == 4 ? length * .54 : p.Index == 3 ? length * .4 : now - from;
+                double seconds = (p.Left ? p.Till : now) - p.Since;
                 return $"{p.Name} {(p.Proxy.Up - p.UpAt) / seconds:0}/{(p.Proxy.Down - p.DownAt) / seconds:0}";
             }));
         }
