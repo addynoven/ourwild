@@ -192,6 +192,39 @@ namespace Wildbrush.Adventure.Play.Wild
         /// <summary>A guest's animals came from the host: which of them is the fox.</summary>
         public void Mirrored() => Fox = Beasts.Find(b => b.Species == Species.Fox);
 
+        /// <summary>
+        /// A guest's mirrored animals are this game's from now on: it begins to think from where they stand. Each
+        /// goes to the nearest home of its kind, so that no second herd wakes beside it.
+        /// </summary>
+        public void TakeOver(in Walker walker)
+        {
+            own = Walker = walker;
+            begun = true;
+            fresh = 0f;
+            foreach (Beast b in Beasts)
+            {
+                ids = Mathf.Max(ids, b.Id);
+                b.Heading = b.Yaw;
+                if (b.Species == Species.Bear)
+                {
+                    Den near = null;
+                    foreach (Den den in dens)
+                        if (den.Out == null && (near == null || (den.Home - Flat(b.At)).sqrMagnitude < (near.Home - Flat(b.At)).sqrMagnitude))
+                            near = den;
+                    if (near != null) near.Out = b;
+                    continue;
+                }
+                Band home = null;
+                foreach (Band band in Bands)
+                    if (band.Species == b.Species && (home == null || (band.Home - Flat(b.At)).sqrMagnitude < (home.Home - Flat(b.At)).sqrMagnitude))
+                        home = band;
+                if (home == null || (home.Home - Flat(b.At)).magnitude > 120f) continue;
+                b.Band = home;
+                home.Out = true;
+            }
+            Mirrored();
+        }
+
         public void Clear()
         {
             Beasts.Clear();

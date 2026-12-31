@@ -100,8 +100,11 @@ namespace Wildbrush.Adventure.Play
         private readonly TogetherSession session;
         private readonly Held[] parts;
         private readonly List<Change> changes = new List<Change>(), all = new List<Change>();
-        private readonly List<(int number, byte[] message)> pending = new List<(int, byte[])>();
-        /// <summary>The host's: every asking already taken, by who asked, so that a repeat changes nothing.</summary>
+        private readonly List<(int number, byte[] message, List<Change> asked)> pending = new List<(int, byte[], List<Change>)>();
+        /// <summary>The leader's: what it told and may not have reached the server.</summary>
+        private readonly List<(int mark, Change change)> told_ = new List<(int, Change)>();
+        private bool led;
+        /// <summary>Every asking already taken, by who asked, so that a repeat changes nothing. All keep it: any may lead.</summary>
         private readonly HashSet<(int, int)> taken = new HashSet<(int, int)>();
         private readonly int self = Guid.NewGuid().GetHashCode();
         private int number;
@@ -121,6 +124,8 @@ namespace Wildbrush.Adventure.Play
             session.Stepped += Step;
             session.Part += From;
             session.Arrived += Everything;
+            session.Moved += Moved;
+            led = session.IsHost;
         }
 
         public void Dispose()
@@ -128,7 +133,43 @@ namespace Wildbrush.Adventure.Play
             session.Stepped -= Step;
             session.Part -= From;
             session.Arrived -= Everything;
+            session.Moved -= Moved;
         }
+
+        /// <summary>The lead moved.</summary>
+        private void Moved()
+        {
+            bool leads = session.IsHost;
+            if (leads && !led)
+            {
+                // What I asked and nobody answered is mine to tell now.
+                var mine = new List<Change>();
+                foreach ((int _, byte[] _, List<Change> asked) in pending)
+                    foreach (Change change in asked)
+                        mine.Add(new Change { Part = change.Part, SharedThing = change.SharedThing, Now = How(change) });
+                pending.Clear();
+                has = true;
+                if (mine.Count > 0) Send(-1, IsTell, IsTell, mine, 0, 0);
+            }
+            else if (!leads && led)
+            {
+                // What I told last may not have arrived: ask for it.
+                has = true;
+                var again = new List<Change>();
+                foreach ((int mark, Change change) in told_)
+                    if (mark >= session.PassedMark)
+                        again.Add(change);
+                told_.Clear();
+                if (again.Count > 0) Send(session.Lead, IsAsk, IsAsk, again, self, 0);
+            }
+            else if (!leads)
+                foreach ((int _, byte[] message, List<Change> _) in pending)
+                    session.SendPart(session.Lead, message);
+            led = leads;
+        }
+
+        private SharedMark? How(in Change change) =>
+            parts[change.Part].Agreed.TryGetValue(change.SharedThing, out SharedMark now) ? now : (SharedMark?)null;
 
         private void Step(float step)
         {
@@ -159,8 +200,14 @@ namespace Wildbrush.Adventure.Play
                 (held.Agreed, held.Now) = (held.Now, held.Agreed);
             }
             if (changes.Count == 0) return;
-            if (session.IsHost) Send(-1, IsTell, IsTell, changes, 0, 0);
-            else Send(0, IsAsk, IsAsk, changes, self, 0);
+            if (session.IsHost)
+            {
+                told_.RemoveAll(t => t.mark < session.PassedMark);
+                foreach (Change change in changes) told_.Add((session.Mark, change));
+                if (told_.Count > 4096) told_.RemoveRange(0, told_.Count - 4096);
+                Send(-1, IsTell, IsTell, changes, 0, 0);
+            }
+            else Send(session.Lead, IsAsk, IsAsk, changes, self, 0);
         }
 
         /// <summary>One or more messages of at most <see cref="Largest"/> bytes.</summary>
@@ -174,7 +221,7 @@ namespace Wildbrush.Adventure.Play
                 var into = new BinaryWriter(bytes);
                 var body = new MemoryStream();
                 var entries = new BinaryWriter(body);
-                int count = 0;
+                int count = 0, begin = at;
                 while (at < list.Count && body.Length < Largest)
                 {
                     Change change = list[at++];
@@ -200,7 +247,7 @@ namespace Wildbrush.Adventure.Play
                 into.Write(body.GetBuffer(), 0, (int)body.Length);
                 into.Flush();
                 byte[] message = bytes.ToArray();
-                if (first == IsAsk) pending.Add((asking, message));
+                if (first == IsAsk) pending.Add((asking, message, list.GetRange(begin, at - begin)));
                 session.SendPart(to, message);
                 begun = true;
             } while (at < list.Count);
@@ -281,12 +328,14 @@ namespace Wildbrush.Adventure.Play
                 bool is_ = parts[change.Part].Agreed.TryGetValue(change.SharedThing, out SharedMark now);
                 answer.Add(new Change { Part = change.Part, SharedThing = change.SharedThing, Now = is_ ? now : (SharedMark?)null });
             }
-            Send(from, IsTell, IsTell, answer, who, asking);
+            // To all, so that whoever leads next knows that this asking was taken.
+            Send(-1, IsTell, IsTell, answer, who, asking);
         }
 
         private void Told(byte how, bool whole, int who, int answered, List<Change> told)
         {
             if (who == self) pending.RemoveAll(p => p.number == answered);
+            if (who != 0) taken.Add((who, answered));
             bool everything = whole || how == IsFirst || how == IsMore || how == IsLast;
             if (everything)
             {
@@ -327,7 +376,7 @@ namespace Wildbrush.Adventure.Play
             if (!everything) return;
             has = true;
             all.Clear();
-            foreach ((int _, byte[] message) in pending) session.SendPart(0, message);
+            foreach ((int _, byte[] message, List<Change> _) in pending) session.SendPart(session.Lead, message);
         }
     }
 }

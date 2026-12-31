@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Threading.Tasks;
 using UnityEngine;
 using Wildbrush.Explore;
-using Wildbrush.Land;
 using Wildbrush.Scenery;
 using Wildbrush.Studio;
 using Wildbrush.World;
@@ -12,16 +10,11 @@ using Wildbrush.World;
 namespace Wildbrush.Adventure.Play
 {
     /// <summary>
-    /// Playing together (docs/adventure-together.md): joins a <see cref="TogetherSession"/> to the game. Without a
-    /// room it does nothing and writes nothing.
-    ///
-    /// For a page: <see cref="Host"/> (in a running adventure), <see cref="Join"/> (from anywhere),
-    /// <see cref="Leave"/>; then <see cref="Session"/> says the code, the phase and why it ended, and
-    /// <see cref="Friends"/> where the others are.
+    /// Playing together (docs/adventure-valley.md): the part that joins a <see cref="TogetherSession"/> to the game.
+    /// Alone it does nothing and writes nothing. Getting into a valley is <see cref="Valley"/>'s.
     /// </summary>
     public sealed class Together : Part
     {
-        private const string KeyPref = "together.key";
         private static readonly Friend[] none = new Friend[0];
         /// <summary>What of a friend's doings may be heard here. A built card comes with the shared things.</summary>
         private static readonly HashSet<string> heard = new HashSet<string>(StringComparer.Ordinal)
@@ -29,34 +22,24 @@ namespace Wildbrush.Adventure.Play
             "lit", "stoked", "found", "met", "caught", "harvested", "goal",
         };
 
-        private readonly TogetherBags bags = new TogetherBags();
         private TogetherSession bound;
         private float wait;
         private bool slept;
 
-        public static TogetherSession Session { get; private set; }
-        public static IReadOnlyList<Friend> Friends => Session?.Friends ?? none;
+        public static IReadOnlyList<Friend> Friends => Valley.Session?.Friends ?? none;
 
-        // ---- what the page keeps ----
+        // ---- what the pages keep ----
 
         private const string NamePref = "together.name", CodePref = "together.code", ServerPref = "together.server";
         private static string server;
-        private static TogetherPageWire line;
 
         public static string PlayerName
         {
             get => PlayerPrefs.GetString(NamePref, "");
-            set => Keep(NamePref, TogetherPageRules.Name(value));
+            set => Keeps(NamePref, TogetherPageRules.Name(value));
         }
 
-        /// <summary>The code joined last.</summary>
-        public static string LastCode
-        {
-            get => PlayerPrefs.GetString(CodePref, "");
-            set => Keep(CodePref, TogetherPageRules.Code(value));
-        }
-
-        /// <summary>The play server: <c>-server</c> for this run, else the one set on the page, else this machine.</summary>
+        /// <summary>The server: <c>-server</c> for this run, else the one set on the page, else this machine.</summary>
         public static string Server
         {
             get => server ??= TogetherPageRules.Argument(Environment.GetCommandLineArgs()) ?? PlayerPrefs.GetString(ServerPref, TogetherPageRules.Home);
@@ -64,180 +47,90 @@ namespace Wildbrush.Adventure.Play
             {
                 if (!TogetherPageRules.Address(value) || value.Trim() == Server) return;
                 server = value.Trim();
-                Keep(ServerPref, server);
+                Keeps(ServerPref, server);
             }
         }
 
-        private static void Keep(string pref, string value)
+        private static void Keeps(string pref, string value)
         {
             PlayerPrefs.SetString(pref, value);
             PlayerPrefs.Save();
         }
 
-        /// <summary>The line to the server could not be had and is tried again.</summary>
-        public static bool Offline => Session != null && line != null && line.Offline;
-        /// <summary>How much of the friend's valley has come, 0 to 1.</summary>
-        public static float Share => line?.Share ?? 0f;
+        // ---- the room's names, until TogetherPage.cs is gone ----
+
+        public static string LastCode
+        {
+            get => PlayerPrefs.GetString(CodePref, "");
+            set => Keeps(CodePref, TogetherPageRules.Code(value));
+        }
+
+        public static TogetherSession Session => Valley.Session;
+        public static bool Offline => Valley.Session?.Offline ?? false;
+        public static float Share => Valley.Part;
+
+        public static bool Host(string address, string name)
+        {
+            if (AdventurePlay.Current == null) return false;
+            Server = address;
+            Valley.Share(name, "");
+            return true;
+        }
+
+        public static void Join(StudioScreen studio, Kit kit, string address, string code, string name)
+        {
+            Server = address;
+            Valley.Enter(studio, kit, code, name);
+        }
+
+        public static void Leave() => Valley.Leave();
+
+        // ---- the part ----
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Register() => Parts.Add("together", 15, () => new Together());
 
-        /// <summary>A guest in a room: the host's clock counts.</summary>
+        /// <summary>A guest in a valley: the leader's clock counts.</summary>
         public bool Follows => bound != null && !bound.IsHost && bound.Phase == TogetherPhase.Playing;
 
-        /// <summary>False while in a room somebody is still up: who lies in bed waits.</summary>
+        /// <summary>False while in a valley somebody is still up: who lies in bed waits.</summary>
         public bool MaySleep() => bound == null || bound.Phase != TogetherPhase.Playing || bound.HereCount < 2 || bound.AllAsleep;
 
         /// <summary>This build can play together.</summary>
         public static bool Possible => true;
-        /// <summary>The friend's valley is about to be begun: whoever holds the screen steps aside.</summary>
+        /// <summary>A valley is about to be begun: whoever holds the screen steps aside.</summary>
         internal static Action Arriving;
-        private static bool visiting;
-        private static StudioScreen joinStudio;
-        private static Kit joinKit;
-        private static TogetherSession loading;
-        private static GameObject pump;
-        private static int packed;
 
-        /// <summary>Open a room round the adventure now being played. False when there is none.</summary>
-        public static bool Host(string address, string name)
-        {
-            AdventurePlay play = AdventurePlay.Current;
-            Together part = play?.Get<Together>();
-            if (part == null) return false;
-            Leave();
-            Session = TogetherSession.Start(line = new TogetherPageWire(NewWire()), address, Named(name), Key(), play.State, part.bags, part.Pack);
-            Session.Hour = play.Hour;
-            part.Bind(Session);
-            Pumping();
-            return true;
-        }
-
-        /// <summary>Into somebody's room. The valley comes and is begun by itself.</summary>
-        public static void Join(StudioScreen studio, Kit kit, string address, string code, string name)
-        {
-            Leave();
-            joinStudio = studio;
-            joinKit = kit;
-            Session = TogetherSession.Join(line = new TogetherPageWire(NewWire()), address, code, Named(name), Key());
-            Pumping();
-        }
-
-        /// <summary>Leave the room. The host closes it; a guest's place is free at once.</summary>
-        public static void Leave()
-        {
-            visiting = false;
-            Session?.Leave();
-            Session = null;
-        }
-
-        private static string Named(string name)
-        {
-            name = (name ?? "").Trim();
-            if (name.Length > 16) name = name.Substring(0, 16).Trim();
-            return name.Length > 0 ? name : "Somebody";
-        }
-
-        private static IWire NewWire() =>
-#if UNITY_WEBGL && !UNITY_EDITOR
-            new BrowserWire();
-#else
-            new SocketWire();
-#endif
-
-        /// <summary>Who comes back: made once and kept.</summary>
-        private static string Key()
-        {
-            string key = PlayerPrefs.GetString(KeyPref, "");
-            if (key.Length == 32) return key;
-            key = Guid.NewGuid().ToString("N");
-            PlayerPrefs.SetString(KeyPref, key);
-            PlayerPrefs.Save();
-            return key;
-        }
-
-        private static void Pumping()
-        {
-            if (pump != null) return;
-            pump = new GameObject("Together");
-            UnityEngine.Object.DontDestroyOnLoad(pump);
-            pump.AddComponent<TogetherPump>();
-        }
-
-        internal static void Pump(float step)
-        {
-            TogetherSession session = Session;
-            if (session == null) return;
-            session.Update(step);
-            if (!session.IsHost && session.World != null && loading == null) Load(session);
-            // The room is over while we are in the friend's valley: back to the start page, with a word why.
-            else if (visiting && session == Session && session.Phase == TogetherPhase.Over)
-                TogetherPage.ToStart(joinStudio, TogetherPageRules.Why(session.Why));
-        }
-
-        /// <summary>A guest's valley goes into a file of its own, never over an adventure that is one's own.</summary>
-        private static void Load(TogetherSession session)
-        {
-            loading = session;
-            try
-            {
-                string path = Path.Combine(Application.temporaryCachePath, "together-guest.wild");
-                File.WriteAllBytes(path, session.World);
-                Arriving?.Invoke();
-                Arriving = null;
-                AdventurePlay.Continue(joinStudio, joinKit, path);
-                // Nobody took it (the part is left out): do not load it again in every frame.
-                if (session.World != null) TogetherPage.ToStart(joinStudio, "The valley could not be opened.");
-                else visiting = true;
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning("could not go into the friend's valley: " + e.Message);
-                TogetherPage.ToStart(joinStudio, "The valley could not be opened.");
-            }
-            finally { loading = null; }
-        }
-
-        /// <summary>The valley as it is now, packed beside the game. The bags and keys of others stay here.</summary>
-        private Task<byte[]> Pack()
-        {
-            ((IAdventure)Play).Keep();
-            WorldData now = Play.World.Beside();
-            now.Blocks.Remove("part." + Name);
-            Departure here = Play.Walker.Leaving;
-            here.Boat = 0;
-            here.Flying = false;
-            now.Left = here;
-            string path = Path.Combine(Application.temporaryCachePath, "together-send-" + ++packed + ".wild");
-#if UNITY_WEBGL && !UNITY_EDITOR
-            return BrowserPacking.Pack(now, path);
-#else
-            return Task.Run(() =>
-            {
-                WorldStore.Save(now, path);
-                byte[] bytes = File.ReadAllBytes(path);
-                File.Delete(path);
-                return bytes;
-            });
-#endif
-        }
-
-        private void Bind(TogetherSession session)
+        internal void Bind(TogetherSession session)
         {
             bound = session;
+            session.Snapshot = Snapshot;
             session.Told += Heard;
             session.CardCame += Built;
             session.ClockCame += Clock;
             session.Notice += Notice;
+            session.Moved += Moved;
             SharedParts.Join(session, Play);
         }
 
         public override void Begin()
         {
+            TogetherSession loading = Valley.Loading;
             if (loading == null) return;
             Bind(loading);
             loading.Bind(Play.State);
         }
+
+        /// <summary>The changing part of the valley as it is now.</summary>
+        private ValleySave Snapshot()
+        {
+            ((IAdventure)Play).Keep();
+            var save = new ValleySave { Hour = Play.Hour, Map = ValleyMap.Write(Play.World) };
+            foreach (KeyValuePair<string, byte[]> block in Play.World.Blocks) save.Blocks[block.Key] = block.Value;
+            return save;
+        }
+
+        private void Moved() => wait = 0f;
 
         private void Heard(TogetherTold told)
         {
@@ -255,7 +148,9 @@ namespace Wildbrush.Adventure.Play
 
         public override void Heard(in Happening what)
         {
-            if (bound == null || Play.HearingAfar || !heard.Contains(what.What)) return;
+            if (bound == null || Play.HearingAfar) return;
+            if (what.What == "built" || what.What == "slept") bound.SaveSoon();
+            if (!heard.Contains(what.What)) return;
             bound.Tell(new TogetherTold { What = what.What, Which = what.Which, Amount = what.Amount, X = what.At.x, Y = what.At.y, Z = what.At.z });
         }
 
@@ -264,7 +159,7 @@ namespace Wildbrush.Adventure.Play
             if (bound == null) return;
             if (bound.Phase == TogetherPhase.Over)
             {
-                if (bound.Why.Length > 0) Play.Say(bound.Why == "host left" ? "The host has left" : "Playing together has ended", 4f);
+                if (bound.Why.Length > 0) Play.Say("Playing together has ended", 4f);
                 bound = null;
                 return;
             }
@@ -318,17 +213,11 @@ namespace Wildbrush.Adventure.Play
             return block;
         }
 
-        public override void Write(BinaryWriter to)
-        {
-            if (bags.Count > 0) bags.Write(to);
-        }
-
-        public override void Read(BinaryReader from) => bags.Read(from);
-
         public override void End()
         {
             if (bound == null) return;
-            if (bound == Session) Leave();
+            if (bound == Valley.Session) Valley.Leave();
+            bound.Snapshot = null;
             bound = null;
         }
     }
@@ -336,7 +225,7 @@ namespace Wildbrush.Adventure.Play
     /// <summary>Keeps the wire going, also while no adventure has begun yet.</summary>
     internal sealed class TogetherPump : MonoBehaviour
     {
-        private void Update() => Together.Pump(Mathf.Min(Time.unscaledDeltaTime, .25f));
-        private void OnApplicationQuit() => Together.Leave();
+        private void Update() => Valley.Pump(Mathf.Min(Time.unscaledDeltaTime, .25f));
+        private void OnApplicationQuit() => Valley.Quit();
     }
 }

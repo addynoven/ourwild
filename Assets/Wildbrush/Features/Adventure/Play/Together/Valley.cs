@@ -1,7 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.Networking;
 using Wildbrush.Scenery;
 using Wildbrush.Studio;
+using Wildbrush.World;
 
 namespace Wildbrush.Adventure.Play
 {
@@ -36,36 +42,425 @@ namespace Wildbrush.Adventure.Play
         public string Title;
         public string[] Names;
         public bool[] Here;
+        /// <summary>Unix seconds.</summary>
         public long Played;
     }
 
     /// <summary>The shared valley as the pages use it (docs/adventure-valley.md, section 4).</summary>
     public static class Valley
     {
-        private static readonly Known[] none = new Known[0];
+        private const string KeyPref = "together.key";
+
+        private static ValleyFiles files;
+        private static List<Known> all;
+        private static float allRead;
+        private static readonly List<Func<bool>> waiting = new List<Func<bool>>();
+        private static GameObject pump;
+        private static StudioScreen screen;
+        private static Kit looks;
+        private static bool sharing, inside;
+        private static string code = "", why = "";
+        private static int tried;
+
+        internal static TogetherSession Session { get; private set; }
+        /// <summary>The session whose world is being begun just now.</summary>
+        internal static TogetherSession Loading { get; private set; }
+        /// <summary>One who was left and still has something to send.</summary>
+        private static TogetherSession leaving;
+
+        private static ValleyFiles Files => files ??= new ValleyFiles(Path.Combine(Application.persistentDataPath, "valleys"));
 
         /// <summary>The valleys on this computer, last played first.</summary>
-        public static IReadOnlyList<Known> All => none;
-        public static ValleyPhase Phase => ValleyPhase.None;
+        public static IReadOnlyList<Known> All
+        {
+            get
+            {
+                // A page asks in every frame.
+                if (all == null || Time.realtimeSinceStartup - allRead > 1f)
+                {
+                    all = Files.All();
+                    allRead = Time.realtimeSinceStartup;
+                }
+                return all;
+            }
+        }
+
+        public static ValleyPhase Phase
+        {
+            get
+            {
+                if (sharing) return ValleyPhase.Sharing;
+                if (Session == null) return why.Length > 0 ? ValleyPhase.Over : ValleyPhase.None;
+                if (Session.Phase == TogetherPhase.Over) return ValleyPhase.Over;
+                if (Session.Phase == TogetherPhase.Connecting) return ValleyPhase.Entering;
+                if (Session.Phase == TogetherPhase.Loading) return ValleyPhase.Loading;
+                return Session.Offline ? ValleyPhase.Lost : ValleyPhase.Playing;
+            }
+        }
+
         /// <summary>Eight letters without a dash, or "".</summary>
-        public static string Code => "";
-        /// <summary>Why it is over: the server's word ("code", "full", "version" ...) or "".</summary>
-        public static string Why => "";
+        public static string Code => code;
+        /// <summary>Why it is over: the server's word ("code", "full", "version" ...), a whole sentence, or "".</summary>
+        public static string Why => Session?.Why ?? why;
         /// <summary>How much has come or gone while loading or sharing, 0 to 1.</summary>
-        public static float Part => 0f;
+        public static float Part => Session?.Come ?? 0f;
 
         /// <summary>The adventure now being played becomes a valley.</summary>
-        public static void Share(string name, string title) { }
+        public static void Share(string name, string title)
+        {
+            AdventurePlay play = AdventurePlay.Current;
+            Together part = play?.Get<Together>();
+            if (part == null || sharing) return;
+            Leave();
+            Pumping();
+            sharing = true;
+            why = "";
+            int mine = ++tried;
+            name = Named(name);
+            title = (title ?? "").Trim();
+            var store = new WebStore(Web(), Key());
+            Then(store.Ask("POST", "/valley?name=" + Uri.EscapeDataString(name) + "&title=" + Uri.EscapeDataString(title), null), made =>
+            {
+                if (mine != tried) return;
+                string fresh = made.Status == 200 && WireText.Read(Encoding.UTF8.GetString(made.Body ?? new byte[0])) is Dictionary<string, object> said
+                    ? WireText.Text(said, "code") : null;
+                if (fresh == null || AdventurePlay.Current != play)
+                {
+                    Failed("The server was not reached.");
+                    return;
+                }
+                byte[] land;
+                try { land = Land(play.World); }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    Debug.LogWarning("could not pack the land: " + e.Message);
+                    Failed("The land could not be written.");
+                    return;
+                }
+                Then(store.Ask("PUT", "/valley/" + fresh + "/land", land), put =>
+                {
+                    if (mine != tried) return;
+                    if (put.Status < 200 || put.Status >= 300 || AdventurePlay.Current != play)
+                    {
+                        Failed(put.Status == 413 ? "size" : "The land could not be sent.");
+                        return;
+                    }
+                    sharing = false;
+                    code = fresh;
+                    Files.PutLand(code, land);
+                    Files.Keep(new Known { Code = code, Title = title, Played = Now(), Names = new[] { name } });
+                    all = null;
+                    // From here on the game keeps this world in the valley's folder, never over the own adventure.
+                    play.Studio.KeepAdventureIn(Path.Combine(Files.Folder(code), "playing.wild"));
+                    play.Me.Name = name;
+                    Session = TogetherSession.Share(NewWire(), Line(code), store, Files, code, name, Key(), play.State);
+                    inside = true;
+                    part.Bind(Session);
+                });
+            });
+        }
 
-        public static void Enter(StudioScreen studio, Kit kit, string code, string name) { }
+        public static void Enter(StudioScreen studio, Kit kit, string code, string name)
+        {
+            Leave();
+            Pumping();
+            screen = studio;
+            looks = kit;
+            why = "";
+            inside = false;
+            Valley.code = Clean(code);
+            if (Valley.code.Length != 8)
+            {
+                why = "code";
+                return;
+            }
+            var store = new WebStore(Web(), Key());
+            Session = TogetherSession.Enter(NewWire(), Line(Valley.code), store, Files, Valley.code, Named(name), Key());
+            string entered = Valley.code;
+            Ask(entered, seen =>
+            {
+                if (seen == null || Session == null || Valley.code != entered) return;
+                Files.Keep(new Known { Code = entered, Title = seen.Title, Played = Now(), Names = seen.Names });
+                all = null;
+            });
+        }
 
         /// <summary>Saves, then goes.</summary>
-        public static void Leave() { }
+        public static void Leave()
+        {
+            tried++;
+            sharing = false;
+            inside = false;
+            why = "";
+            code = "";
+            TogetherSession old = Session;
+            Session = null;
+            if (old == null) return;
+            old.Leave();
+            if (old.Phase == TogetherPhase.Over) return;
+            leaving?.Dispose();
+            leaving = old;
+        }
+
+        internal static void Quit()
+        {
+            Leave();
+            leaving?.Dispose();
+            leaving = null;
+        }
 
         /// <summary>Only from this computer's list.</summary>
-        public static void Forget(string code) { }
+        public static void Forget(string code)
+        {
+            Files.Forget(Clean(code));
+            all = null;
+        }
 
         /// <summary>Title, names, who is in now; null when not reachable.</summary>
-        public static void Ask(string code, Action<Seen> then) { }
+        public static void Ask(string code, Action<Seen> then)
+        {
+            Pumping();
+            Then(new WebStore(Web(), Key()).Ask("GET", "/valley/" + Clean(code), null), answer =>
+            {
+                Seen seen = null;
+                if (answer.Status == 200 && answer.Body != null && WireText.Read(Encoding.UTF8.GetString(answer.Body)) is Dictionary<string, object> said)
+                {
+                    seen = new Seen { Title = WireText.Text(said, "title") ?? "", Played = WireText.Number(said, "played", 0) };
+                    var names = new List<string>();
+                    if (said.TryGetValue("names", out object n) && n is List<object> list)
+                        foreach (object one in list) names.Add(one as string ?? "");
+                    var here = new bool[names.Count];
+                    if (said.TryGetValue("here", out object h) && h is List<object> flags)
+                        for (int i = 0; i < flags.Count && i < here.Length; i++)
+                            here[i] = flags[i] is true;
+                    seen.Names = names.ToArray();
+                    seen.Here = here;
+                }
+                then?.Invoke(seen);
+            });
+        }
+
+        internal static void Pump(float step)
+        {
+            for (int i = waiting.Count - 1; i >= 0; i--)
+                if (i < waiting.Count && waiting[i]())
+                    waiting.RemoveAt(i);
+            if (leaving != null)
+            {
+                leaving.Update(step);
+                if (leaving.Phase == TogetherPhase.Over) leaving = null;
+            }
+            TogetherSession session = Session;
+            if (session == null) return;
+            session.Update(step);
+            if (session != Session) return;
+            if (!inside && session.World != null && Loading == null) Load(session);
+            // Refused or ended while we are in the valley's world: back to the start page, with a word why.
+            else if (inside && session.Phase == TogetherPhase.Over && session.Why.Length > 0 && screen != null)
+                TogetherPage.ToStart(screen, TogetherPageRules.Why(session.Why));
+        }
+
+        /// <summary>A valley is begun from a file of its own, never over an adventure that is one's own.</summary>
+        private static void Load(TogetherSession session)
+        {
+            ValleyWorld came = session.World;
+            Loading = session;
+            try
+            {
+                string path = Path.Combine(Files.Folder(session.Code), "playing.wild");
+                Files.Put(path, came.Land);
+                WorldData world = WorldStore.Load(path) ?? throw new FileNotFoundException(path);
+                world.Blocks.Clear();
+                foreach (KeyValuePair<string, byte[]> block in came.Save.Blocks) world.Blocks[block.Key] = block.Value;
+                ValleyMap.Read(world, came.Save.Map);
+                world.Hour = came.Save.Hour;
+                WorldStore.Save(world, path);
+                Together.Arriving?.Invoke();
+                Together.Arriving = null;
+                AdventurePlay play = AdventurePlay.Continue(screen, looks, path);
+                // Nobody took it (the part is left out): do not load it again in every frame.
+                if (session.World != null)
+                {
+                    TogetherPage.ToStart(screen, "The valley could not be opened.");
+                    return;
+                }
+                inside = true;
+                if (came.Away > 0)
+                {
+                    PassAway(play, came.Away);
+                    session.SaveSoon();
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("could not go into the valley: " + e.Message);
+                TogetherPage.ToStart(screen, "The valley could not be opened.");
+            }
+            finally { Loading = null; }
+        }
+
+        /// <summary>Time nobody was in the valley. To be joined to AdventurePlay.PassAway, which another writes.</summary>
+        private static void PassAway(AdventurePlay play, float seconds) { }
+
+        /// <summary>The land alone: the world without anything that changes.</summary>
+        private static byte[] Land(WorldData now)
+        {
+            WorldData land = now.Beside();
+            land.Blocks.Clear();
+            land.Left = null;
+            string path = Path.Combine(Application.temporaryCachePath, "valley-land.wild");
+            WorldStore.Save(land, path);
+            byte[] bytes = File.ReadAllBytes(path);
+            File.Delete(path);
+            return bytes;
+        }
+
+        private static void Failed(string word)
+        {
+            sharing = false;
+            why = word;
+        }
+
+        private static void Then(Task<StoreAnswer> task, Action<StoreAnswer> act) => waiting.Add(() =>
+        {
+            if (!task.IsCompleted) return false;
+            act(task.Status == TaskStatus.RanToCompletion ? task.Result : default);
+            return true;
+        });
+
+        private static long Now() => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+        /// <summary>As typed or pasted: capital letters, no dash, no spaces.</summary>
+        internal static string Clean(string typed)
+        {
+            var kept = new StringBuilder(8);
+            foreach (char c in typed ?? "")
+                if (TogetherPageRules.Letters.IndexOf(char.ToUpperInvariant(c)) >= 0)
+                    kept.Append(char.ToUpperInvariant(c));
+            return kept.ToString();
+        }
+
+        private static string Named(string name)
+        {
+            name = TogetherPageRules.Name(name);
+            return name.Length > 0 ? name : "Somebody";
+        }
+
+        /// <summary>The server without its path: <c>ws://host:port</c>.</summary>
+        private static string Base()
+        {
+            var at = new Uri(Together.Server);
+            return at.Scheme + "://" + at.Authority;
+        }
+
+        private static string Line(string code) => Base() + "/valley/" + code + "/play";
+
+        private static string Web() => "http" + Base().Substring(2);
+
+        private static IWire NewWire() =>
+#if UNITY_WEBGL && !UNITY_EDITOR
+            new BrowserWire();
+#else
+            new SocketWire();
+#endif
+
+        /// <summary>Who comes back: made once and kept.</summary>
+        private static string Key()
+        {
+            string key = PlayerPrefs.GetString(KeyPref, "");
+            if (key.Length == 32) return key;
+            key = Guid.NewGuid().ToString("N");
+            PlayerPrefs.SetString(KeyPref, key);
+            PlayerPrefs.Save();
+            return key;
+        }
+
+        private static void Pumping()
+        {
+            if (pump != null) return;
+            pump = new GameObject("Together");
+            UnityEngine.Object.DontDestroyOnLoad(pump);
+            pump.AddComponent<TogetherPump>();
+        }
+
+        private sealed class WebStore : IStore
+        {
+            private readonly string server, key;
+
+            public WebStore(string server, string key)
+            {
+                this.server = server;
+                this.key = key;
+            }
+
+            public Task<StoreAnswer> Ask(string method, string path, byte[] body)
+            {
+                var done = new TaskCompletionSource<StoreAnswer>();
+                var request = new UnityWebRequest(server + path, method) { downloadHandler = new DownloadHandlerBuffer(), timeout = 60 };
+                if (body != null) request.uploadHandler = new UploadHandlerRaw(body);
+                request.SetRequestHeader("Authorization", "Bearer " + key);
+                request.SendWebRequest().completed += _ =>
+                {
+                    done.TrySetResult(new StoreAnswer { Status = (int)request.responseCode, Body = request.downloadHandler.data });
+                    request.Dispose();
+                };
+                return done.Task;
+            }
+        }
+    }
+
+    /// <summary>The names and places written on the map, as a save carries them.</summary>
+    internal static class ValleyMap
+    {
+        public static byte[] Write(WorldData world)
+        {
+            var bytes = new MemoryStream();
+            using (var to = new BinaryWriter(bytes))
+            {
+                to.Write(world.Names.Count);
+                foreach (PlaceName name in world.Names)
+                {
+                    to.Write((byte)name.Kind);
+                    to.Write(name.X);
+                    to.Write(name.Z);
+                    to.Write(name.Text ?? "");
+                    to.Write(name.Own);
+                }
+                to.Write(world.Spots.Count);
+                foreach (MapPlace spot in world.Spots)
+                {
+                    to.Write((byte)spot.Type);
+                    to.Write(spot.X);
+                    to.Write(spot.Z);
+                    to.Write(spot.Yaw);
+                    to.Write(spot.Radius);
+                    to.Write(spot.Look);
+                }
+            }
+            return bytes.ToArray();
+        }
+
+        /// <summary>Broken or empty bytes leave the map as it was.</summary>
+        public static void Read(WorldData world, byte[] map)
+        {
+            try
+            {
+                var from = new BinaryReader(new MemoryStream(map ?? new byte[0]));
+                var names = new List<PlaceName>();
+                for (int i = from.ReadInt32(); i > 0 && names.Count < WorldData.MostNames; i--)
+                    names.Add(new PlaceName { Kind = (PlaceKind)from.ReadByte(), X = from.ReadSingle(), Z = from.ReadSingle(), Text = from.ReadString(), Own = from.ReadBoolean() });
+                var spots = new List<MapPlace>();
+                for (int i = from.ReadInt32(); i > 0 && spots.Count < Spots.Most; i--)
+                    spots.Add(new MapPlace { Type = (PlaceType)from.ReadByte(), X = from.ReadSingle(), Z = from.ReadSingle(), Yaw = from.ReadSingle(), Radius = from.ReadSingle(), Look = from.ReadInt32() });
+                world.Names.Clear();
+                world.Names.AddRange(names);
+                world.Spots.Clear();
+                world.Spots.AddRange(spots);
+            }
+            catch (Exception e) when (e is IOException || e is ArgumentException || e is FormatException)
+            {
+                Debug.LogWarning("the names on the map could not be read: " + e.Message);
+            }
+        }
     }
 }

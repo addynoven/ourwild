@@ -44,6 +44,8 @@ namespace Wildbrush.Adventure
 
     public struct TogetherNow
     {
+        /// <summary>Which change of the lead this is from; the server drops one of a leader that no longer leads.</summary>
+        public int Turn;
         public int Version, From, Number;
         public TogetherChanges Changes;
         public List<Need> Given;
@@ -198,14 +200,20 @@ namespace Wildbrush.Adventure
             Held = from.Text(), Deed = from.Text(), Flags = (TogetherFlags)from.Byte(),
         }, out pose);
 
-        public static byte[] Hello(string key, bool again) => Make(TogetherKind.Hello, to =>
+        /// <summary>
+        /// To who leads: whether the world is here, and which copy of it. <paramref name="whole"/>: no message of
+        /// the valley was missed since, so nothing needs sending.
+        /// </summary>
+        public static byte[] Hello(bool have, bool whole, int turn, int version) => Make(TogetherKind.Hello, to =>
         {
-            to.Write(key);
-            to.Write(again);
+            to.Write(have);
+            to.Write(whole);
+            to.Write(turn);
+            to.Write(version);
         });
 
-        public static bool TryHello(byte[] payload, out (string key, bool again) hello) =>
-            Read(payload, TogetherKind.Hello, from => (from.Text(), from.Byte() != 0), out hello);
+        public static bool TryHello(byte[] payload, out (bool have, bool whole, int turn, int version) hello) =>
+            Read(payload, TogetherKind.Hello, from => (from.Byte() != 0, from.Byte() != 0, from.Int(), from.Int()), out hello);
 
         public static byte[] Welcome(TogetherWelcome welcome) => Make(TogetherKind.Welcome, to =>
         {
@@ -267,6 +275,7 @@ namespace Wildbrush.Adventure
             TogetherNow n = now;
             return Make(TogetherKind.Now, to =>
             {
+                to.Write(n.Turn);
                 to.Write(n.Version);
                 to.Write((byte)n.From);
                 to.Write(n.Number);
@@ -276,7 +285,7 @@ namespace Wildbrush.Adventure
         }
 
         public static bool TryNow(byte[] payload, out TogetherNow now) => Read(payload, TogetherKind.Now,
-            from => new TogetherNow { Version = from.Int(), From = from.Byte(), Number = from.Int(), Changes = Changes(from), Given = Needs(from) }, out now);
+            from => new TogetherNow { Turn = from.Int(), Version = from.Int(), From = from.Byte(), Number = from.Int(), Changes = Changes(from), Given = Needs(from) }, out now);
 
         public static byte[] Clock(TogetherClock clock) => Make(TogetherKind.Clock, to =>
         {

@@ -84,6 +84,15 @@ namespace Wildbrush.Studio
             if (left.HasValue) Walker.Back(left.Value);
         }
 
+        /// <summary>
+        /// The adventure being played is kept in this file from now on.
+        /// Its own file is saved once more just before, and not touched after.</summary>
+        public void KeepAdventureIn(string path)
+        {
+            Save();
+            savePath = path;
+        }
+
         /// <summary>Back to the player's own world, seen from above.</summary>
         public void EndAdventure()
         {

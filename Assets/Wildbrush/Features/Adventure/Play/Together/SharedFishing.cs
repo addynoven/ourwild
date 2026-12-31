@@ -62,7 +62,7 @@ namespace Wildbrush.Adventure.Play
             if (!session.IsHost) return line.Slot != session.Slot;
             line.Slot = from;
             byte[] on = line.Write();
-            for (int slot = 1; slot < 4; slot++)
+            for (int slot = 0; slot < 4; slot++)
                 if (slot != from)
                     session.SendPart(slot, on);
             return true;
