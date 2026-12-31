@@ -84,6 +84,12 @@ namespace Wildbrush.Adventure.Play
 
         // ---- a standing dead tree, and its trunk once it is down (see DeadTree) ----
         public bool Dead, Felled, Falling, Cracked, Thumped;
+        /// <summary>A tree of the woods: the forest draws it while it stands, so here it is only a place to hit.</summary>
+        public bool Living, Young;
+        /// <summary>Its model's name and how thick its trunk is.</summary>
+        public string Name;
+        public float Trunkwide;
+        public bool Hidden => Living && !Felled && !Empty;
         /// <summary>This player felled it: theirs is the noise.</summary>
         public bool Mine;
         /// <summary>Where it stood, how its model was turned there, and how far over it goes.</summary>
@@ -221,7 +227,7 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>How far it reaches from its middle, for things too big to walk through.</summary>
-        public float Girth => Model == null ? 0f : By == GrownBy.Pick ? Mathf.Min(Model.Bounds.extents.x, Model.Bounds.extents.z) * Scale * Size * .9f : .45f * Scale;
+        public float Girth => Model == null ? 0f : Living && !Felled ? Trunkwide : By == GrownBy.Pick ? Mathf.Min(Model.Bounds.extents.x, Model.Bounds.extents.z) * Scale * Size * .9f : .45f * Scale;
 
         /// <summary>Metres from its side to this point on the ground, below 0 inside.</summary>
         public float Away(float x, float z)

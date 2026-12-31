@@ -217,9 +217,10 @@ namespace Wildbrush.World
         private static Plant Make(PlantKind kind, int look, in Spot s, float y, float width, float height) =>
             new Plant { Kind = kind, Look = look, X = s.X, Y = y, Z = s.Z, Width = width, Height = height, R = 1, G = 1, B = 1, Id = s.Id };
 
-        /// <summary>Painted pines.</summary>
-        public static void Trees(WorldData world, float x0, float z0, float size, List<Plant> into)
+        /// <summary>Painted pines. <paramref name="all"/>: felled ones too, for who counts them by their order.</summary>
+        public static void Trees(WorldData world, float x0, float z0, float size, List<Plant> into, bool all = false)
         {
+            int first = into.Count;
             foreach (Grid grid in Grids(world, GrowKind.Pine, x0, z0, size))
             {
                 if (grid.Parts.Count == 0) continue;
@@ -237,6 +238,10 @@ namespace Wildbrush.World
                 }
             }
             Planting.Stand(world, true, x0, z0, size, into);
+            if (all || world.Felled.Count == 0) return;
+            for (int i = into.Count - 1; i >= first; i--)
+                if (world.Felled.Contains(into[i].Id))
+                    into.RemoveAt(i);
         }
 
         /// <summary>The woods around the walking ground, which frame the meadow and are never painted.</summary>

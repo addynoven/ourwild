@@ -19,6 +19,8 @@ namespace Wildbrush.Adventure.Play
         {
             public Vector2Int Cell;
             public readonly List<Lying> All = new List<Lying>();
+            /// <summary>Living trees nobody has come at with an axe: they cost nothing.</summary>
+            public readonly List<Grown> Trees = new List<Grown>();
             public bool Dirty;
         }
 
@@ -102,6 +104,83 @@ namespace Wildbrush.Adventure.Play
         private static bool Bends(ItemKind kind, string model) =>
             kind == ItemKind.Plant || kind == ItemKind.Mushroom || kind == ItemKind.Food || model == "Reeds" || model == "FeatherLying";
 
+        private Lying MakeTree(in Grown one, Vector2Int cell, int used)
+        {
+            Model model = Find(one.Model);
+            if (model == null) return null;
+            Vector3 size = model.Bounds.size;
+            var lying = new Lying
+            {
+                Item = one.Item, Count = one.Count, Times = one.Times, By = one.By, Key = Growth.Key(cell.x, cell.y, one.Number), Cell = cell,
+                At = new Vector3(one.X, one.Y, one.Z), Yaw = one.Yaw, Reach = 84f, Model = model, Name = one.Model,
+                // As the forest scales it, so that the falling tree is the one that stood.
+                Scale = one.Tall / Mathf.Max(.5f, Mathf.Max(size.x, Mathf.Max(size.y, size.z))),
+                Dead = true, Living = true, Young = one.Young, Trunkwide = .05f + one.Tall * .012f, Used = used, Grow = 1f, Want = 1f
+            };
+            lying.CutYaw = DeadTree.Way(used);
+            if (lying.Spent) Spend(lying, one.Model);
+            return lying;
+        }
+
+        /// <summary>A tree somebody comes at: from now on a thing like the others.</summary>
+        private Lying Wake(Patch patch, int i, int used)
+        {
+            Lying one = MakeTree(patch.Trees[i], patch.Cell, used);
+            patch.Trees.RemoveAt(i);
+            if (one == null) return null;
+            patch.All.Add(one);
+            if (one.Empty) Stale(patch);
+            else if (DeadTree.Felled(used)) Lay(one, patch);
+            else if (used > 0) Notch(one);
+            return one;
+        }
+
+        /// <summary>The trees an axe could reach from here.</summary>
+        public void WakeTrees(Vector3 feet)
+        {
+            Vector2Int own = Instances.CellOf(feet.x, feet.z);
+            for (int z = -1; z <= 1; z++)
+            for (int x = -1; x <= 1; x++)
+            {
+                if (!patches.TryGetValue(new Vector2Int(own.x + x, own.y + z), out Patch patch)) continue;
+                for (int i = patch.Trees.Count - 1; i >= 0; i--)
+                {
+                    Grown tree = patch.Trees[i];
+                    float dx = tree.X - feet.x, dz = tree.Z - feet.z;
+                    if (dx * dx + dz * dz < 16f) Wake(patch, i, 0);
+                }
+            }
+        }
+
+        /// <summary>The nearest living tree that still stands, young ones left out. For the test player's film.</summary>
+        public Lying StandingLiving(Vector3 from)
+        {
+            Lying best = null;
+            Patch found = null;
+            int index = -1;
+            float near = float.MaxValue;
+            foreach (Patch patch in order)
+            {
+                foreach (Lying one in patch.All)
+                    if (one.Hidden && !one.Young && (one.At - from).sqrMagnitude < near)
+                    {
+                        near = (one.At - from).sqrMagnitude;
+                        best = one;
+                        found = null;
+                    }
+                for (int i = 0; i < patch.Trees.Count; i++)
+                {
+                    Grown tree = patch.Trees[i];
+                    float far = (new Vector3(tree.X, tree.Y, tree.Z) - from).sqrMagnitude;
+                    if (tree.Young || far >= near) continue;
+                    near = far;
+                    found = patch;
+                    index = i;
+                }
+            }
+            return found != null ? Wake(found, index, 0) : best;
+        }
+
         private Lying Make(in Grown one, Vector2Int cell)
         {
             Model model = Find(one.Model);
@@ -141,7 +220,9 @@ namespace Wildbrush.Adventure.Play
         {
             lying.Empty = true;
             string rest = Rest(from);
-            Model left = from == "PineBroken" ? CutStump() : rest != null ? Find(rest) : null;
+            bool tree = from == "PineBroken" || lying.Living;
+            if (tree) rest = "Stump";
+            Model left = tree ? CutStump() : rest != null ? Find(rest) : null;
             if (left == null)
             {
                 lying.Want = lying.Grow = 0f;
@@ -154,7 +235,7 @@ namespace Wildbrush.Adventure.Play
             if (rest == "Stump" || rest == "RockPile")
             {
                 // The stump of a dead tree is as thick as that tree.
-                if (from != "PineBroken") lying.Scale = 1f;
+                if (!tree) lying.Scale = 1f;
                 if (lying.Half > 0f)
                 {
                     // Where the roots of the lying trunk were: Unity turns the model's x round.
@@ -195,7 +276,14 @@ namespace Wildbrush.Adventure.Play
             order.Add(patch);
             growth.Fill(cell.x, cell.y, Rain, grown);
             foreach (Grown one in grown)
-                if (Make(one, cell) is Lying made)
+                if (one.Living)
+                {
+                    patch.Trees.Add(one);
+                    // Begun or down: it has something to show.
+                    int used = picks.Used(Growth.Key(cell.x, cell.y, one.Number), Day);
+                    if (used > 0) Wake(patch, patch.Trees.Count - 1, used);
+                }
+                else if (Make(one, cell) is Lying made)
                 {
                     patch.All.Add(made);
                     if (!made.Dead || made.Empty) continue;
@@ -277,7 +365,7 @@ namespace Wildbrush.Adventure.Play
             one.FootYaw = one.Yaw;
             one.FallYaw = way;
             // The tree from the cut up, without its roots.
-            one.Model = Find("PineFelled") ?? one.Model;
+            one.Model = (one.Living ? Find(one.Name + "Felled") : Find("PineFelled")) ?? one.Model;
             // It rests on the ground at both ends: its cut end just off the stump, its top a little lower.
             Vector3 end = one.Foot + along * (DeadTree.EndOut * one.Scale);
             float body = one.Long - DeadTree.CutHeight * one.Scale;
@@ -413,7 +501,7 @@ namespace Wildbrush.Adventure.Play
                 patch.Dirty = false;
                 still.Remove(patch.Cell);
                 foreach (Lying one in patch.All)
-                    if (!one.Moving && one.Shown)
+                    if (!one.Moving && one.Shown && !one.Hidden)
                         still.Add(one.Model, one.At, one.Yaw, one.Scale * one.Size, one.Reach + Shy * 2f);
             }
             dirty.Clear();
@@ -428,7 +516,7 @@ namespace Wildbrush.Adventure.Play
                 cut.Draw(one, depth, done > 0 && !old ? DeadTree.Way(one.Used) : one.CutYaw, eye);
             }
             foreach (Lying one in moving)
-                if (one.Shown)
+                if (one.Shown && !one.Hidden)
                     Draw(one, eye, now, camera);
         }
 
@@ -444,7 +532,7 @@ namespace Wildbrush.Adventure.Play
         // ---- deeds ----
 
         /// <summary>The best aimed thing to take, or null.</summary>
-        public Lying Best(Vector3 feet, Func<Vector3, float, float> aim, out float far)
+        public Lying Best(Vector3 feet, Func<Vector3, float, float> aim, out float far, bool inHand = false, bool hasAxe = false)
         {
             Lying best = null;
             far = float.PositiveInfinity;
@@ -456,6 +544,8 @@ namespace Wildbrush.Adventure.Play
                 foreach (Lying one in patch.All)
                 {
                     if (one.Empty || !one.Shown || one.Want < 1f || one.Falling) continue;
+                    // A living tree is offered only to the axe.
+                    if (one.Living && !(one.Felled ? hasAxe : inHand)) continue;
                     float at = aim(one.Point(feet), one.By == GrownBy.Hand ? 2.6f : 3f);
                     // What lies on or by a trunk is taken before the trunk is worked on.
                     if (one.By != GrownBy.Hand) at += .6f;
@@ -476,7 +566,8 @@ namespace Wildbrush.Adventure.Play
             for (int x = -1; x <= 1; x++)
                 if (patches.TryGetValue(new Vector2Int(own.x + x, own.y + z), out Patch patch))
                     foreach (Lying one in patch.All)
-                        if (one.By != GrownBy.Hand && !one.Empty && one.Shown && !one.Falling)
+                        // The walker knows the standing trunks of the woods already.
+                        if (one.By != GrownBy.Hand && !one.Empty && one.Shown && !one.Falling && !one.Hidden)
                             into.Add(one);
         }
 
@@ -486,7 +577,7 @@ namespace Wildbrush.Adventure.Play
             Lying best = null;
             foreach (Patch patch in order)
                 foreach (Lying one in patch.All)
-                    if (one.By == GrownBy.Axe && one.Half <= 0f && !one.Empty && one.Shown && (best == null || (one.At - from).sqrMagnitude < (best.At - from).sqrMagnitude))
+                    if (one.By == GrownBy.Axe && !one.Living && one.Half <= 0f && !one.Empty && one.Shown && (best == null || (one.At - from).sqrMagnitude < (best.At - from).sqrMagnitude))
                         best = one;
             return best;
         }
@@ -588,6 +679,11 @@ namespace Wildbrush.Adventure.Play
                     }
                     return one;
                 }
+            // A tree nobody here has come at yet: it shows from whole what the friend did.
+            foreach (Patch patch in order)
+                for (int i = 0; i < patch.Trees.Count; i++)
+                    if (Growth.Key(patch.Cell.x, patch.Cell.y, patch.Trees[i].Number) == key)
+                        return picks.Used(key, Day) > 0 && Wake(patch, i, 0) is Lying woken ? TookDead(woken, picks.Used(key, Day)) : null;
             return null;
         }
 
@@ -645,7 +741,8 @@ namespace Wildbrush.Adventure.Play
                 if (Flat(patch.Cell, from) > best + Growth.CellSize) continue;
                 foreach (Lying one in patch.All)
                 {
-                    if (one.Empty || one.Drop != null || one.Item != item) continue;
+                    // A standing tree is not wood one can walk up to and take.
+                    if (one.Empty || one.Drop != null || one.Item != item || one.Hidden) continue;
                     float far = Flat(one.At, from);
                     if (far > best) continue;
                     best = far;

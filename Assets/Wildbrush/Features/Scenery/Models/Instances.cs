@@ -540,6 +540,21 @@ namespace Wildbrush.Scenery
             return Math.Min(1f, sum);
         }
 
+        /// <summary>
+        /// How much at the rim of the woods one spot is, as the forest's drawing reads it: from the thinnest the
+        /// woods are on an 8 m grid round it, and light trees stand by the water.
+        /// </summary>
+        public static float EdgeAt(WorldData world, float x, float z)
+        {
+            const float step = 8f;
+            float cx = (float)Math.Round(x / step) * step, cz = (float)Math.Round(z / step) * step, least = 1f;
+            for (int j = -1; j <= 1; j++)
+            for (int i = -1; i <= 1; i++)
+                least = Math.Min(least, Wood(world, cx + i * step, cz + j * step));
+            float edge = Edge(least);
+            return world.Sample(Layer.Water, x, z) > 30f ? Math.Max(edge, .8f) : edge;
+        }
+
         /// <summary>The edge of the woods, from the thinnest they are around a spot.</summary>
         public static float Edge(float leastWood) => 1f - Clamp01(leastWood / .3f);
 

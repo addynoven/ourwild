@@ -25,6 +25,8 @@ namespace Wildbrush.Tests
                 growth.Fill(cx, cz, rain, cell);
                 foreach (Grown one in cell)
                 {
+                    // Standing trees are the forest's, placed by its grid and not by this cell.
+                    if (one.Living) continue;
                     Assert.AreEqual((cx, cz), (Growth.CellOf(one.X), Growth.CellOf(one.Z)), one.Item + " left its cell");
                     if ((one.X - x) * (one.X - x) + (one.Z - z) * (one.Z - z) <= far * far) found.Add((Growth.Key(cx, cz, one.Number), one));
                 }

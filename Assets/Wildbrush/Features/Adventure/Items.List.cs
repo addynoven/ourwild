@@ -54,7 +54,7 @@ namespace Wildbrush.Adventure
             Add("glass", "Glass", ItemKind.Material, words: "Sand that remembers the fire.");
             Add("lamp_oil", "Lamp oil", ItemKind.Material, words: "Resin, slowly warmed.");
             Add("cloth", "Cloth", ItemKind.Material, words: "Rough, warm, useful.");
-            Add("axe", "Axe", ItemKind.Tool, "Axe", stack: 1, words: "Dead wood only. The living trees stay.");
+            Add("axe", "Axe", ItemKind.Tool, "Axe", stack: 1, words: "Fells a tree and chops it into wood.");
             Add("rod", "Fishing rod", ItemKind.Tool, "FishingRod", stack: 1, words: "Patience with a string on it.");
             Add("lantern", "Lantern", ItemKind.Tool, "Lantern", stack: 1, words: "Takes the night a few steps back.");
             Add("basket", "Basket", ItemKind.Tool, "Basket", stack: 1, words: "Room for four more kinds of things.");
