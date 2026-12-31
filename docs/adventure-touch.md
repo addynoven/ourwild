@@ -47,6 +47,7 @@ maker's cards page and the keys of that page (`G`, a maker's tool for the comput
 | | By touch |
 |---|---|
 | Fishing | yes: round button casts (hold, let go), lifts and reels; drag to lean the rod; "Stop", "Put back", "Bait" |
+| Fishing from a boat | yes: a round button left of "Get out", "Cast" (hold, let go), "Draw in", "Keep"; it holds F8, which only fishing reads |
 | Chopping, mining | yes: round button |
 | Rowing | yes: the stick rows and turns; "Get out" on the round button |
 | Photos | yes: menu, "Photo" |

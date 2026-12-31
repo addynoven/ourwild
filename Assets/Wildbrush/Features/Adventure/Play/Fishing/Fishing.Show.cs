@@ -354,8 +354,8 @@ namespace Wildbrush.Adventure.Play
             if (now == Now.Fighting && learning) wanted = fight.Running ? "let it run, and lean the other way" : "hold to reel it in";
             else if (now == Now.Waiting && learning && since < 7f) wanted = "wait for the float to go under";
             else if (now == Now.Bite && (learning || afloat)) wanted = "now, lift the rod";
-            else if (afloat && now == Now.Idle && rod && ahead && learning && !StudioScreen.Touching) wanted = "hold the left button, let go to cast";
-            else if (afloat && now == Now.Caught && !StudioScreen.Touching) wanted = "left button keeps it";
+            else if (afloat && now == Now.Idle && rod && ahead && learning) wanted = StudioScreen.Touching ? "hold Cast, then let go" : "hold the left button, let go to cast";
+            else if (afloat && now == Now.Caught) wanted = StudioScreen.Touching ? "Keep takes it" : "left button keeps it";
             bool same = wanted == null || wanted == lessonWords;
             lesson = Mathf.MoveTowards(lesson, wanted != null && same ? 1f : 0f, step * 4f);
             // The old line fades before the new one comes.

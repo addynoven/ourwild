@@ -127,6 +127,28 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>The height of the whole sheet.</summary>
+        /// <summary>
+        /// Under fingers the rows stand in two columns: the first row of the second one. A label stays with its line.
+        /// </summary>
+        public static int Split(IReadOnlyList<ValleyRow> rows)
+        {
+            int best = rows.Count;
+            float least = float.MaxValue;
+            for (int i = 1; i < rows.Count; i++)
+            {
+                if (rows[i - 1].Kind == ValleyRowKind.Small) continue;
+                float first = 0f, second = 0f;
+                for (int k = 0; k < rows.Count; k++)
+                    if (k < i) first += rows[k].High + Gap;
+                    else second += rows[k].High + Gap;
+                float tall = Math.Max(first, second);
+                if (tall >= least) continue;
+                least = tall;
+                best = i;
+            }
+            return best;
+        }
+
         public static float Tall(IReadOnlyList<ValleyRow> rows)
         {
             float high = Top + Bottom;

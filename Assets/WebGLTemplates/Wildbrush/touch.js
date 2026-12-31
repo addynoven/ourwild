@@ -83,11 +83,13 @@
   function adventureButtons(state) {
     var extras = [], tools = state.thumbs || [];
     if (state.fishing) extras.push(['Stop', 'press Escape'], ['Put back', 'press F']);
+    else if (state.boat === 'Draw in') extras.push(['Stop', 'press Escape']);
     else if (state.rod) extras.push(['Bait', 'press B']);
     if (state.seeds) extras.push(['Other seed', 'wheel']);
     var held = tools.filter(function (t) { return t.held; })[0];
     return {
       use: state.act || (state.fishing ? 'Draw in' : ''),
+      boat: state.boat || '', // the rod's button in a boat, where the use button gets one out
       extras: extras,
       tools: tools.map(function (t) { return { name: t.name, held: t.held, say: 'press ' + t.key }; }),
       held: tools.length ? (held ? held.name : 'Tools') : '',
@@ -287,8 +289,19 @@
       if (holdingE) letGoE();
       else if (!cancelled && !state.adventure) say('use');
     }, 'use');
+    // In a boat with the rod: held like the left mouse button, by a key no computer part reads.
+    var holdingRod = false;
+    function letGoRod() {
+      if (!holdingRod) return;
+      holdingRod = false;
+      say('key F8 0');
+    }
+    var boat = button('round use boat', null, '', function () {
+      holdingRod = true;
+      say('key F8 1');
+    }, letGoRod, 'rod');
     var moveWord = make('p', 'word move', 'Move'), lookWord = make('p', 'word look', 'Drag to look'), jumpWord = make('p', 'word jumping', 'Jump');
-    var walking = group('walking', [base, use, jump, sink, land, moveWord, lookWord, jumpWord]);
+    var walking = group('walking', [base, use, boat, jump, sink, land, moveWord, lookWord, jumpWord]);
 
     // The adventure's own.
     var creeping = false;
@@ -486,6 +499,7 @@
         closeSheets();
         if (thumb !== null) rest();
         letGoE();
+        letGoRod();
         creep(false);
         looking = null;
         drawnMode = mode;
@@ -505,8 +519,13 @@
       var words = buttons ? buttons.use : state.use || '';
       use.hidden = !words && !holdingE;
       if (words) use.lastChild.textContent = words;
+      var rodWords = buttons ? buttons.boat : '';
+      boat.hidden = !rodWords && !holdingRod;
+      if (rodWords) boat.lastChild.textContent = rodWords;
+      if (rodWords) creep(false);
       if (buttons) showAdventure(buttons);
       creepButton.hidden = bookButton.hidden = extraRow.hidden = !buttons;
+      if (rodWords) creepButton.hidden = true; // the rod's button stands there, and there is nothing to creep in
       toolButton.hidden = !buttons || !buttons.held;
       if (!buttons) strip.hidden = bookSheet.hidden = true;
       sink.hidden = !state.fly;

@@ -18,7 +18,7 @@ namespace Wildbrush.Adventure.Play
         private static GUIStyle style;
         private static readonly GUIContent measured = new GUIContent();
 
-        private static Rect Room
+        public static Rect Room
         {
             get
             {
@@ -30,11 +30,33 @@ namespace Wildbrush.Adventure.Play
             }
         }
 
+        /// <summary>A finger's height in pixels, 0 without fingers. A browser knows it from the page, not from the screen.</summary>
+        public static float Finger => !StudioScreen.Touching ? 0f
+            : WebPage.InBrowser ? Mathf.Max(TouchMath.Finger, TouchMath.Least * StudioScreen.TouchRatio) : TouchMath.Finger;
+
+        /// <summary>The smallest words of the title under fingers, in pixels: no sheet of it has smaller ones.</summary>
+        public static float Smallest => Mathf.Max(19f * Mathf.Max(.7f, Mathf.Min(Screen.height / 1080f, Screen.width / 1770f)), Finger * .36f);
+
+        private static float own, least;
+
+        /// <summary>Under fingers a sheet may take a unit of its own (a point, or less to fit) and words get no smaller than the title's.</summary>
+        public static void Big(float wide, float high)
+        {
+            if (!StudioScreen.Touching) return;
+            Rect room = Room;
+            own = Mathf.Min(Finger / TouchMath.Least, room.width / wide, room.height / high);
+            least = Smallest;
+        }
+
+        /// <summary>Back to the unit of every other page.</summary>
+        public static void Plain() => own = least = 0f;
+
         /// <summary>One unit of the drawing: a pixel of a screen 720 high (the safe area on touch).</summary>
         public static float Unit
         {
             get
             {
+                if (own > 0f) return own;
                 Rect room = Room;
                 return Mathf.Min(room.height / 720f, room.width / 1180f);
             }
@@ -44,7 +66,7 @@ namespace Wildbrush.Adventure.Play
         public static Rect Middle(float wide, float high)
         {
             Rect room = Room;
-            float u = Mathf.Min(room.height / 720f, room.width / 1180f);
+            float u = Unit;
             return new Rect(room.center.x - wide * u * .5f, room.center.y - high * u * .5f, wide * u, high * u);
         }
 
@@ -106,7 +128,7 @@ namespace Wildbrush.Adventure.Play
             if (serif == null) serif = Resources.Load<Font>("Fonts/Fraunces-Light");
             if (style == null) style = new GUIStyle { wordWrap = true, clipping = TextClipping.Overflow };
             style.font = title ? serif : hand;
-            style.fontSize = Mathf.Max(8, Mathf.RoundToInt(size * Unit));
+            style.fontSize = Mathf.Max(8, Mathf.RoundToInt(Mathf.Max(least, size * Unit)));
             style.alignment = align;
         }
 

@@ -21,6 +21,8 @@ namespace Wildbrush.Adventure.Play
         bool Reeling { get; }
         /// <summary>A fish hangs at the rod: F lets it go and is not the lantern's key.</summary>
         bool Holds { get; }
+        /// <summary>In a boat: what the rod's button under fingers says, or null while it has nothing to do.</summary>
+        string BoatDeed { get; }
     }
 
     /// <summary>
@@ -72,6 +74,10 @@ namespace Wildbrush.Adventure.Play
         public Vector3 Towards => floatAt;
         public bool Reeling => reeling || now == Now.Returning;
         public bool Holds => now == Now.Landing || now == Now.Caught;
+        public string BoatDeed =>
+            Walker.Rowing == 0 || !rod || now == Now.Leaving || now == Now.Returning ? null
+            : now == Now.Idle ? ahead ? "Cast" : null
+            : now == Now.Drawing ? "Cast" : now == Now.Caught ? "Keep" : "Draw in";
 
         private Explorer Walker => Play.Walker;
         private static Vector3 Flat(float yaw) => new Vector3(Mathf.Sin(yaw * Mathf.Deg2Rad), 0f, Mathf.Cos(yaw * Mathf.Deg2Rad));
@@ -102,6 +108,12 @@ namespace Wildbrush.Adventure.Play
                 pressed |= Play.Mouse.leftButton.wasPressedThisFrame;
                 held |= Play.Mouse.leftButton.isPressed;
                 cancel |= Play.Mouse.rightButton.wasPressedThisFrame;
+            }
+            // Under fingers the rod's button in a boat does what the left button does.
+            if (StudioScreen.Touching && Walker.Rowing > 0 && Play.Keys != null)
+            {
+                pressed |= Play.Keys[AdventureThumbs.BoatKey].wasPressedThisFrame;
+                held |= Play.Keys[AdventureThumbs.BoatKey].isPressed;
             }
             if (Play.Keys != null)
             {

@@ -301,16 +301,26 @@ namespace Wildbrush.Adventure.Play
                 clicked = mouse.leftButton.wasPressedThisFrame;
                 moved = mouse.delta.ReadValue() != Vector2.zero;
             }
+            // Under fingers the sheet lies over the words: they are not there to touch meanwhile.
+            bool covered = choice != null && choice.Compact;
             for (int i = 0; i < words.Count; i++)
             {
-                if ((moved || clicked) && WordAt(i).Contains(point))
+                if (!covered && (moved || clicked) && WordAt(i).Contains(point))
                 {
                     at = i;
                     if (clicked) Take(words[i]);
                 }
                 warm[i] = Mathf.MoveTowards(warm[i], i == at ? 1f : 0f, Time.unscaledDeltaTime * 6f);
             }
-            if (choice != null && clicked && choice.Click(Choice(), point)) Ask();
+            if (choice != null && clicked)
+            {
+                Paper.Big(NewChoice.CompactWide + 20f, NewChoice.CompactHigh + 20f);
+                bool back = choice.Compact && NewChoice.Back(Choice()).Contains(point);
+                bool go = !back && choice.Click(Choice(), point);
+                Paper.Plain();
+                if (back) choice = null;
+                else if (go) Ask();
+            }
             if (keys == null || leaveFor != null) return;
             bool enter = keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame;
             if (choice != null && choice.Typing)
@@ -350,7 +360,7 @@ namespace Wildbrush.Adventure.Play
                     break;
                 case TitleWord.NewAdventure:
                     if (choice != null) return;
-                    choice = new NewChoice();
+                    choice = new NewChoice { Compact = StudioScreen.Touching };
                     choosing = 0f;
                     break;
                 case TitleWord.Friends:
@@ -404,7 +414,7 @@ namespace Wildbrush.Adventure.Play
         public static float? PictureHour;
         public Vector2 PictureNewAt => Pointer(WordAt(words.IndexOf(TitleWord.NewAdventure)));
         public Vector2 PictureGoOnAt => Pointer(WordAt(words.IndexOf(TitleWord.GoOn)));
-        public Vector2 PictureSetOutAt => Pointer(NewChoice.SetOut(Choice()));
+        public Vector2 PictureSetOutAt => Pointer(choice.SetOut(Choice()));
         public Vector2 PictureFriendsAt => Pointer(WordAt(words.IndexOf(TitleWord.Friends)));
         /// <summary>On the sheet "Play with friends", of the title or the menu: this word, or its "code" or "name" line. Null when it is not there.</summary>
         public static Vector2? PictureSheetAt(string words) => ValleyPage.Latest?.PictureAt(words);
@@ -538,9 +548,7 @@ namespace Wildbrush.Adventure.Play
 
         private static float Unit => Mathf.Max(.7f, Mathf.Min(Screen.height / 1080f, Screen.width / 1770f));
 
-        /// <summary>A finger's height in pixels of this screen. A browser knows it from the page, not from the screen.</summary>
-        private static float Finger => !StudioScreen.Touching ? 0f
-            : WebPage.InBrowser ? Mathf.Max(TouchMath.Finger, TouchMath.Least * StudioScreen.TouchRatio) : TouchMath.Finger;
+        private static float Finger => Paper.Finger;
 
         /// <summary>What the words may use: under fingers the screen without its notch.</summary>
         private static Rect Room
@@ -574,16 +582,19 @@ namespace Wildbrush.Adventure.Play
 
         private static Rect Sheet()
         {
+            if (StudioScreen.Touching) return Paper.Middle(NewChoice.CompactWide + 20f, NewChoice.CompactHigh + 20f);
             float u = Paper.Unit, wide = (NewChoice.Wide + 40f) * u, high = (NewChoice.High + 60f) * u;
             Rect room = Room;
-            return new Rect(room.xMax - wide - (StudioScreen.Touching ? 8f : 60f) * u, room.center.y - high * .5f, wide, high);
+            return new Rect(room.xMax - wide - 60f * u, room.center.y - high * .5f, wide, high);
         }
 
         private static Rect Choice()
         {
             Rect sheet = Sheet();
             float u = Paper.Unit;
-            return new Rect(sheet.x + 20f * u, sheet.y + 20f * u, NewChoice.Wide * u, NewChoice.High * u);
+            return StudioScreen.Touching
+                ? new Rect(sheet.x + 10f * u, sheet.y + 10f * u, NewChoice.CompactWide * u, NewChoice.CompactHigh * u)
+                : new Rect(sheet.x + 20f * u, sheet.y + 20f * u, NewChoice.Wide * u, NewChoice.High * u);
         }
 
         private void PageDraw()
@@ -641,6 +652,7 @@ namespace Wildbrush.Adventure.Play
             choosing = Mathf.MoveTowards(choosing, 1f, Event.current.type == EventType.Repaint ? Time.unscaledDeltaTime * 3.5f : 0f);
             float come = 1f - (1f - choosing) * (1f - choosing);
             Ui.Alpha = come;
+            Paper.Big(NewChoice.CompactWide + 20f, NewChoice.CompactHigh + 20f);
             Rect sheet = Sheet(), inner = Choice();
             sheet.y += (1f - come) * 30f * Paper.Unit;
             inner.y += (1f - come) * 30f * Paper.Unit;
@@ -649,9 +661,12 @@ namespace Wildbrush.Adventure.Play
             else
             {
                 choice.Draw(inner);
-                Paper.Write(new Rect(sheet.x + 20f * Paper.Unit, sheet.yMax - 66f * Paper.Unit, sheet.width - 40f * Paper.Unit, 60f * Paper.Unit),
-                    choice.Said, 20f, Paper.Rust);
+                if (choice.Compact) Paper.Word(NewChoice.Back(inner), "Back", 24f, false);
+                else
+                    Paper.Write(new Rect(sheet.x + 20f * Paper.Unit, sheet.yMax - 66f * Paper.Unit, sheet.width - 40f * Paper.Unit, 60f * Paper.Unit),
+                        choice.Said, 20f, Paper.Rust);
             }
+            Paper.Plain();
             Ui.Alpha = 1f;
         }
 

@@ -32,12 +32,17 @@ namespace Wildbrush.Studio
         public static Texture2D Held;
         /// <summary>The fishing line is out; the rod is in the hand.</summary>
         public static bool Line, Rod;
+        /// <summary>Sitting in a boat: what the rod's button says, or null. There E gets out, so the rod has its own.</summary>
+        public static string Boat;
+        /// <summary>The key that button holds down. No computer key does anything with it.</summary>
+        public const InputKey BoatKey = InputKey.F8;
 
         public static void Clear()
         {
             Tools.Clear();
             Held = null;
             Line = Rod = false;
+            Boat = null;
         }
     }
 
@@ -84,6 +89,7 @@ namespace Wildbrush.Studio
             /// <summary>The browser draws the adventure's buttons itself; the app reads <see cref="AdventureThumbs"/>.</summary>
             public TouchThumb[] thumbs;
             public bool fishing, rod;
+            public string boat;
 #endif
         }
 
@@ -377,7 +383,8 @@ namespace Wildbrush.Studio
 #if UNITY_WEBGL
                 thumbs = AdventureThumbs.Tools.ConvertAll(t => new TouchThumb { key = t.key.ToString(), name = t.name, held = t.held }).ToArray(),
                 fishing = AdventureThumbs.Line,
-                rod = AdventureThumbs.Rod
+                rod = AdventureThumbs.Rod,
+                boat = AdventureThumbs.Boat ?? ""
 #endif
             };
         }

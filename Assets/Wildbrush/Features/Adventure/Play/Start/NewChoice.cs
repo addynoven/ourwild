@@ -12,6 +12,9 @@ namespace Wildbrush.Adventure.Play
     internal sealed class NewChoice
     {
         public const float Wide = 420f, High = 500f;
+        /// <summary>The same in two columns, for a phone, in points: readable words do not fit one under another.</summary>
+        public const float CompactWide = 600f, CompactHigh = 310f;
+        public bool Compact;
         private static readonly Season[] seasons = { Season.Spring, Season.Summer, Season.Autumn, Season.Winter };
 
         public Season Season = Season.Autumn;
@@ -29,10 +32,12 @@ namespace Wildbrush.Adventure.Play
             return new Rect(at.x + x * u, at.y + y * u, w * u, h * u);
         }
 
-        private static Rect CodeLine(Rect at) => Box(at, 60f, 96f, 300f, 40f);
-        private static Rect People(Rect at) => Box(at, 0f, 178f, Wide, 106f);
-        private static Rect SeasonWord(Rect at, int i) => Box(at, 30f + i * 92f, 348f, 92f, 34f);
-        public static Rect SetOut(Rect at) => Box(at, 60f, 400f, 300f, 56f);
+        private Rect CodeLine(Rect at) => Compact ? Box(at, 20f, 76f, 260f, 44f) : Box(at, 60f, 96f, 300f, 40f);
+        private Rect People(Rect at) => Compact ? Box(at, 310f, 76f, 280f, 110f) : Box(at, 0f, 178f, Wide, 106f);
+        private Rect SeasonWord(Rect at, int i) => Compact ? Box(at, 10f + i * 70f, 160f, 70f, 46f) : Box(at, 30f + i * 92f, 348f, 92f, 34f);
+        public Rect SetOut(Rect at) => Compact ? Box(at, 330f, 218f, 250f, 52f) : Box(at, 60f, 400f, 300f, 56f);
+        /// <summary>On the title under fingers, where no key closes the sheet.</summary>
+        public static Rect Back(Rect at) => Box(at, 20f, 218f, 140f, 52f);
 
         /// <summary>A click on the sheet at <paramref name="at"/>. True when it was on "Set out".</summary>
         public bool Click(Rect at, Vector2 point)
@@ -71,6 +76,11 @@ namespace Wildbrush.Adventure.Play
         public void Draw(Rect at)
         {
             float u = Paper.Unit;
+            if (Compact)
+            {
+                DrawCompact(at, u);
+                return;
+            }
             Paper.Write(Box(at, 0f, 0f, Wide, 56f), ForValley ? "A new valley" : "New adventure", 40f, Paper.Ink, TextAnchor.MiddleCenter, true);
             Paper.Write(Box(at, 30f, 66f, 360f, 26f), "map code, empty for a surprise", 20f, Paper.Pencil);
             Rect line = CodeLine(at);
@@ -86,6 +96,26 @@ namespace Wildbrush.Adventure.Play
             for (int i = 0; i < seasons.Length; i++)
                 Paper.Word(SeasonWord(at, i), seasons[i].ToString().ToLowerInvariant(), 24f, seasons[i] == Season);
             Paper.Word(SetOut(at), "Set out", 34f, sure);
+        }
+
+        private void DrawCompact(Rect at, float u)
+        {
+            Paper.Write(Box(at, 0f, 0f, CompactWide, 40f), ForValley ? "A new valley" : "New adventure", 30f, Paper.Ink, TextAnchor.MiddleCenter, true);
+            Paper.Write(Box(at, 10f, 48f, 280f, 24f), "map code, empty for a surprise", 16f, Paper.Pencil);
+            Rect line = CodeLine(at);
+            Ui.Fill(new Rect(line.x, line.yMax, line.width, 2f * u), Typing ? Paper.Rust : Paper.Fold);
+            Code(line, u);
+            Paper.Write(Box(at, 10f, 134f, 280f, 24f), "season", 16f, Paper.Pencil);
+            for (int i = 0; i < seasons.Length; i++)
+                Paper.Word(SeasonWord(at, i), seasons[i].ToString().ToLowerInvariant(), 18f, seasons[i] == Season);
+            if (!ForValley)
+            {
+                Paper.Write(Box(at, 310f, 48f, 280f, 24f), "who you are", 16f, Paper.Pencil);
+                (people ??= new PersonRow()).Draw(People(at));
+                Paper.Write(Box(at, 300f, 190f, 300f, 24f), "friends can come, from the menu", 16f, Paper.Pencil);
+            }
+            Paper.Word(SetOut(at), "Set out", 30f, sure);
+            Paper.Write(Box(at, 0f, 276f, CompactWide, 34f), Said, 16f, Paper.Rust);
         }
 
         /// <summary>The line the code is written on.</summary>

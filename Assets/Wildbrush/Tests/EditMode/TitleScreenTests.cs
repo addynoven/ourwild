@@ -65,6 +65,18 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void TheFriendsSheetsTwoColumnsKeepALabelWithItsLine()
+        {
+            var rows = new System.Collections.Generic.List<ValleyRow>();
+            foreach (ValleyRowKind kind in new[] { ValleyRowKind.Title, ValleyRowKind.Small, ValleyRowKind.CodeLine, ValleyRowKind.Small,
+                ValleyRowKind.NameLine, ValleyRowKind.Button, ValleyRowKind.Button })
+                rows.Add(new ValleyRow { Kind = kind, High = kind == ValleyRowKind.Small ? 22f : 52f });
+            int split = ValleyPageRules.Split(rows);
+            Assert.That(split, Is.InRange(2, 5));
+            Assert.AreNotEqual(ValleyRowKind.Small, rows[split - 1].Kind);
+        }
+
+        [Test]
         public void NoWordOfTheLastReleaseIsLost()
         {
             CollectionAssert.AreEqual(new[] { TitleWord.GoOn, TitleWord.NewAdventure, TitleWord.Friends, TitleWord.BuildWorld, TitleWord.Leave },

@@ -125,8 +125,14 @@ namespace Wildbrush.Adventure.Play
             return ValleyPageRules.View(chosen, phase, trying, inAdventure, !string.IsNullOrEmpty(Valley.Code));
         }
 
+        /// <summary>Under fingers: two columns, or for a new land the whole width, with words as big as the title's.</summary>
+        private const float TwoWide = 2f * ValleyPageRules.Inner + 60f, LandWide = NewChoice.CompactWide + 40f;
+
         private void Lay()
         {
+            bool fingers = StudioScreen.Touching;
+            // What the width allows first; less below if the columns are too tall.
+            Paper.Big(view == ValleyView.Land ? LandWide : TwoWide, 1f * (view == ValleyView.Land ? 420f : 340f));
             float u = Paper.Unit;
             finger = StudioScreen.Touching ? Mathf.Max(52f, TouchMath.Finger / u + 2f) : 52f;
             ValleyView now = Now();
@@ -147,9 +153,12 @@ namespace Wildbrush.Adventure.Play
             rows.Clear();
             rows.AddRange(ValleyPageRules.Rows(view, data, finger));
             // On a phone the sheet is set in the safe area, out of the notch and the rounded corners, as the buttons are.
-            Rect room = StudioScreen.Touching
-                ? new Rect(Screen.safeArea.x, Screen.height - Screen.safeArea.yMax, Screen.safeArea.width, Screen.safeArea.height)
-                : new Rect(0f, 0f, Screen.width, Screen.height);
+            if (fingers)
+            {
+                LayBig();
+                return;
+            }
+            var room = new Rect(0f, 0f, Screen.width, Screen.height);
             float wide = ValleyPageRules.Wide * u, high = ValleyPageRules.Tall(rows) * u;
             sheet = new Rect(room.center.x - wide / 2f, room.center.y - high / 2f, wide, high);
             // On the title beside its words, where there is room for both.
@@ -164,11 +173,50 @@ namespace Wildbrush.Adventure.Play
             }
         }
 
+        private void LayBig()
+        {
+            bool land = view == ValleyView.Land;
+            float u = Paper.Unit, line = Paper.Smallest * 1.3f / u;
+            // The new land's sheet has a heading of its own.
+            if (land) rows.RemoveAll(r => r.Kind == ValleyRowKind.Title);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                ValleyRow row = rows[i];
+                row.High = row.Kind == ValleyRowKind.Land ? NewChoice.CompactHigh
+                    : Mathf.Max(row.High, row.Kind == ValleyRowKind.Entry ? line * 3f : line);
+                rows[i] = row;
+            }
+            int split = land ? rows.Count : ValleyPageRules.Split(rows);
+            float first = 16f, second = 16f;
+            for (int i = 0; i < rows.Count; i++)
+                if (i < split) first += rows[i].High + ValleyPageRules.Gap;
+                else second += rows[i].High + ValleyPageRules.Gap;
+            float tall = Mathf.Max(first, second) + 8f;
+            float width = land ? LandWide : split < rows.Count ? TwoWide : ValleyPageRules.Wide;
+            Paper.Big(width, tall);
+            u = Paper.Unit;
+            sheet = Paper.Middle(width, tall);
+            float inner = land ? NewChoice.CompactWide : ValleyPageRules.Inner;
+            boxes.Clear();
+            float y = 16f, x = (width - (split < rows.Count ? 2f * inner + 20f : inner)) / 2f;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (i == split)
+                {
+                    y = 16f;
+                    x += inner + 20f;
+                }
+                boxes.Add(new Rect(sheet.x + x * u, sheet.y + y * u, inner * u, rows[i].High * u));
+                y += rows[i].High + ValleyPageRules.Gap;
+            }
+        }
+
         private Rect Land()
         {
+            float wide = (choice.Compact ? NewChoice.CompactWide : NewChoice.Wide) * Paper.Unit;
             for (int i = 0; i < rows.Count; i++)
                 if (rows[i].Kind == ValleyRowKind.Land)
-                    return new Rect(boxes[i].center.x - NewChoice.Wide * Paper.Unit / 2f, boxes[i].y, NewChoice.Wide * Paper.Unit, boxes[i].height);
+                    return new Rect(boxes[i].center.x - wide / 2f, boxes[i].y, wide, boxes[i].height);
             return default;
         }
 
@@ -239,6 +287,7 @@ namespace Wildbrush.Adventure.Play
                     if (!Named()) break;
                     chosen = ValleyView.Land;
                     choice.Season = studio.World.Season;
+                    choice.Compact = StudioScreen.Touching;
                     break;
                 case ValleyButton.Make:
                     if (Named()) Make();
@@ -329,6 +378,12 @@ namespace Wildbrush.Adventure.Play
 
         public bool Tick(Keyboard keys, Mouse mouse)
         {
+            try { return Run(keys, mouse); }
+            finally { Paper.Plain(); }
+        }
+
+        private bool Run(Keyboard keys, Mouse mouse)
+        {
             Lay();
             Ask();
             if (view == ValleyView.Land && making != null && making.Step(Time.unscaledDeltaTime))
@@ -418,6 +473,12 @@ namespace Wildbrush.Adventure.Play
 
         public void Draw()
         {
+            try { Paint(); }
+            finally { Paper.Plain(); }
+        }
+
+        private void Paint()
+        {
             Latest = this;
             Lay();
             Paper.Lay(sheet);
@@ -446,7 +507,7 @@ namespace Wildbrush.Adventure.Play
                         else
                         {
                             choice.Draw(Land());
-                            Paper.Write(new Rect(box.x, box.yMax - 10f * u, box.width, 20f * u), choice.Said, 17f, Paper.Rust);
+                            if (!choice.Compact) Paper.Write(new Rect(box.x, box.yMax - 10f * u, box.width, 20f * u), choice.Said, 17f, Paper.Rust);
                         }
                         break;
                 }
@@ -460,7 +521,9 @@ namespace Wildbrush.Adventure.Play
             seen.TryGetValue(valley.Code, out Seen now);
             bool over = mine || box.Contains(Event.current.mousePosition);
             Ui.Fill(new Rect(box.x, box.yMax, box.width, 2f * u), over ? Paper.Rust : Paper.Fold);
-            Rect Part(float y, float high) => new Rect(box.x, box.y + y * u, box.width, high * u);
+            // The three lines share the row as it is high.
+            float each = box.height / 81f;
+            Rect Part(float y, float high) => new Rect(box.x, box.y + y * each, box.width, high * each);
             Paper.Write(Part(0f, 31f), ValleyPageRules.Short(now?.Title ?? valley.Title), 28f, over ? Paper.Rust : Paper.Ink);
             Paper.Write(Part(31f, 29f), ValleyPageRules.Names(now?.Names ?? valley.Names), 16f, Paper.Ink);
             Paper.Write(Part(60f, 21f), ValleyPageRules.When(now, valley.Played, DateTime.Now), 17f, Paper.Pencil);

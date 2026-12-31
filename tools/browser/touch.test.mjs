@@ -85,6 +85,10 @@ test('the adventure\'s buttons type the keys of the computer', () => {
   assert.deepEqual(fishing.extras, [['Stop', 'press Escape'], ['Put back', 'press F']]);
   assert.deepEqual(fishing.tools.map((t) => t.say), ['press Digit1', 'press Digit2']);
   assert.deepEqual(adventureButtons({ act: 'Sow', rod: true, seeds: true }).extras, [['Bait', 'press B'], ['Other seed', 'wheel']]);
+  const afloat = adventureButtons({ act: 'Get out', rod: true, boat: 'Cast' });
+  assert.deepEqual([afloat.use, afloat.boat, afloat.extras], ['Get out', 'Cast', [['Bait', 'press B']]]);
+  assert.deepEqual(adventureButtons({ act: 'Get out', rod: true, boat: 'Draw in' }).extras, [['Stop', 'press Escape']]);
+  assert.equal(idle.boat, '');
   assert.deepEqual(idle.books.map((b) => b[0]), ['Bag', 'Map', 'Book', 'Plans']);
 });
 

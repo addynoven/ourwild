@@ -52,6 +52,8 @@ namespace Wildbrush.Studio
 
         public static Rect Jump(Rect safe) => new Rect(safe.xMax - 96f, safe.yMax - 96f, 72f, 72f);
         public static Rect Use(Rect safe) => new Rect(safe.xMax - 196f, safe.yMax - 112f, 84f, 84f);
+        /// <summary>The rod's button in a boat, left of the use button, which there gets one out.</summary>
+        public static Rect Boat(Rect safe) => new Rect(safe.xMax - 292f, safe.yMax - 112f, 84f, 84f);
         public static Rect Held(Rect safe) => new Rect(safe.xMax - 96f, safe.yMax - 184f, 72f, 72f);
         public static Rect Creep(Rect safe) => new Rect(safe.xMax - 268f, safe.yMax - 84f, 56f, 56f);
         /// <summary>Bag, map, book and plans: where the map button stands in the building game.</summary>

@@ -33,6 +33,7 @@ namespace Wildbrush.Adventure.Play
             AdventureThumbs.Held = held != null ? Icon(held) : null;
             AdventureThumbs.Line = Play.Get<ILine>()?.Holds ?? false;
             AdventureThumbs.Rod = held == Tools.Rod;
+            AdventureThumbs.Boat = Play.Get<ILine>()?.BoatDeed;
         }
 
         private Texture2D Icon(string id)
