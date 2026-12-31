@@ -94,7 +94,7 @@ window.wildshare = function (stage, canvas, server) {
     shareButton.hidden = visiting || !mayShare;
     mineButton.hidden = !visiting;
     reportButton.hidden = !visiting || bay;
-    oldButton.hidden = visiting || !keptWorld;
+    oldButton.hidden = visiting || !keptWorld || !mayShare; // not over the title or an adventure
   }
   var fading = 0;
   document.addEventListener('pointerlockchange', function () {

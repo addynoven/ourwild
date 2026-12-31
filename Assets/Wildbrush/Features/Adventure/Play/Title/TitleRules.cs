@@ -22,6 +22,28 @@ namespace Wildbrush.Adventure.Play
             word == TitleWord.GoOn ? "Go on" : word == TitleWord.Friends ? "Play with friends" : word == TitleWord.NewAdventure ? "New adventure"
             : word == TitleWord.BuildWorld ? "Build my own world" : "Leave";
 
+        /// <summary>Seconds the still picture takes to drift in, and as long to drift back.</summary>
+        private const double Drift = 40.0;
+
+        /// <summary>
+        /// Where the still picture lies on a screen of any shape: it covers all of it and keeps its own shape.
+        /// At 0 it stands as the loading page shows it (CSS "cover", centred), then it slowly comes nearer and wanders.
+        /// </summary>
+        public static (float x, float y, float wide, float high) Cover(float screenWide, float screenHigh, float wide, float high, float since)
+        {
+            double turn = Math.PI * since / Drift;
+            float scale = Math.Max(screenWide / wide, screenHigh / high) * (float)(1.0 + .04 * (1.0 - Math.Cos(turn)));
+            float w = wide * scale, h = high * scale;
+            // Never more than part of what hangs over, so no edge comes into sight.
+            float x = (screenWide - w) * (float)(.5 + .4 * Math.Sin(turn * .5)), y = (screenHigh - h) * (float)(.5 + .2 * Math.Sin(turn * .7));
+            return (x, y, w, h);
+        }
+
+        /// <summary>Under fingers: where the first word begins, so that all of them fit, but no higher than they need.</summary>
+        /// <param name="under">The small line under "Go on", 0 without it.</param>
+        public static float Top(float roomY, float roomHigh, int words, float pitch, float under) =>
+            Math.Min(roomY + roomHigh * .37f, roomY + roomHigh - words * pitch - under - roomHigh * .02f);
+
         /// <summary>"Day 3, 1 h 20" or "Day 1, 12 min".</summary>
         public static string Kept(int day, double seconds)
         {

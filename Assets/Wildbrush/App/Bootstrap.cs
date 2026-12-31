@@ -10,7 +10,7 @@ using Wildbrush.Scenery.Room;
 namespace Wildbrush.App
 {
     /// <summary>
-    /// Starts the game, on the desktop at its title. <c>-title folder</c> takes pictures of that by itself. <c>-look [-shot file]</c> shows the fixed test scene of the approved picture;
+    /// Starts the game at its title (a shared link goes straight to what it names). <c>-title folder</c> takes pictures of that by itself. <c>-look [-shot file]</c> shows the fixed test scene of the approved picture;
     /// <c>-tour folder</c> plays the game by itself, with pictures and frame times; <c>-world file</c>
     /// saves somewhere else; <c>-adventure 77</c> with <c>-auto folder</c>, <c>-look folder</c> or <c>-walk folder</c>
     /// plays it by itself, takes its fixed pictures or crosses its map; <c>-bay</c> visits Lighthouse Bay; <c>-huge</c> the 4096 m stand-in world; <c>-film out.mp4</c> records the game film (with <c>-bay</c>, the film of the bay); <c>-time hour</c> starts with the clock standing at that hour.
@@ -108,7 +108,8 @@ namespace Wildbrush.App
 #if UNITY_WEBGL && !UNITY_EDITOR
             gameObject.AddComponent<Pace>();
             // Opens the player's own world, or the one the link names, and tells the page.
-            ShareBridge.Open(kit, camera, Path.Combine(Application.persistentDataPath, "world.wild"));
+            ShareBridge.Open(kit, camera, Path.Combine(Application.persistentDataPath, "world.wild"),
+                (studio, ready) => TitleScreen.Open(studio).WhenUp = ready);
 #else
             if (phone)
             {
@@ -122,6 +123,12 @@ namespace Wildbrush.App
                 if (TestStart.Flag("shots")) PhoneShots.Start(app, camera, pace);
 #endif
                 GetComponent<PhoneApp>().Ready(app);
+                // Started by a link, the app goes straight to what it names.
+                bool straight = !string.IsNullOrEmpty(Application.absoluteURL);
+#if WILDBRUSH_SPEEDTEST
+                straight |= TestStart.Flag("shots") || TestStart.Flag("speedtest");
+#endif
+                if (!straight) TitleScreen.Open(app);
                 yield break;
             }
             string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film"), coast = Argument("-seastills"), shots = Argument("-shots"), pages = Argument("-pages"), worlds = Argument("-worlds"), map = Argument("-map"), seasons = Argument("-seasons"), titles = Argument("-title"), views = Argument("-titleviews");

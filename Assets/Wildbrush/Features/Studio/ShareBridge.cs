@@ -22,7 +22,10 @@ namespace Wildbrush.Studio
         private bool taking;
         private bool? mayShare;
 
-        private bool CanShare => studio != null && studio.May(Explore.Power.ShareWorld);
+        /// <summary>The title stands over the game: the page offers nothing of the world behind it.</summary>
+        public static bool AtTitle { get; set; }
+
+        private bool CanShare => !AtTitle && studio != null && studio.May(Explore.Power.ShareWorld);
 
         private void TellShare()
         {
@@ -32,7 +35,9 @@ namespace Wildbrush.Studio
             WebPage.MayShare(may);
         }
 
-        public static void Open(Kit kit, Camera camera, string own)
+        /// <param name="title">Puts the title over the player's own world and calls the given action once it can be
+        /// clicked. A visit by link never gets it.</param>
+        public static void Open(Kit kit, Camera camera, string own, Action<StudioScreen, Action> title = null)
         {
             var bridge = new GameObject("Share").AddComponent<ShareBridge>();
             bridge.kit = kit;
@@ -47,9 +52,14 @@ namespace Wildbrush.Studio
             else
             {
                 bridge.studio = StudioScreen.Open(kit, camera, own);
-                bridge.Ready();
+                // A link to a brush opens the brush maker at once, as a link to a world opens the world.
+                if (title == null || BringsBrush(Application.absoluteURL)) bridge.Ready();
+                else title(bridge.studio, bridge.Ready);
             }
         }
+
+        private static bool BringsBrush(string address) =>
+            address != null && (address.Contains("?b=") || address.Contains("&b="));
 
         private void Ready()
         {
