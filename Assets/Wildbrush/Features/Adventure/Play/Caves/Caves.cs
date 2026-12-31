@@ -428,6 +428,7 @@ namespace Wildbrush.Adventure.Play
             bool holds = near != null && near.Building.Holds(feet);
             // Softly, also when one is set down somewhere else all at once.
             Depth = Mathf.MoveTowards(Depth, deep, step * 1.5f);
+            Play.Lamps.Deep = Depth;
             if (!Inside && holds && deep > .06f) Enter(true);
             else if (Inside && (!holds || deep < .01f)) Enter(false);
             Dim();

@@ -245,7 +245,7 @@ namespace Wildbrush.Tests
                 Assert.Greater(bright, .07f, $"never black, at {into} m");
                 last = bright;
             }
-            Assert.That(CaveLight.Bright(20f, 3f, 0f), Is.InRange(.12f, .2f));
+            Assert.That(CaveLight.Bright(20f, 3f, 0f), Is.InRange(.16f, .26f));
             Assert.Greater(CaveLight.Bright(80f, 15f, 0f), .05f, "the far wall of a hall is still a shape");
             // The lantern: the rock round the walker in its light, less with every metre, nothing at once.
             Assert.Greater(CaveLight.Bright(20f, 2f, 1f), .6f);

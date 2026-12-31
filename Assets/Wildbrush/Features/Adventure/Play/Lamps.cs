@@ -26,6 +26,9 @@ namespace Wildbrush.Adventure.Play
         private const int Painted = 8;
         private readonly Transform root;
 
+        /// <summary>How far the walker is from the day, 0 to 1: the hour outside means nothing to a lamp in a cave.</summary>
+        public float Deep;
+
         internal Lamps(Transform root) => this.root = root;
 
         /// <summary>A lamp here in this frame. <paramref name="reach"/> in metres; <paramref name="fire"/> flickers.</summary>
@@ -191,8 +194,8 @@ namespace Wildbrush.Adventure.Play
         private void Paint()
         {
             Look look = Atmosphere.Look;
-            // By day a lamp is a small thing; from dusk on it carries the picture.
-            float dark = Mathf.Lerp(.55f, 1f, Atmosphere.Night), lamp = Mathf.Lerp(look.Get("lamps.day"), look.Get("lamps.lamp"), Atmosphere.Dusk);
+            // By day a lamp is a small thing; from dusk on it carries the picture, and in a cave at any hour.
+            float dark = Mathf.Lerp(.55f, 1f, Mathf.Max(Atmosphere.Night, Deep)), lamp = Mathf.Lerp(look.Get("lamps.day"), look.Get("lamps.lamp"), Mathf.Max(Atmosphere.Dusk, Deep));
             int n = 0;
             for (int i = 0; i < wishes.Count && n < Painted; i++)
             {

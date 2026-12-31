@@ -11,9 +11,9 @@ float4 _CaveBox;  // in the cave's own frame: x = middle and y = half of its wid
 float4 _CaveHollow[16]; // every 3 m further in: x to y = where it is hollow, z = up to where (CavePlan.Hollow)
 
 // The dimness that is left where no daylight comes: cool, a little more from above, a little less far in.
-// Never black: shapes stay readable to bare eyes. The colours here are in gamma space, so a fifth of a rock's
-// colour is about a sixth of what the day shows of it and still clearly more than nothing on a screen.
-#define CAVE_GLOOM float3(.14, .2, .32)
+// Never black: shapes stay readable to bare eyes. The colours here are in gamma space, so a quarter of a rock's
+// colour is about a fifth of what the day shows of it and still clearly more than nothing on a screen.
+#define CAVE_GLOOM float3(.19, .27, .42)
 // Its air: a dark blue haze with the distance in place of the day's mist.
 #define CAVE_AIR float3(.02, .032, .06)
 #define CAVE_AIR_THICK .028
