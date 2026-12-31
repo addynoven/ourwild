@@ -31,7 +31,7 @@ namespace Wildbrush.Tests
         public void EveryFurtherMapHasAllItNeedsWithinReach() => AllRight(21, 40);
 
         [Test]
-        public void OneSetsOutBeforeTheDoorWithTheLakeBehindTheHouse()
+        public void OneSetsOutWithTheLitCabinAcrossTheWaterAndAPathLeadingThere()
         {
             var wrong = new List<string>();
             for (int seed = 1; seed <= 20; seed++) wrong.AddRange(FirstView(AdventureMaker.Whole(seed * 6007), out _));
@@ -60,70 +60,60 @@ namespace Wildbrush.Tests
             Spots.First(world, PlaceType.Cabin, out MapPlace cabin);
             Spots.First(world, PlaceType.Start, out MapPlace start);
             float far = Far(start, cabin.X, cabin.Z);
-            Check(far >= 14f && far <= 18f, $"the start is {far:F1} m from the cabin");
-            double turn = cabin.Yaw * Math.PI / 180;
-            float dx = start.X - cabin.X, dz = start.Z - cabin.Z;
-            float right = (float)(dx * Math.Cos(turn) - dz * Math.Sin(turn)), ahead = (float)(dx * Math.Sin(turn) + dz * Math.Cos(turn));
-            Check(right > 12f && ahead > -2f && ahead < 7f, $"the start is not on the side of the door: {right:F1} right, {ahead:F1} ahead");
-
-            // The picture is 91 degrees wide.
-            (float x, float z) door = Out(cabin, 3.9f, 1.97f), steps = Out(cabin, 4.7f, -.8f);
-            float toDoor = Turned(YawTo(start.X, start.Z, door), start.Yaw), toCorner = Turned(YawTo(start.X, start.Z, Out(cabin, 4f, -3f)), start.Yaw);
-            Check(toDoor > -30f && toDoor < 0f && toCorner > -44f, $"the door is {toDoor:F0} degrees from the middle, the corner {toCorner:F0}");
-            int wet = 0;
-            for (int angle = 12; angle <= 40; angle += 7)
-            {
-                double way = (start.Yaw + angle) * Math.PI / 180;
-                for (float d = 15f; d <= 120f; d += 15f)
-                    if (world.Underwater(start.X + (float)Math.Sin(way) * d, start.Z + (float)Math.Cos(way) * d)) wet++;
-            }
-            Check(wet >= 20, $"only {wet} of 40 spots on the right of the picture are lake");
+            Check(far >= 50f && far <= 85f, $"the start is {far:F1} m from the cabin");
+            float dx = (cabin.X - start.X) / far, dz = (cabin.Z - start.Z) / far;
+            // The lit glass front looks this way.
+            float front = Math.Abs(Turned(YawTo(cabin.X, cabin.Z, (start.X, start.Z)), cabin.Yaw));
+            Check(front < 72f, $"one sees the front of the cabin from {front:F0} degrees aside");
+            float place = Turned(YawTo(start.X, start.Z, (cabin.X, cabin.Z)), start.Yaw);
+            Check(place > 1f && place < 8f, $"the cabin stands {place:F0} degrees right of the middle");
             sun = Turned(-23f + (world.Hour - DayClock.Start) * 15f, start.Yaw);
             Check(world.Hour == 17.5f && !world.Stopped, $"the clock says {world.Hour}");
 
-            var plants = new List<Plant>();
-            var rocks = new List<Rock>();
-            Scatter.Plants(world, start.X - 20f, start.Z - 20f, 40f, plants);
-            plants.RemoveAll(p => p.Kind != PlantKind.Bush);
-            Scatter.Trees(world, start.X - 20f, start.Z - 20f, 40f, plants);
-            Scatter.Rocks(world, start.X - 20f, start.Z - 20f, 40f, rocks);
-            float Nearest((float x, float z) to)
-            {
-                float least = 99f, wx = to.x - start.X, wz = to.z - start.Z;
-                void Take(float x, float z, float wide)
-                {
-                    float t = Math.Max(0f, Math.Min(1f, ((x - start.X) * wx + (z - start.Z) * wz) / (wx * wx + wz * wz)));
-                    least = Math.Min(least, (float)Math.Sqrt(Math.Pow(x - start.X - wx * t, 2) + Math.Pow(z - start.Z - wz * t, 2)) - wide);
-                }
-                foreach (Plant p in plants) Take(p.X, p.Z, p.Kind == PlantKind.Bush ? p.Width / 2 : 0f);
-                foreach (Rock p in rocks) Take(p.X, p.Z, p.Sx / 2);
-                return least;
-            }
-            Check(Nearest(door) >= 2.5f, $"something stands {Nearest(door):F1} m beside the look at the door");
-            Check(Nearest(steps) >= 1f, $"something stands {Nearest(steps):F1} m beside the way to the steps");
-
-            float ground = world.Height(start.X, start.Z), low = ground, high = ground;
+            float ground = world.Height(start.X, start.Z), low = ground, high = ground, eye = ground + 1.65f, floor = world.Height(cabin.X, cabin.Z);
             for (int k = 0; k < 8; k++)
             {
                 float h = world.Height(start.X + 2f * (float)Math.Sin(k * Math.PI / 4), start.Z + 2f * (float)Math.Cos(k * Math.PI / 4));
                 low = Math.Min(low, h);
                 high = Math.Max(high, h);
             }
-            Check(high - low < .4f && low > WorldData.WaterLevel + .2f, $"the ground at the start goes from {low:F2} to {high:F2}");
-            int trodden = 0;
-            for (int k = 1; k <= 24; k++)
+            Check(high - low < .7f && low > WorldData.WaterLevel + .1f, $"the ground at the start goes from {low:F2} to {high:F2}");
+            int wet = 0, all = 0;
+            for (float d = 1f; d < far - 7f; d += 1f, all++)
             {
-                float x = start.X + (steps.x - start.X) * k / 24f, z = start.Z + (steps.z - start.Z) * k / 24f, h = world.Height(x, z);
-                Check(Math.Abs(h - ground) < .25f && h > WorldData.WaterLevel + .2f, $"a step of {h - ground:F2} m on the way to the deck");
-                ground = h;
-                for (int side = -2; side <= 2; side++)
-                    if (GroundPaint.Kind(world.GroundCell(x + side * .7f, z)) == GroundKind.Sand)
-                    {
-                        trodden++;
-                        break;
-                    }
+                float x = start.X + dx * d, z = start.Z + dz * d;
+                if (world.Underwater(x, z)) wet++;
+                else if (world.Height(x, z) > eye + (floor + 1f - eye) * d / far) Check(false, $"the land hides the cabin {d:F0} m ahead");
             }
-            Check(trodden >= 14, $"only {trodden} of 24 steps to the deck are trodden");
+            Check(wet * 3 >= all, $"only {wet} of {all} m to the cabin are water");
+
+            // All that grows between here and there.
+            var plants = new List<Plant>();
+            var rocks = new List<Rock>();
+            float midX = (start.X + cabin.X) / 2f, midZ = (start.Z + cabin.Z) / 2f;
+            Scatter.Plants(world, midX - 75f, midZ - 75f, 150f, plants);
+            plants.RemoveAll(p => p.Kind != PlantKind.Bush && p.Height < .8f);
+            Scatter.Trees(world, midX - 75f, midZ - 75f, 150f, plants);
+            Scatter.Rocks(world, midX - 75f, midZ - 75f, 150f, rocks);
+            rocks.RemoveAll(p => p.Sy < .4f);
+            void Hides(string what, float x, float z, float half)
+            {
+                float ox = x - start.X, oz = z - start.Z, ahead = ox * dx + oz * dz, beside = Math.Abs(ox * dz - oz * dx), gap = (float)Math.Sqrt(ox * ox + oz * oz) - half;
+                if (gap < 6f && ahead > beside * .6f) Check(false, $"{what} {gap:F1} m before the eye");
+                else if (ahead > 0f && ahead < far - 9f && beside - half < .5f + 4f * ahead / far) Check(false, $"{what} in the line to the cabin, {ahead:F0} m ahead");
+            }
+            foreach (Plant p in plants) Hides(p.Kind.ToString(), p.X, p.Z, p.Kind == PlantKind.Pine ? .3f : p.Width / 2f);
+            foreach (Rock p in rocks) Hides("a rock", p.X, p.Z, Math.Max(p.Sx, p.Sz) / 2f);
+
+            float walked = Footpath(world, start, Out(cabin, 4.7f, -1.2f), plants, rocks);
+            if (walked < 0f)
+            {
+                string why = "";
+                foreach (string but in new[] { "things on it", "gaps", "water", "cliffs" })
+                    why += $" {but}: {Footpath(world, start, Out(cabin, 4.7f, -1.2f), plants, rocks, but):F0}";
+                Check(false, "no trodden and open way from the start to the steps of the deck; without" + why);
+            }
+            Check(walked <= 122f, $"the way to the deck is {walked:F0} m long");
 
             // Ruins, camps and towers are seen from the way in.
             foreach (MapPlace p in world.Spots)
@@ -136,6 +126,62 @@ namespace Wildbrush.Tests
                 }
             }
             return wrong;
+        }
+
+        /// <summary>
+        /// How long the trodden way is from the start to a spot, or -1: never more than a step from worn ground, never
+        /// deeper than the knee, no cliff, and nothing on it that one runs into.
+        /// </summary>
+        private static float Footpath(WorldData world, MapPlace start, (float x, float z) to, List<Plant> plants, List<Rock> rocks, string but = null)
+        {
+            const int half = 110, wide = 2 * half + 1;
+            var shut = new bool[wide * wide];
+            var worn = new bool[wide * wide];
+            void Mark(bool[] where, float x, float z, float reach)
+            {
+                int cx = (int)Math.Round(x - start.X) + half, cz = (int)Math.Round(z - start.Z) + half, r = (int)reach + 1;
+                for (int iz = Math.Max(0, cz - r); iz <= Math.Min(wide - 1, cz + r); iz++)
+                for (int ix = Math.Max(0, cx - r); ix <= Math.Min(wide - 1, cx + r); ix++)
+                {
+                    float ox = ix - half + start.X - x, oz = iz - half + start.Z - z;
+                    if (ox * ox + oz * oz <= reach * reach) where[iz * wide + ix] = true;
+                }
+            }
+            foreach (Plant p in plants) if (p.Kind == PlantKind.Pine) Mark(shut, p.X, p.Z, .6f);
+            foreach (Rock p in rocks) Mark(shut, p.X, p.Z, Math.Max(p.Sx, p.Sz) / 2f + .2f);
+            var heights = new float[wide * wide];
+            for (int z = 0; z < wide; z++)
+            for (int x = 0; x < wide; x++)
+            {
+                float wx = x - half + start.X, wz = z - half + start.Z;
+                heights[z * wide + x] = world.Height(wx, wz);
+                if (GroundPaint.Kind(world.GroundCell(wx, wz)) == GroundKind.Sand) Mark(worn, wx, wz, 1.5f);
+            }
+            var far = new float[wide * wide];
+            for (int i = 0; i < far.Length; i++) far[i] = float.MaxValue;
+            var open = new SortedSet<(float far, int cell)>();
+            int goalX = (int)Math.Round(to.x - start.X) + half, goalZ = (int)Math.Round(to.z - start.Z) + half;
+            far[half * wide + half] = 0f;
+            open.Add((0f, half * wide + half));
+            while (open.Count > 0)
+            {
+                (float gone, int c) = open.Min;
+                open.Remove(open.Min);
+                int x = c % wide, z = c / wide;
+                if (Math.Abs(x - goalX) <= 1 && Math.Abs(z - goalZ) <= 1) return gone;
+                for (int sz = -1; sz <= 1; sz++)
+                for (int sx = -1; sx <= 1; sx++)
+                {
+                    int nx = x + sx, nz = z + sz, n = nz * wide + nx;
+                    if (nx < 0 || nz < 0 || nx >= wide || nz >= wide || shut[n] && but != "things on it" || !worn[n] && but != "gaps" || heights[n] < WorldData.WaterLevel - .4f && but != "water") continue;
+                    float step = (float)Math.Sqrt(sx * sx + sz * sz), next = gone + step;
+                    if (next >= far[n] || Math.Abs(heights[n] - heights[c]) > .75f * step && but != "cliffs") continue;
+                    open.Remove((far[n], n));
+                    far[n] = next;
+                    open.Add((next, n));
+                }
+            }
+            return -1f;
         }
 
         /// <summary>After a change to the maker: maps it was not made with in mind.</summary>

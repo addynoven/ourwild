@@ -26,7 +26,7 @@ namespace Wildbrush.World
             private readonly List<Water> waters = new List<Water>();
             private readonly List<Hill> hills = new List<Hill>();
             private readonly List<(List<(int x, int z)> path, bool spring)> streams = new List<(List<(int x, int z)>, bool)>();
-            private int homeX, homeZ, frontX, frontZ;
+            private int homeX, homeZ, frontX, frontZ, startX, startZ;
             /// <summary>From the cabin's middle to the water in front of its deck, in tenths of a metre.</summary>
             private const int ToShore = 100;
 
@@ -103,9 +103,12 @@ namespace Wildbrush.World
             /// <summary>The way of the sun at the hour one sets out (Atmosphere turns it by 15 degrees an hour), 1024 long.</summary>
             private const int SunX = -274, SunZ = 987;
 
+            /// <summary>The longest way round the shore from the first view to the cabin's yard, in tenths of a metre.</summary>
+            private const int Stroll = 1000;
+
             /// <summary>
-            /// Where the cabin stands: on the shore of the big lake, so turned that whoever comes to its door
-            /// has the house before them, the lake beyond its deck and the low sun over the lake.
+            /// Where the cabin stands and where one first sees it: two spots on the shore of the big lake with the
+            /// water between them and a short walk round it, the glass front of the cabin turned towards both.
             /// </summary>
             private IEnumerable<int> Home()
             {
@@ -115,27 +118,47 @@ namespace Wildbrush.World
                     if (lake[z * C + x] >= 0 && lake[z * C + x] < 40)
                         edge.Add(z * C + x);
                 int best = int.MinValue, homeAt = edge[0];
+                startX = Middle(edge[0] % C);
+                startZ = Middle(edge[0] / C);
                 for (int a = 0; a < edge.Count; a++)
                 {
                     int c = edge[a], x = Middle(c % C), z = Middle(c / C);
                     Front(x, z, out int fx, out int fz);
-                    int Lake(int right, int ahead) => lake[At(x + (fx * ahead + fz * right) / 1024, z + (fz * ahead - fx * right) / 1024)];
-                    // Dry land behind and on both sides of the house, most of all where the door is.
-                    if (Lake(0, -30) < 180 || Lake(-18, -14) < 40 || Lake(18, -14) < 60 || Lake(24, -8) < 10) continue;
-                    // From the start one looks along the house, a little towards the lake: so much water, so much sun.
-                    int wet = 0;
-                    for (int far = 40; far <= 160; far += 30)
-                    for (int turn = 1; turn <= 3; turn++)
-                        if (Lake(15 - far, far * turn / 4) < -10) wet++;
-                    int lookX = (-fz * 928 + fx * 433) / 1024, lookZ = (fx * 928 + fz * 433) / 1024;
-                    int sun = (lookX * SunX + lookZ * SunZ) / 1024;
-                    int score = wet * 90 + Math.Min(sun, 900) * 3 / 2 - Math.Max(0, Far(x, z, Mid, Mid) - 200) * 3;
-                    if (score > best)
+                    // Dry land behind and on both sides of the house.
+                    if (lake[At(x - fx * 30 / 1024, z - fz * 30 / 1024)] < 180 || lake[At(x - (fx * 14 + fz * 18) / 1024, z - (fz * 14 - fx * 18) / 1024)] < 40
+                        || lake[At(x - (fx * 14 - fz * 18) / 1024, z - (fz * 14 + fx * 18) / 1024)] < 40) continue;
+                    int hx = x + fx * (lake[c] - ToShore) / 10240, hz = z + fz * (lake[c] - ToShore) / 10240;
+                    int middle = Math.Max(0, Far(x, z, Mid, Mid) - 200) * 3;
+                    Dictionary<int, int> stroll = null;
+                    foreach (int d in edge)
                     {
+                        int sx = Middle(d % C), sz = Middle(d / C);
+                        if (Math.Abs(sx - hx) > 90 || Math.Abs(sz - hz) > 90) continue;
+                        Front(sx, sz, out int bx, out int bz);
+                        sx -= bx * 6 / 1024;
+                        sz -= bz * 6 / 1024;
+                        int far = Far(hx, hz, sx, sz);
+                        if (far < 56 || far > 78) continue;
+                        int facing = ((sx - hx) * fx + (sz - hz) * fz) / far;
+                        if (facing < 380) continue;
+                        int wet = 0;
+                        for (int k = 1; k < 12; k++)
+                            if (lake[At(hx + (sx - hx) * k / 12, hz + (sz - hz) * k / 12)] < -10) wet++;
+                        if (wet < 5) continue;
+                        // Low over the lake and in the picture, if it can be had.
+                        int sun = ((hx - sx) * SunX + (hz - sz) * SunZ) / far;
+                        int score = wet * 170 + Math.Min(facing, 760) + Math.Min(sun, 850) / 2 - middle;
+                        if (score <= best) continue;
+                        stroll ??= Strolls(hx, hz, fx, fz);
+                        if (!stroll.TryGetValue(At(sx, sz), out int walked)) continue;
+                        score -= Math.Max(0, walked - Stroll) * 20;
+                        if (score <= best) continue;
                         best = score;
                         homeAt = c;
+                        startX = sx;
+                        startZ = sz;
                     }
-                    if (a % 60 == 0) yield return a;
+                    if (a % 4 == 0) yield return a;
                 }
                 int shoreX = Middle(homeAt % C), shoreZ = Middle(homeAt / C);
                 Front(shoreX, shoreZ, out frontX, out frontZ);
@@ -143,18 +166,52 @@ namespace Wildbrush.World
                 homeX = shoreX + frontX * (lake[homeAt] - ToShore) / 10240;
                 homeZ = shoreZ + frontZ * (lake[homeAt] - ToShore) / 10240;
 
-                for (int z = Clamp(homeZ / Side - 15); z <= Clamp(homeZ / Side + 15); z++)
-                for (int x = Clamp(homeX / Side - 15); x <= Clamp(homeX / Side + 15); x++)
+                for (int z = Clamp(homeZ / Side - 14); z <= Clamp(homeZ / Side + 14); z++)
+                for (int x = Clamp(homeX / Side - 14); x <= Clamp(homeX / Side + 14); x++)
                 {
                     int dx = Middle(x) - homeX, dz = Middle(z) - homeZ;
-                    int ahead = (dx * frontX + dz * frontZ) * 10 >> 10, share = Smooth(54, 23, Root(dx * dx + dz * dz));
+                    int ahead = (dx * frontX + dz * frontZ) * 10 >> 10, share = Smooth(46, 19, Root(dx * dx + dz * dz));
                     // Tenths of a metre to a straight shore in front of the deck.
                     lake[z * C + x] = Mix(lake[z * C + x], ToShore - ahead, share);
                 }
                 spots.Add(new MapPlace { Type = PlaceType.Cabin, X = homeX - Mid, Z = homeZ - Mid, Yaw = Yaw(frontX, frontZ), Radius = 14f });
                 // Where exactly one stands is settled when all that grows is known: FirstLook.
-                Yard(150, 40, out int sx, out int sz);
-                spots.Add(new MapPlace { Type = PlaceType.Start, X = sx / 10 - Mid, Z = sz / 10 - Mid, Radius = 3f });
+                spots.Add(new MapPlace { Type = PlaceType.Start, X = startX - Mid, Z = startZ - Mid, Yaw = Yaw(homeX - startX, homeZ - startZ), Radius = 3f });
+            }
+
+            /// <summary>How far it is on foot to the yard of a house that might stand here, round the water and round the house, in tenths of a metre.</summary>
+            private Dictionary<int, int> Strolls(int hx, int hz, int fx, int fz)
+            {
+                const int rings = 64, most = Stroll + 200;
+                var far = new Dictionary<int, int>();
+                var ring = new List<int>[rings];
+                for (int i = 0; i < rings; i++) ring[i] = new List<int>();
+                // The yard before the steps, as in Walks.
+                int yard = At(hx + (fz * 10 - fx * 3) / 1024, hz - (fx * 10 + fz * 3) / 1024);
+                far[yard] = 0;
+                ring[0].Add(yard);
+                for (int at = 0; at <= most; at++)
+                {
+                    List<int> now = ring[at % rings];
+                    foreach (int c in now)
+                    {
+                        if (far[c] != at) continue;
+                        for (int s = 0; s < 8; s++)
+                        {
+                            int nx = c % C + StepX[s], nz = c / C + StepZ[s], n = nz * C + nx, cost = at + (s < 4 ? 40 : 57);
+                            if (nx < 2 || nz < 2 || nx >= C - 2 || nz >= C - 2) continue;
+                            int dx = Middle(nx) - hx, dz = Middle(nz) - hz, right = (dx * fz - dz * fx) >> 10, ahead = (dx * fx + dz * fz) >> 10;
+                            // Round the house the shore will be straight.
+                            if (dx * dx + dz * dz < 400 ? ahead > 7 : lake[n] < 30) continue;
+                            if (right > -11 && right < 7 && ahead > -10 && ahead < 14) continue;
+                            if (far.TryGetValue(n, out int was) && was <= cost) continue;
+                            far[n] = cost;
+                            ring[cost % rings].Add(n);
+                        }
+                    }
+                    now.Clear();
+                }
+                return far;
             }
 
             /// <summary>
@@ -199,7 +256,7 @@ namespace Wildbrush.World
                 for (int t = 0; t < 200 && wanted > 0; t++)
                 {
                     int r = dice.Between(11, 17), x = waters[0].X + dice.Between(-160, 160), z = waters[0].Z + dice.Between(-160, 160);
-                    if (lake[At(x, z)] > -(r + 22) * 10 || Far(x, z, homeX, homeZ) < 75 + r) continue;
+                    if (lake[At(x, z)] > -(r + 22) * 10 || Far(x, z, homeX, homeZ) < 75 + r || Far(x, z, startX, startZ) < 45 + r) continue;
                     wanted--;
                     for (int iz = Clamp(z / Side - 10); iz <= Clamp(z / Side + 10); iz++)
                     for (int ix = Clamp(x / Side - 10); ix <= Clamp(x / Side + 10); ix++)
@@ -300,7 +357,7 @@ namespace Wildbrush.World
                     foreach ((List<(int x, int z)> other, bool _) in streams)
                         for (int k = 0; k < other.Count; k += 8)
                             if (Far(x, z, other[k].x, other[k].z) < 700) joined++;
-                    if (Far(px, pz, homeX, homeZ) < 70) return false;
+                    if (Far(px, pz, homeX, homeZ) < 70 || Far(px, pz, startX, startZ) < 45) return false;
                     foreach (Hill hill in hills)
                         if (Far(px, pz, hill.X, hill.Z) < hill.Radius * 2 / 3) return false;
                 }

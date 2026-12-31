@@ -168,8 +168,9 @@ namespace Wildbrush.World
 
             public IEnumerable<int> Places()
             {
-                // The house itself: level ground half a metre above the lake, and as far as one stands at the start.
-                pads.Add(new Pad { X = homeX, Z = homeZ, Flat = 20, Soft = 44, Level = -65 });
+                // The house itself: level ground half a metre above the lake, a little beyond its walls and its yard.
+                pads.Add(new Pad { X = homeX, Z = homeZ, Flat = 17, Soft = 40, Level = -65 });
+                pads.Add(new Pad { X = startX, Z = startZ, Flat = 5, Soft = 16, Level = Math.Max(-40, Math.Min(150, h[At(startX, startZ)] + Meadow)) });
                 int home = pads.Count;
 
                 if (Find(6, 86, 156, 60, (x, z, c, s) => Deep(x, z) - s * 4, out int fx, out int fz)) Put(PlaceType.FoxDen, fx, fz, DownYaw(fx, fz), 6, 0);
@@ -347,6 +348,7 @@ namespace Wildbrush.World
                             if (lake[At(x - wx * far / 1024, z - wz * far / 1024)] < -10) view += 190;
                         for (int far = 30; far <= 70; far += 20)
                             view += Math.Max(-250, Math.Min(150, (h[At(x, z)] - h[At(x - wx * far / 1024, z - wz * far / 1024)]) / 10));
+                        if (Hidden(p, x, z, wx, wz)) view -= 900;
                         if (met + view <= best) continue;
                         best = met + view;
                         bestX = wx;
@@ -356,6 +358,15 @@ namespace Wildbrush.World
                     p.Yaw = Yaw(bestX, bestZ);
                     spots[i] = p;
                 }
+            }
+
+            /// <summary>Does a hump of the land hide a place from someone fifteen metres before its rim?</summary>
+            private bool Hidden(MapPlace p, int x, int z, int wx, int wz)
+            {
+                int rim = (int)p.Radius, far = rim + 15, foot = h[At(x, z)] + M / 2, eye = h[At(x + wx * far / 1024, z + wz * far / 1024)] + 420;
+                for (int s = rim; s < far; s += 3)
+                    if (h[At(x + wx * s / 1024, z + wz * s / 1024)] > foot + (eye - foot) * s / far) return true;
+                return false;
             }
 
             /// <summary>The front of a place, 1024 long, to the nearest degree or so.</summary>
@@ -380,12 +391,23 @@ namespace Wildbrush.World
                 Front(p, out int fx, out int fz);
                 // It comes in from the front, whatever way it came till then.
                 var path = new List<(int x, int z)> { (x * 10 + fx * 30 / 1024, z * 10 + fz * 30 / 1024), (x * 10 + fx * rim * 10 / 1024, z * 10 + fz * rim * 10 / 1024) };
+                Follow(path, c, (rim + 3) * 10, 5);
+                Yard(105, -8, out int yardX, out int yardZ);
+                path.Add((yardX, yardZ));
+                trails.Add(path);
+            }
+
+            /// <summary>The way of Walks from a square to the yard, softened, from so far (tenths of a metre) round the last point of the path.</summary>
+            private void Follow(List<(int x, int z)> path, int c, int from, int sway)
+            {
+                (int fromX, int fromZ) = path[0];
+                int had = path.Count;
                 var steps = new List<(int x, int z)>();
                 for (; back[c] != c; c = back[c]) steps.Add((Middle(c % C) * 10, Middle(c / C) * 10));
                 const int soft = 5;
                 for (int k = 0; k < steps.Count; k++)
                 {
-                    if (path.Count == 2 && Far(steps[k].x, steps[k].z, x * 10, z * 10) < (rim + 3) * 10) continue;
+                    if (path.Count == had && Far(steps[k].x, steps[k].z, fromX, fromZ) < from) continue;
                     // Near the yard it is not softened: the corner of the house is near.
                     int sx = 0, sz = 0, wide = Math.Min(soft, steps.Count - 1 - k);
                     for (int j = -wide; j <= wide; j++)
@@ -397,9 +419,8 @@ namespace Wildbrush.World
                     sx /= 2 * wide + 1;
                     sz /= 2 * wide + 1;
                     // It wanders a little more; two paths that run together wander together.
-                    path.Add((sx + (Noise(sx, sz, 340, salt + 72) - 2048) * wide * 5 / 2048, sz + (Noise(sx, sz, 340, salt + 73) - 2048) * wide * 5 / 2048));
+                    path.Add((sx + (Noise(sx, sz, 340, salt + 72) - 2048) * wide * sway / 2048, sz + (Noise(sx, sz, 340, salt + 73) - 2048) * wide * sway / 2048));
                 }
-                trails.Add(path);
             }
         }
     }
