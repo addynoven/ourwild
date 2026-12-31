@@ -22,8 +22,9 @@ Errors are `{"error": code}`: `unknown`, `hidden`, `wrong-key`, `broken`, `newer
 
 ## What is checked
 
-At most 256 KB, or 4 MB for a big world (version 9, 1536 m); a gzip that unpacks to at most 4 MB, or 56 MB
-for a big world, read as a stream and not kept; the magic number and a version the server knows (8 is refused);
+At most 256 KB, or 4 MB for a big world (version 9, 1536 m) or a huge one (version 10, 4096 m, of whose land
+only the changed chunks are in the file); a gzip that unpacks to at most 4 MB, or 60 MB for a big or huge world,
+read as a stream and not kept; the magic number and a version the server knows (8 is refused);
 every count and number read to the end of the file (`src/world.ts`, the port of `WorldStore.cs`);
 names cut to 40 letters of plain text. Ids are 10 random letters of 62.
 
