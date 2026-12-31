@@ -376,7 +376,7 @@ namespace Wildbrush.Adventure.Play
         public override void End()
         {
             // The painter shows the woods whole.
-            Fell(new HashSet<long>());
+            if (growth != null) Fell(new HashSet<long>());
             chips?.Free();
             view?.Free();
         }

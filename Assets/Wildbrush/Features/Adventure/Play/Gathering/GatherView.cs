@@ -741,7 +741,8 @@ namespace Wildbrush.Adventure.Play
                 if (Flat(patch.Cell, from) > best + Growth.CellSize) continue;
                 foreach (Lying one in patch.All)
                 {
-                    if (one.Empty || one.Drop != null || one.Item != item) continue;
+                    // A standing tree is not wood one can walk up to and take.
+                    if (one.Empty || one.Drop != null || one.Item != item || one.Hidden) continue;
                     float far = Flat(one.At, from);
                     if (far > best) continue;
                     best = far;
