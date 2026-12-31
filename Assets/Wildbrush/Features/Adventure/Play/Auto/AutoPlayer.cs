@@ -331,8 +331,28 @@ namespace Wildbrush.Adventure.Play
                     last = Walker.Position;
                     moved = Now;
                 }
-                else if (Now - moved > 1.5f) break;
+                else if (Now - moved > 1.5f)
+                {
+                    Stuck(way[next]);
+                    break;
+                }
             }
+        }
+
+        /// <summary>Where a walk came to a stop that the search had found free, in the cabin's own metres when near it.</summary>
+        private static void Stuck(Vector3 next)
+        {
+            Vector3 here = Walker.Position;
+            float yaw = Walker.Yaw, pitch = Walker.Pitch;
+            bool free = Probe(here, next, out Vector3 landed);
+            Walker.Put(here, yaw, pitch, false);
+            string At(Vector3 p)
+            {
+                ICabin cabin = Play.Get<ICabin>();
+                Vector3 zero = Home(0f, 0f, 0f), x = Home(1f, 0f, 0f) - zero, z = Home(0f, 0f, 1f) - zero, d = p - zero;
+                return cabin != null && d.magnitude < 14f ? $"home {Vector3.Dot(d, x):F2} {d.y:F2} {Vector3.Dot(d, z):F2}" : $"{p.x:F2} {p.y:F2} {p.z:F2}";
+            }
+            Report.Note($"stood still at {At(here)} on the way to {At(next)}, turned {Mathf.DeltaAngle(yaw, Mathf.Atan2(next.x - here.x, next.z - here.z) * Mathf.Rad2Deg):F0} off; trying it once more says {(free ? "free" : "not free")}, came to {At(landed)}; ground {World.Height(here.x, here.z) - Home(0f, 0f, 0f).y:F2}");
         }
 
         private static bool There(Vector3 goal, float near) =>
