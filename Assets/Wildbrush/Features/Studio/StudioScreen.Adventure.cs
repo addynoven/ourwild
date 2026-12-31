@@ -59,6 +59,7 @@ namespace Wildbrush.Studio
                 World.Left = new Departure { X = start.X, Y = World.Height(start.X, start.Z), Z = start.Z, Yaw = start.Yaw };
             Walker = World.Left.HasValue ? new Explorer(World, World.Left.Value, life) : new Explorer(World, Vector3.zero, 0f, life);
             Walker.Earthbound = true;
+            if (!Scenery.PhoneLook.On) Walker.Boulders = new Scenery.Boulders(World).Round;
             ring.Hide();
             travel = -1f;
             climbing = false;
