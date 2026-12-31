@@ -114,6 +114,10 @@ namespace Wildbrush.Tests
             public readonly Dictionary<string, int> Waited = new Dictionary<string, int>();
             public double Hole, HoleAt, End = -1, Half = -1, Room = -1, Time;
             public string HoleBefore = "";
+            /// <summary>What one did and how long, to tell what filled the longest hole.</summary>
+            public readonly List<(double at, string what, double seconds)> Done = new List<(double, string, double)>();
+            public string InHole => string.Join(" ", Done.Where(d => d.at > HoleAt && d.at <= HoleAt + Hole).GroupBy(d => d.what)
+                .OrderByDescending(g => g.Sum(d => d.seconds)).Take(5).Select(g => g.Key + ":" + Minutes(g.Sum(d => d.seconds))));
 
             public Run(Land land, int players, Kind kind)
             {
@@ -286,7 +290,6 @@ namespace Wildbrush.Tests
 
             private void Act()
             {
-                double before = me.At;
                 if (walkers.IndexOf(me) == 0 && tended != State.Day && Tend()) return;
                 if (Build()) return;
                 Dictionary<string, int> raw = Wanted(out List<Recipe> makes, true);
@@ -314,10 +317,11 @@ namespace Wildbrush.Tests
                 if (Gather(raw) || Gather(raw = Wanted(out _, false))) return;
                 if (Have("rod") > 0 && raw.Keys.Any(k => Items.Of(k).Kind == ItemKind.Fish)) { Cast(); return; }
                 if (State.Day > 1 && kind != Kind.Builds && Visit()) return;
-                // Nothing to be had: wait a little, by the water if one has a rod.
+                // Nothing to be had today: lie down (a bed may be had at any hour) until the others do too.
                 Waited["idle"] = (Waited.TryGetValue("idle", out int n) ? n : 0) + 1;
-                if (kind != Kind.Builds && Have("rod") > 0) Cast();
-                else me.At = before + 30;
+                Home();
+                me.At += 10;
+                me.Abed = true;
             }
 
             private bool PlanWanted()
@@ -518,6 +522,7 @@ namespace Wildbrush.Tests
                     Keep(item, more * CaveVeins.Gives(vein.kind));
                 }
                 Took[item] = (Took.TryGetValue(item, out double s) ? s : 0) + me.At - from;
+                Done.Add((me.At, item, me.At - from));
                 return true;
             }
         }
@@ -529,6 +534,28 @@ namespace Wildbrush.Tests
             var run = new Run(land, players, kind);
             run.Play(30 * 3600);
             return run;
+        }
+
+        /// <summary>
+        /// Ten maps, two players, all three kinds: everybody comes to the end, and there is never long nothing new.
+        /// Who only wanders is let off more lightly: over fifty maps their longest stretch is 34 minutes, the
+        /// others' 20.
+        /// </summary>
+        [Test]
+        public void TenMapsInFastMotion()
+        {
+            var wrong = new List<string>();
+            for (int seed = 1; seed <= 10; seed++)
+            {
+                var land = new Land(seed * 101);
+                foreach (Kind kind in new[] { Kind.Follows, Kind.Wanders, Kind.Builds })
+                {
+                    Run run = Once(land, 2, kind);
+                    if (run.End < 0 || run.Hole > (kind == Kind.Wanders ? 35 : 20) * 60)
+                        wrong.Add($"map {seed * 101} {kind}: end {Minutes(run.End)}, nothing new for {Minutes(run.Hole)} minutes from {Minutes(run.HoleAt)}: {run.InHole}");
+                }
+            }
+            Assert.IsEmpty(wrong, string.Join("\n", wrong));
         }
 
         /// <summary>For looking: WHOLE_MAPS=50 WHOLE_OUT=folder. One line per run, and a summary.</summary>
@@ -549,7 +576,7 @@ namespace Wildbrush.Tests
                         Run run = Once(land, players, kind);
                         all.Add((players, kind, run, seed * 101));
                         lines.Add($"map {seed * 101} p{players} {kind}: room {Minutes(run.Room)} half {Minutes(run.Half)} end {Minutes(run.End)} day {run.State.Day}; " +
-                            $"hole {Minutes(run.Hole)} from {Minutes(run.HoleAt)} before {run.HoleBefore}; open {string.Join(" ", Goals.All.Where(g => g.Id != "all" && !Goals.IsDone(run.State, g)).Select(g => g.Id))} " +
+                            $"hole {Minutes(run.Hole)} from {Minutes(run.HoleAt)} before {run.HoleBefore} in it {run.InHole}; open {string.Join(" ", Goals.All.Where(g => g.Id != "all" && !Goals.IsDone(run.State, g)).Select(g => g.Id))} " +
                             $"| cards open {string.Join(" ", Book.Cards.Where(c => !run.State.Built.Contains(c.Id)).Select(c => c.Id))} " +
                             $"| short {string.Join(" ", run.Waited.OrderByDescending(w => w.Value).Take(4).Select(w => w.Key + ":" + w.Value))} " +
                             $"| took {string.Join(" ", run.Took.OrderByDescending(w => w.Value).Take(5).Select(w => w.Key + ":" + Minutes(w.Value)))} " +
