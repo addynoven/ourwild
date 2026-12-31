@@ -1,21 +1,22 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Wildbrush.Scenery;
 using Wildbrush.Studio;
 
 namespace Wildbrush.Adventure.Play
 {
-    /// <summary>Esc in an adventure: a small sheet with Go on, Play with friends, Sound, Mouse speed, Full screen, To the title, Leave.</summary>
+    /// <summary>Esc in an adventure: a small sheet with Go on, Play with friends, Sound, Soft fog, Mouse speed, Full screen, To the title, Leave.</summary>
     internal sealed class MenuPage : IStudioPage, ITouchTyping
     {
         private const float Wide = 420f, High = 480f, Slowest = .4f, Fastest = 2.4f, Notch = .2f;
         private const string SpeedKey = "look.speed";
-        private const int Friends = 1, Sound = 2, SpeedRow = 3, Full = 4, Title = 5;
+        private const int Friends = 1, Sound = 2, Soft = 3, SpeedRow = 4, Full = 5, Title = 6;
 #if UNITY_WEBGL && !UNITY_EDITOR
         private const int Leaving = 0; // a tab is left by closing it: Application.Quit would only freeze the page
 #else
         private const int Leaving = 1;
 #endif
-        private static int Rows => (Together.Possible ? 6 : 5) + Leaving;
+        private static int Rows => (Together.Possible ? 7 : 6) + Leaving;
         /// <summary>What the row is: without playing together its row is left out.</summary>
         private static int What(int row) => Together.Possible || row < Friends ? row : row + 1;
         /// <summary>The sheet "Play with friends", while it is open over the menu.</summary>
@@ -57,7 +58,9 @@ namespace Wildbrush.Adventure.Play
         public void Close() => friends?.Close();
 
         /// <summary>Under a finger each row is at least 44 points, and the sheet grows with them.</summary>
-        private static float Pitch => StudioScreen.Touching ? Mathf.Max(66f, TouchMath.Finger / Paper.Unit + 14f) : 66f;
+        // Never more than the screen holds, 720 units high.
+        private static float Pitch => StudioScreen.Touching
+            ? Mathf.Min(Mathf.Max(66f, TouchMath.Finger / Paper.Unit + 14f), 66f + (710f - High - (Rows - 6) * 66f) / Rows) : 66f;
         private static float Tall => High + (Rows - 6) * 66f + (Pitch - 66f) * Rows;
 
         private static Rect Row(Rect sheet, int i)
@@ -73,6 +76,7 @@ namespace Wildbrush.Adventure.Play
                 case 0: return "Go on";
                 case Friends: return "Play with friends";
                 case Sound: return "Sound: " + (studio.Muted ? "off" : "on");
+                case Soft: return "Soft fog: " + (Atmosphere.SoftFog ? "on" : "off");
                 case SpeedRow: return "Mouse speed  <  " + Mathf.RoundToInt(StudioScreen.LookSpeed * 100f) + " %  >";
                 case Full: return "Full screen: " + (Screen.fullScreen ? "on" : "off");
                 case Title: return "To the title";
@@ -95,6 +99,7 @@ namespace Wildbrush.Adventure.Play
                 case 0: return false;
                 case Friends: friends = new ValleyPage(studio, StartPage.KitOf(studio), true); break;
                 case Sound: studio.ToggleMute(); break;
+                case Soft: Atmosphere.SoftFog = !Atmosphere.SoftFog; break;
                 case SpeedRow: Speed(side * Notch); break;
                 case Full: Screen.fullScreen = !Screen.fullScreen; break;
                 case Title:

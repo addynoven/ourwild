@@ -4,17 +4,18 @@ using Wildbrush.Scenery;
 
 namespace Wildbrush.Adventure.Play
 {
-    /// <summary>The car as seen: Models/OldCar, or boxes of the same names while that file is missing.</summary>
+    /// <summary>The car as seen: Models/OldCar (tools/models/car), or boxes of the same names while that file is missing.</summary>
     internal sealed class CarView
     {
-        private const float WheelRadius = .4f;
+        private const float WheelRadius = .4f, HoodUp = 52f, DoorWide = 62f, DoorTime = 1.3f;
+        public const int Logs = 6;
         public readonly Transform Root;
         /// <summary>In the car's own metres: where one sits, and the lamps.</summary>
         public readonly Vector3[] Seats =
         {
-            new Vector3(-.38f, .95f, .1f), new Vector3(.38f, .95f, .1f), new Vector3(-.38f, .95f, -.85f), new Vector3(.38f, .95f, -.85f)
+            new Vector3(-.36f, .9f, .02f), new Vector3(.36f, .9f, .02f), new Vector3(-.36f, .9f, -.6f), new Vector3(.36f, .9f, -.6f)
         };
-        public readonly Vector3[] Lamps = { new Vector3(-.6f, .9f, 2.1f), new Vector3(.6f, .9f, 2.1f) };
+        public readonly Vector3[] Lamps = { new Vector3(-.44f, .93f, 1.85f), new Vector3(.44f, .93f, 1.85f) };
 
         private struct Turning
         {
@@ -26,7 +27,11 @@ namespace Wildbrush.Adventure.Play
 
         private readonly List<Turning> wheels = new List<Turning>();
         private Turning steering;
-        private float spin;
+        private float spin, hoodOpen;
+        private readonly Transform hood, doorL, doorR;
+        private readonly Quaternion hoodRest, doorLRest, doorRRest;
+        private float leftSwings, rightSwings;
+        private readonly GameObject[] logs = new GameObject[Logs];
 
         public CarView(Transform parent)
         {
@@ -46,7 +51,68 @@ namespace Wildbrush.Adventure.Play
                 if (Find(Root, name) is Transform wheel)
                     wheels.Add(Keep(wheel, Vector3.up, name[5] == 'F'));
             if (Find(Root, "Steering") is Transform held) steering = Keep(held, Vector3.forward, false);
+            hood = Find(Root, "Hood");
+            doorL = Find(Root, "DoorL");
+            doorR = Find(Root, "DoorR");
+            if (hood != null) hoodRest = hood.localRotation;
+            if (doorL != null) doorLRest = doorL.localRotation;
+            if (doorR != null) doorRRest = doorR.localRotation;
+            Stack();
         }
+
+        /// <summary>The six logs on the back, unseen until laid there: four side by side and two on them.</summary>
+        private void Stack()
+        {
+            Model model = Models.Get("LogLying");
+            for (int i = 0; i < Logs; i++)
+            {
+                var log = new GameObject("Log").transform;
+                log.SetParent(Root, false);
+                log.localPosition = i < 4 ? new Vector3(-.45f + i * .3f, 1.02f, -1.43f) : new Vector3(-.15f + (i - 4) * .3f, 1.25f, -1.43f);
+                if (model != null)
+                {
+                    // Whichever way the model lies, along the car, as long as the bed.
+                    Vector3 size = model.Bounds.size, middle = model.Bounds.center;
+                    bool along = size.z >= size.x;
+                    var fit = new Vector3(along ? .26f / size.x : .86f / size.x, .24f / size.y, along ? .86f / size.z : .26f / size.z);
+                    var turn = Quaternion.Euler(0f, along ? 0f : 90f, 0f);
+                    Transform seen = Models.Spawn(model, log).transform;
+                    seen.localScale = Vector3.Scale(seen.localScale, fit);
+                    seen.localRotation = turn * seen.localRotation;
+                    seen.localPosition = turn * -Vector3.Scale(middle, fit) + Vector3.up * .12f;
+                }
+                else Box("Wood", new Vector3(0f, .12f, 0f), new Vector3(.24f, .22f, .86f), new Color(.3f, .17f, .08f), Models.Material("Solid"), log);
+                logs[i] = log.gameObject;
+                logs[i].SetActive(false);
+            }
+        }
+
+        public void Load(int count)
+        {
+            for (int i = 0; i < Logs; i++)
+                if (logs[i].activeSelf != i < count)
+                    logs[i].SetActive(i < count);
+        }
+
+        /// <summary>The door beside this seat swings open and shut.</summary>
+        public void Swing(int seat)
+        {
+            if (seat % 2 == 0) leftSwings = DoorTime;
+            else rightSwings = DoorTime;
+        }
+
+        /// <summary>Hood and doors. The hood stands open while the car is broken; <paramref name="step"/> 0 sets it at once.</summary>
+        public void Hinges(bool broken, float step)
+        {
+            hoodOpen = step > 0f ? Mathf.MoveTowards(hoodOpen, broken ? HoodUp : 0f, step * 60f) : broken ? HoodUp : 0f;
+            leftSwings = Mathf.Max(0f, leftSwings - step);
+            rightSwings = Mathf.Max(0f, rightSwings - step);
+            if (hood != null) hood.localRotation = hoodRest * Quaternion.AngleAxis(-hoodOpen, Vector3.right);
+            if (doorL != null) doorL.localRotation = doorLRest * Quaternion.AngleAxis(Open(leftSwings), Vector3.up);
+            if (doorR != null) doorR.localRotation = doorRRest * Quaternion.AngleAxis(-Open(rightSwings), Vector3.up);
+        }
+
+        private static float Open(float left) => Mathf.Sin(Mathf.PI * left / DoorTime) * DoorWide;
 
         private Turning Keep(Transform part, Vector3 up, bool front) => new Turning
         {
@@ -86,7 +152,8 @@ namespace Wildbrush.Adventure.Play
             spin = Mathf.Repeat(spin + car.Speed * step / WheelRadius * Mathf.Rad2Deg, 360f);
             foreach (Turning wheel in wheels)
                 wheel.Part.localRotation = Quaternion.AngleAxis(wheel.Front ? car.Steer : 0f, wheel.Up) * Quaternion.AngleAxis(spin, wheel.Right) * wheel.Rest;
-            if (steering.Part != null) steering.Part.localRotation = Quaternion.AngleAxis(-car.Steer * 4f, steering.Up) * steering.Rest;
+            // About the column, its own Z, on top of its rest.
+            if (steering.Part != null) steering.Part.localRotation = steering.Rest * Quaternion.AngleAxis(-car.Steer * 4f, Vector3.forward);
         }
 
         private void StandIn()
@@ -106,7 +173,7 @@ namespace Wildbrush.Adventure.Play
                     new Vector3(.3f, WheelRadius * 2f, WheelRadius * 2f), dark, solid);
         }
 
-        private void Box(string name, Vector3 at, Vector3 size, Color colour, Material material)
+        private void Box(string name, Vector3 at, Vector3 size, Color colour, Material material, Transform under = null)
         {
             var corners = new List<Vector3>();
             var colours = new List<Color>();
@@ -132,7 +199,7 @@ namespace Wildbrush.Adventure.Play
             mesh.SetColors(colours);
             mesh.SetTriangles(triangles, 0);
             mesh.RecalculateNormals();
-            Kit.Show(Root, name, mesh, material).transform.localPosition = at;
+            Kit.Show(under != null ? under : Root, name, mesh, material).transform.localPosition = at;
         }
     }
 }

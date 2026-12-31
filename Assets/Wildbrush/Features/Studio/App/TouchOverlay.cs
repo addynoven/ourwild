@@ -427,6 +427,7 @@ namespace Wildbrush.Studio
             if (settings)
             {
                 list.Add(("Sound", () => studio.Touch("sound"), !state.muted));
+                list.Add(("Soft fog", () => Atmosphere.SoftFog = !Atmosphere.SoftFog, Atmosphere.SoftFog));
                 list.Add(("Always show controls", () => studio.Touch("always"), state.always));
                 list.Add(("Frame rate: " + Qualities[Quality.Wanted], () =>
                 {

@@ -123,6 +123,12 @@ namespace Wildbrush.Adventure.Play.Wild
                 {
                     SeenBear = true;
                     visitIn = Again;
+                    // First in sight, a safe way off: it stops, lifts its head and takes the air.
+                    if (!b.Greeted && far > 30f && (b.Mood == Mood.Walk || b.Mood == Mood.Idle))
+                    {
+                        b.Greeted = true;
+                        b.Turn(Mood.Look, 7f);
+                    }
                 }
                 else if (rumbleIn <= 0f && far > 45f && far < 140f && b.Mood != Mood.Sleep && !own.Away)
                 {

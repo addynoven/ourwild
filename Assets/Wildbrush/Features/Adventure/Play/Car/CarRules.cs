@@ -22,7 +22,7 @@ namespace Wildbrush.Adventure.Play
 
     public static class CarRules
     {
-        public const float Fastest = 9f, Backwards = 3.5f, Wheelbase = 2.4f, MostSteer = 32f, HalfTrack = .8f;
+        public const float Fastest = 9f, Backwards = 3.5f, Wheelbase = 2.4f, MostSteer = 32f, HalfTrack = .75f;
         public const float WheelWater = .4f, DeepWater = .9f, Round = .9f, Steepest = .9f;
         public const float NearestToCabin = 250f, FurthestFromCabin = 450f;
         /// <summary>Three circles along the car.</summary>
