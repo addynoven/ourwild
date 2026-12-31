@@ -3,23 +3,24 @@
 #   tools/pair.sh Builds/next /storage/tmp-wildbrush/pair          both play, the guest leaves
 #   tools/pair.sh Builds/next /storage/tmp-wildbrush/pair lead     the leader's game is killed, and more
 # Wants the local valley server running: (cd server/valley && npm run dev). Silent, off the screen.
+# SERVER=wss://... plays over that one instead.
 # Exit 0 only when both are content.
 set -eu
 [ $# -eq 2 ] || { [ $# -eq 3 ] && [ "$3" = lead ]; } || { echo "usage: pair.sh <build folder> <output folder> [lead]" >&2; exit 2; }
 trial="${3:-}"
 game="$(readlink -f "$1")/Wildbrush.x86_64"
 [ -x "$game" ] || { echo "pair: no game at $game" >&2; exit 2; }
-port="${PORT:-8788}"
+port="${PORT:-8788}"; server="${SERVER:-ws://127.0.0.1:$port}"
 mkdir -p "$2"; out="$(readlink -f "$2")"
 rm -rf "$out/table" "$out/host" "$out/guest"; mkdir -p "$out/table" "$out/host" "$out/guest"
-curl -s -o /dev/null "http://127.0.0.1:$port/" || { echo "pair: no server on 127.0.0.1:$port; start it with: (cd server/valley && npm run dev)" >&2; exit 1; }
+curl -s -o /dev/null "http${server#ws}/" || { echo "pair: no server at $server; the local one starts with: (cd server/valley && npm run dev)" >&2; exit 1; }
 # Each keeps its settings (and the key by which the server knows it) in a folder of its own, not in the player's.
 play() { # role seed processors [more arguments of the game]
   local role="$1" seed="$2" on="$3"; shift 3
   XDG_CONFIG_HOME="$out/$role/config" XDG_CACHE_HOME="$out/$role/cache" PULSE_SERVER=/dev/null PIPEWIRE_REMOTE=/dev/null SDL_AUDIODRIVER=dummy \
     taskset -c "$on" nice -n 10 timeout 480 gamescope --backend headless -W 1280 -H 720 -w 1280 -h 720 -- \
     "$game" -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile "$out/$role/game.log" \
-    -adventure "$seed" -pair "$out/$role" -role "$role" -table "$out/table" -server "ws://127.0.0.1:$port" -fps 30 "$@" \
+    -adventure "$seed" -pair "$out/$role" -role "$role" -table "$out/table" -server "$server" -fps 30 "$@" \
     </dev/null >"$out/$role/gamescope.log" 2>&1 || true
 }
 bad=0
