@@ -31,6 +31,10 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
 .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #d99a86, #ffd9a8) }
 .small { font-size: 16px; opacity: .78 }
 #resume { background: rgba(43, 26, 38, .45); cursor: pointer; text-shadow: 0 1px 6px #000 }
+/* The game's title stands on the same picture, with the same soft dark on the left: nothing jumps. */
+#loading { background: linear-gradient(90deg, rgba(11, 16, 41, .67), rgba(11, 16, 41, .33) 27.5%, rgba(11, 16, 41, 0) 55%),
+  url(title.jpg) center / cover no-repeat #2b1a26; text-shadow: 0 1px 8px #000 }
+#step { background: rgba(43, 26, 38, .4); text-shadow: 0 1px 6px #000 }
 </style>
 <link rel="stylesheet" href="share.css">
 <link rel="stylesheet" href="touch.css">
@@ -119,7 +123,7 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   });
 
   var sharing = share.walking;
-  var total = Number('40.2') || 0, painting = false;
+  var total = Number('40.3') || 0, painting = false;
   // The game speaks to one object: this page's part, and sharing's.
   window.wildbrush = Object.assign(share, {
     painting: function (done) {
@@ -139,12 +143,12 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   });
 
   var script = document.createElement('script');
-  script.src = 'Build/2414bc9c1d2c0c94a30b5efcaa5d2212.loader.js';
+  script.src = 'Build/acf044d308e8f9a722964fb7ad35ef85.loader.js';
   script.onload = function () {
     createUnityInstance(canvas, {
-      dataUrl: 'Build/b08169841207e7e7eb146f45c138e191.data.unityweb',
+      dataUrl: 'Build/e834f5a47a4e1ee4599a05bc396cef7b.data.unityweb',
       frameworkUrl: 'Build/460785fa1bf9219b151d9af7708c2291.framework.js.unityweb',
-      codeUrl: 'Build/e04bfc0a5908fffd455f18dd48f707b3.wasm.unityweb',
+      codeUrl: 'Build/4a3c323f7c8306eeb5b075ad2d4965c0.wasm.unityweb',
       streamingAssetsUrl: 'StreamingAssets',
       companyName: 'Wildbrush Studio',
       productName: 'Wildbrush',

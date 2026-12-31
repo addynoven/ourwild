@@ -89,6 +89,7 @@
 .touch .use, .touch .pill.explore, .touch .item.on { color: #0b1029; text-shadow: none; border: 0;
   background: url(stroke0.svg) center / 100% 100% no-repeat }
 .touch .use, .touch .pill.explore { filter: none }
+.touch .use.boat { right: 232px }
 .touch .pill.explore { right: 6px; bottom: 10px; min-height: 60px; padding: 0 30px; font-size: 22px }
 /* The stroke is white on nothing: gold shows through it as a mask would. */
 .touch .use, .touch .pill.explore, .touch .item.on { background: none; isolation: isolate; position: absolute }
