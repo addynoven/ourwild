@@ -30,6 +30,8 @@ namespace Wildbrush.Scenery
         private sealed class Seen
         {
             public Model Model;
+            /// <summary>Grass stands in the ground's own colour whoever draws it (Model.shader, _Floor).</summary>
+            public bool Grass;
             public Bounds Bounds;
             public bool Any;
             public readonly List<Matrix4x4>[] Levels = { new List<Matrix4x4>(), new List<Matrix4x4>(), new List<Matrix4x4>(), new List<Matrix4x4>() };
@@ -103,7 +105,7 @@ namespace Wildbrush.Scenery
             {
                 if (!seen.TryGetValue(model, out Seen all))
                 {
-                    seen[model] = all = new Seen { Model = model };
+                    seen[model] = all = new Seen { Model = model, Grass = ForestRules.IsGrass(model.Name) };
                     models.Add(all);
                 }
                 cell.Kinds[model] = kind = new Kind { Seen = all };
@@ -201,13 +203,23 @@ namespace Wildbrush.Scenery
                     List<Matrix4x4> places = all.Levels[level];
                     if (places.Count == 0) continue;
                     Drawn += places.Count;
-                    Send(all.Model.Lods[level], places, all.Bounds, camera);
+                    Send(all.Model.Lods[level], places, all.Bounds, camera, Props ?? (all.Grass ? GrassProps() : null));
                     places.Clear();
                 }
             }
         }
 
-        private void Send(List<ModelPart> parts, List<Matrix4x4> places, Bounds bounds, Camera camera)
+        private static MaterialPropertyBlock grassProps;
+
+        private static MaterialPropertyBlock GrassProps()
+        {
+            if (grassProps != null) return grassProps;
+            grassProps = new MaterialPropertyBlock();
+            grassProps.SetFloat("_Floor", 1f);
+            return grassProps;
+        }
+
+        private void Send(List<ModelPart> parts, List<Matrix4x4> places, Bounds bounds, Camera camera, MaterialPropertyBlock props)
         {
             for (int p = 0; p < parts.Count; p++)
             {
@@ -231,7 +243,7 @@ namespace Wildbrush.Scenery
                             shadowCastingMode = ShadowCastingMode.Off,
                             receiveShadows = false,
                             lightProbeUsage = LightProbeUsage.Off,
-                            matProps = Props
+                            matProps = props
                         };
                         Graphics.RenderMeshInstanced(how, part.Mesh, sub, batch, n);
                         Calls++;
@@ -426,6 +438,22 @@ namespace Wildbrush.Scenery
             float full = reach * (1f - fade);
             return distance <= full ? 1f : Smooth(0f, 1f, (reach - distance) / (reach - full));
         }
+
+        /// <summary>A model of grass, by its name: its colour is the ground's.</summary>
+        public static bool IsGrass(string model) => model != null && model.StartsWith("Grass", StringComparison.Ordinal);
+
+        /// <summary>
+        /// The share of the clumps of the near lawn that stand: all of them in the open, half on a steep or
+        /// wet bank, a fifth deep under old trees, none in the trodden middle of the way.
+        /// </summary>
+        public static float Lawn(float wood, float way, bool bank) => Carpet(wood, way) * (bank ? .5f : 1f);
+
+        /// <summary>The size of a clump of the near lawn: 0.24 m high and 0.5 m across at 1.</summary>
+        public static float LawnScale(long id) => .7f + .6f * Unit(id, 4);
+
+        /// <summary>The bush is small and thin: it stands three or four together, a third sunk into the grass.</summary>
+        public const float BushSunk = .32f, BushLargest = 1.35f;
+        public static int BushGroup(long id) => 3 + (int)(Unit(id, 3) * 2f);
 
         /// <summary>Tall grass on foot is knee-high at most.</summary>
         public const float KneeHigh = .5f;

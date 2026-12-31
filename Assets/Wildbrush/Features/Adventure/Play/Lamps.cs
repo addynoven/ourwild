@@ -131,6 +131,22 @@ namespace Wildbrush.Adventure.Play
             Shader.SetGlobalVectorArray("_Rooms", roomAt);
             Shader.SetGlobalVectorArray("_RoomSizes", roomSize);
             Shader.SetGlobalFloat("_RoomCount", n);
+            Shader.SetGlobalVector("_RoomsAll", Round(roomAt, roomSize, n));
+        }
+
+        /// <summary>
+        /// One ball round them all, its radius squared: a pixel outside asks no room and no lamp. Rooms are given
+        /// by their half sizes, lamps by their reach; walls are asked for up to 0.6 m outside a room.
+        /// </summary>
+        private static Vector4 Round(Vector4[] at, Vector4[] halves, int n)
+        {
+            if (n == 0) return new Vector4(0f, -10000f, 0f, .01f);
+            Vector3 middle = Vector3.zero;
+            for (int i = 0; i < n; i++) middle += (Vector3)at[i] / n;
+            float far = 0f;
+            for (int i = 0; i < n; i++)
+                far = Mathf.Max(far, ((Vector3)at[i] - middle).magnitude + (halves != null ? ((Vector3)halves[i]).magnitude + .7f : at[i].w));
+            return new Vector4(middle.x, middle.y, middle.z, far * far);
         }
 
         internal void Tick(Vector3 eye)
@@ -192,6 +208,7 @@ namespace Wildbrush.Adventure.Play
             Shader.SetGlobalVectorArray("_SpotLights", spots);
             Shader.SetGlobalVectorArray("_SpotColours", colours);
             Shader.SetGlobalFloat("_SpotCount", n);
+            Shader.SetGlobalVector("_SpotsAll", Round(spots, null, n));
         }
     }
 }

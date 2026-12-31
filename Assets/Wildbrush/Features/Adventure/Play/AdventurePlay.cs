@@ -253,7 +253,7 @@ namespace Wildbrush.Adventure.Play
             waiting.Clear();
             foreach (Happening one in now)
             {
-                if (one.What == "lit") State.Numbers["fire"] = 1;
+                if (one.What == "lit" || one.What == "stoked") State.Numbers["fire"] = 1;
                 Goals.Heard(State, World, one.What, one.Which, one.At.x, one.At.z);
                 for (int i = 0; i < parts.Count; i++)
                 {
@@ -347,6 +347,8 @@ namespace Wildbrush.Adventure.Play
             // Else the last lamps and warm rooms stay lit in the next world, and the holes of its caves stay open.
             Shader.SetGlobalFloat("_SpotCount", 0f);
             Shader.SetGlobalFloat("_RoomCount", 0f);
+            Shader.SetGlobalVector("_SpotsAll", Vector4.zero);
+            Shader.SetGlobalVector("_RoomsAll", Vector4.zero);
             Shader.SetGlobalFloat("_HoleCount", 0f);
             Current = null;
         }

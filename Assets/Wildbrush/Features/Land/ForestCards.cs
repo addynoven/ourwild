@@ -24,6 +24,8 @@ namespace Wildbrush.Land
         public int ForestCount => forest.Count;
         public int ForestDrawn => forest.Drawn;
         public int ForestCalls => forest.Calls;
+        public int LawnCells => forest.LawnCells;
+        public int LawnTriangles => forest.LawnTriangles;
 
         private void Forest(Vector3 focus, Camera camera, bool onGround, bool all)
         {

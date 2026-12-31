@@ -365,6 +365,8 @@ namespace Wildbrush.Adventure.Play
                 if (Play.Studio.Asleep) fire.Out();
                 else fire.Low();
             }
+            // A pot on a cold stove: a handful of twigs burns under it.
+            if (what.What == "lit" && what.Which == "stove") fire.Kindle();
             // A real bed: the mornings begin lighter.
             if (what.What == "slept")
             {
@@ -618,8 +620,8 @@ namespace Wildbrush.Adventure.Play
             if (!fire.Takes || !Play.State.Pay(Play.Me, OneLog, false)) return;
             bool lights = fire.Sunk;
             fire.Add();
-            // On a fire that burns it is just a log.
-            if (lights) Play.Tell("lit", "stove", 1f, fireAt);
+            // On a fire that burns it is just a log, but whoever keeps a fire has one: that goal is met either way.
+            Play.Tell(lights ? "lit" : "stoked", "stove", 1f, fireAt);
             Play.Say("crackle", 1.6f);
         });
 

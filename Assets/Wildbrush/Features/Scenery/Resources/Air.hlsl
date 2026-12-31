@@ -232,6 +232,8 @@ float3 MistTint(float x) { return lerp(_Mist0.rgb, _Mist1.rgb, smoothstep(-.8, .
 // How blurred the treelines' pictures are read: sharp in the sky, smooth where the fog takes its colour
 // from them at a corner (HazeOver), or a silhouette hit or missed there smears across the whole face.
 static float _RidgeLod = 0.;
+// What the treelines leave open of the sky behind them: stars and the moon stand behind the hills.
+static float _RidgeOpen = 1.;
 
 // A far treeline. Solid all the way down; it thins into the mist by the height of the view ray
 // alone, so it never ends in an edge, whatever height the eye is at.
@@ -256,6 +258,7 @@ float3 Treeline(float3 c, float3 d, TEXTURE2D(map), float far, float height, flo
     float slope = foot + .045 + .05 * (_RidgeLod > 0. ? .5 : ns(float2(u * 260., seed)));
     float soft = .012 + .012 * _RidgeLod;
     a = max(a, smoothstep(slope + soft, slope - soft, v));
+    _RidgeOpen *= 1. - smoothstep(.3, .55, a);
     float melt = smoothstep(foot - .24, foot + .02, v);
     float x = AirX(d);
     float3 air = AirAt(x, d.y);
