@@ -98,9 +98,6 @@ namespace Wildbrush.Adventure.Play
 
         /// <summary>This build can play together.</summary>
         public static bool Possible => true;
-        /// <summary>A valley is about to be begun: whoever holds the screen steps aside.</summary>
-        internal static Action Arriving;
-
         internal void Bind(TogetherSession session)
         {
             bound = session;

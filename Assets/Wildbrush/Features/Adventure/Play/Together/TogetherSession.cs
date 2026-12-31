@@ -454,6 +454,8 @@ namespace Wildbrush.Adventure.Play
                         if (at >= 0 && at < 4 && at != Slot && p.TryGetValue("here", out object h) && h is true) Came(at, WireText.Text(p, "name"));
                     }
             Lead = WireText.Number(said, "lead");
+            // Back after a lost line: nothing new is wished until the old wishes have gone again, in their order.
+            if (guest != null && Lead != Slot) syncing = true;
             away = Math.Max(0, WireText.Number(said, "away", 0));
             Count();
             if (guest == null && host == null)
@@ -1121,7 +1123,8 @@ namespace Wildbrush.Adventure.Play
                     member.Version = host.Version;
                     member.Packing = ValleySave.Zipped(Take().Write(), Aside);
                     break;
-                case TogetherKind.Wish when TogetherMessages.TryWish(payload, out TogetherWish wish) && wish.Number > taken[slot]:
+                // Only from one who is up to date: taking a later wish first would make the earlier ones look taken.
+                case TogetherKind.Wish when member.Ready && TogetherMessages.TryWish(payload, out TogetherWish wish) && wish.Number > taken[slot]:
                     Flush();
                     var built = new HashSet<string>(State.Built);
                     TogetherShared before = host.Agreed;

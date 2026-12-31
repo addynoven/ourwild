@@ -254,10 +254,8 @@ namespace Wildbrush.Adventure.Play
             if (session == null) return;
             session.Update(step);
             if (session != Session) return;
+            // Ended while one walks in it: the pages see that and go back to the title (ValleyWatch).
             if (!inside && session.World != null && Loading == null) Load(session);
-            // Refused or ended while we are in the valley's world: back to the start page, with a word why.
-            else if (inside && session.Phase == TogetherPhase.Over && session.Why.Length > 0 && screen != null)
-                TogetherPage.ToStart(screen, TogetherPageRules.Why(session.Why));
         }
 
         /// <summary>A valley is begun from a file of its own, never over an adventure that is one's own.</summary>
@@ -275,32 +273,34 @@ namespace Wildbrush.Adventure.Play
                 ValleyMap.Read(world, came.Save.Map);
                 world.Hour = came.Save.Hour;
                 WorldStore.Save(world, path);
-                Together.Arriving?.Invoke();
-                Together.Arriving = null;
                 AdventurePlay play = AdventurePlay.Continue(screen, looks, path);
                 // Nobody took it (the part is left out): do not load it again in every frame.
                 if (session.World != null)
                 {
-                    TogetherPage.ToStart(screen, "The valley could not be opened.");
+                    NotOpened();
                     return;
                 }
                 inside = true;
                 if (came.Away > 0)
                 {
-                    PassAway(play, came.Away);
+                    play.PassAway(came.Away);
                     session.SaveSoon();
                 }
             }
             catch (Exception e)
             {
                 Debug.LogWarning("could not go into the valley: " + e.Message);
-                TogetherPage.ToStart(screen, "The valley could not be opened.");
+                NotOpened();
             }
             finally { Loading = null; }
         }
 
-        /// <summary>Time nobody was in the valley. To be joined to AdventurePlay.PassAway, which another writes.</summary>
-        private static void PassAway(AdventurePlay play, float seconds) { }
+        private static void NotOpened()
+        {
+            Leave();
+            why = "The valley could not be opened.";
+            if (screen != null && screen.Adventure != null) TogetherPage.ToStart(screen, why);
+        }
 
         /// <summary>The land alone: the world without anything that changes.</summary>
         private static byte[] Land(WorldData now)

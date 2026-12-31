@@ -72,8 +72,8 @@ namespace Wildbrush.Adventure.Play
         private IEnumerator OpenRoom(string server)
         {
             if (!Together.Host(server, "Ana")) yield return new Trial.Failed("there is no adventure to open");
-            while (Together.Session.Phase == TogetherPhase.Connecting) yield return null;
-            if (Together.Session.Phase == TogetherPhase.Over) yield return new Trial.Failed("no room: " + Together.Session.Why);
+            while (Valley.Phase == ValleyPhase.Sharing || Valley.Phase == ValleyPhase.Entering) yield return null;
+            if (Valley.Phase != ValleyPhase.Playing) yield return new Trial.Failed("no valley: " + Valley.Why);
             Leave("code", Together.Session.Code);
             while (Together.Session.HereCount < 2) yield return null;
             yield return Meet("room");
