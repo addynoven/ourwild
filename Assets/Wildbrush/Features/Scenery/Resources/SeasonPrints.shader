@@ -18,6 +18,7 @@ Shader "Wildbrush/SeasonPrints"
             #pragma fragment Frag
             #pragma multi_compile _ WILDBRUSH_PHONE
             #include "Air.hlsl"
+            #include "Holes.hlsl"
 
             struct V { float4 cs : SV_POSITION; float3 w : TEXCOORD0; float2 uv : TEXCOORD1; float3 age : TEXCOORD2; float2 sun : TEXCOORD3; };
 
@@ -42,6 +43,7 @@ Shader "Wildbrush/SeasonPrints"
 
             float4 Frag(V i) : SV_Target
             {
+                CutHoles(i.w);
                 float old_ = saturate((_Now - i.age.x) / i.age.y);
                 float wet = i.age.z;
                 // Filling in: the hollow narrows and pales.

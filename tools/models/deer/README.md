@@ -21,17 +21,30 @@ The gaits run on the spot. Move the model forward at exactly this speed and the 
 
 The stag uses the same skeleton, size and speeds; it differs in neck, chest, colours and antlers.
 
-## A new four-legged animal (fox, rabbit, bear)
-The `animal_*.py` files know nothing about deer:
+## A new four-legged animal (bear)
+The shared code is in `tools/models/common/` and knows nothing about any species:
 
 | File | Gives |
 |---|---|
-| `animal_shape.py` | `loft` (a tube through elliptical sections), `surface` (tubes into one closed mesh), `decimate`, `close`, `paint`, `Labels` (which tube a point belongs to) |
-| `animal_rig.py` | `skeleton(spec)`, `armature`, `skin` (distance weights inside allowed bones, smoothed) |
-| `animal_motion.py` | `Pose`, `reach` (leg inverse kinematics), `stand`, `gait`, `write` (action) |
-| `animal_view.py` | foggy evening pictures, silhouette, 8-frame sheets |
+| `animal_build.py` | `run(species, specs, lods)`: surface, levels of detail, paint, weights, FBX, previews, checks |
+| `animal_shape.py` | `loft`, `surface`, `decimate`, `refine`, `carve`, `hollow`, `paint`, `Labels` |
+| `animal_rig.py` | skeleton from a spec and smoothed distance weights |
+| `animal_motion.py` | `Pose`, leg inverse kinematics, gaits, `tail`, actions |
+| `animal_acts.py` | eyes and mouth, breathing, ears, folded legs, gait and clip helpers |
+| `animal_view.py` | previews and 8-frame sheets |
 
-Copy the four files and `build.py` into your part's folder and write your own species file in place of `deer.py` (change its name in `build.py`):
+`fox/fox.py` and `rabbit/rabbit.py` are the smaller examples. A species file in your part folder gives `tubes`,
+`labels_extra`, `shape_up`, `refine`, `spare`, `dress`, `actions`, `GAITS` and `SHEETS`; `build.py` is four lines.
+`spec["scale"]` is the size against the deer.
+
+## Fox and rabbit
+
+| Animal | Walk | Trot | Run | Own clips |
+|---|---|---|---|---|
+| `Fox` | 0.55 m/s | 1.5 m/s | 3.6 m/s | `Sit` (ends sitting), `Beg` (starts and ends sitting), `Curl` (asleep, loops), `Play` |
+| `Rabbit` | 0.22 m/s (hops) | none | 2.2 m/s | `Look` sits up |
+
+The species file, in order:
 
 1. A spec like `DOE`: joint points `(forward, up)` for spine (5), neck (4), nose, jaw, tail (3), ear, front leg
    (7: blade, shoulder, elbow, wrist, fetlock, coronet, toe) and hind leg (6), plus how far apart the legs are.

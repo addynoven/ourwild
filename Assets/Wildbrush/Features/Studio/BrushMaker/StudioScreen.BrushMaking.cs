@@ -27,7 +27,7 @@ namespace Wildbrush.Studio
         internal bool OpenBrushMaker()
         {
             if (page != null || Visiting || Walker != null || Moving || Quiet || StudioPages.BrushMaker == null) return false;
-            OpenPage(StudioPages.BrushMaker);
+            OpenPage(StudioPages.BrushMaker, UnityEngine.InputSystem.Key.B);
             return page != null;
         }
     }

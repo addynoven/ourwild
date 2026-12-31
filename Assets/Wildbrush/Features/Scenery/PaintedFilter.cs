@@ -14,12 +14,20 @@ namespace Wildbrush.Scenery
         /// <summary>0 as ever; more and the painting fades out near the eye, so that outlines there stay sharp.</summary>
         public static float NearClear;
 
+        /// <summary>0 as ever; towards 1 the filter's own dark edges and dark front lift.</summary>
+        public static float Open;
+
+        /// <summary>How much more they lift while the eye looks down at its own feet, where all the picture is foreground.</summary>
+        public static float DownOpen;
+
+        private static bool Depth => !PhoneLook.On && Application.platform != RuntimePlatform.WebGLPlayer;
+
         private readonly Material material;
 
         private sealed class Data
         {
             public Material Material;
-            public TextureHandle Source, K1, Painted, Mixed, Quarter, QuarterB, Eighth, EighthB, Result;
+            public TextureHandle Source, Squares, K1, Painted, Mixed, Quarter, QuarterB, Eighth, EighthB, Result;
             public Vector4 Step;
             public float Scale;
         }
@@ -38,8 +46,13 @@ namespace Wildbrush.Scenery
             {
                 if (rendering == camera && !Off)
                 {
-                    filter.ConfigureInput(NearClear > 0f ? ScriptableRenderPassInput.Depth : ScriptableRenderPassInput.None);
-                    Shader.SetGlobalFloat("_PaintNear", NearClear);
+                    LookFile.Tick();
+                    // A phone's one pass does not read the depth, and the web pays too much for it: not asked for there.
+                    float near = Depth ? NearClear : 0f;
+                    filter.ConfigureInput(near > 0f ? ScriptableRenderPassInput.Depth : ScriptableRenderPassInput.None);
+                    Shader.SetGlobalFloat("_PaintNear", near);
+                    float down = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.4f, .85f, -camera.transform.forward.y));
+                    Shader.SetGlobalFloat("_PaintOpen", Mathf.Clamp01(Open + (1f - Open) * DownOpen * down));
                     camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(filter);
                 }
             };
@@ -95,6 +108,11 @@ namespace Wildbrush.Scenery
             {
                 data.Material = material;
                 data.Source = source;
+                // Half floats: how little a square differs is a very small number.
+                TextureDesc exact = desc;
+                exact.name = "_PaintSquares";
+                exact.colorFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16B16A16_SFloat;
+                data.Squares = graph.CreateTexture(exact);
                 data.K1 = Texture("_PaintK1", 1);
                 data.Painted = Texture("_PaintK2", 1);
                 data.Mixed = Texture("_PaintMixed", 1);
@@ -107,12 +125,12 @@ namespace Wildbrush.Scenery
                 data.Step = new Vector4(data.Scale / w, data.Scale / h);
 
                 builder.UseTexture(data.Source);
-                foreach (TextureHandle t in new[] { data.K1, data.Painted, data.Mixed, data.Quarter, data.QuarterB, data.Eighth, data.EighthB })
+                foreach (TextureHandle t in new[] { data.Squares, data.K1, data.Painted, data.Mixed, data.Quarter, data.QuarterB, data.Eighth, data.EighthB })
                     builder.UseTexture(t, AccessFlags.ReadWrite);
                 builder.UseTexture(data.Result, AccessFlags.Write);
                 builder.AllowPassCulling(false);
                 builder.AllowGlobalStateModification(true);
-                if (NearClear > 0f) builder.UseAllGlobalTextures(true);
+                if (NearClear > 0f && Depth) builder.UseAllGlobalTextures(true);
                 builder.SetRenderFunc((Data d, UnsafeGraphContext context) => Run(d, CommandBufferHelpers.GetNativeCommandBuffer(context.cmd), w, h));
                 resources.cameraColor = data.Result;
             }
@@ -127,8 +145,11 @@ namespace Wildbrush.Scenery
             }
 
             cmd.SetGlobalVector("_Texel", d.Step);
-            Blit(d.Source, d.K1, 0);
-            Blit(d.K1, d.Painted, 0);
+            // The painting, twice over. Each in two halves: 13 reads a pixel in the place of 25, and the same picture.
+            Blit(d.Source, d.Squares, 6);
+            Blit(d.Squares, d.K1, 0);
+            Blit(d.K1, d.Squares, 6);
+            Blit(d.Squares, d.Painted, 0);
             cmd.SetGlobalTexture("_Painted", d.Painted);
             Blit(d.Source, d.Mixed, 1);
 

@@ -13,7 +13,7 @@ from mathutils.bvhtree import BVHTree
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from room import build_room, plan as make_plan, PLACES, STOOLS, F
-from shell import build_shell, build_deck, build_door, DOOR_HINGE
+from shell import build_shell, build_deck, build_door, build_plug, PLUG_NAMES, DOOR_HINGE
 from places import build_place, build_stool, PLACES as PLACE_MODELS
 from walk import walk, missed
 
@@ -110,6 +110,7 @@ def clear():
 
 
 BUILDERS = {"CabinShell": build_shell, "CabinDeck": build_deck, "CabinDoor": build_door, "CabinRoom": build_room, "CabinStool": build_stool}
+BUILDERS.update({n: (lambda lod, room=room: build_plug(room, lod)) for room, n in PLUG_NAMES.items()})
 BUILDERS.update({n: (lambda lod, n=n: build_place(n, lod)) for n in PLACE_MODELS})
 
 
@@ -154,6 +155,7 @@ def compose(models):
     """The whole cabin; `models` names what stands in each of the four places."""
     clear()
     obs = [place(build_shell, "shell"), place(build_deck, "deck"), place(build_room, "room"), place(build_door, "door", DOOR_HINGE)]
+    obs += [place(BUILDERS[n], n) for n in PLUG_NAMES.values()]
     for (spot, y, x, z, yaw), model in zip(PLACES, models):
         obs.append(place(BUILDERS[model], spot, (x, y, z), yaw))
     for i, (x, z) in enumerate(STOOLS):
@@ -306,6 +308,9 @@ def evening(plan):
 
 
 def shot(name, eye, look, lens):
+    wanted = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shots.txt")
+    if os.path.exists(wanted) and name not in open(wanted).read().split():
+        return
     cam = bpy.data.cameras.new(name)
     cam.lens = lens
     cam.clip_start = 0.05
@@ -333,6 +338,13 @@ def render(plan):
     sky((0.012, 0.030, 0.095), (0.30, 0.22, 0.26))
     shot("lake-evening", (-6.5, 1.5, 15.0), (0.3, 2.1, 1.0), 40)
     shot("near", (9.0, 2.3, 7.5), (0.8, 1.8, 0.8), 34)
+    shot("outside-right", (9.5, 1.8, -1.0), (4.0, 1.4, -0.2), 30)
+    shot("outside-corner", (-8.5, 1.9, 7.5), (-3.6, 1.5, 2.2), 36)
+    shot("side-front", (1.5, 2.2, 15.0), (0.3, 2.0, 0.0), 38)
+    shot("side-back", (-2.0, 2.0, -13.0), (0.0, 1.9, 0.0), 38)
+    shot("side-left", (-13.0, 2.0, -1.5), (0.0, 1.9, 0.5), 38)
+    shot("side-right", (13.5, 2.0, 1.0), (0.0, 1.9, 0.8), 38)
+    shot("back-close", (2.8, 1.6, -8.0), (-0.2, 1.5, -3.0), 30)
     shot("15m", (10.5, 3.6, -10.5), (0.0, 2.0, 0.0), 42)
     shot("inside-door", (3.45, 2.25, 2.05), (-1.4, 1.35, -0.7), 16)
     shot("sofa-window", (-0.95, 1.85, -0.55), (-0.7, 1.9, 3.0), 17)

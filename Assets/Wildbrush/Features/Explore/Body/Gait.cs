@@ -24,6 +24,19 @@ namespace Wildbrush.Explore
             };
         }
 
+        /// <summary>
+        /// Creeping along: there is only one action for bent knees, and it stands still, so a little of the
+        /// walk goes into it and the feet move.
+        /// </summary>
+        public Gait Creeping(float speed)
+        {
+            float steps = .2f * Crouch * Mathf.Clamp01(speed / (Motion.WalkSpeed * .5f));
+            Gait to = this;
+            to.Crouch -= steps;
+            to.Walk += steps;
+            return to;
+        }
+
         public Gait Towards(in Gait wanted, float blend) => new Gait
         {
             Idle = Mathf.Lerp(Idle, wanted.Idle, blend),

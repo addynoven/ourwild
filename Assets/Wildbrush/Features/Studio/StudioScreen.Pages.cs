@@ -8,13 +8,21 @@ using Wildbrush.World;
 
 namespace Wildbrush.Studio
 {
+    /// <summary>A page that stands (the title): no key closes it and the picture behind it is not dimmed.</summary>
+    public interface IStandingPage { }
+
     /// <summary>The empty places of <see cref="StudioPages"/>, and what a page may ask of the screen.</summary>
     public sealed partial class StudioScreen
     {
         private IStudioPage page;
-        private Func<IStudioPage> pageFrom;
+        private Key pageKey;
+
+        /// <summary>Esc on foot in an adventure with no page open; null from it, and nothing opens.</summary>
+        public static Func<IStudioPage> EscapePage;
 
         public bool PageOpen => page != null;
+        /// <summary>The Esc page, for pictures by script.</summary>
+        public void PictureMenu() => Show(EscapePage?.Invoke() is IStudioPage made ? () => made : null);
         /// <summary>The one brush of this world, with its undo: pages paint with it too.</summary>
         public Painting Brush => brush;
 
@@ -78,28 +86,35 @@ namespace Wildbrush.Studio
         /// <summary>Open, run and close pages. True while the keys and the pointer are a page's.</summary>
         private bool RunPage(Keyboard keys, Mouse mouse)
         {
+            if (keys != null && keys.f11Key.wasPressedThisFrame) Screen.fullScreen = !Screen.fullScreen;
             if (page == null)
             {
                 if (keys == null || Moving || sleeping >= 0f || Quiet) return false;
-                if (StudioPages.Map != null && keys.mKey.wasPressedThisFrame) OpenPage(StudioPages.Map);
+                if (Adventure != null && EscapePage != null && keys.escapeKey.wasPressedThisFrame) OpenPage(EscapePage);
+                else if (StudioPages.Map != null && keys.mKey.wasPressedThisFrame) OpenPage(StudioPages.Map, Key.M);
                 else if (StudioPages.BrushMaker != null && Walker == null && !Visiting && keys.bKey.wasPressedThisFrame)
-                    OpenPage(StudioPages.BrushMaker);
+                    OpenPage(StudioPages.BrushMaker, Key.B);
+                else if (StudioPages.Adventure != null && Walker == null && !Visiting && keys.jKey.wasPressedThisFrame)
+                    OpenPage(StudioPages.Adventure, Key.J);
+                else if (StudioPages.Cards != null && Walker == null && !Visiting && keys.gKey.wasPressedThisFrame)
+                    OpenPage(StudioPages.Cards, Key.G);
                 return page != null;
             }
-            Key own = pageFrom == StudioPages.Map ? Key.M : Key.B;
-            bool leave = keys != null && (keys.escapeKey.wasPressedThisFrame || !page.Typing && keys[own].wasPressedThisFrame);
-            if (leave || !page.Tick(keys, mouse)) ShutPage();
-            else Soundscape.Typing = page.Typing;
+            bool leave = keys != null && !(page is IStandingPage) && (keys.escapeKey.wasPressedThisFrame || !page.Typing && pageKey != Key.None && keys[pageKey].wasPressedThisFrame);
+            IStudioPage open = page;
+            // A page may close itself on the way, by starting an adventure.
+            if (leave || !page.Tick(keys, mouse) && page == open) ShutPage();
+            else Soundscape.Typing = page != null && page.Typing;
             // This frame's keys were the page's, also the one that closed it.
             return true;
         }
 
-        private void OpenPage(Func<IStudioPage> from)
+        private void OpenPage(Func<IStudioPage> from, Key key = Key.None)
         {
             brush.End();
             ring.Hide();
             aim = null;
-            pageFrom = from;
+            pageKey = key;
             page = from();
             if (page == null) return;
             Hold(false);
@@ -120,6 +135,11 @@ namespace Wildbrush.Studio
         private bool DrawPage()
         {
             if (page == null) return false;
+            if (page is IStandingPage)
+            {
+                page.Draw();
+                return true;
+            }
             GUI.color = new Color(.05f, .07f, .17f, .6f);
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = Color.white;
@@ -132,9 +152,11 @@ namespace Wildbrush.Studio
         {
             var all = new List<(string, Action)>();
             if (Walker != null || Moving || Quiet || Shutter) return all;
-            if (StudioPages.Map != null) all.Add(("Map  M", () => OpenPage(StudioPages.Map)));
+            if (StudioPages.Map != null) all.Add(("Map  M", () => OpenPage(StudioPages.Map, Key.M)));
             if (Visiting) return all;
-            if (StudioPages.BrushMaker != null) all.Add(("Brushes  B", () => OpenPage(StudioPages.BrushMaker)));
+            if (StudioPages.BrushMaker != null) all.Add(("Brushes  B", () => OpenPage(StudioPages.BrushMaker, Key.B)));
+            if (StudioPages.Adventure != null) all.Add(("Adventure  J", () => OpenPage(StudioPages.Adventure, Key.J)));
+            if (StudioPages.Cards != null) all.Add(("Cards  G", () => OpenPage(StudioPages.Cards, Key.G)));
             return all;
         }
 

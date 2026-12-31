@@ -17,23 +17,35 @@ Shader "Wildbrush/Model"
         Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" }
         HLSLINCLUDE
         #include "Air.hlsl"
+        #define BOW_START .16 // RodBow.Handle
 
         TEXTURE2D(_Picture);
         SAMPLER(sampler_Picture);
         float4 _Picture_TexelSize;
         float _Kind, _Hand, _Unlit;
+        // A fishing rod that its line bends (RodBow.cs): the fist; the way it points and how much of it bends;
+        // how far its tip goes aside and comes back. All zero for everything else.
+        float4 _BowFrom, _BowAlong, _BowBy;
+        // The forest floor (Land/ForestView): 1 grass in the ground's colour, 2 growth that keeps its own above its foot.
+        float _Floor;
+        float4 _Walker, _LawnEdge;
 
         struct A
         {
             float4 p : POSITION; float3 n : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0;
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
-        struct V { float4 cs : SV_POSITION; float3 w : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float4 color : COLOR; };
+        struct V
+        {
+            float4 cs : SV_POSITION; float3 w : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float4 color : COLOR;
+            float3 ground : TEXCOORD3; // the forest floor's growth: the colour of the ground under it
+            Haze haze;
+        };
 
-        V Vert(A a)
+        V Place(A a)
         {
             UNITY_SETUP_INSTANCE_ID(a);
-            V o;
+            V o = (V)0;
             o.w = TransformObjectToWorld(a.p.xyz);
             o.n = TransformObjectToWorldNormal(a.n);
             if (_Hand < .5)
@@ -42,7 +54,22 @@ Shader "Wildbrush/Model"
                 float3 foot = TransformObjectToWorld(float3(0, 0, 0));
                 float gust = sin(_Now * .9 + foot.x * .21 + foot.z * .17);
                 float shiver = sin(_Now * 2.7 + foot.x * 1.3 + o.w.y * 2. + o.w.z);
-                o.w.xz += float2(.8, .6) * ((gust * .09 + shiver * .03) * a.color.a);
+                o.w.xz += float2(.8, .6) * ((gust * .09 + shiver * .03) * a.color.a * (1. + 1.8 * _Weather2.x));
+                // The floor's growth leans away from the walker's feet.
+                float2 away = foot.xz - _Walker.xz;
+                if (_Floor > .5) o.w.xz += normalize(away + 1e-4) * (smoothstep(1.1, .25, length(away)) * .22 * _Walker.w * a.color.a);
+                if (_Floor > 2.5)
+                {
+                    // The near lawn (Land/ForestLawn) sinks into the ground towards its rim, every clump at its own distance.
+                    float last = _LawnEdge.x + frac(sin(dot(foot.xz, float2(12.9898, 78.233))) * 43758.5453) * _LawnEdge.y;
+                    o.w = lerp(foot, o.w, smoothstep(last, last - _LawnEdge.z, distance(foot.xz, _WorldSpaceCameraPos.xz)));
+                }
+            }
+            else if (_BowAlong.w > 0.)
+            {
+                // The tip most, the handle not at all.
+                float u = saturate((dot(o.w - _BowFrom.xyz, _BowAlong.xyz) - BOW_START) / _BowAlong.w);
+                o.w += _BowBy.xyz * (u * u) - _BowAlong.xyz * (_BowBy.w * u * u * u);
             }
             o.cs = TransformWorldToHClip(o.w);
             if (_Hand > .5)
@@ -57,6 +84,14 @@ Shader "Wildbrush/Model"
             o.uv = a.uv;
             // The project draws in gamma space; the file's colours are linear.
             o.color = float4(pow(max(a.color.rgb, 0.), 1. / 2.2), a.color.a);
+            return o;
+        }
+
+        V Vert(A a)
+        {
+            V o = Place(a);
+            if (_Hand < .5) o.haze = HazeAt(o.w);
+            if (_Floor > .5) o.ground = GroundColor(o.w.xz);
             return o;
         }
 
@@ -95,8 +130,27 @@ Shader "Wildbrush/Model"
                     clip(leaf - .5);
                     c *= tint;
                 }
-                if (_Unlit > .5) return float4(Fogged(Foreground(c, i.w), i.w), 1);
-                if (_Kind > 1.5 && _Kind < 2.5) return float4(Hazed(c * 1.35, i.w), 1);
+                if (_Floor > 2.5)
+                {
+                    // The near lawn: the ground's colour at the foot, at most 1.35 times lighter at the tips, a patch
+                    // here and there a little yellower or bluer, olive on the wet bank.
+                    float2 at = WindowUv(i.w.xz);
+                    float wet = SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, at, 0).a * InWindow(at), hue = ns(i.w.xz * .8);
+                    float3 g = i.ground;
+                    g = lerp(g, g * float3(1.25, 1.05, .55), wet * .7);
+                    float3 tip = g * 1.35 * (1. + float3(.09, .04, -.12) * smoothstep(.68, .85, hue) + float3(-.08, 0., .10) * smoothstep(.32, .15, hue));
+                    return float4(FoggedBy(Foreground(lerp(g, tip, smoothstep(.1, 1., i.color.a * 2.)), i.w), i.w, i.haze), 1);
+                }
+                if (_Floor > .5 && _Floor < 1.5)
+                {
+                    // The ground's own colour at the foot; only the upper half is lighter, warm on the sun's side. Lit as the ground is.
+                    float3 g = i.ground;
+                    float sunny = (.5 + .5 * dot(normalize(i.n), _LightDir.xyz)) * (1. - .8 * _Night);
+                    float3 top = g * (1.05 + .4 * dot(c, float3(.3, .5, .2))) + float3(.06, .04, .01) * sunny * smoothstep(.5, 1., i.color.a);
+                    return float4(FoggedBy(Foreground(lerp(g, top, smoothstep(.35, .95, i.color.a)), i.w), i.w, i.haze), 1);
+                }
+                if (_Unlit > .5) return float4(FoggedBy(Foreground(c, i.w), i.w, i.haze), 1);
+                if (_Kind > 1.5 && _Kind < 2.5) return float4(HazedBy(c * 1.35, i.w, i.haze), 1);
                 float3 n = normalize(i.n), view = normalize(_WorldSpaceCameraPos - i.w);
                 if (dot(n, view) < 0) n = -n;
                 float3 sun = _LightDir.xyz;
@@ -105,13 +159,36 @@ Shader "Wildbrush/Model"
                 // The warm edge of the low sun, which draws every outline.
                 float rim = pow(1. - saturate(dot(n, view)), 3.) * saturate(n.y * .5 + .6);
                 L += float3(1., .60, .36) * rim * .55 * (1. - .7 * _Night) * (_Kind > .5 && _Kind < 1.5 ? .4 : 1.);
+                // What the player holds is lit from their own side too: a map against the evening sun can still be read.
+                if (_Hand > .5) L = lerp(L, lerp(float3(1., .93, .84), float3(.42, .47, .62), _Night), .5);
                 // Soft shade where crowns and roofs are overhead.
                 L *= 1. - .35 * ShadeAt(i.w.xz).r * smoothstep(2.5, 0., i.w.y);
+                // In a room: the daylight of its windows and the warm fill of its lamps, not the forest's light.
+                // The player's own hands are lit by the room the eye is in.
+                float4 room = 0;
+                if (_RoomCount > .5) room = RoomAt(_Hand < .5 ? i.w : _WorldSpaceCameraPos);
+                // Fill and lamps are one light there, so that no wall burns out.
+                float3 lamps = SpotGlow(i.w, n);
+                L = lerp(L, SoftLight(RoomLight(room, n) + lamps), room.x);
                 float3 done = c * L;
-                if (_Hand < .5) done = Foreground(done, i.w);
-                else done = done * float3(.72, .80, .95) + c * SpotGlow(i.w, n);
-                done = _Hand < .5 ? Fogged(done, i.w) : Lit(done);
-                if (_Kind > 2.5) return float4(lerp(done, Air(reflect(-view, n)), .5), .22 + .5 * rim);
+                if (_Hand < .5) done = WetOver(done, i.w, n);
+                // In the dark front an edge keeps its light, so shapes stay readable: warm from the low sun,
+                // pale from the moon, which also lies on what looks up at it.
+                // Lamps and fires light the thing's own colour, however dark the hour has made it.
+                if (_Hand < .5) done = Fronted(done, i.w) + Firelight(c, i.w, n) * (1. - room.x) + c * (rim * 2. * _LookRim.rgb + (rim * 2. + saturate(n.y) * .6) * _LookMoon.rgb) * (1. - room.x);
+                else done = done * lerp(float3(.88, .90, .97), float3(1, 1, 1), room.x) + c * SoftLight(lamps) * (1. - room.x);
+                // Ferns and flowers of the floor rise out of the ground's own colour and keep theirs above the foot.
+                if (_Floor > 1.5) done = lerp(Foreground(i.ground, i.w), done, smoothstep(0., .45, i.color.a));
+                done = _Hand < .5 ? FoggedBy(done, i.w, i.haze) : lerp(Lit(done), done, room.x);
+                if (_Kind > 2.5)
+                {
+                    // Glass: from outside in the evening and at night the lamps of the room glow through it.
+                    // The glass of a room that Play.Lamps knows glows by that room's lamps; any other by the hour alone.
+                    // From inside a room every pane is clear.
+                    float lit = lerp(_WindowWarm, _RoomGlow * room.y, room.w) * (1. - (_RoomCount > .5 ? RoomAt(_WorldSpaceCameraPos).x : 0.));
+                    float warm = saturate(lit * exp(-distance(_WorldSpaceCameraPos, i.w) * .012));
+                    return float4(lerp(lerp(done, Air(reflect(-view, n)), .5 * (1. - .8 * warm)), float3(1., .66, .32), warm), saturate(.22 + .5 * rim + .3 * warm));
+                }
                 return float4(done, 1);
             }
             ENDHLSL
@@ -125,7 +202,7 @@ Shader "Wildbrush/Model"
             ColorMask R
             HLSLPROGRAM
             #pragma target 3.5
-            #pragma vertex Vert
+            #pragma vertex Place
             #pragma fragment Depth
             #pragma multi_compile_instancing
 

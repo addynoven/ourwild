@@ -14,7 +14,8 @@ namespace Wildbrush.World
         // 5 the sea, cliffs and placed things, 6 land in sixteenths up and down, painted ground, more
         // kinds of things, each with a size and a seed, 7 the season, names, the generator's code, where one has been
         // Version 9 keeps big worlds, maps tile by tile. 8 belongs to another line of the game and is
-        // refused as a newer one. A world that needs nothing new is still written as 7, for older games.
+        // refused as a newer one. It is also for small worlds with places or blocks (a maker's cards). A world that
+        // needs nothing new is still written as 7, for older games.
         private const int Version = 7, BigVersion = 9;
         private const int MostThings = Things.Most;
         private const int LongestRecipe = BrushFile.LongestText * 4; // bytes
@@ -28,7 +29,7 @@ namespace Wildbrush.World
             using (var to = new BinaryWriter(zip))
             {
                 to.Write(Magic);
-                int version = world.Big ? BigVersion : Version;
+                int version = world.Big || world.Blocks.Count > 0 || world.Spots.Count > 0 ? BigVersion : Version;
                 to.Write(version);
                 to.Write(world.Size);
                 to.Write(world.Seed);
@@ -68,6 +69,7 @@ namespace Wildbrush.World
                 }
                 to.Write(world.Left.HasValue ? world.Left.Value.Boat : 0);
                 WriteAbout(to, world);
+                if (version == BigVersion) WriteGame(to, world);
             }
             // Only a whole file replaces the old one.
             // Not File.Replace: the browser's file system does not have it.
@@ -202,6 +204,7 @@ namespace Wildbrush.World
                     }
                     if (version >= 5) ReadThings(from, world, version, path);
                     if (version >= 7) ReadAbout(from, world, path);
+                    if (version == BigVersion) ReadGame(from, world, path);
                     return world;
                 }
                 // Mono reports a broken or cut off stream as a plain IOException.
@@ -320,6 +323,63 @@ namespace Wildbrush.World
             }
             world.MadeFrom = ReadShort(from, WorldData.LongestMadeFrom, path);
             Bytes(from, world.Seen.Length, path).CopyTo(world.Seen, 0);
+        }
+
+        /// <summary>The places of a made map, then each kind of game's own block: name, length, bytes.</summary>
+        private static void WriteGame(BinaryWriter to, WorldData world)
+        {
+            int places = Math.Min(world.Spots.Count, Spots.Most);
+            to.Write(places);
+            for (int i = 0; i < places; i++)
+            {
+                MapPlace place = world.Spots[i];
+                to.Write((byte)place.Type);
+                to.Write(place.X);
+                to.Write(place.Z);
+                to.Write(place.Yaw);
+                to.Write(place.Radius);
+                to.Write(place.Look);
+            }
+            var kept = new List<KeyValuePair<string, byte[]>>();
+            foreach (KeyValuePair<string, byte[]> block in world.Blocks)
+                if (block.Value != null && block.Value.Length <= WorldData.LargestBlock && block.Key.Length <= WorldData.LongestBlockName && kept.Count < WorldData.MostBlocks)
+                    kept.Add(block);
+            to.Write(kept.Count);
+            foreach (KeyValuePair<string, byte[]> block in kept)
+            {
+                WriteText(to, block.Key);
+                to.Write(block.Value.Length);
+                to.Write(block.Value);
+            }
+        }
+
+        private static void ReadGame(BinaryReader from, WorldData world, string path)
+        {
+            int places = from.ReadInt32();
+            if (places < 0 || places > Spots.Most) throw new InvalidDataException("Bad place count: " + path);
+            for (int i = 0; i < places; i++)
+            {
+                int type = from.ReadByte();
+                if (type >= Spots.Types) throw new InvalidDataException("Unknown place: " + path);
+                var place = new MapPlace
+                {
+                    Type = (PlaceType)type, X = from.ReadSingle(), Z = from.ReadSingle(), Yaw = from.ReadSingle(),
+                    Radius = from.ReadSingle(), Look = from.ReadInt32()
+                };
+                if (!(Math.Abs(place.X) <= world.Half && Math.Abs(place.Z) <= world.Half && Math.Abs(place.Yaw) < 100000f
+                      && place.Radius >= 0f && place.Radius <= world.Size))
+                    throw new InvalidDataException("A place is out of the world: " + path);
+                world.Spots.Add(place);
+            }
+            int blocks = from.ReadInt32();
+            if (blocks < 0 || blocks > WorldData.MostBlocks) throw new InvalidDataException("Bad block count: " + path);
+            for (int i = 0; i < blocks; i++)
+            {
+                string name = ReadShort(from, WorldData.LongestBlockName, path);
+                int length = from.ReadInt32();
+                if (length < 0 || length > WorldData.LargestBlock) throw new InvalidDataException("Bad block: " + path);
+                world.Blocks[name] = Bytes(from, length, path);
+            }
         }
 
         /// <summary>At most so many characters, never half of a pair.</summary>

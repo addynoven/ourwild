@@ -16,6 +16,7 @@ Shader "Wildbrush/Ground"
             #include "Sea/Caustics.hlsl"
             #include "Sea/Swash.hlsl"
             #include "Rock.hlsl"
+            #include "Holes.hlsl"
 
             struct V
             {
@@ -60,6 +61,7 @@ Shader "Wildbrush/Ground"
 
             float4 Frag(V i) : SV_Target
             {
+                CutHoles(i.w);
                 // Slopes catch or lose the low sun, so hills read as hills; flat ground is unchanged.
                 float3 n = normalize(cross(ddy(i.w), ddx(i.w)));
                 if (n.y < 0) n = -n;
@@ -92,6 +94,7 @@ Shader "Wildbrush/Ground"
                     float shore = Shore(i.w.xz);
                     c = SwashOver(CausticsOver(c, i.w, shore), i.w, shore);
                 }
+                c = WetOver(c, i.w, smooth);
                 c = lerp(Foreground(c, i.w), RockFront(c, distance(_WorldSpaceCameraPos, i.w)), steep);
 #ifdef WILDBRUSH_PHONE
                 return float4(Lit(c) * i.fog.a + i.fog.rgb, 1);

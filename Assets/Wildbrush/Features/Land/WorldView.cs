@@ -28,6 +28,8 @@ namespace Wildbrush.Land
         {
             public GameObject Root;
             public Mesh Ground, Trees, Tops, Plants, Rocks, Shade, Crags;
+            // The painted cards, which give way to models on foot (ForestCards).
+            public GameObject TreeCards, TopCards, PlantCards, RockCards;
             public Dictionary<long, float> Births = new Dictionary<long, float>(), Before = new Dictionary<long, float>();
             public bool Built, FarRock;
             // A big world builds a patch in pieces, in full or simpler.
@@ -39,7 +41,7 @@ namespace Wildbrush.Land
         {
             public GameObject Root;
             public Mesh Mesh;
-            public Dictionary<long, float> Births = new Dictionary<long, float>();
+            public Dictionary<long, float> Births = new Dictionary<long, float>(), Spare = new Dictionary<long, float>();
             public bool Stale = true, Built;
         }
 
@@ -108,6 +110,7 @@ namespace Wildbrush.Land
             if (streaming != null || world != null && patches.Length != next.Size / Chunk * (next.Size / Chunk)) Drop();
             world = next;
             Resize();
+            forest.Load(world);
             birches.Clear();
             leavesStale = true;
             foreach (GameObject go in frame) Discard(go);
@@ -132,6 +135,8 @@ namespace Wildbrush.Land
                 if (lawns[i].Root != null) lawns[i].Root.SetActive(false);
             }
             Frame();
+            // 225 to 318 m in the small world. Fixed at that, a large one was white from there on.
+            Shader.SetGlobalVector("_LandEnd", new Vector4(world.WalkRadius - 4f, world.WalkRadius + 89f));
             Shader.SetGlobalVector("_ShadeRect", new Vector4(-world.Half, -world.Half, 1f / world.Size, 0));
             Aim(windowX, windowZ);
             Shade(new Area { MinX = -world.Half, MinZ = -world.Half, MaxX = world.Half, MaxZ = world.Half });
@@ -172,6 +177,7 @@ namespace Wildbrush.Land
             if (coast.Touch(area, out Area moved)) horizonAt = Time.time + .4f;
             area.Add(moved);
             finds.Touch(area);
+            forest.Touch(area);
             touched = Time.time;
             if (world.Big) TouchBig(area, spill);
             else
@@ -201,6 +207,9 @@ namespace Wildbrush.Land
         /// </summary>
         public void Tick(Vector3 focus, Camera camera, bool onGround, int budget = 6, bool indoors = false)
         {
+            // Set down far from where one stood (a night out that ends in bed): what lies round the new place stands
+            // at once, or one would look at the coarse land from below.
+            if (world.Big && (focus - lastFocus).sqrMagnitude > 60f * 60f) budget = int.MaxValue;
             if (world.Big) TickBig(focus, budget == int.MaxValue);
             for (int n = 0; n < budget && dirty.Count > 0; n++)
             {
@@ -232,7 +241,9 @@ namespace Wildbrush.Land
                 frame.Clear();
                 Frame();
             }
-            int lawned = Grass(focus, budget);
+            Forest(focus, camera, onGround, budget == int.MaxValue);
+            // On foot one lawn a frame: the floor has 1.5 ms for all it makes.
+            int lawned = Grass(focus, walking && budget != int.MaxValue ? 1 : budget);
             // While a stroke runs the rock waits until nothing else does.
             Rocks(focus, budget == int.MaxValue, Time.time - touched > .4f || (dirty.Count == 0 && lawned == 0));
             finds.Tick(focus);
@@ -450,10 +461,10 @@ namespace Wildbrush.Land
             patch.Root.transform.SetParent(root, false);
             Transform at = patch.Root.transform;
             Kit.Show(at, "Ground", patch.Ground = new Mesh(), kit.Ground);
-            Kit.Show(at, "Trees", patch.Trees = new Mesh(), kit.Tree);
-            Kit.Show(at, "Tops", patch.Tops = new Mesh(), kit.TreeTop);
-            Kit.Show(at, "Plants", patch.Plants = new Mesh(), kit.Plant);
-            Kit.Show(at, "Rocks", patch.Rocks = new Mesh(), kit.Stone);
+            patch.TreeCards = Kit.Show(at, "Trees", patch.Trees = new Mesh(), kit.Tree);
+            patch.TopCards = Kit.Show(at, "Tops", patch.Tops = new Mesh(), kit.TreeTop);
+            patch.PlantCards = Kit.Show(at, "Plants", patch.Plants = new Mesh(), kit.Plant);
+            patch.RockCards = Kit.Show(at, "Rocks", patch.Rocks = new Mesh(), kit.Stone);
             Kit.Show(at, "Shade", patch.Shade = new Mesh(), kit.Shade);
             patch.Crags = CragView.Stage(at);
         }
@@ -483,10 +494,14 @@ namespace Wildbrush.Land
                 plants.Clear();
                 Scatter.Grass(world, x0, z0, GrassChunk, plants);
                 if (PhoneLook.On) Thin(1.5f, 1.1f);
-                var births = new Dictionary<long, float>(plants.Count);
+                if (walking) forest.Carpet(plants);
+                // Two lists of births take turns: walking makes no new ones.
+                Dictionary<long, float> births = lawn.Spare;
+                births.Clear();
                 cards.Clear();
                 foreach (Plant p in plants) cards.Plant(p, Birth(lawn.Births, births, p.Id, lawn.Built));
                 cards.Apply(lawn.Mesh);
+                lawn.Spare = lawn.Births;
                 lawn.Births = births;
                 lawn.Built = true;
                 lawn.Stale = false;
@@ -499,6 +514,7 @@ namespace Wildbrush.Land
         private void Frame()
         {
             float h = world.Half;
+            woodCards.Clear();
             var strips = new (float x, float z, float w, float d)[]
             {
                 (-Outer, -Outer, 2 * Outer, Outer - h), (-Outer, h, 2 * Outer, Outer - h),
@@ -531,6 +547,7 @@ namespace Wildbrush.Land
                 foreach (Plant p in all) cards.Tree(p, AlreadyThere);
                 cards.Apply(trees);
                 frame.Add(Kit.Show(root, "Woods", trees, kit.Tree));
+                woodCards.Add((frame[frame.Count - 1], x, z));
                 // From above a phone does without the far woods' boughs.
                 if (PhoneLook.On)
                 {
@@ -541,6 +558,7 @@ namespace Wildbrush.Land
                 foreach (Plant p in all) cards.TreeTop(p, AlreadyThere);
                 cards.Apply(tops);
                 frame.Add(Kit.Show(root, "Wood tops", tops, kit.TreeTop));
+                woodCards.Add((frame[frame.Count - 1], x, z));
             }
 
             // The mist puffs are wide and see-through, one over another: too many pixels for a phone.

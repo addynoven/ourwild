@@ -139,6 +139,12 @@ namespace Wildbrush.World
         public bool Stopped;
         public Season Season;
         public readonly List<PlaceName> Names = new List<PlaceName>();
+        /// <summary>The places a map maker has put down (Spots.cs). Only a big world keeps them.</summary>
+        public readonly List<MapPlace> Spots = new List<MapPlace>();
+        /// <summary>What a kind of game keeps in the world file, by name. Only a big world keeps them, and
+        /// names this game does not know stay as they are.</summary>
+        public readonly SortedDictionary<string, byte[]> Blocks = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+        public const int MostBlocks = 64, LongestBlockName = 32, LargestBlock = 1 << 20;
         /// <summary>The generator's code this world was made from; empty when it was not.</summary>
         public string MadeFrom = "";
         /// <summary>Ends <see cref="MadeFrom"/> once somebody has drawn in a made world; it needs no room of its own in the file.</summary>
@@ -294,6 +300,8 @@ namespace Wildbrush.World
             Cabins.Clear();
             Things.Clear();
             Names.Clear();
+            Spots.Clear();
+            Blocks.Clear();
             MadeFrom = "";
             Coast.Dirty();
             CliffChanged();
@@ -415,6 +423,10 @@ namespace Wildbrush.World
             Things.AddRange(other.Things);
             Names.Clear();
             Names.AddRange(other.Names);
+            Spots.Clear();
+            Spots.AddRange(other.Spots);
+            Blocks.Clear();
+            foreach (KeyValuePair<string, byte[]> block in other.Blocks) Blocks[block.Key] = block.Value;
             MadeFrom = other.MadeFrom;
             Season = other.Season;
             Array.Copy(other.Seen, Seen, Seen.Length);
