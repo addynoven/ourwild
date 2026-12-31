@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Wildbrush.Adventure.Play
 {
@@ -117,6 +118,18 @@ namespace Wildbrush.Adventure.Play
         /// <param name="taken">A place of the map is here.</param>
         public static CarState Choose(ICarLand land, int seed, float cabinX, float cabinZ, Func<float, float, float, int> trees, Func<float, float, bool> taken)
         {
+            CarState chosen = default;
+            foreach (CarState? spot in Choosing(land, seed, cabinX, cabinZ, trees, taken))
+                if (spot.HasValue) chosen = spot.Value;
+            return chosen;
+        }
+
+        /// <summary>
+        /// <see cref="Choose"/> a try at a time, so that a bare seed does not halt the picture with thousands of
+        /// them: null for a spot that will not do, and at last the one.
+        /// </summary>
+        public static IEnumerable<CarState?> Choosing(ICarLand land, int seed, float cabinX, float cabinZ, Func<float, float, float, int> trees, Func<float, float, bool> taken)
+        {
             var random = new Random(unchecked(seed * 31 + 0x4a33));
             var found = new CarState { X = cabinX, Z = cabinZ + NearestToCabin };
             // Each round asks for less, so that a bare or hilly seed still has its car.
@@ -127,12 +140,17 @@ namespace Wildbrush.Adventure.Play
                     float far = NearestToCabin + (float)random.NextDouble() * (FurthestFromCabin - NearestToCabin);
                     float x = cabinX + (float)Math.Sin(a) * far, z = cabinZ + (float)Math.Cos(a) * far;
                     float yaw = (float)random.NextDouble() * 360f;
-                    if (taken(x, z) || !Flat(land, x, z, round < 2 ? .35f : .9f)) continue;
-                    if (Blocked(land, x, z, yaw) > 0 || land.Solid(x, z, 2.5f)) continue;
-                    if (round == 0 && trees(x, z, 12f) < 4) continue;
-                    return new CarState { X = x, Z = z, Yaw = yaw };
+                    if (taken(x, z) || !Flat(land, x, z, round < 2 ? .35f : .9f)
+                        || Blocked(land, x, z, yaw) > 0 || land.Solid(x, z, 2.5f)
+                        || round == 0 && trees(x, z, 12f) < 4)
+                    {
+                        yield return null;
+                        continue;
+                    }
+                    yield return new CarState { X = x, Z = z, Yaw = yaw };
+                    yield break;
                 }
-            return found;
+            yield return found;
         }
 
         private static bool Flat(ICarLand land, float x, float z, float within)

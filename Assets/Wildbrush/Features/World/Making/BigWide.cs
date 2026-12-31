@@ -22,9 +22,31 @@ namespace Wildbrush.World
             {
                 if (last != null && lastSeed == seed) return last;
                 var plan = new Plan(seed);
-                plan.SetUp(seed);
+                foreach (float _ in plan.SetUp(seed)) { }
                 lastSeed = seed;
                 return last = plan;
+            }
+        }
+
+        /// <summary>Is this seed's plan made already, so that asking for it costs nothing?</summary>
+        public static bool Planned(int seed)
+        {
+            lock (Making) return last != null && lastSeed == seed;
+        }
+
+        /// <summary>
+        /// The plan of a huge world made a piece at a time, for a screen with a bar; each value is the share done.
+        /// After the last, a world of this seed finds its plan made. The land is the one made in one go.
+        /// </summary>
+        public static IEnumerable<float> Planning(int seed)
+        {
+            if (Planned(seed)) yield break;
+            var plan = new Plan(seed);
+            foreach (float share in plan.SetUp(seed)) yield return share;
+            lock (Making)
+            {
+                lastSeed = seed;
+                last = plan;
             }
         }
 
@@ -78,25 +100,31 @@ namespace Wildbrush.World
             public bool Sea => Salt;
             public bool Cliffs => false;
 
-            internal void SetUp(int seed)
+            internal IEnumerable<float> SetUp(int seed)
             {
                 huge = true;
+                float at = 0f;
                 foreach (var work in new[] { Land(), Heights(), Gorge(), Walks(), Places(), Walks(), Cover() })
-                foreach (int _ in work) { }
+                foreach (int _ in work) yield return at += (.4f - at) * .02f;
                 // Far from any lake its distance is of no use, and small numbers stay exact.
                 for (int i = 0; i < Cells; i++) lake[i] = Math.Min(lake[i], 4000);
                 fine = new[] { h, lake, rock, woods, old, birch, flowers, stones };
-                Country();
+                foreach (int row in Country()) yield return .4f + .3f * row / (2 * Squares);
                 Outer();
+                yield return .72f;
                 Tracks();
+                yield return .8f;
                 Mark();
+                yield return .85f;
 
                 // A world of its own to look about in: what is laid for it here is let go again.
                 ground = new WorldData(seed, WorldData.HugeSize, WorldPlans.Lands);
                 ground.Chunks.Use(this);
-                FirstLook(ground);
+                at = .85f;
+                foreach (int _ in FirstLook(ground)) yield return at += (.97f - at) * .1f;
                 trodden = true;
                 ground.Chunks.Trim(-10000f, -10000f);
+                yield return .98f;
                 Sights(ground);
                 Boats(ground);
                 boats = new List<Thing>(ground.Things);
@@ -114,7 +142,8 @@ namespace Wildbrush.World
 
             // The country round the valley.
 
-            private void Country()
+            /// <summary>Each value is the rows done, of twice <see cref="Squares"/>.</summary>
+            private IEnumerable<int> Country()
             {
                 const int n = Squares;
                 country = new int[Fields][];
@@ -134,6 +163,7 @@ namespace Wildbrush.World
                     if (rise > 0) land += (int)((long)rise * (60 * M + Drift(x, z, 210, salt + 16) * 40 * M / 4096) >> 10) * Smooth(150, 1000, e) >> 10;
                     high[i] = land;
                     wet[i] = e;
+                    if (k == n - 1 && j % 4 == 3) yield return j;
                 }
                 for (int j = 0, i = 0; j < n; j++)
                 for (int k = 0; k < n; k++, i++)
@@ -141,6 +171,7 @@ namespace Wildbrush.World
                     long dx = high[j * n + Math.Min(n - 1, k + 1)] - high[j * n + Math.Max(0, k - 1)];
                     long dz = high[Math.Min(n - 1, j + 1) * n + k] - high[Math.Max(0, j - 1) * n + k];
                     CountryGrow(i, k * Wide + Wide / 2 - Off, j * Wide + Wide / 2 - Off, Root(dx * dx + dz * dz) / (2 * Wide));
+                    if (k == n - 1 && j % 8 == 7) yield return n + j;
                 }
             }
 

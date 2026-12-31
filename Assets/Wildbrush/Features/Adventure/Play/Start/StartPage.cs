@@ -114,21 +114,30 @@ namespace Wildbrush.Adventure.Play
             bool setOut = choice.Click(Choosing(sheet), at);
             if (last != null && GoOnAt(sheet).Contains(at))
             {
-                try
-                {
-                    studio.Gently = true;
-                    try { AdventurePlay.Continue(studio, KitOf(studio), Kept); }
-                    finally { studio.Gently = false; }
-                    return false;
-                }
-                catch (Exception e) when (e is IOException || e is InvalidDataException || e is UnauthorizedAccessException)
-                {
-                    Debug.LogWarning("Could not go on: " + e.Message);
-                    said = "That adventure cannot be read.";
-                }
+                // A 4 km land is planned first, under the line a new one is drawn with.
+                making = LandMaking.GoingOn(Kept);
+                return making != null || GoOnNow();
             }
-            else if (setOut) New();
+            if (setOut) New();
             return true;
+        }
+
+        /// <summary>False when the page is done with.</summary>
+        private bool GoOnNow()
+        {
+            try
+            {
+                studio.Gently = true;
+                try { AdventurePlay.Continue(studio, KitOf(studio), Kept); }
+                finally { studio.Gently = false; }
+                return false;
+            }
+            catch (Exception e) when (e is IOException || e is InvalidDataException || e is UnauthorizedAccessException)
+            {
+                Debug.LogWarning("Could not go on: " + e.Message);
+                said = "That adventure cannot be read.";
+                return true;
+            }
         }
 
         private void New()
@@ -144,6 +153,7 @@ namespace Wildbrush.Adventure.Play
             LandMaking done = making;
             done.Stop();
             making = null;
+            if (done.World == null) return GoOnNow();
             try
             {
                 studio.Gently = true;

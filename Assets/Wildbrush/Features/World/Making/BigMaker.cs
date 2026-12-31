@@ -19,8 +19,9 @@ namespace Wildbrush.World
             into.Seed = seed;
             if (into.Huge)
             {
-                // The huge land is planned in one go and its chunks are laid as they are walked to.
+                // The huge land is planned in pieces and its chunks are laid as they are walked to.
                 yield return 0f;
+                foreach (float share in Planning(seed)) yield return share;
                 ((Plan)into.Chunks.Plan).HandOver(into);
                 yield return 1f;
                 yield break;

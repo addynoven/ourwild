@@ -341,7 +341,7 @@ namespace Wildbrush.Studio
             Mouse mouse = Mouse.current;
             FingerPointer();
             // A page takes the keys and the pointer, and the world holds still behind it.
-            bool paged = RunPage(keys, mouse);
+            bool paged = PlanningAhead || RunPage(keys, mouse);
             if (entering != null)
             {
                 EnterSlice();
@@ -823,7 +823,7 @@ namespace Wildbrush.Studio
 
         private void DrawAll()
         {
-            if (Settling && !Backdrop)
+            if (Settling && (!Backdrop || PlanningAhead))
             {
                 DrawSettling();
                 return;

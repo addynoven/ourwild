@@ -21,9 +21,8 @@ namespace Wildbrush.Adventure.Play
         public Season Season = Season.Autumn;
         public bool Typing;
         private bool country;
-        /// <summary>The 4 km country was chosen. A phone is offered the valley alone, and so is a shared valley:
-        /// the server does not read a huge world.</summary>
-        public bool Huge => country && !Compact && !ForValley;
+        /// <summary>The 4 km country was chosen. A phone is offered the valley alone.</summary>
+        public bool Huge => country && !Compact;
         private Rect SizeWord(Rect at, bool big) => big ? Box(at, 170f, 386f, 230f, 34f) : Box(at, 40f, 386f, 120f, 34f);
         /// <summary>On the sheet of a new valley: no words about who plays.</summary>
         public bool ForValley;
@@ -50,7 +49,7 @@ namespace Wildbrush.Adventure.Play
         {
             Typing = CodeLine(at).Contains(point);
             if (!ForValley) (people ??= new PersonRow()).Click(People(at), point);
-            if (!Compact && !ForValley)
+            if (!Compact)
             {
                 if (SizeWord(at, false).Contains(point)) Choose(false);
                 if (SizeWord(at, true).Contains(point)) Choose(true);
@@ -107,7 +106,6 @@ namespace Wildbrush.Adventure.Play
             for (int i = 0; i < seasons.Length; i++)
                 Paper.Word(SeasonWord(at, i), seasons[i].ToString().ToLowerInvariant(), 24f, seasons[i] == Season);
             Paper.Word(SetOut(at), "Set out", 34f, sure);
-            if (ForValley) return;
             Paper.Word(SizeWord(at, false), "Valley", 24f, !country);
             Paper.Word(SizeWord(at, true), "Big country \u00b7 4 km", 24f, country);
         }
@@ -183,6 +181,18 @@ namespace Wildbrush.Adventure.Play
                 : new WorldData(AdventureMaker.Fold(number), WorldData.BigSize);
             steps = Steps(number, World).GetEnumerator();
         }
+
+        private LandMaking(int seed)
+        {
+            steps = BigMaker.Planning(seed).GetEnumerator();
+        }
+
+        /// <summary>
+        /// Before going on with a kept 4 km land: its plan, under the same line. Null when there is nothing to
+        /// wait for. It makes no <see cref="World"/>: the kept one is read when this is done.
+        /// </summary>
+        public static LandMaking GoingOn(string path) =>
+            WorldStore.PlanSeed(path) is int seed && !BigMaker.Planned(seed) ? new LandMaking(seed) : null;
 
         /// <summary>
         /// The land, and then what its first frame would else load all at once: the cabin, its plan, the player's

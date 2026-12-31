@@ -37,6 +37,17 @@ namespace Wildbrush.Studio
         private float sliceFrom, arrived, moved;
         private int sliceAll, lastLeft;
 
+        /// <summary>A plan is worked out under the bar, and no world is entered by it. No page is pressed
+        /// meanwhile; who asked looks here each frame for when it is done.</summary>
+        public bool PlanningAhead { get; private set; }
+
+        public void PlanAhead(IEnumerable<float> steps)
+        {
+            StopEntering();
+            BeginEntering(steps);
+            PlanningAhead = true;
+        }
+
         /// <summary>The first step is taken at once: it takes the world before off the view.</summary>
         private void BeginEntering(IEnumerable<float> steps)
         {
@@ -52,6 +63,7 @@ namespace Wildbrush.Studio
             entering?.Dispose();
             entering = null;
             Settling = false;
+            PlanningAhead = false;
         }
 
         private void EnterSlice()
@@ -66,12 +78,14 @@ namespace Wildbrush.Studio
                 slowest = System.Math.Max(slowest, clock.Elapsed.TotalMilliseconds - before);
                 if (!more)
                 {
+                    bool planned = PlanningAhead;
                     StopEntering();
+                    if (planned) return;
                     Debug.Log($"START: world entered, its longest step {slowest:F0} ms");
                     if (Walker != null) BeginSettling();
                     return;
                 }
-                arrived = Mathf.Max(arrived, entering.Current * (Walker != null ? .6f : 1f));
+                arrived = Mathf.Max(arrived, entering.Current * (Walker != null && !PlanningAhead ? .6f : 1f));
             } while (clock.Elapsed.TotalMilliseconds < EnterSliceTime);
         }
 

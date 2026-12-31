@@ -4,13 +4,21 @@
 // this file must learn it before the new game is published.
 
 export const MAGIC = 0x57494c44; // "WILD"
-export const NEWEST = 9;
+export const NEWEST = 10;
 /** Version 8 belongs to another line of the game: this one refuses it as newer. */
 const OTHER_LINE = 8;
 /** Version 9 keeps maps tile by tile and may be of a big world. */
 const TILED = 9;
+/** Version 10 is a huge world: of its land only the chunks that were changed, the rest a plan's. */
+const CHUNKED = 10;
 const SMALL = 384;
 const BIG = 1536;
+const HUGE = 4096;
+const CHUNK = 128;
+/** A chunk's land (two bytes a cell) and its four maps. */
+const CHUNK_BYTES = CHUNK * CHUNK * 6;
+/** The plans a huge world may be laid by (WorldPlans in Chunks.cs). */
+const NEWEST_MAKER = 2;
 /** Bytes of maps per cell: height and rivers; version 5 adds sea and cliffs; version 6 has two bytes of
  * height and a map of painted ground. */
 const maps = (version: number) => (version >= 6 ? 6 : version >= 5 ? 4 : 2);
@@ -38,7 +46,8 @@ const LONGEST_BLOCK_NAME = 32;
 const LARGEST_BLOCK = 1 << 20;
 /** A square of the walker's memory is 8 m each way. */
 const SEEN_CELL = 8;
-/** A little more than the largest worlds the format allows: 16 full brushes and 4096 cabins. */
+/** A little more than the largest worlds the format allows: 16 full brushes and 4096 cabins. A huge world shares
+ * the big one's limit: it is read as it unpacks, and the limit holds the work a Worker does for one request. */
 export const MOST_UNPACKED = 4 * 1024 * 1024;
 export const MOST_UNPACKED_BIG = 60 * 1024 * 1024;
 
@@ -175,14 +184,28 @@ async function parse(from: Cursor): Promise<WorldSummary> {
   if (version > NEWEST || version === OTHER_LINE) throw new BadWorld("newer", "made with a newer version");
   if (version < 1) throw new BadWorld("broken", "not a world");
   const size = await from.int();
-  if (size !== SMALL && !(version === TILED && size === BIG)) throw new BadWorld("broken", "not a world");
-  if (size === BIG) from.most = MOST_UNPACKED_BIG;
+  const fits = version === CHUNKED ? size === HUGE : size === SMALL || (version === TILED && size === BIG);
+  if (!fits) throw new BadWorld("broken", "not a world");
+  if (size >= BIG) from.most = MOST_UNPACKED_BIG;
   const HALF = size / 2;
   const CELLS = size * size;
   const TILES = (size / 32) ** 2;
   await from.int(); // seed
+  // The changed chunks of a huge world, each once, in order.
+  if (version === CHUNKED) {
+    const maker = await from.int();
+    if (maker < 0 || maker > NEWEST_MAKER) throw new BadWorld("newer", "made by a newer plan");
+    const all = (size / CHUNK) ** 2;
+    const changed = await from.count(all);
+    for (let i = 0, last = -1; i < changed; i++) {
+      const at = await from.short16();
+      if (at <= last || at >= all) throw new BadWorld("broken", "a bad chunk");
+      last = at;
+      await from.skip(CHUNK_BYTES);
+    }
+  }
   // A tiled map: its tiles that are not empty, each once, in order.
-  if (version === TILED)
+  else if (version === TILED)
     for (let plane = 0; plane < 5; plane++) {
       const tiles = await from.count(TILES);
       for (let i = 0, last = -1; i < tiles; i++) {
@@ -204,7 +227,7 @@ async function parse(from: Cursor): Promise<WorldSummary> {
       seen.add(id);
       const tiles = await from.count(TILES);
       for (let i = 0; i < tiles; i++) {
-        if ((version === TILED ? await from.short16() : await from.byte()) >= TILES) throw new BadWorld("broken", "a bad tile");
+        if ((version >= TILED ? await from.short16() : await from.byte()) >= TILES) throw new BadWorld("broken", "a bad tile");
         await from.skip(TILE_CELLS);
       }
     }
@@ -256,7 +279,7 @@ async function parse(from: Cursor): Promise<WorldSummary> {
     await from.skip((size / SEEN_CELL) ** 2 / 8);
   }
   // A made map's places, then what a kind of game keeps for itself, each under its name.
-  if (version === TILED) {
+  if (version >= TILED) {
     const places = await from.count(MOST_SPOTS);
     for (let i = 0; i < places; i++) {
       if (await from.byte() >= SPOT_TYPES) throw new BadWorld("broken", "an unknown place");
@@ -273,7 +296,7 @@ async function parse(from: Cursor): Promise<WorldSummary> {
     }
   }
   if (!(await from.done())) throw new BadWorld("broken", "there is more after the end");
-  return { version, brushes, cabins, big: size === BIG };
+  return { version, brushes, cabins, big: size >= BIG };
 }
 
 export async function check(packed: Uint8Array): Promise<WorldSummary> {

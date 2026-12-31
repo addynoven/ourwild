@@ -31,6 +31,7 @@ namespace Wildbrush.Adventure.Play
         private ValleyRowKind? writing;
         private string code = "", name = Together.PlayerName, said = "";
         private LandMaking making;
+        private bool fromMine;
         private bool trying, copied, needsName, needsPerson;
         private int page, at;
         private float tried, asked = float.NegativeInfinity, askedList = float.NegativeInfinity, finger = 52f;
@@ -281,7 +282,14 @@ namespace Wildbrush.Adventure.Play
                     else Try();
                     break;
                 case ValleyButton.FromMine:
-                    if (Named()) setOut(FromMine);
+                    if (!Named()) break;
+                    // A 4 km land is planned first, under the bar, and set out for when that is done.
+                    if (WorldStore.PlanSeed(StartPage.Kept) is int seed && !BigMaker.Planned(seed))
+                    {
+                        studio.PlanAhead(BigMaker.Planning(seed));
+                        fromMine = true;
+                    }
+                    else setOut(FromMine);
                     break;
                 case ValleyButton.NewOne:
                     if (!Named()) break;
@@ -386,6 +394,12 @@ namespace Wildbrush.Adventure.Play
         {
             Lay();
             Ask();
+            if (fromMine && !studio.PlanningAhead)
+            {
+                fromMine = false;
+                setOut(FromMine);
+                return true;
+            }
             if (view == ValleyView.Land && making != null && making.Step(Time.unscaledDeltaTime))
             {
                 NewLand();
