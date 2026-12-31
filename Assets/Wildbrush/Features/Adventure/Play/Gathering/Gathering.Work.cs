@@ -78,7 +78,7 @@ namespace Wildbrush.Adventure.Play
             if (work != job) return;
             Lying one = job.On;
             // Somebody else finished this very press: two who chop at once count once.
-            if ((one.Dead || one.Lies) && one.Used != job.Used)
+            if (one.Dead && one.Used != job.Used)
             {
                 work = null;
                 one.Hits = 0;
@@ -98,8 +98,7 @@ namespace Wildbrush.Adventure.Play
             if (!gives) return;
             one.Hits = 0;
             work = null;
-            if (one.Lies) CutUp(one, at, back.normalized);
-            else if (one.Dead && !DeadTree.Old(one.Used)) PressDone(one, at, back.normalized);
+            if (one.Dead && !DeadTree.Old(one.Used)) PressDone(one, at, back.normalized);
             else Give(one, at, back.normalized);
         }
 
@@ -148,23 +147,6 @@ namespace Wildbrush.Adventure.Play
                 Vector3 to = at + side * (.75f + .3f * (i % 2)) + along * ((i - (pieces - 1) / 2f) * .3f);
                 Drop(one.Item, 1, to, at + Vector3.up * .25f);
             }
-        }
-
-        /// <summary>A trunk that lay in the woods already: two presses and it is gone.</summary>
-        private void CutUp(Lying one, Vector3 at, Vector3 back)
-        {
-            int used = one.Used > 0 ? DeadTree.Gone : DeadTree.Once;
-            picks.Set(one.Key, Play.State.Day, used);
-            Logs(one, at, back);
-            if (used == DeadTree.Gone)
-            {
-                if (looked == one) looked = null;
-                solids.Near.Remove(one);
-            }
-            view.TookLying(one, used);
-            // Ours from the first press on: in the same frame the forest lets go of it.
-            Refell();
-            Play.Studio.KeepSoon();
         }
 
         /// <summary>Away from the player and to the side where less stands in the way.</summary>

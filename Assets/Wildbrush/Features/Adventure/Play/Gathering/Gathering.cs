@@ -133,7 +133,7 @@ namespace Wildbrush.Adventure.Play
             string held = Play.Get<IHands>()?.Held;
             bool hasAxe = Has("axe"), inHand = hasAxe && (held == null ? Play.Get<IHands>() == null : held == "axe");
             if (inHand) view.WakeTrees(feet);
-            Lying best = work != null || (Play.Get<ICabin>()?.Inside ?? false) && !AnyDropNear(feet) ? null : view.Best(feet, aim, out _, inHand, hasAxe);
+            Lying best = work != null || (Play.Get<ICabin>()?.Inside ?? false) && !AnyDropNear(feet) ? null : view.Best(feet, aim, out _, inHand, hasAxe, new Ray(Play.Walker.Eye, Play.Camera.transform.forward));
             if (best != looked)
             {
                 if (looked != null) view.Look(looked, false);
@@ -183,7 +183,7 @@ namespace Wildbrush.Adventure.Play
 
         private string Words(Lying one)
         {
-            if (one.Living) return one.Felled || one.Lies ? "chop the trunk" : "fell the tree";
+            if (one.Living) return one.Felled ? "chop the trunk" : "fell the tree";
             if (one.By == GrownBy.Axe) return Has("axe") ? "chop dead wood" : "look at the dead wood";
             if (one.By == GrownBy.Pick) return Has("pick") ? "break stone" : "look at the boulder";
             return PickWords(one.Item, one.Count, one.Drop != null);

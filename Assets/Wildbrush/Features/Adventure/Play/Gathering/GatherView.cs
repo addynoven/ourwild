@@ -119,14 +119,6 @@ namespace Wildbrush.Adventure.Play
                 Dead = true, Living = true, Young = one.Young, Trunkwide = .05f + one.Tall * .012f, Used = used, Grow = 1f, Want = 1f
             };
             lying.CutYaw = DeadTree.Way(used);
-            if (one.Model == "PineFallen")
-            {
-                // As the forest drew it, level: no lean, or it would jump as we take it over.
-                lying.Dead = false;
-                lying.Lies = true;
-                lying.Half = model.Bounds.extents.x * lying.Scale * .92f;
-                lying.FallYaw = lying.Yaw + 90f;
-            }
             if (lying.Spent) Spend(lying, one.Model);
             return lying;
         }
@@ -139,7 +131,6 @@ namespace Wildbrush.Adventure.Play
             if (one == null) return null;
             patch.All.Add(one);
             if (one.Empty) Stale(patch);
-            else if (one.Lies) Stale(patch);
             else if (DeadTree.Felled(used)) Lay(one, patch);
             else if (used > 0) Notch(one);
             return one;
@@ -230,7 +221,7 @@ namespace Wildbrush.Adventure.Play
         {
             lying.Empty = true;
             string rest = Rest(from);
-            bool tree = from == "PineBroken" || lying.Living && !lying.Lies;
+            bool tree = from == "PineBroken" || lying.Living;
             if (tree) rest = "Stump";
             Model left = tree ? CutStump(lying.Name) : rest != null ? Find(rest) : null;
             if (left == null)
@@ -367,6 +358,36 @@ namespace Wildbrush.Adventure.Play
             return models[called] = made.Done();
         }
 
+        private static float TrunkRadius(Lying one) => .62f * one.Thick * one.Scale;
+
+        /// <summary>
+        /// How a trunk lies from its cut end on: the line of its middle, so that nowhere more than about a third of
+        /// its thickness is under the ground, and of all such lines the one with the least air under it.
+        /// </summary>
+        private void Rest(Vector3 end, Vector3 along, float body, float radius, out float start, out float slope)
+        {
+            int count = Mathf.Max(8, Mathf.CeilToInt(body / .6f));
+            var least = new float[count + 1];
+            for (int i = 0; i <= count; i++)
+            {
+                float far = body * i / count;
+                // It tapers to its top, and the middle keeps this much of its radius over the ground.
+                least[i] = Ground(end.x + along.x * far, end.z + along.z * far) + radius * (1f - .7f * i / count) * .4f;
+            }
+            start = slope = 0f;
+            float air = float.PositiveInfinity;
+            for (int step = -100; step <= 100; step++)
+            {
+                float rise = step * .01f, low = float.NegativeInfinity, sum = 0f;
+                for (int i = 0; i <= count; i++) low = Mathf.Max(low, least[i] - rise * body * i / count);
+                for (int i = 0; i <= count; i++) sum += low + rise * body * i / count - least[i];
+                if (sum >= air) continue;
+                air = sum;
+                start = low;
+                slope = rise;
+            }
+        }
+
         /// <summary>A standing dead tree becomes a trunk on the ground, and its stump stays where it stood.</summary>
         private void Lay(Lying one, Patch patch)
         {
@@ -381,17 +402,17 @@ namespace Wildbrush.Adventure.Play
             // The tree from the cut up, without its roots.
             // A broken pine of the woods is the dead pine: the same felled model.
             one.Model = Find(one.Living && one.Name != "PineBroken" ? one.Name + "Felled" : "PineFelled") ?? one.Model;
-            // It rests on the ground at both ends: its cut end just off the stump, its top a little lower.
+            // Its cut end comes down just off the stump.
             Vector3 end = one.Foot + along * (DeadTree.EndOut * one.Thick * one.Scale);
             float body = one.Long - one.CutAt * one.Scale;
-            Vector3 top = end + along * body;
-            end.y = Ground(end.x, end.z) + DeadTree.EndRest * one.Thick * one.Scale;
+            Rest(end, along, body, TrunkRadius(one), out end.y, out float slope);
             one.EndUp = end.y - one.Foot.y;
-            one.Lean = Mathf.Atan2(Ground(top.x, top.z) + .35f * one.Scale * Mathf.Max(.4f, one.Thick) - end.y, body) * Mathf.Rad2Deg;
+            one.Lean = Mathf.Atan(slope) * Mathf.Rad2Deg;
             one.Final = 90f - one.Lean;
             one.Half = body * .47f;
             one.At = end + along * (body * .5f);
-            one.At.y = Ground(one.At.x, one.At.z);
+            // So that the spot a hand reaches for is on the trunk, also where it spans a hollow.
+            one.At.y = end.y + slope * body * .5f - Mathf.Min(.45f, one.High * .6f);
             // Along() of a lying trunk runs the way it fell.
             one.Yaw = way - 90f;
             Model stump = CutStump(one.Name);
@@ -562,7 +583,7 @@ namespace Wildbrush.Adventure.Play
         // ---- deeds ----
 
         /// <summary>The best aimed thing to take, or null.</summary>
-        public Lying Best(Vector3 feet, Func<Vector3, float, float> aim, out float far, bool inHand = false, bool hasAxe = false)
+        public Lying Best(Vector3 feet, Func<Vector3, float, float> aim, out float far, bool inHand = false, bool hasAxe = false, Ray sight = default)
         {
             Lying best = null;
             far = float.PositiveInfinity;
@@ -579,12 +600,30 @@ namespace Wildbrush.Adventure.Play
                     float at = aim(one.Point(feet), one.By == GrownBy.Hand ? 2.6f : 3f);
                     // What lies on or by a trunk is taken before the trunk is worked on.
                     if (one.By != GrownBy.Hand) at += .6f;
+                    // With the axe in hand and the eye on a lying trunk, it comes before what lies about it.
+                    if (inHand && one.By == GrownBy.Axe && one.Half > 0f && !float.IsInfinity(at) && LooksAt(one, feet, sight)) at = -1f;
                     if (at >= far) continue;
                     far = at;
                     best = one;
                 }
             }
             return best;
+        }
+
+        /// <summary>Does this line of sight pass through the trunk, near where one stands?</summary>
+        private static bool LooksAt(Lying one, Vector3 feet, Ray sight)
+        {
+            Growth.Along(one.Yaw, out float ax, out float az);
+            float own = Mathf.Clamp((feet.x - one.At.x) * ax + (feet.z - one.At.z) * az, -one.Half, one.Half);
+            float rise = Mathf.Tan(one.Lean * Mathf.Deg2Rad), up = Mathf.Min(.45f, one.High * .6f), wide = Mathf.Max(.3f, TrunkRadius(one)) + .1f;
+            for (float off = -1.5f; off <= 1.5f; off += .2f)
+            {
+                float along = Mathf.Clamp(own + off, -one.Half, one.Half);
+                Vector3 to = one.At + new Vector3(ax * along, along * rise + up, az * along) - sight.origin;
+                float ahead = Vector3.Dot(to, sight.direction);
+                if (ahead > 0f && (to - sight.direction * ahead).sqrMagnitude < wide * wide) return true;
+            }
+            return false;
         }
 
         /// <summary>Dead trees and boulders near enough to walk into.</summary>
@@ -701,7 +740,6 @@ namespace Wildbrush.Adventure.Play
                 {
                     if (one.Key != key || one.Empty) continue;
                     if (one.Dead) return TookDead(one, picks.Used(key, Day));
-                    if (one.Lies) return TookLying(one, picks.Used(key, Day));
                     one.Used = picks.Used(key, Day);
                     if (one.Used <= 0) return null;
                     if (one.Model != null && one.Used >= one.Times) Leave(one, Leaving.Sinks, one.At);
@@ -718,24 +756,9 @@ namespace Wildbrush.Adventure.Play
                     if (Growth.Key(patch.Cell.x, patch.Cell.y, patch.Trees[i].Number) == key)
                         {
                             if (picks.Used(key, Day) <= 0 || !(Wake(patch, i, 0) is Lying woken)) return null;
-                            return woken.Lies ? TookLying(woken, picks.Used(key, Day)) : TookDead(woken, picks.Used(key, Day));
+                            return TookDead(woken, picks.Used(key, Day));
                         }
             return null;
-        }
-
-        /// <summary>A press on a trunk that lay already, ours or a friend's: the first takes it over from the forest.</summary>
-        public Lying TookLying(Lying one, int used)
-        {
-            if (used <= 0 || used == one.Used && !one.Spent) return null;
-            one.Used = used;
-            ForestRules.Shaking.Remove(one.At);
-            if (one.Spent) Leave(one, Leaving.Sinks, one.At);
-            else
-            {
-                Shake(one);
-                if (patches.TryGetValue(one.Cell, out Patch patch)) Stale(patch);
-            }
-            return one;
         }
 
         /// <summary>Somebody else's strokes: the notch, the fall, the logs off the trunk.</summary>
