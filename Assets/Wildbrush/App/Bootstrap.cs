@@ -115,8 +115,8 @@ namespace Wildbrush.App
                 yield break;
             }
             string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film"), coast = Argument("-seastills"), shots = Argument("-shots"), pages = Argument("-pages"), worlds = Argument("-worlds"), map = Argument("-map"), seasons = Argument("-seasons"), titles = Argument("-title");
-            string auto = adventure ? Argument("-auto") : null, look = adventure ? Argument("-look") : null, walk = adventure ? Argument("-walk") : null;
-            string mode = auto != null ? "auto" : look != null ? "look" : walk != null ? "walk" : null, run = auto ?? look ?? walk;
+            string auto = adventure ? Argument("-auto") : null, look = adventure ? Argument("-look") : null, walk = adventure ? Argument("-walk") : null, ways = adventure ? Argument("-ways") : null;
+            string mode = auto != null ? "auto" : look != null ? "look" : walk != null ? "walk" : ways != null ? "ways" : null, run = auto ?? look ?? walk ?? ways;
             // A scripted run has a world file of its own, never the player's.
             string scripted = tour ?? stills ?? coast ?? shots ?? pages ?? worlds ?? map ?? seasons ?? titles ?? run ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);
             string save = Argument("-world") ?? (scripted != null

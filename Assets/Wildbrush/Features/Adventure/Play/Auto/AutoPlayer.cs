@@ -65,7 +65,7 @@ namespace Wildbrush.Adventure.Play
         {
             yield return Wait(2f);
             while (studio.Moving) yield return null;
-            IEnumerator run = Report.Mode == "look" ? Look() : Report.Mode == "walk" ? Cross() : PlayThrough();
+            IEnumerator run = Report.Mode == "look" ? Look() : Report.Mode == "walk" ? Cross() : Report.Mode == "ways" ? Ways() : PlayThrough();
             yield return run;
             Finish();
         }
@@ -279,6 +279,8 @@ namespace Wildbrush.Adventure.Play
         private IEnumerator Search(Pathfinder path)
         {
             searching = true;
+            tries++;
+            float began = Now;
             while (!path.Done)
             {
                 // Probing moves the walker about: put back before anyone sees it.
@@ -291,9 +293,15 @@ namespace Wildbrush.Adventure.Play
                 Walker.Put(at, yaw, pitch, false);
                 Walker.Rooted = rooted;
                 yield return null;
+                looked += Now - began;
+                began = Now;
             }
             searching = false;
         }
+
+        // How often a way was looked for since the last GoTo began, and for how many seconds.
+        private int tries;
+        private float looked, held;
 
         private IEnumerator Follow(List<Vector3> way)
         {
@@ -362,7 +370,9 @@ namespace Wildbrush.Adventure.Play
             {
                 if (Walker.Rooted)
                 {
+                    float since = Now;
                     yield return null;
+                    held += Now - since;
                     continue;
                 }
                 Vector3 here = Walker.Position, aim = goal;
@@ -424,11 +434,15 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Walk there; when that fails, be set down there so that the rest can be tried, and say so.</summary>
         private IEnumerator GoTo(Vector3 goal, float near, float limit, string where)
         {
+            tries = 0;
+            looked = held = 0f;
             yield return Attempt(WalkTo(goal, near), limit);
             if (lastOk) yield break;
             studio.Drive = default(Controls);
             searching = false;
-            Report.Note($"could not walk to {where} ({why}): set down there");
+            Vector3 here = Walker.Position;
+            Report.Note($"could not walk to {where} ({why}): set down there. Stood at {here.x:F1} {here.y:F1} {here.z:F1}, {Pathfinder.Flat(here, goal):F1} m off; "
+                + $"looked for a way {tries} times for {looked:F1} s, was held still for {held:F1} s{(Walker.Rooted ? " and still is" : "")}");
             carried = where;
             Walker.Put(goal, Walker.Yaw, 0f, false);
             yield return Wait(.5f);

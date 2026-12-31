@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# The adventure of a Linux build plays itself (auto), takes its fixed pictures (look) or crosses its map (walk).
+# The adventure of a Linux build plays itself (auto), takes its fixed pictures (look) or crosses its map (walk)
+# or goes home from the fire again and again (ways).
 # Silent, and off the screen. Prints the head of report.md; exit 0 only when no error came.
-#   tools/adventure.sh Builds/next /storage/tmp-wildbrush/auto [auto|look|walk]
+#   tools/adventure.sh Builds/next /storage/tmp-wildbrush/auto [auto|look|walk|ways]
 # FPS=30 keeps the computer cool when speed is not what is looked at. SEED=77 picks the map, WITHOUT=parts,left,out leaves parts out. Every run stops by itself after 10 minutes.
 # The folder must not be in /tmp: that is memory and small.
 set -eu
-[ $# -ge 2 ] && [ $# -le 3 ] || { echo "usage: adventure.sh <build folder> <output folder> [auto|look|walk]" >&2; exit 2; }
+[ $# -ge 2 ] && [ $# -le 3 ] || { echo "usage: adventure.sh <build folder> <output folder> [auto|look|walk|ways]" >&2; exit 2; }
 game="$(readlink -f "$1")/Wildbrush.x86_64"
 [ -x "$game" ] || { echo "adventure: no game at $game" >&2; exit 2; }
 mode="${3:-auto}"
-case "$mode" in auto|look|walk) ;; *) echo "adventure: auto, look or walk, not $mode" >&2; exit 2 ;; esac
+case "$mode" in auto|look|walk|ways) ;; *) echo "adventure: auto, look, walk or ways, not $mode" >&2; exit 2 ;; esac
 mkdir -p "$2"
 out="$(readlink -f "$2")"
 rm -f "$out"/[0-9][0-9][0-9]-*.jpg "$out/report.md" "$out/adventure.wild"
