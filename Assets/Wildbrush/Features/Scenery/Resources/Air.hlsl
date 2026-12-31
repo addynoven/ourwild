@@ -467,7 +467,11 @@ float3 Fronted(float3 c, float3 w)
     return done;
 }
 
-float3 Foreground(float3 c, float3 w) { return Fronted(c, w) + Firelight(c, w, float3(0, 0, 0)); }
+// The light of a fire on something the sky lights already: the brighter it is, the less of the fire shows, so by
+// day pale stones round a fire turn warm and not white.
+float3 WithFire(float3 lit, float3 fire) { return lit + fire * saturate(1. - lit * _LandTint.rgb); }
+
+float3 Foreground(float3 c, float3 w) { return WithFire(Fronted(c, w), Firelight(c, w, float3(0, 0, 0))); }
 
 // Wet from the rain: a little darker and deeper, with a soft sheen of the sky on what looks up, most where
 // water stands in the hollows. n = 0 for something with no face of its own. Dry under a roof.
