@@ -17,7 +17,9 @@ Shader "Wildbrush/CaveGlow"
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-            // offset: xy = the corner in metres; z = 0 faces the eye, 1 lies flat; w = 0 a halo, 1 a ring.
+            // offset: xy = the corner in metres; z = 0 faces the eye, 1 lies flat; w = 0 a halo, 1 a ring,
+            // 2 the day falling in at the mouth: a halo that goes out with the day (_CaveDay, Caves.cs).
+            float _CaveDay;
             struct A { float4 centre : POSITION; float4 color : COLOR; float2 uv : TEXCOORD0; float4 offset : TEXCOORD1; };
             struct V { float4 cs : SV_POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; float ring : TEXCOORD1; };
 
@@ -47,7 +49,8 @@ Shader "Wildbrush/CaveGlow"
                 float halo = saturate(1. - r);
                 halo *= halo;
                 float ring = smoothstep(.16, 0., abs(r - .78)) * step(r, 1.);
-                return float4(i.color.rgb, i.color.a * lerp(halo, ring, step(.5, i.ring)));
+                float day = step(1.5, i.ring);
+                return float4(i.color.rgb, i.color.a * lerp(lerp(halo, ring, step(.5, i.ring)), halo * _CaveDay, day));
             }
             ENDHLSL
         }

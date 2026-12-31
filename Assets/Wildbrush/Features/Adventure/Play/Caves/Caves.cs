@@ -49,7 +49,7 @@ namespace Wildbrush.Adventure.Play
         {
             public Vector3 At;
             public float Top, Age, Fall;
-            public bool Live, Ring;
+            public bool Live, Ring, Heard;
             public Color Colour;
         }
 
@@ -76,7 +76,13 @@ namespace Wildbrush.Adventure.Play
 
         private static readonly int HoleBoxes = Shader.PropertyToID("_HoleBoxes"), HoleTurns = Shader.PropertyToID("_HoleTurns"),
             HoleCount = Shader.PropertyToID("_HoleCount"), CaveAt = Shader.PropertyToID("_CaveAt"),
-            CaveTurn = Shader.PropertyToID("_CaveTurn"), CaveBox = Shader.PropertyToID("_CaveBox");
+            CaveTurn = Shader.PropertyToID("_CaveTurn"), CaveBox = Shader.PropertyToID("_CaveBox"),
+            CaveDay = Shader.PropertyToID("_CaveDay");
+        /// <summary>From how far the dark in a mouth is drawn.</summary>
+        private const float LitWithin = 180f;
+        /// <summary>A landing drop is heard where it lands, quietly.</summary>
+        private const float DropLoud = .16f;
+        private static readonly Color Still = new Color(.3f, .85f, .8f), Pale = new Color(1f, .95f, .82f);
         private static readonly Color Warm = new Color(1f, .78f, .5f), Cool = new Color(.6f, .76f, .95f);
 
         public override void Read(BinaryReader from) => veins.Read(from);
@@ -266,6 +272,17 @@ namespace Wildbrush.Adventure.Play
             {
                 for (int i = 0; i < cave.GlowAt.Length; i++)
                     Light(cave, cave.GlowAt[i], Mathf.Min(cave.GlowReach[i] * .3f, 1.5f), cave.GlowColour[i], .5f, at, uv, offset, colour, corners);
+                // The day falling in: a soft patch on the floor behind the threshold and a faint shaft in the air.
+                // Both go out with the day (CaveGlow: w = 2).
+                float lies = cave.Building.Plan.FloorNear(0f, -4f, 3f);
+                if (!float.IsNaN(lies))
+                {
+                    Color day = Pale;
+                    day.a = .16f;
+                    Quad(cave.Building.Out(new Vector3(0f, lies + .04f, -4f)), 3f, 1f, 2f, day, at, uv, offset, colour, corners);
+                    day.a = .09f;
+                    Quad(cave.Building.Out(new Vector3(0f, lies + 1.3f, -2.5f)), 2.2f, 0f, 2f, day, at, uv, offset, colour, corners);
+                }
                 foreach (Spot spot in cave.Spots)
                 {
                     if (spot.Model == null || !There(spot)) continue;
@@ -418,6 +435,14 @@ namespace Wildbrush.Adventure.Play
             for (int i = 0; i < near.GlowAt.Length; i++)
                 if ((near.GlowAt[i] - feet).sqrMagnitude < 40f * 40f)
                     Play.Lamps.Shine(near.GlowAt[i], near.GlowColour[i], near.GlowReach[i], .9f);
+            // Still water glows a little by itself and lights the rock round it.
+            CavePlan plan = near.Building.Plan;
+            if (plan.HasWater)
+            {
+                float wide = Mathf.Max(plan.WaterX1 - plan.WaterX0, plan.WaterZ1 - plan.WaterZ0);
+                Vector3 over = near.Building.Out(new Vector3((plan.WaterX0 + plan.WaterX1) * .5f, plan.WaterY + .8f, (plan.WaterZ0 + plan.WaterZ1) * .5f));
+                if ((over - feet).sqrMagnitude < 40f * 40f) Play.Lamps.Shine(over, Still, Mathf.Clamp(wide * .5f + 3f, 5f, 10f), .7f);
+            }
             if (Inside && Depth > .6f && lantern < .5f && !near.Warned)
             {
                 near.Warned = true;
@@ -480,6 +505,11 @@ namespace Wildbrush.Adventure.Play
                     }
                     else if (after < lasts)
                     {
+                        if (!drops[i].Heard)
+                        {
+                            drops[i].Heard = true;
+                            Sounds.Cue("drop", drops[i].At, DropLoud);
+                        }
                         float t = after / lasts;
                         if (drops[i].Ring)
                         {
@@ -519,7 +549,8 @@ namespace Wildbrush.Adventure.Play
         /// </summary>
         private void Dim()
         {
-            if (near == null || Off)
+            // Only near one: from further off its mouth is a few points, and every model would pay for it.
+            if (near == null || Off || walker == null || (near.Building.At - walker.Position).sqrMagnitude > LitWithin * LitWithin)
             {
                 Shader.SetGlobalVector(CaveAt, Vector4.zero);
                 return;
@@ -530,6 +561,7 @@ namespace Wildbrush.Adventure.Play
             Shader.SetGlobalVector(CaveAt, new Vector4(cave.At.x, cave.At.y, cave.At.z, 1f));
             Shader.SetGlobalVector(CaveTurn, new Vector4(Mathf.Cos(turn), Mathf.Sin(turn), CaveLight.Fall, CaveLight.Shade(Depth)));
             Shader.SetGlobalVector(CaveBox, new Vector4(middle, half, ends, top));
+            Shader.SetGlobalFloat(CaveDay, 1f - Atmosphere.Night);
         }
 
         public override bool Offers(out Offer offer)
