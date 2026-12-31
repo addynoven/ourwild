@@ -28,7 +28,7 @@ namespace Wildbrush.World
             private readonly List<(List<(int x, int z)> path, bool spring)> streams = new List<(List<(int x, int z)>, bool)>();
             private int homeX, homeZ, frontX, frontZ, startX, startZ;
             /// <summary>From the cabin's middle to the water in front of its deck, in tenths of a metre.</summary>
-            private const int ToShore = 100;
+            private int ToShore => Salt ? 160 : 100;
 
             /// <summary>Tenths of a metre from here to this lake's shore, below zero in it.</summary>
             private int ShoreOf(in Water w, int x, int z)
@@ -44,7 +44,9 @@ namespace Wildbrush.World
                        + (Drift(x, z, 27, salt + 42) - 2048) * 35 / 2048;
             }
 
-            public IEnumerable<int> Lakes()
+            public IEnumerable<int> Land() => kind == LandKind.Valley ? Lakes() : OtherLand();
+
+            private IEnumerable<int> Lakes()
             {
                 int size = dice.Between(105, 140), off = dice.Between(20, 110), stretch = dice.Between(12, 20);
                 int side = dice.Below(2) == 0 ? 1 : -1;
@@ -117,6 +119,19 @@ namespace Wildbrush.World
                 for (int x = 6; x < C - 6; x++)
                     if (lake[z * C + x] >= 0 && lake[z * C + x] < 40)
                         edge.Add(z * C + x);
+                // In the wider lands: only the shores about where the house is wanted, so that the search stays short.
+                if (kind == LandKind.Valley) nearX = nearZ = Mid;
+                else
+                {
+                    List<int> about = edge.FindAll(e => Far(Middle(e % C), Middle(e / C), nearX, nearZ) < 190);
+                    if (about.Count > 0) edge = about;
+                    if (edge.Count > 300)
+                    {
+                        var thin = new List<int>();
+                        for (int k = 0; k < edge.Count; k += 1 + edge.Count / 300) thin.Add(edge[k]);
+                        edge = thin;
+                    }
+                }
                 int best = int.MinValue, homeAt = edge[0];
                 startX = Middle(edge[0] % C);
                 startZ = Middle(edge[0] / C);
@@ -128,7 +143,7 @@ namespace Wildbrush.World
                     if (lake[At(x - fx * 30 / 1024, z - fz * 30 / 1024)] < 180 || lake[At(x - (fx * 14 + fz * 18) / 1024, z - (fz * 14 - fx * 18) / 1024)] < 40
                         || lake[At(x - (fx * 14 - fz * 18) / 1024, z - (fz * 14 + fx * 18) / 1024)] < 40) continue;
                     int hx = x + fx * (lake[c] - ToShore) / 10240, hz = z + fz * (lake[c] - ToShore) / 10240;
-                    int middle = Math.Max(0, Far(x, z, Mid, Mid) - 200) * 3;
+                    int middle = Math.Max(0, Far(x, z, nearX, nearZ) - (kind == LandKind.Valley ? 200 : 90)) * 3;
                     Dictionary<int, int> stroll = null;
                     foreach (int d in edge)
                     {
@@ -174,9 +189,7 @@ namespace Wildbrush.World
                     // Tenths of a metre to a straight shore in front of the deck.
                     lake[z * C + x] = Mix(lake[z * C + x], ToShore - ahead, share);
                 }
-                spots.Add(new MapPlace { Type = PlaceType.Cabin, X = homeX - Mid, Z = homeZ - Mid, Yaw = Yaw(frontX, frontZ), Radius = 14f });
-                // Where exactly one stands is settled when all that grows is known: FirstLook.
-                spots.Add(new MapPlace { Type = PlaceType.Start, X = startX - Mid, Z = startZ - Mid, Yaw = Yaw(homeX - startX, homeZ - startZ), Radius = 5f });
+                Settle();
             }
 
             /// <summary>How far it is on foot to the yard of a house that might stand here, round the water and round the house, in tenths of a metre.</summary>
@@ -450,7 +463,7 @@ namespace Wildbrush.World
                             d += (Fractal(mx, mz, 80, salt + 21) - 2048) * 22 / 2048;
                             land += Smooth(hill.Radius, hill.Radius / 9, d) * hill.High * M >> 10;
                         }
-                        h[i] = Math.Min(land, Bank(shore[i])) + Mountain(mx, mz, shore[i]);
+                        h[i] = Math.Min(Shape(mx, mz, land), ShoreCap(i, mx, mz)) + Mountain(mx, mz, shore[i]);
                     }
                     if (z % 4 == 3) yield return z;
                 }
@@ -487,7 +500,7 @@ namespace Wildbrush.World
                         int over = h[i] - h[low] - Side * M * 45 / 100;
                         if (over <= 0) continue;
                         over -= Math.Max(0, Far(Middle(x), Middle(z), Mid, Mid) - 520) * Side * M / 100;
-                        if (over <= 0) continue;
+                        if (over <= 0 || crag[i]) continue;
                         h[i] -= over / 2;
                         h[low] += over / 2;
                     }
@@ -543,6 +556,8 @@ namespace Wildbrush.World
                         if (d >= wide + 9) continue;
                         int floor = was[At(gx + (wx * s + wz * bend) / 1024, gz + (wz * s - wx * bend) / 1024)] - (Smooth(half, 22, Math.Abs(s)) * deep * M >> 10);
                         int i = z * C + x;
+                        // The new lands lie low in places: there the way through must not dig down to water.
+                        if (kind != LandKind.Valley) floor = Math.Max(floor, 0);
                         h[i] = Mix(h[i], Math.Min(h[i], floor), Smooth(wide + 9, wide, d));
                     }
                     if (z % 16 == 0) yield return z;
