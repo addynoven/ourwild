@@ -560,6 +560,8 @@ namespace Wildbrush.Studio
             Walker = !atRing && World.Left.HasValue
                 ? new Explorer(World, World.Left.Value, life)
                 : new Explorer(World, aim ?? Orbit.Target, Orbit.Yaw, life);
+            // A phone shows none on foot (ForestCards).
+            if (!PhoneLook.On) Walker.Boulders = new Boulders(World).Round;
             ring.Hide();
             Depart(false);
             Hold(true);

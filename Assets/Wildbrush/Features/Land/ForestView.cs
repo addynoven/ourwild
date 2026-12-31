@@ -20,7 +20,7 @@ namespace Wildbrush.Land
         /// <summary>Milliseconds a frame for making squares. One already begun is finished.</summary>
         public const double Budget = 1.0;
         // The grids of what is added here; Scatter's own kinds are 1 to 8.
-        private const int Ferns = 41, Moss = 42, Flowers = 43, ReedBed = 44, Lying = 45, Stones = 46, EdgeBush = 47, Tufts = 48;
+        private const int Ferns = 41, Moss = 42, Flowers = 43, ReedBed = 44, Lying = 45, Stones = Boulders.Grid, EdgeBush = 47, Tufts = 48;
         /// <summary>Tall tufts are drawn this far; beyond, the carpet of cards carries the picture alone.</summary>
         private const float TuftFar = 36f;
         private const float WoodStep = 8f;
@@ -311,7 +311,7 @@ namespace Wildbrush.Land
                 trees.Shown.Add(key, model, new Vector3(p.X, p.Y, p.Z), ForestRules.Unit(p.Id, 6) * 360f, scale, ForestRules.TreeReach(look, p.Id));
             }
             // The one big rock of each group of stones is seen from as far as the trees round it.
-            Sow(trees, key, x0, z0, Stones, 27f);
+            Sow(trees, key, x0, z0, Stones, Boulders.Apart);
         }
 
         /// <summary>How thick the woods are, every 8 m of this square and one step beyond, so that the squares agree at their edges.</summary>
@@ -381,7 +381,7 @@ namespace Wildbrush.Land
             }
 
             Sow(mid, key, x0, z0, Lying, 11f);
-            Sow(mid, key, x0, z0, Stones, 27f);
+            Sow(mid, key, x0, z0, Stones, Boulders.Apart);
             Sow(mid, key, x0, z0, EdgeBush, 6f);
             Sow(mid, key, x0, z0, Moss, 4.5f);
             if (Shallow(x0, z0, mid.Cell)) Sow(mid, key, x0, z0, ReedBed, 1.6f);
@@ -457,7 +457,7 @@ namespace Wildbrush.Land
                         break;
                     }
                     case Stones:
-                        if (chance < .3f) Group(ring, key, id, x, z);
+                        if (chance < Boulders.Share) Group(ring, key, id, x, z);
                         break;
                 }
             }
@@ -554,13 +554,12 @@ namespace Wildbrush.Land
         /// <summary>Rocks lie in groups: one big one (drawn with the trees), smaller ones against it.</summary>
         private void Group(Ring ring, Vector2Int key, long id, float x, float z)
         {
-            if (ForestRules.Open(world, path, x, z) < 1f) return;
-            float ground = world.Height(x, z);
-            if (ground < WorldData.WaterLevel + .1f) return;
             if (ring == trees)
             {
+                // The walker goes round it by the same rule.
+                if (!Boulders.At(world, path, id, x, z, out Boulder one)) return;
                 Model big = Of(boulders, ForestRules.Unit(id, 2));
-                float scale = Mathf.Lerp(.8f, 1.25f, ForestRules.Unit(id, 4));
+                float ground = world.Height(x, z), scale = one.Scale;
                 if (big == null)
                 {
                     // Until the boulders are made, a mossy rock grown large.
@@ -571,6 +570,7 @@ namespace Wildbrush.Land
                 ring.Shown.Add(key, big, new Vector3(x, ground - .15f * scale, z), ForestRules.Unit(id, 6) * 360f, scale, 300f);
                 return;
             }
+            if (ForestRules.Open(world, path, x, z) < 1f || world.Height(x, z) < WorldData.WaterLevel + .1f) return;
             int n = 3 + (int)(ForestRules.Unit(id, 3) * 3f);
             for (int i = 0; i < n; i++)
             {

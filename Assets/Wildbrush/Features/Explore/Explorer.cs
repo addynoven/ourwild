@@ -49,6 +49,8 @@ namespace Wildbrush.Explore
         public float Haste = 1f;
         /// <summary>No trunk stands here (a way kept open): the picture leaves the same trees out.</summary>
         public Func<float, float, bool> Open;
+        /// <summary>Where feet at this place stand beside the big boulders, for a body so wide (Scenery: Boulders.Round).</summary>
+        public Func<Vector3, float, Vector3> Boulders;
         /// <summary>No flying and no high jump (the adventure).</summary>
         public bool Earthbound;
         /// <summary>Stands still, looks about (a hand is busy, a line is out).</summary>
@@ -300,6 +302,7 @@ namespace Wildbrush.Explore
                 p.x = tree.X + away.x * keep;
                 p.z = tree.Z + away.y * keep;
             }
+            if (Boulders != null) p = Boulders(p, BodyRadius);
             (walls ??= new CliffWalls(world)).Push(ref p.x, ref p.z, p.y, BodyRadius);
             return p;
         }
