@@ -39,7 +39,7 @@ namespace Wildbrush.Adventure.Play
         private int stops;
         private float stopped;
         /// <summary>Seconds of this run without such stops, so that no step fails by them.</summary>
-        private static float Now => lived + Mathf.Min(Time.realtimeSinceStartup - frameAt, Still);
+        private static float Now => lived + (Current != null && Current.staged ? 0f : Mathf.Min(Time.realtimeSinceStartup - frameAt, Still));
 
         public void Begin(StudioScreen screen)
         {
@@ -47,7 +47,8 @@ namespace Wildbrush.Adventure.Play
             Current = this;
             lived = 0f;
             frameAt = Time.realtimeSinceStartup;
-            end = Now + (Report.Mode == "storyrun" ? 2f : 1f) * Longest;
+            // The daily run keeps its own limits by the wall clock, and its steps count in film time.
+            end = Now + (Report.Mode == "daily" ? 100f : Report.Mode == "storyrun" ? 2f : 1f) * Longest;
             Application.runInBackground = true;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = 60; // as the game itself; more only heats the PC
@@ -65,7 +66,7 @@ namespace Wildbrush.Adventure.Play
         {
             yield return Wait(2f);
             while (studio.Moving) yield return null;
-            IEnumerator run = Report.Mode == "look" ? Look() : Report.Mode == "walk" ? Cross() : Report.Mode == "ways" ? Ways() : Report.Mode == "chop" ? Chop() : Report.Mode == "storyrun" ? StoryRun() : PlayThrough();
+            IEnumerator run = Report.Mode == "look" ? Look() : Report.Mode == "walk" ? Cross() : Report.Mode == "ways" ? Ways() : Report.Mode == "chop" ? Chop() : Report.Mode == "storyrun" ? StoryRun() : Report.Mode == "daily" ? Daily() : PlayThrough();
 #if !UNITY_WEBGL || UNITY_EDITOR
             if (Report.Mode == "pair") run = Pair();
 #endif
@@ -88,7 +89,7 @@ namespace Wildbrush.Adventure.Play
         {
             float real = Time.realtimeSinceStartup, since = real - frameAt;
             frameAt = real;
-            lived += Mathf.Min(since, Still);
+            lived += staged ? Time.deltaTime : Mathf.Min(since, Still);
             if (since > Still)
             {
                 stops++;
@@ -113,8 +114,10 @@ namespace Wildbrush.Adventure.Play
 
         private void LateUpdate()
         {
-            AudioListener.volume = 0f;
-            AudioListener.pause = true;
+            // Only the film of -daily lets sound into the mix, and only while the mix is written and not played.
+            bool heardNow = DailyRun.Crew != null && DailyRun.Crew.Listening;
+            AudioListener.volume = heardNow ? 1f : 0f;
+            AudioListener.pause = !heardNow;
         }
 
         private void Finish()
