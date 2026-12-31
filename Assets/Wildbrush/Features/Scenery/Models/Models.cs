@@ -70,7 +70,7 @@ namespace Wildbrush.Scenery
     {
         private const string Folder = "Models";
         private static readonly Dictionary<string, Model> got = new Dictionary<string, Model>();
-        private static readonly Dictionary<(string, Texture, bool), Material> materials = new Dictionary<(string, Texture, bool), Material>();
+        private static readonly Dictionary<(string, Texture, bool, int), Material> materials = new Dictionary<(string, Texture, bool, int), Material>();
         private static Material made;
 
         /// <summary>The names of all models there are.</summary>
@@ -127,9 +127,14 @@ namespace Wildbrush.Scenery
         {
             var said = ModelNames.Materials(mesh.name, mesh.subMeshCount);
             var found = new Material[said.Count];
-            for (int i = 0; i < found.Length; i++) found[i] = Material(said[i].material, Picture(said[i].material, said[i].picture, ModelNames.Lod(mesh.name)), near);
+            for (int i = 0; i < found.Length; i++) found[i] = Material(said[i].material, Picture(said[i].material, said[i].picture, ModelNames.Lod(mesh.name)), near, said[i].material == "Leaf" ? Sheds(mesh.name) : 0);
             return found;
         }
+
+        /// <summary>How its leaves go through the year (Model.shader, _Tree): 1 they fall, 2 they stay, 0 not a plant of the woods.</summary>
+        private static int Sheds(string mesh) =>
+            mesh.StartsWith("Birch", StringComparison.Ordinal) || mesh.StartsWith("Larch", StringComparison.Ordinal) ? 1
+            : mesh.StartsWith("Pine", StringComparison.Ordinal) || mesh.StartsWith("Bush", StringComparison.Ordinal) ? 2 : 0;
 
         /// <summary>The leaf picture the file names; else the parts' own: "...Leaves", and "...Far" for the flat far levels.</summary>
         private static Texture Picture(string material, string name, int lod)
@@ -153,9 +158,9 @@ namespace Wildbrush.Scenery
         private static readonly Dictionary<string, Texture2D> others = new Dictionary<string, Texture2D>();
 
         /// <summary>Material <c>Solid</c>, <c>Leaf</c>, <c>Glow</c> or <c>Glass</c>; <paramref name="near"/>: the player's own hands and body.</summary>
-        public static Material Material(string name, Texture picture = null, bool near = false)
+        public static Material Material(string name, Texture picture = null, bool near = false, int tree = 0)
         {
-            var key = (name, picture, near);
+            var key = (name, picture, near, tree);
             if (materials.TryGetValue(key, out Material material) && material != null) return material;
             // The asset carries the instancing variants into the build.
             if (made == null) made = Resources.Load<Material>("ModelBase");
@@ -166,6 +171,7 @@ namespace Wildbrush.Scenery
             // A far level's picture ("...Far") has its light painted in.
             material.SetFloat("_Unlit", picture != null && picture.name.EndsWith("Far", StringComparison.Ordinal) ? 1 : 0);
             material.SetFloat("_Hand", near ? 1 : 0);
+            material.SetFloat("_Tree", tree);
             if (name == "Leaf") material.renderQueue = (int)RenderQueue.AlphaTest;
             if (name == "Glass")
             {

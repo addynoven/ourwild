@@ -8,6 +8,7 @@ Shader "Wildbrush/Model"
         _Kind ("0 solid, 1 leaf, 2 glow, 3 glass", Float) = 0
         _Hand ("The player's own: over every wall", Float) = 0
         _Unlit ("Its light is painted in (far pictures)", Float) = 0
+        _Tree ("1 sheds its leaves, 2 evergreen or bush", Float) = 0
         _Src ("Source blend", Float) = 1
         _Dst ("Target blend", Float) = 0
         _Write ("Writes depth", Float) = 1
@@ -26,7 +27,7 @@ Shader "Wildbrush/Model"
         TEXTURE2D(_Picture);
         SAMPLER(sampler_Picture);
         float4 _Picture_TexelSize;
-        float _Kind, _Hand, _Unlit;
+        float _Kind, _Hand, _Unlit, _Tree;
         // A house painted anew (CabinHome.Dye): colour in xyz, 1 in w. Zero for everything else.
         float4 _DyeWall, _DyeRoof;
 
@@ -80,6 +81,11 @@ Shader "Wildbrush/Model"
                     if (own < winter * (_Floor > 2.5 ? .65 : .45)) o.w = foot - float3(0., .1, 0.);
                     else o.w.y = lerp(o.w.y, foot.y, winter * .4);
                 }
+                // Ferns and flowers: few are left in the snow.
+                else if (_Floor > 1.5 && _Floor < 2.5 && SeasonAny()
+                    && frac(sin(dot(foot.xz, float2(39.346, 11.135))) * 24634.6345) < SeasonAt(foot.xz).y * .88) o.w = foot - float3(0., .1, 0.);
+                // The season of the whole crown is that at its foot; and one number of its own.
+                if (_Tree > .5) o.ground = float3(foot.xz, frac(sin(dot(foot.xz, float2(12.9898, 78.233))) * 43758.5453));
                 // The floor's growth leans away from the walker's feet.
                 float2 away = foot.xz - _Walker.xz;
                 if (_Floor > .5) o.w.xz += normalize(away + 1e-4) * (smoothstep(1.1, .25, length(away)) * .22 * _Walker.w * a.color.a);
@@ -132,6 +138,28 @@ Shader "Wildbrush/Model"
             return lerp(summer, c, winter);
         }
 
+        // The models' leaves through the year. As modelled, birch and larch are golden: that is their autumn.
+        // In winter they stand bare, the evergreens keep their needles under snow. a: under .5 is cut away.
+        float3 TreeSeason(float3 c, inout float a, float2 uv, V i)
+        {
+            float3 s = SeasonAt(i.ground.xy);
+            float own = i.ground.z, light = SeasonTone(c);
+            if (_Tree > 1.5)
+            {
+                if (_Unlit < .5 || s.x + s.y + s.z <= 0.) return c;
+                float over = SAMPLE_TEXTURE2D(_Picture, sampler_Picture, uv + float2(0., .006)).a * SAMPLE_TEXTURE2D(_Picture, sampler_Picture, uv + float2(0., .014)).a;
+                return SeasonPine(c, uv, over, own, float3(i.ground.x, 0., i.ground.y), 0.);
+            }
+            // On the far picture the trunk is there too, and is no leaf.
+            float leaf = _Unlit > .5 ? smoothstep(.05, .14, c.g - c.b) : 1.;
+            float3 green = lerp(float3(.30, .46, .26), float3(.62, .74, .32), smoothstep(.15, .6, light)) * (.30 + light * 1.25);
+            float3 fresh = lerp(float3(.42, .60, .36), float3(.78, .86, .42), smoothstep(.15, .6, light)) * (.34 + light * 1.25);
+            float3 turned = lerp(lerp(green, fresh, s.z), SeasonAutumnLeaf(own, light * 1.1), saturate(s.x + s.y));
+            // They fall one clump after the other while the winter comes.
+            a *= step(s.y * leaf * 1.02, ns(uv * 40. + own * 31.) + .02);
+            return lerp(c, turned, leaf);
+        }
+
         // Alpha of the leaf picture, held up in the small mips so that a far crown stays as dense as a near one.
         float LeafAlpha(float2 uv, out float3 tint)
         {
@@ -167,6 +195,12 @@ Shader "Wildbrush/Model"
                 {
                     clip(leaf - .5);
                     c *= tint;
+                    if (_Tree > .5)
+                    {
+                        float stays = 1.;
+                        c = TreeSeason(c, stays, i.uv, i);
+                        clip(stays - .5);
+                    }
                 }
                 if (_Floor > 2.5)
                 {
@@ -193,6 +227,12 @@ Shader "Wildbrush/Model"
                 if (_Kind > 1.5 && _Kind < 2.5) return float4(HazedBy(c * 1.35, i.w, i.haze), 1);
                 float3 n = normalize(i.n), view = normalize(_WorldSpaceCameraPos - i.w);
                 if (dot(n, view) < 0) n = -n;
+                if (_Tree > 1.5 && _Kind > .5)
+                {
+                    // Snow on what looks up, in lumps.
+                    float snow = SeasonAt(i.ground.xy).y * smoothstep(.42, .72, n.y * .62 + ns(i.w.xz * 2.6 + i.w.y * 1.7) * .62);
+                    c = lerp(c, float3(.84, .87, .95), snow);
+                }
                 float3 sun = _LightDir.xyz;
                 float3 L = lerp(float3(.17, .21, .40), float3(.50, .60, .80), n.y * .5 + .5)
                            + float3(1., .62, .38) * smoothstep(-.05, .6, dot(n, sun)) * .9 * (1. - .8 * _Night);
@@ -251,7 +291,13 @@ Shader "Wildbrush/Model"
             float4 Depth(V i) : SV_Target
             {
                 float3 tint;
-                if (_Kind > .5 && _Kind < 1.5) clip(LeafAlpha(i.uv, tint) - .5);
+                if (_Kind > .5 && _Kind < 1.5)
+                {
+                    clip(LeafAlpha(i.uv, tint) - .5);
+                    float stays = 1.;
+                    if (_Tree > .5 && _Tree < 1.5) TreeSeason(i.color.rgb * tint, stays, i.uv, i);
+                    clip(stays - .5);
+                }
                 clip(2.5 - _Kind);
                 return 0;
             }
