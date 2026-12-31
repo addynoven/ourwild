@@ -59,7 +59,9 @@ namespace Wildbrush.Scenery
             $"Frames: {Rate:F0} a second, at most {Mathf.Min(Frames, Cap)}",
             CardShare < 0f ? "Graphics card: this machine does not say" : $"Graphics card: busy {CardShare * 100f:F0} % of the time",
             $"Picture: {Wide} x {High}, screen {Screen.width} x {Screen.height}",
-            "Playing alone, your game is not sent anywhere.",
+            Application.platform == RuntimePlatform.WebGLPlayer
+                ? "Alone, the page counts only that it was used."
+                : "Playing alone, the game opens no connection.",
             "With friends: our server, Cloudflare's address",
             "finder, then straight to your friends.",
             "Sharing a world or brush: our server."
