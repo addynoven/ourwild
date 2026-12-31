@@ -17,7 +17,7 @@ namespace Wildbrush.Explore
         /// <summary>From this look down on the body can be in view.</summary>
         private const float LooksDown = 8f;
         /// <summary>Empty hands come into view only when one looks down at oneself: from here on, all there at the second.</summary>
-        private const float HandsFrom = 26f, HandsAll = 48f;
+        private const float HandsFrom = 26f, HandsAll = 48f, FeetSinkBy = .32f;
         /// <summary>One walking loop is two steps: this much of <see cref="Explorer.Stride"/>.</summary>
         private const float TwoSteps = Mathf.PI * 2f;
 
@@ -232,7 +232,9 @@ namespace Wildbrush.Explore
             float down = (1f - raised) * sunk;
             Quaternion sink = Quaternion.Euler(down * (rod ? LongSinkTurn : SinkTurn), 0f, 0f);
             arms.rotation = Quaternion.Slerp(level, before, raised) * sink;
-            Vector3 hangs = walker.Position + Vector3.up * (Explorer.EyeHeight - walker.Lower - (1f - raised) * hidden * (rod ? LongSinkBy : SinkBy));
+            // Looking at one's own feet they hang lower, or the sleeves would fill half the picture.
+            float feet = Mathf.SmoothStep(0f, FeetSinkBy, Mathf.InverseLerp(HandsAll + 8f, 82f, walker.Pitch));
+            Vector3 hangs = walker.Position + Vector3.up * (Explorer.EyeHeight - walker.Lower - (1f - raised) * Mathf.Max(hidden * (rod ? LongSinkBy : SinkBy), feet));
             if (walker.Seated || walker.Rowing > 0) hangs = eye.position + Vector3.down * ((rod ? LongSinkBy : SinkBy) * (1f - raised));
             Vector3 pivot = Vector3.Lerp(hangs, at, raised);
             arms.position = armEye != null ? pivot + arms.position - armEye.position : pivot + arms.rotation * armsAt;
