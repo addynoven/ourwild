@@ -4,6 +4,7 @@ using UnityEngine.InputSystem;
 using Wildbrush.Explore;
 using Wildbrush.Land;
 using Wildbrush.Scenery;
+using Wildbrush.World;
 
 namespace Wildbrush.Adventure.Play
 {
@@ -28,7 +29,8 @@ namespace Wildbrush.Adventure.Play
         private float rowLength, rowing;
         private string told;
         private bool hadIt, bagged, rooted;
-        private Vector3 thing, flame;
+        /// <summary>The cabin; far in the north if there is none.</summary>
+        private Vector3 thing, flame, home = new Vector3(0f, 0f, 1e5f);
         private float asked, free = LooksAhead, reach = 9f, light, sinceHit = 99f, lastHeight;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -53,6 +55,7 @@ namespace Wildbrush.Adventure.Play
             if (arms.Actions.TryGetValue(Rows[0], out AnimationClip row)) rowLength = row.length;
             tools.Load();
             work.Met += Met;
+            if (Spots.First(Play.World, PlaceType.Cabin, out MapPlace cabin)) home = new Vector3(cabin.X, 0f, cabin.Z);
             told = Held;
             if (told != null && !body.Has(told)) Bring(told);
             Look();
@@ -201,6 +204,8 @@ namespace Wildbrush.Adventure.Play
                 pose.Bend = line.Bend;
                 pose.Towards = line.Towards;
             }
+            // "Knows the way home."
+            if (work.Shown == "compass") pose.Towards = home;
             rowing = Mathf.MoveTowards(rowing, oars && rowLength > 0f && work.Shown == null && !work.Busy ? 1f : 0f, step * 3f);
             if (rowing > 0f)
             {
