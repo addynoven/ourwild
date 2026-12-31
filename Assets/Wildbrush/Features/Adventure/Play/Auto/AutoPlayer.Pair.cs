@@ -12,7 +12,7 @@ using UnityEngine.InputSystem;
 namespace Wildbrush.Adventure.Play
 {
     /// <summary>
-    /// Two real games in one room (<c>-pair</c>, started by tools/pair.sh): <c>-role host|guest</c>, <c>-table</c> a
+    /// Two real games in one valley (<c>-pair</c>, started by tools/pair.sh): <c>-role host|guest</c>, <c>-table</c> a
     /// folder both can write to, <c>-server</c> the address. They leave each other word there of what they have, and
     /// each compares the other's with its own.
     /// </summary>
@@ -26,10 +26,11 @@ namespace Wildbrush.Adventure.Play
             role = Word("-role") ?? "host";
             other = role == "host" ? "guest" : "host";
             table = Word("-table") ?? AutoRun.Folder;
-            string server = Word("-server") ?? "ws://127.0.0.1:8787/play";
+            string server = Word("-server") ?? TogetherPageRules.Home;
             bool host = role == "host";
-            yield return Step("into one room", 90f, host ? OpenRoom(server) : EnterRoom(server));
-            if (Together.Session == null || Together.Session.Phase != TogetherPhase.Playing) yield break;
+            Together.Server = server;
+            yield return Step("into one valley", 90f, host ? Open() : Enter());
+            if (Valley.Phase != ValleyPhase.Playing) yield break;
             // On the way in one's own adventure was saved a last time. From here on nobody may touch it.
             byte[] own = File.Exists(AutoRun.SavePath) ? File.ReadAllBytes(AutoRun.SavePath) : null;
             yield return Step("the same valley", 30f, Agree("valley"));
@@ -69,31 +70,32 @@ namespace Wildbrush.Adventure.Play
             while (Left("meet-" + name) == null) yield return null;
         }
 
-        private IEnumerator OpenRoom(string server)
+        private IEnumerator Open()
         {
-            if (!Together.Host(server, "Ana")) yield return new Trial.Failed("there is no adventure to open");
-            while (Together.Session.Phase == TogetherPhase.Connecting) yield return null;
-            if (Together.Session.Phase == TogetherPhase.Over) yield return new Trial.Failed("no room: " + Together.Session.Why);
-            Leave("code", Together.Session.Code);
-            while (Together.Session.HereCount < 2) yield return null;
-            yield return Meet("room");
+            if (Play == null) yield return new Trial.Failed("there is no adventure to share");
+            Valley.Share("Ana", "Pair");
+            while (Valley.Phase == ValleyPhase.Sharing || Valley.Phase == ValleyPhase.Entering) yield return null;
+            if (Valley.Phase != ValleyPhase.Playing) yield return new Trial.Failed("no valley: " + Valley.Why);
+            Leave("code", Valley.Code);
+            while (Valley.Session.HereCount < 2) yield return null;
+            yield return Meet("valley-in");
         }
 
-        private IEnumerator EnterRoom(string server)
+        private IEnumerator Enter()
         {
             string code;
             while ((code = Left("code")) == null) yield return null;
             AdventurePlay before = Play;
             float began = Now;
-            Together.Join(studio, before.Kit, server, code.ToLowerInvariant(), "Ben");
-            while (Together.Session != null && Together.Session.Phase != TogetherPhase.Playing && Together.Session.Phase != TogetherPhase.Over) yield return null;
-            if (Together.Session == null || Together.Session.Phase == TogetherPhase.Over) yield return new Trial.Failed("not let in: " + Together.Session?.Why);
+            Valley.Enter(studio, before.Kit, code.ToLowerInvariant(), "Ben");
+            while (Valley.Phase == ValleyPhase.Entering || Valley.Phase == ValleyPhase.Loading) yield return null;
+            if (Valley.Phase != ValleyPhase.Playing) yield return new Trial.Failed("not let in: " + Valley.Why);
             while (studio.Moving || Play == before) yield return null;
             Report.Note($"the valley came in {Now - began:F1} s; map {Play.State.Code}");
             foreach (string tool in new[] { "axe", "lantern", "mug" })
                 if (Play.Me.Bag.Count(tool) == 0)
                     yield return new Trial.Failed("no " + tool + " in the new guest's bag");
-            yield return Meet("room");
+            yield return Meet("valley-in");
         }
 
         /// <summary>All that is shared, as one text.</summary>
@@ -250,7 +252,7 @@ namespace Wildbrush.Adventure.Play
             yield return Meet("part");
             if (!host)
             {
-                Together.Leave();
+                Valley.Leave();
                 yield return Wait(1f);
                 byte[] now = own != null && File.Exists(AutoRun.SavePath) ? File.ReadAllBytes(AutoRun.SavePath) : null;
                 Leave("gone", "gone");
@@ -259,8 +261,8 @@ namespace Wildbrush.Adventure.Play
             }
             while (Left("gone") == null) yield return null;
             yield return Wait(2f);
-            if (Together.Session.HereCount != 1 || Together.Friends.Count != 0 || Play.State.Players.Count != 1) yield return new Trial.Failed("the guest is still counted");
-            if (Play.State.Players.Count == 1 && Play.State.Built.Contains("kitchen_1")) Together.Leave();
+            if (Valley.Session.HereCount != 1 || Together.Friends.Count != 0 || Play.State.Players.Count != 1) yield return new Trial.Failed("the guest is still counted");
+            if (Play.State.Players.Count == 1 && Play.State.Built.Contains("kitchen_1")) Valley.Leave();
         }
     }
 }

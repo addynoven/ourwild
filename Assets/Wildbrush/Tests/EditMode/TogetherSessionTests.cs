@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 using NUnit.Framework;
 using Wildbrush.Adventure;
 using Wildbrush.Adventure.Play;
@@ -9,33 +8,21 @@ namespace Wildbrush.Tests
 {
     public sealed class TogetherSessionTests
     {
-        private Table table;
+        private ValleyHall hall;
         private TogetherSession host;
         private AdventureState state;
-        private TogetherBags bags;
         private readonly List<TogetherSession> all = new List<TogetherSession>();
-        private byte[] world;
 
         [SetUp]
         public void Open()
         {
-            table = new Table();
+            hall = new ValleyHall();
             state = AdventureState.Begin("x");
-            bags = new TogetherBags();
-            // Large enough for several pieces; the state stands for the world file.
-            host = TogetherSession.Start(table.Wire(), "", "Ana", Key('a'), state, bags, () =>
-            {
-                byte[] block = state.Write();
-                world = new byte[150_000];
-                block.CopyTo(world, 0);
-                return Task.FromResult(world);
-            });
+            host = hall.First(hall.Table.Wire(), state);
             all.Clear();
             all.Add(host);
             Run(1f);
         }
-
-        private static string Key(char c) => new string(c, 32);
 
         private void Run(float seconds)
         {
@@ -46,12 +33,12 @@ namespace Wildbrush.Tests
 
         private TogetherSession Guest(string name, char key, out TableWire wire)
         {
-            wire = table.Wire();
-            TogetherSession guest = TogetherSession.Join(wire, "", host.Code.ToLowerInvariant(), name, Key(key));
+            wire = hall.Table.Wire();
+            TogetherSession guest = hall.Come(wire, name, key);
             all.Add(guest);
             Run(2f);
-            Assert.That(guest.World, Is.EqualTo(world), "the world came whole");
-            guest.Bind(AdventureState.Read(guest.World));
+            Assert.That(guest.World, Is.Not.Null, "the state came: " + guest.Phase + " " + guest.Why);
+            guest.Bind(guest.World.Save.State());
             Run(1f);
             return guest;
         }
@@ -187,14 +174,15 @@ namespace Wildbrush.Tests
         }
 
         [Test]
-        public void TheRoomEndsWithItsHost()
+        public void TheValleyGoesOnWithoutWhoLed()
         {
             TogetherSession ben = Guest("Ben", 'b', out _);
             host.Leave();
-            Run(1f);
-            Assert.That(ben.Phase, Is.EqualTo(TogetherPhase.Over));
-            Assert.That(ben.Why, Is.EqualTo("host left"));
-            Assert.That(state.Players.Count, Is.EqualTo(1));
+            Run(3f);
+            Assert.That(host.Phase, Is.EqualTo(TogetherPhase.Over));
+            Assert.That(ben.Phase, Is.EqualTo(TogetherPhase.Playing));
+            Assert.That(ben.IsHost);
+            Assert.That(ben.State.Players.Count, Is.EqualTo(1));
         }
     }
 }

@@ -8,6 +8,13 @@ namespace Wildbrush.Adventure.Play
     // always ask with "?.". Need something else? Tell and hear it (AdventurePlay.Tell), or write to the
     // coordinator; never reach into another part's class.
 
+    /// <summary>A part whose things go on while nobody is in a shared valley: good and neutral things only.</summary>
+    public interface ITimeAway
+    {
+        /// <summary>So many game hours have passed, with this many mornings. The day and the clock are already on.</summary>
+        void Pass(float hours, int dawns);
+    }
+
     /// <summary>The player's own hands (order 10).</summary>
     public interface IHands
     {

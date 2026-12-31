@@ -34,60 +34,117 @@ namespace Wildbrush.Adventure.Play
         public static string Of(int number) => number.ToString(CultureInfo.InvariantCulture);
     }
 
-    /// <summary>A play server in memory with the real one's rules, for tests (docs/adventure-together.md, section 2).</summary>
+    /// <summary>
+    /// The valley server in memory with the real one's rules, for tests (docs/adventure-valley.md, section 2): who
+    /// leads, turn, <c>passed</c>, <c>quiet</c>, frames to all in one order, and the saves.
+    /// </summary>
     public sealed class Table
     {
-        private const double GuestKept = 600, HostKept = 180;
-
         private sealed class Seat
         {
             public string Name, Key;
             public TableWire Wire;
-            public double Away;
+            public bool Ready;
+            public long Since;
         }
 
         private sealed class Room
         {
-            public string Code;
+            public string Code, Title;
             public readonly Seat[] Seats = new Seat[4];
+            public int Lead = -1, Turn, Passed;
+            public double Heard;
+            public byte[] Land, State;
+            public int StateTurn, StateVersion;
+            public double Saved;
+            /// <summary>The last turn anybody played in; and who came first into an empty valley, when, after which.</summary>
+            public int Played, First = -1, FirstTurn, Before;
         }
 
         private readonly List<Room> rooms = new List<Room>();
+        private long entered;
         private int made;
 
-        public int Rooms => rooms.Count;
+        /// <summary>The server's clock, seconds.</summary>
+        public double Now { get; private set; }
+        /// <summary>Saves answer 503 while false.</summary>
+        public bool Saving = true;
 
         public TableWire Wire() => new TableWire(this);
+        public IStore Store(string key) => new Saves(this, key);
+        public void Pass(double seconds) => Now += seconds;
 
-        /// <summary>Time passes: who stayed away too long is gone.</summary>
-        public void Pass(double seconds)
+        private Room Of(string code) => rooms.Find(r => r.Code == code);
+        public int LeadOf(string code) => Of(code).Lead;
+        public int TurnOf(string code) => Of(code).Turn;
+
+        /// <summary>The newest kept state, or null.</summary>
+        public byte[] Kept(string code) => Of(code).State;
+
+        private sealed class Saves : IStore
         {
-            foreach (Room room in rooms.ToArray())
-                for (int slot = 0; slot < 4; slot++)
-                {
-                    Seat seat = room.Seats[slot];
-                    if (seat == null || seat.Wire != null || (seat.Away += seconds) < (slot == 0 ? HostKept : GuestKept)) continue;
-                    if (slot == 0)
-                    {
-                        Close(room, "host left");
-                        break;
-                    }
-                    room.Seats[slot] = null;
-                    All(room, "{\"is\":\"left\",\"slot\":" + WireText.Of(slot) + "}", null);
-                }
+            private readonly Table table;
+            private readonly string key;
+
+            public Saves(Table table, string key)
+            {
+                this.table = table;
+                this.key = key;
+            }
+
+            public System.Threading.Tasks.Task<StoreAnswer> Ask(string method, string path, byte[] body) =>
+                System.Threading.Tasks.Task.FromResult(table.Ask(key, method, path, body));
         }
 
-        private static void All(Room room, string text, TableWire but)
+        private static StoreAnswer Answer(int status, byte[] body = null) => new StoreAnswer { Status = status, Body = body };
+
+        private StoreAnswer Ask(string key, string method, string path, byte[] body)
         {
-            foreach (Seat seat in room.Seats)
-                if (seat?.Wire != null && seat.Wire != but)
-                    seat.Wire.Get(text, null);
+            if (!Saving) return Answer(503);
+            string[] query = path.Split('?');
+            string[] at = query[0].Trim('/').Split('/');
+            if (method == "POST" && at.Length == 1)
+            {
+                const string letters = "ABCDEFGHJKMNPQRSTUVWXYZ";
+                int n = ++made;
+                var fresh = new Room { Code = "KFMRTW" + letters[n / letters.Length % letters.Length] + letters[n % letters.Length] };
+                fresh.Seats[0] = new Seat { Key = key, Name = "" };
+                rooms.Add(fresh);
+                return Answer(200, Encoding.UTF8.GetBytes("{\"code\":\"" + fresh.Code + "\"}"));
+            }
+            Room room = at.Length == 3 ? Of(at[1]) : null;
+            if (room == null) return Answer(404);
+            int slot = Array.FindIndex(room.Seats, s => s?.Key == key);
+            if (slot < 0) return Answer(403);
+            if (method == "PUT" && at[2] == "land")
+            {
+                if (slot != 0 || room.Land != null) return Answer(409);
+                room.Land = body;
+                return Answer(200);
+            }
+            if (method == "GET" && at[2] == "land") return room.Land != null ? Answer(200, room.Land) : Answer(404);
+            if (method == "GET" && at[2] == "state") return room.State != null ? Answer(200, room.State) : Answer(404);
+            if (method != "PUT" || at[2] != "state" || query.Length < 2 || room.Land == null) return Answer(400);
+            int turn = 0, version = 0;
+            foreach (string pair in query[1].Split('&'))
+                if (pair.StartsWith("turn=", StringComparison.Ordinal)) turn = int.Parse(pair.Substring(5), CultureInfo.InvariantCulture);
+                else if (pair.StartsWith("version=", StringComparison.Ordinal)) version = int.Parse(pair.Substring(8), CultureInfo.InvariantCulture);
+            if (room.State == null ? slot != 0 : slot != room.Lead) return Answer(409);
+            // Whoever comes first into an empty valley may offer the copy of the turn that was played last.
+            bool offered = slot == room.First && room.Turn == room.FirstTurn && turn == room.Before;
+            bool newer = room.State == null || turn > room.StateTurn || turn == room.StateTurn && version >= room.StateVersion;
+            if (room.State != null && turn != room.Turn && !offered || !newer) return Answer(409);
+            if (turn == room.Turn) room.Played = turn;
+            room.State = body;
+            room.StateTurn = turn;
+            room.StateVersion = version;
+            room.Saved = Now;
+            return Answer(200);
         }
 
-        private void Close(Room room, string why)
+        private static void All(Room room, string text)
         {
-            All(room, "{\"is\":\"closed\",\"why\":" + WireText.Quote(why) + "}", null);
-            rooms.Remove(room);
+            foreach (Seat seat in room.Seats) seat?.Wire?.Get(text, null);
         }
 
         private bool Find(TableWire wire, out Room room, out int slot)
@@ -105,12 +162,39 @@ namespace Wildbrush.Adventure.Play
             return false;
         }
 
+        /// <summary>The one longest in that has the world; nobody ready: the longest in.</summary>
+        private static int Next(Room room, int not)
+        {
+            int best = -1;
+            for (int i = 0; i < 4; i++)
+            {
+                Seat seat = room.Seats[i];
+                if (i == not || seat?.Wire == null) continue;
+                Seat had = best < 0 ? null : room.Seats[best];
+                if (had == null || seat.Ready && !had.Ready || seat.Ready == had.Ready && seat.Since < had.Since) best = i;
+            }
+            return best;
+        }
+
+        private void Move(Room room, int to)
+        {
+            room.Lead = to;
+            room.Turn++;
+            room.Heard = Now;
+            if (to >= 0) All(room, "{\"is\":\"leads\",\"slot\":" + WireText.Of(to) + ",\"turn\":" + WireText.Of(room.Turn) + ",\"passed\":" + WireText.Of(room.Passed) + "}");
+        }
+
+        private void Out(Room room, int slot)
+        {
+            room.Seats[slot].Wire = null;
+            room.Seats[slot].Ready = false;
+            All(room, "{\"is\":\"gone\",\"slot\":" + WireText.Of(slot) + "}");
+            if (room.Lead == slot) Move(room, Next(room, slot));
+        }
+
         internal void Lost(TableWire wire)
         {
-            if (!Find(wire, out Room room, out int slot)) return;
-            room.Seats[slot].Wire = null;
-            room.Seats[slot].Away = 0;
-            All(room, "{\"is\":\"away\",\"slot\":" + WireText.Of(slot) + "}", null);
+            if (Find(wire, out Room room, out int slot)) Out(room, slot);
         }
 
         private static void No(TableWire wire, string why) => wire.Get("{\"is\":\"no\",\"why\":" + WireText.Quote(why) + "}", null);
@@ -120,59 +204,55 @@ namespace Wildbrush.Adventure.Play
             Dictionary<string, object> said = WireText.Read(text);
             string deed = said == null ? null : WireText.Text(said, "do");
             if (deed == "ping") wire.Get("{\"is\":\"pong\",\"t\":" + WireText.Of(WireText.Number(said, "t", 0)) + "}", null);
-            else if (deed == "start" || deed == "join") Sit(wire, said, deed == "start");
+            else if (deed == "enter") Sit(wire, said);
             else if (!Find(wire, out Room room, out int slot)) No(wire, "bad");
-            else if (deed == "close" && slot == 0) Close(room, "host left");
-            else if (deed == "leave")
+            else if (deed == "leave") Out(room, slot);
+            else if (deed == "quiet")
             {
-                if (slot == 0) Close(room, "host left");
-                else
-                {
-                    room.Seats[slot] = null;
-                    All(room, "{\"is\":\"left\",\"slot\":" + WireText.Of(slot) + "}", null);
-                }
+                if (WireText.Number(said, "turn") != room.Turn || slot == room.Lead || Now - room.Heard < 1) return;
+                int next = Next(room, room.Lead);
+                if (next >= 0) Move(room, next);
             }
             else No(wire, "bad");
         }
 
-        private void Sit(TableWire wire, Dictionary<string, object> said, bool start)
+        private void Sit(TableWire wire, Dictionary<string, object> said)
         {
             string name = WireText.Text(said, "name")?.Trim(), key = WireText.Text(said, "key");
-            if (WireText.Number(said, "v") != 1) { No(wire, "version"); return; }
+            if (WireText.Number(said, "v") != 2) { No(wire, "version"); return; }
             if (string.IsNullOrEmpty(name) || name.Length > 16) { No(wire, "name"); return; }
             if (key == null || key.Length != 32) { No(wire, "bad"); return; }
-            Room room = null;
-            if (start)
-            {
-                const string letters = "ABCDEFGHJKMNPQRSTUVWXYZ";
-                int n = ++made;
-                room = new Room { Code = "KFM" + letters[n / letters.Length % letters.Length] + letters[n % letters.Length] };
-                rooms.Add(room);
-            }
-            else
-            {
-                string code = WireText.Text(said, "code")?.ToUpperInvariant();
-                room = rooms.Find(r => r.Code == code);
-                if (room == null) { No(wire, "code"); return; }
-            }
-            int slot = -1;
-            for (int i = 0; i < 4; i++)
-                if (room.Seats[i]?.Key == key)
-                    slot = i;
-            bool again = slot >= 0;
-            for (int i = 0; slot < 0 && i < 4; i++)
-                if (room.Seats[i] == null)
-                    slot = i;
+            Room room = Of(wire.Code);
+            if (room == null) { No(wire, "code"); return; }
+            int slot = Array.FindIndex(room.Seats, s => s?.Key == key);
+            if (slot < 0 && (room.Land == null || room.State == null)) { No(wire, "empty"); return; }
+            if (slot < 0) slot = Array.FindIndex(room.Seats, s => s == null);
             if (slot < 0) { No(wire, "full"); return; }
-            room.Seats[slot] = new Seat { Name = name, Key = key, Wire = wire };
+            if (room.Seats[slot]?.Wire != null) Out(room, slot);
+            bool alone = Array.TrueForAll(room.Seats, s => s?.Wire == null);
+            room.Seats[slot] = new Seat { Name = name, Key = key, Wire = wire, Since = ++entered };
+            int away = 0;
+            if (alone)
+            {
+                room.Lead = slot;
+                room.Turn++;
+                room.First = slot;
+                room.FirstTurn = room.Turn;
+                room.Before = room.Played;
+                if (room.State != null) away = (int)(Now - room.Saved);
+            }
+            room.Heard = Now;
 
             var players = new StringBuilder();
             for (int i = 0; i < 4; i++)
                 if (room.Seats[i] != null)
                     players.Append(players.Length > 0 ? "," : "").Append("{\"slot\":").Append(i).Append(",\"name\":")
                         .Append(WireText.Quote(room.Seats[i].Name)).Append(",\"here\":").Append(room.Seats[i].Wire != null ? "true}" : "false}");
-            wire.Get("{\"is\":\"in\",\"code\":\"" + room.Code + "\",\"slot\":" + WireText.Of(slot) + ",\"host\":0,\"players\":[" + players + "]}", null);
-            All(room, "{\"is\":\"came\",\"slot\":" + WireText.Of(slot) + ",\"name\":" + WireText.Quote(name) + ",\"again\":" + (again ? "true}" : "false}"), wire);
+            wire.Get("{\"is\":\"in\",\"slot\":" + WireText.Of(slot) + ",\"lead\":" + WireText.Of(room.Lead) + ",\"turn\":" + WireText.Of(room.Turn)
+                + ",\"passed\":" + WireText.Of(room.Passed) + ",\"away\":" + WireText.Of(away) + ",\"players\":[" + players + "]}", null);
+            foreach (Seat seat in room.Seats)
+                if (seat?.Wire != null && seat.Wire != wire)
+                    seat.Wire.Get("{\"is\":\"came\",\"slot\":" + WireText.Of(slot) + ",\"name\":" + WireText.Quote(name) + "}", null);
         }
 
         internal void Pass(TableWire wire, ArraySegment<byte> frame)
@@ -183,11 +263,25 @@ namespace Wildbrush.Adventure.Play
                 No(wire, "size");
                 return;
             }
-            int to = frame.Array[frame.Offset];
-            // A guest speaks to the host only; where it stands, all may know.
-            if (from != 0 && to != 0 && frame.Array[frame.Offset + 1] != (byte)TogetherKind.Here) return;
+            byte[] all = frame.Array;
+            int to = all[frame.Offset], at = frame.Offset + 1;
+            var kind = all[at];
+            bool leads = from == room.Lead;
+            if (kind == (byte)TogetherKind.Now)
+            {
+                if (to != 255 || !leads || frame.Count < 10 || BitConverter.ToInt32(all, at + 1) != room.Turn) return;
+                room.Passed = BitConverter.ToInt32(all, at + 5);
+            }
+            else if (!leads && (kind == (byte)TogetherKind.Welcome || kind == (byte)TogetherKind.Piece || kind == (byte)TogetherKind.Clock
+                || kind == SharedKind.Animals || kind == SharedKind.Things && frame.Count > 2 && all[at + 1] != 0)) return;
+            if (kind == (byte)TogetherKind.Ready) room.Seats[from].Ready = true;
+            if (leads)
+            {
+                room.Heard = Now;
+                room.Played = room.Turn;
+            }
             var bytes = new byte[frame.Count];
-            Array.Copy(frame.Array, frame.Offset, bytes, 0, frame.Count);
+            Array.Copy(all, frame.Offset, bytes, 0, frame.Count);
             bytes[0] = (byte)from;
             for (int i = 0; i < 4; i++)
                 if (i != from && (to == 255 || to == i))
@@ -205,7 +299,15 @@ namespace Wildbrush.Adventure.Play
 
         public WireState State { get; private set; }
 
-        public void Open(string address) => State = WireState.Open;
+        /// <summary>The valley's code: what stands last in the address.</summary>
+        internal string Code { get; private set; }
+
+        public void Open(string address)
+        {
+            string[] parts = (address ?? "").Split('/');
+            Code = parts.Length > 1 ? parts[parts.Length - 2] : "";
+            State = WireState.Open;
+        }
 
         public void Send(string text)
         {

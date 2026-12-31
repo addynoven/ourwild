@@ -1,43 +1,14 @@
 # Adventure: playing together
 
-Up to four people in one adventure. Two programs that are written apart from each other meet here: the play server (`server/play/`) and the game (`Features/Adventure/Play/Together/`). What stands here is fixed; whoever needs it changed asks first.
+Up to four people in one adventure: what the games say to each other. Who leads, the server (`server/valley/`), its frames and the saving are in [adventure-valley.md](adventure-valley.md). "Host" below is whoever leads just now. What stands here is fixed; whoever needs it changed asks first.
 
 ## 1. Who decides
-- **The game of whoever starts is the true one** ("host"). It keeps the save. The others ("guests") have a copy that follows.
-- **The server only passes messages on.** It knows rooms, places at the table and who is there. It never looks into what the games send each other and keeps nothing on disk.
+- **The game that leads is the true one** ("host"). The others ("guests") have a copy that follows.
 - **Nothing is taken from a player because of the net.** When two take the last log at the same moment, both have one. When two build the same card, one of them gets everything back.
-- Alone, nothing changes: without a room no part of this runs, and the save is the same as before.
+- Alone, nothing changes: without a valley no part of this runs, and the save is the same as before.
 
 ## 2. The server
-A WebSocket at `/play`, plus `GET /health` (`{"ok":true,"rooms":n,"players":n}`). Port from `PORT`, 8787 without it; it listens on `HOST`, `127.0.0.1` without it.
-
-**Text frames are JSON between one game and the server:**
-
-| from the game | |
-|---|---|
-| `{"do":"start","v":1,"name":"Ana","key":"…"}` | open a room, be its host |
-| `{"do":"join","v":1,"code":"KFMRT","name":"Ben","key":"…"}` | into a room, also again after a lost connection |
-| `{"do":"leave"}` | leave for good: the place is free at once |
-| `{"do":"close"}` | host only: the room ends |
-| `{"do":"ping","t":123}` | answered at once |
-
-| from the server | |
-|---|---|
-| `{"is":"in","code":"KFMRT","slot":0,"host":0,"players":[{"slot":0,"name":"Ana","here":true}]}` | you are in |
-| `{"is":"came","slot":1,"name":"Ben","again":false}` | someone came (`again`: back after a lost connection) |
-| `{"is":"away","slot":1}` | connection lost, the place is kept 10 minutes |
-| `{"is":"left","slot":1}` | gone for good |
-| `{"is":"closed","why":"host left"}` | the room is over |
-| `{"is":"no","why":"code"}` | refused: `code` (no such room), `full`, `version`, `name`, `busy`, `rate`, `size`, `bad` |
-| `{"is":"pong","t":123}` | |
-
-- **Code:** five letters out of `ABCDEFGHJKMNPQRSTUVWXYZ`, small letters accepted. From a real random source.
-- **Key:** 32 hex signs the game makes once and keeps. It says who comes back. The server never sends a key to anyone and never writes one to a log.
-- **Slots** 0 to 3, 0 is the host. The same key gets the same slot back, and an older connection with that key is closed.
-- **Host away:** the room waits 3 minutes, then `closed`.
-- **Names:** 1 to 16 signs, no control signs, trimmed.
-
-**Binary frames go from game to game.** Sent: one byte for whom (`255` all others, else a slot), then the payload. Received: one byte from whom, then the payload. Order between two players is kept. At most 64 KB in a frame. A sender above 256 KB a second for more than 10 seconds gets `rate` and is closed, only the host may send 2 MB a second (a guest who comes needs the whole world). A guest may send only to the host, except kind 1 (`Here`), which goes to all.
+See [adventure-valley.md](adventure-valley.md), section 2.
 
 ## 3. Between the games
 The payload begins with one byte, the kind. Numbers are little-endian, text is a `BinaryWriter` string.
@@ -45,7 +16,7 @@ The payload begins with one byte, the kind. Numbers are little-endian, text is a
 | kind | from | what |
 |---|---|---|
 | 1 `Here` | all, 10 a second, once a second when standing | position (3 floats), yaw, pitch (2 half-size shorts, degrees × 100), held item, deed now being done, flags: lantern, sitting, asleep, in the boat, inside |
-| 2 `Welcome` | host to one | version of the shared things, how many bytes follow, the guest's own bag |
+| 2 `Welcome` | host to one | version of the shared things, how many bytes follow, the copy (turn, version) the lead began from, the guest's own bag |
 | 3 `Piece` | host to one | a part of the packed world file, in order, up to 60 KB |
 | 4 `Ready` | guest to host | the world is loaded; from here on changes are sent |
 | 5 `Wish` | guest to host | a number of its own, then changes to shared things (below) |
@@ -53,7 +24,8 @@ The payload begins with one byte, the kind. Numbers are little-endian, text is a
 | 7 `Clock` | host, every 2 s | day, hour, how many are asleep, how many are here |
 | 8 `Told` | all through the host | a `Happening` others should hear |
 | 9 `BagIs` | guest to host, after a change, at most once a second | the guest's whole bag, so that the host's save has it |
-| 10 `Hello` | guest to host, when in | its key (text) and whether it has the world already |
+| 10 `Hello` | guest to host, when in | whether it has the world, whether it missed nothing, and which copy (turn, version) |
+| 11 `Lost` | guest to host, back after a lost line | a `Now` above the copy the lead began from; the host takes each once, by the wish number in it |
 | 32 `Things` | guest asks, host tells | land, fires, beds (section 3.1) |
 | 33 `Animals` | host to all, 4 a second | the animals near any player (3.2) |
 | 34 `AnimalWish` | guest to host | noise, food left, fox stroked, crouching |

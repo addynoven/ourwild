@@ -4,7 +4,7 @@ using Wildbrush.Studio;
 
 namespace Wildbrush.Adventure.Play
 {
-    /// <summary>Esc in an adventure: a small sheet with Go on, Play together, Sound, Mouse speed, Full screen, To the title, Leave.</summary>
+    /// <summary>Esc in an adventure: a small sheet with Go on, Play with friends, Sound, Mouse speed, Full screen, To the title, Leave.</summary>
     internal sealed class MenuPage : IStudioPage, ITouchTyping
     {
         private const float Wide = 420f, High = 480f, Slowest = .4f, Fastest = 2.4f, Notch = .2f;
@@ -18,8 +18,12 @@ namespace Wildbrush.Adventure.Play
         private static int Rows => (Together.Possible ? 6 : 5) + Leaving;
         /// <summary>What the row is: without playing together its row is left out.</summary>
         private static int What(int row) => Together.Possible || row < Friends ? row : row + 1;
-        /// <summary>The sheet "Play together", while it is open over the menu.</summary>
-        private TogetherPage friends;
+        /// <summary>The sheet "Play with friends", while it is open over the menu.</summary>
+        private ValleyPage friends;
+        /// <summary>That sheet is there at once: the adventure was set out to be a valley.</summary>
+        private readonly bool shared;
+
+        public MenuPage(bool shared = false) => this.shared = shared;
 
         private StudioScreen studio;
         private int at;
@@ -47,9 +51,10 @@ namespace Wildbrush.Adventure.Play
         {
             studio = screen;
             opened = Time.unscaledTime;
+            if (shared) friends = new ValleyPage(studio, StartPage.KitOf(studio), true, trying: true);
         }
 
-        public void Close() => friends?.Back();
+        public void Close() => friends?.Close();
 
         /// <summary>Under a finger each row is at least 44 points, and the sheet grows with them.</summary>
         private static float Pitch => StudioScreen.Touching ? Mathf.Max(66f, TouchMath.Finger / Paper.Unit + 14f) : 66f;
@@ -66,7 +71,7 @@ namespace Wildbrush.Adventure.Play
             switch (What(row))
             {
                 case 0: return "Go on";
-                case Friends: return "Play together";
+                case Friends: return "Play with friends";
                 case Sound: return "Sound: " + (studio.Muted ? "off" : "on");
                 case SpeedRow: return "Mouse speed  <  " + Mathf.RoundToInt(StudioScreen.LookSpeed * 100f) + " %  >";
                 case Full: return "Full screen: " + (Screen.fullScreen ? "on" : "off");
@@ -88,11 +93,16 @@ namespace Wildbrush.Adventure.Play
             switch (What(row))
             {
                 case 0: return false;
-                case Friends: friends = new TogetherPage(studio, StartPage.KitOf(studio), true); break;
+                case Friends: friends = new ValleyPage(studio, StartPage.KitOf(studio), true); break;
                 case Sound: studio.ToggleMute(); break;
                 case SpeedRow: Speed(side * Notch); break;
                 case Full: Screen.fullScreen = !Screen.fullScreen; break;
                 case Title:
+                    if (Together.Possible && Valley.Phase != ValleyPhase.None && Valley.Phase != ValleyPhase.Over)
+                    {
+                        ValleyWatch.Leave(studio);
+                        return false;
+                    }
                     // Leaving the adventure saves it, and shuts this page.
                     StudioScreen screen = studio;
                     screen.EndAdventure();

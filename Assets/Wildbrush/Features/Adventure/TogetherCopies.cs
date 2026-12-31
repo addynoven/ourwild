@@ -18,6 +18,16 @@ namespace Wildbrush.Adventure
 
         public TogetherHostCopy(AdventureState state) => agreed = TogetherShared.Of(state);
 
+        /// <summary>A guest who takes the lead: all were last told this, and it was this version.</summary>
+        public TogetherHostCopy(TogetherShared told, int version)
+        {
+            agreed = told;
+            Version = version;
+        }
+
+        /// <summary>What all were last told. A new one with every change, never changed itself.</summary>
+        public TogetherShared Agreed => agreed;
+
         /// <summary>What has changed in the host's game since all were told, or null.</summary>
         public TogetherChanges Compare(AdventureState state)
         {
@@ -48,7 +58,8 @@ namespace Wildbrush.Adventure
     public sealed class TogetherGuestCopy
     {
         private TogetherShared agreed, shown;
-        private int number;
+        /// <summary>The number of the last wish made in this slot.</summary>
+        public int Number { get; set; }
         private readonly List<TogetherWish> pending = new List<TogetherWish>();
 
         /// <summary>The wishes not yet answered, oldest first.</summary>
@@ -60,6 +71,18 @@ namespace Wildbrush.Adventure
             shown = agreed.Clone();
         }
 
+        /// <summary>Who led and follows now: all were last told this, and these of one's own never reached them.</summary>
+        public TogetherGuestCopy(AdventureState state, TogetherShared told, IEnumerable<TogetherWish> open, int number)
+        {
+            agreed = told.Clone();
+            pending.AddRange(open);
+            Number = number;
+            Show(state);
+        }
+
+        /// <summary>What the leader last told, without one's own wishes.</summary>
+        public TogetherShared Agreed => agreed;
+
         /// <summary>What has changed in the guest's game since the last look, as a new wish; or null.</summary>
         public TogetherWish Compare(AdventureState state)
         {
@@ -68,7 +91,7 @@ namespace Wildbrush.Adventure
             changes.Places = 0; // the host's to say
             if (changes.Empty) return null;
             shown = now;
-            var wish = new TogetherWish { Number = ++number, Players = state.Players.Count, Changes = changes };
+            var wish = new TogetherWish { Number = ++Number, Players = state.Players.Count, Changes = changes };
             pending.Add(wish);
             return wish;
         }
@@ -90,6 +113,7 @@ namespace Wildbrush.Adventure
         {
             agreed = all;
             pending.RemoveAll(w => w.Number <= taken);
+            Number = System.Math.Max(Number, taken);
             Show(state);
         }
 

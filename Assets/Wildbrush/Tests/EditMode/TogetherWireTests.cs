@@ -25,14 +25,14 @@ namespace Wildbrush.Tests
         private static List<byte[]> All() => new List<byte[]>
         {
             TogetherMessages.Here(new TogetherPose { X = 1.5f, Y = 2, Z = -3, Yaw = 350, Pitch = -20, Held = "axe", Deed = "", Flags = TogetherFlags.Lantern }),
-            TogetherMessages.Hello(new string('a', 32), true),
+            TogetherMessages.Hello(true, false, 2, 5),
             TogetherMessages.Welcome(new TogetherWelcome
             {
                 Version = 3, Length = 100, Taken = 2, Bag = TogetherBags.Pack(AdventureState.Begin("x").Me.Bag),
                 Given = new List<(int, List<Need>)> { (2, new List<Need> { new Need("wood", 4) }) },
             }),
             TogetherMessages.Wish(new TogetherWish { Number = 1, Players = 2, Changes = Changes() }),
-            TogetherMessages.Now(new TogetherNow { Version = 4, From = 1, Number = 1, Changes = Changes(), Given = new List<Need> { new Need("stone", 1) } }),
+            TogetherMessages.Now(new TogetherNow { Turn = 2, Version = 4, From = 1, Number = 1, Changes = Changes(), Given = new List<Need> { new Need("stone", 1) } }),
             TogetherMessages.Clock(new TogetherClock { Day = 3, Hour = 21.5f, Asleep = 1, Here = 2 }),
             TogetherMessages.Told(new TogetherTold { What = "lit", Which = "stove", Amount = 1, X = 2, Y = 3, Z = 4 }),
             TogetherMessages.BagIs(2, TogetherBags.Pack(AdventureState.Begin("x").Me.Bag)),
@@ -111,40 +111,6 @@ namespace Wildbrush.Tests
 
         private static string Say(string deed, string key, string code = null) =>
             "{\"do\":\"" + deed + "\",\"v\":1,\"name\":\"Ana\",\"key\":\"" + new string(key[0], 32) + "\",\"code\":\"" + code + "\"}";
-
-        [Test]
-        public void TheTableHasTheServersRules()
-        {
-            var table = new Table();
-            TableWire host = table.Wire(), guest = table.Wire(), other = table.Wire();
-            foreach (TableWire wire in new[] { host, guest, other }) wire.Open("");
-            host.Send(Say("start", "a"));
-            string code = (string)WireText.Read(Texts(host)[0])["code"];
-            guest.Send(Say("join", "b", code.ToLowerInvariant()));
-            Assert.That(Texts(guest)[0], Does.Contain("\"slot\":1"));
-            other.Send(Say("join", "c", "ZZZZZ"));
-            Assert.That(Texts(other)[0], Does.Contain("\"why\":\"code\""));
-            other.Send(Say("join", "c", code));
-            Texts(host);
-            Texts(guest);
-            Texts(other);
-
-            // A guest speaks to the host alone, but all hear where it is.
-            guest.Send(new ArraySegment<byte>(new byte[] { 255, (byte)TogetherKind.Told }));
-            Assert.That(other.Take(out _, out _), Is.False);
-            guest.Send(new ArraySegment<byte>(new byte[] { 255, (byte)TogetherKind.Here }));
-            Assert.That(other.Take(out _, out byte[] got));
-            Assert.That(got[0], Is.EqualTo(1));
-
-            guest.Cut();
-            Assert.That(Texts(host)[0], Does.Contain("away"));
-            table.Pass(601);
-            Assert.That(Texts(host)[0], Does.Contain("left"));
-            host.Cut();
-            table.Pass(181);
-            Assert.That(string.Join(" ", Texts(other)), Does.Contain("closed"));
-            Assert.That(table.Rooms, Is.Zero);
-        }
 
         [Test]
         public void ASocketNobodyAnswersIsLostAndHoldsNothingUp()

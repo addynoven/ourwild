@@ -38,7 +38,8 @@ namespace Wildbrush.Adventure
             Add("berries", "Pick a handful of berries", "fire", s => Count(s, "berry_red") + Count(s, "berry_blue") >= 6);
             Add("fish", "Catch a fish", "berries", s => Any(s, ItemKind.Fish));
             Add("cook", "Cook something over the fire", "fish", s => Any(s, ItemKind.Meal));
-            Add("sleep", "Sleep until morning", "cook", s => s.Day > 1);
+            Add("sleep", "Sleep until morning", "cook", // Mornings that passed with nobody in a shared valley were not slept.
+                s => s.Day - s.Number(AdventureState.DaysAway) > 1);
             Add("plan", "Somebody camped here before. Look around", "sleep", s => s.Known.Contains(Blueprints.All[0].Id));
             Add("kitchen", "Build the small kitchen", "plan", s => s.Built.Contains("kitchen_1"));
 
