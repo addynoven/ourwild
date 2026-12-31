@@ -323,7 +323,7 @@ namespace Wildbrush.Adventure.Play
         private void SetBait(string next)
         {
             bait = next;
-            baitWords = "Bait  " + (next != null ? Items.Of(next).Name : "none") + "  ·  B";
+            baitWords = "Bait  " + (next != null ? Items.Of(next).Name : "none") + (StudioScreen.Touching ? "" : "  ·  B");
         }
 
         /// <summary>A breath of air as the rod comes forward.</summary>
@@ -354,8 +354,8 @@ namespace Wildbrush.Adventure.Play
             if (now == Now.Fighting && learning) wanted = fight.Running ? "let it run, and lean the other way" : "hold to reel it in";
             else if (now == Now.Waiting && learning && since < 7f) wanted = "wait for the float to go under";
             else if (now == Now.Bite && (learning || afloat)) wanted = "now, lift the rod";
-            else if (afloat && now == Now.Idle && rod && ahead && learning) wanted = "hold the left button, let go to cast";
-            else if (afloat && now == Now.Caught) wanted = "left button keeps it";
+            else if (afloat && now == Now.Idle && rod && ahead && learning && !StudioScreen.Touching) wanted = "hold the left button, let go to cast";
+            else if (afloat && now == Now.Caught && !StudioScreen.Touching) wanted = "left button keeps it";
             bool same = wanted == null || wanted == lessonWords;
             lesson = Mathf.MoveTowards(lesson, wanted != null && same ? 1f : 0f, step * 4f);
             // The old line fades before the new one comes.
@@ -383,7 +383,7 @@ namespace Wildbrush.Adventure.Play
             Ui.Name(new Rect(0f, top, wide, big * 2.2f), cardName, big * 1.7f, Faint(Ui.Cream, come));
             Ui.Caps(wide / 2f, top + big * 2.3f, cardWeight, little * 1.25f, Faint(Ui.Cream, come));
             if (cardRecord != null) Ui.Label(new Rect(0f, top + big * 3.2f, wide, big * 1.3f), cardRecord, big * .8f, Faint(Ui.Gold, come));
-            Ui.Caps(wide / 2f, high * .76f + big * 3.1f, "F  let it go", little, Faint(Ui.Cream, come * .85f));
+            Ui.Caps(wide / 2f, high * .76f + big * 3.1f, StudioScreen.Touching ? "Put back lets it go" : "F  let it go", little, Faint(Ui.Cream, come * .85f));
         }
 
         private static Color Faint(Color colour, float shows) => new Color(colour.r, colour.g, colour.b, colour.a * shows);

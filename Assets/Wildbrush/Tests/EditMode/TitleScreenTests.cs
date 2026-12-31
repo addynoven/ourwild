@@ -51,6 +51,20 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void TheFirstEveningNamesNoKeyUnderFingers()
+        {
+            foreach (string id in new[] { "walk", "lantern", "e", "kitchen" })
+            {
+                string words = FirstEvening.Words(id, true);
+                Assert.AreNotEqual(FirstEvening.Words(id), words, id);
+                StringAssert.DoesNotContain("key", words, id);
+                StringAssert.DoesNotContain("W A S D", words, id);
+                Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(words, @"\b[EUF]\b"), id);
+            }
+            Assert.AreEqual(FirstEvening.Words("rod"), FirstEvening.Words("rod", true));
+        }
+
+        [Test]
         public void NoWordOfTheLastReleaseIsLost()
         {
             CollectionAssert.AreEqual(new[] { TitleWord.GoOn, TitleWord.NewAdventure, TitleWord.Friends, TitleWord.BuildWorld, TitleWord.Leave },

@@ -23,7 +23,8 @@ namespace Wildbrush.Adventure.Play
     {
         private sealed class Step
         {
-            public string Id, Words;
+            /// <summary><see cref="Finger"/>: the same under fingers, where the words name keys.</summary>
+            public string Id, Words, Finger;
             public Func<EveningFacts, bool> When, Done;
         }
 
@@ -31,11 +32,14 @@ namespace Wildbrush.Adventure.Play
 
         static FirstEvening()
         {
-            Add("walk", "W A S D to walk. There is no hurry here.", f => f.Day == 1, f => f.Walked > 8f || f.NoteRead);
-            Add("lantern", "It is getting dark. The number keys take a tool in hand, the lantern too.", f => f.Dark, f => f.LanternHeld);
+            Add("walk", "W A S D to walk. There is no hurry here.", f => f.Day == 1, f => f.Walked > 8f || f.NoteRead,
+                "Your left thumb walks. There is no hurry here.");
+            Add("lantern", "It is getting dark. The number keys take a tool in hand, the lantern too.", f => f.Dark, f => f.LanternHeld,
+                "It is getting dark. Tap to see the buttons: Tools puts the lantern in your hand.");
             Add("cabin", "A window glows over there. It looks like somebody left a light for you.",
                 f => f.Day == 1 && (f.Walked > 8f || f.Minutes > 1f), f => f.NearCabin || f.NoteRead);
-            Add("e", "E opens, takes and reads, when something is close.", f => f.NearCabin, f => f.NoteRead || f.Sticks > 0 || f.Berries > 0);
+            Add("e", "E opens, takes and reads, when something is close.", f => f.NearCabin, f => f.NoteRead || f.Sticks > 0 || f.Berries > 0,
+                "When something is close, a round button opens, takes or reads it.");
             Add("note", "There is a note on the table inside.", f => f.NearCabin, f => f.NoteRead);
             Add("sticks", "A few dry sticks would wake the fire.", f => f.NoteRead || f.Minutes > 4f, f => f.FireLit || f.Sticks >= 3);
             Add("fire", "That is enough wood for a fire.", f => f.Sticks >= 3, f => f.FireLit);
@@ -46,11 +50,12 @@ namespace Wildbrush.Adventure.Play
             Add("stars", "Look up. There are more stars than you expected.", f => f.Day == 1 && f.Night, f => false);
             Add("bed", "The bed is made. Morning can wait, or come now.", f => f.Day == 1 && f.Night && (f.Meal || f.Minutes > 12f), f => f.Day > 1);
             Add("plan", "Something small catches the light, out on the deck.", f => f.Day > 1, f => f.PlanKnown || f.Kitchen);
-            Add("kitchen", "Wood, stone and a little clay, and the kitchen can begin. U shows the plan.", f => f.PlanKnown, f => f.Kitchen);
+            Add("kitchen", "Wood, stone and a little clay, and the kitchen can begin. U shows the plan.", f => f.PlanKnown, f => f.Kitchen,
+                "Wood, stone and a little clay, and the kitchen can begin. Plans, under the more button, shows it.");
         }
 
-        private static void Add(string id, string words, Func<EveningFacts, bool> when, Func<EveningFacts, bool> done) =>
-            steps.Add(new Step { Id = id, Words = words, When = when, Done = done });
+        private static void Add(string id, string words, Func<EveningFacts, bool> when, Func<EveningFacts, bool> done, string finger = null) =>
+            steps.Add(new Step { Id = id, Words = words, When = when, Done = done, Finger = finger });
 
         /// <summary>Over after the kitchen, or after a few days whatever was done.</summary>
         public static bool Over(in EveningFacts facts) => facts.Kitchen || facts.Day > 4;
@@ -65,6 +70,11 @@ namespace Wildbrush.Adventure.Play
             return null;
         }
 
-        public static string Words(string id) => steps.Find(s => s.Id == id)?.Words;
+        /// <param name="fingers">The player touches the screen: no key is named.</param>
+        public static string Words(string id, bool fingers = false)
+        {
+            Step step = steps.Find(s => s.Id == id);
+            return fingers ? step?.Finger ?? step?.Words : step?.Words;
+        }
     }
 }
