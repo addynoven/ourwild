@@ -125,9 +125,16 @@ namespace Wildbrush.Explore
             var near = Close(from);
             if (near.Count > 0) turn = Turn(near[0].cabin.Yaw);
             else
+            {
+                // The house one is inside of has the say: a rock or a log outside its wall lies any way it likes.
+                bool inside = false;
                 foreach (Building b in Buildings)
-                    if (b.Covers(from))
+                    if (b.Covers(from) && (!inside || b.Indoors(from)))
+                    {
                         turn = Turn(b.Yaw);
+                        inside |= b.Indoors(from);
+                    }
+            }
             Vector3 along = turn * Vector3.right, across = turn * Vector3.forward;
             for (int i = 0; i < steps; i++)
             {

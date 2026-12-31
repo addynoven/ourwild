@@ -229,6 +229,21 @@ namespace Wildbrush.Adventure.Play
             if (opens != null && CabinRooms.Step(built, opens) > 0) Gone.Add(box);
         }
 
+        /// <summary>
+        /// The main house's roof is no floor, so it is not among the plan's ceilings: two slopes from the ridge, and
+        /// under them the rafters. One ducks under them, or the eye looks into the roof by the eaves.
+        /// </summary>
+        public override float CeilingAt(Vector3 feet)
+        {
+            Vector3 p = In(feet);
+            float best = base.CeilingAt(feet);
+            if (Mathf.Abs(p.x) < RoofX && Mathf.Abs(p.z) < RoofZ) best = Mathf.Min(best, At.y + Ridge - Slope * Mathf.Abs(p.x) - Rafter);
+            return best;
+        }
+
+        /// <summary>As tools/models/cabin/shell.py builds them (ceil_y), in the plan's metres.</summary>
+        private const float Ridge = 4.95f, Slope = .3f, Rafter = .1f, RoofX = 3.8f, RoofZ = 2.8f;
+
         public override bool Blocked(Vector3 feet, float girth, bool leaving)
         {
             if (DoorShut && !leaving && Door.X1 > Door.X0)
