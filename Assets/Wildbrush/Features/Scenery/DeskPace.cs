@@ -55,7 +55,7 @@ namespace Wildbrush.Scenery
 
         private const float Most = .60f, Least = .40f, Hopeless = 1.2f;
         private const float FirstWait = 60f, LongestWait = 480f;
-        private int over, under, barred = -1;
+        private int over, under, blind, barred = -1;
         private float until, wait = FirstWait;
 
         public DeskPace(int start = 0) => Step = start;
@@ -72,7 +72,16 @@ namespace Wildbrush.Scenery
             bool known = card >= 0f;
             // Going down it is judged at the rate it draws; coming back up from 30, at what 60 would ask.
             float busy = card * Math.Min(chosen, Frames) / 1000f, finer = card * chosen / 1000f;
-            bool slow = known ? busy > Most : rate < aim * .85f;
+            // Where the card never tells, headroom cannot be seen: it draws no finer than a weak card begins with.
+            blind = known ? 0 : blind + 1;
+            int finest = blind >= 2 ? WeakStart : 0;
+            if (Step < finest)
+            {
+                Step = finest;
+                over = under = 0;
+                return true;
+            }
+            bool slow = known ? busy > Most : rate < aim * .93f;
             // Without the card's word only a long stretch at the full rate says there may be room.
             bool easy = known ? finer < Least : rate >= aim * .97f && aim >= Math.Min(chosen, Frames);
             over = slow ? over + 1 : 0;
@@ -88,7 +97,7 @@ namespace Wildbrush.Scenery
                 over = under = 0;
                 return true;
             }
-            if (under >= (known ? 5 : 15) && Step > 0 && (Step - 1 > barred || now >= until))
+            if (under >= (known ? 5 : 15) && Step > finest && (Step - 1 > barred || now >= until))
             {
                 Step--;
                 over = under = 0;
