@@ -1,0 +1,55 @@
+diff --git a/Assets/Wildbrush/Features/Adventure/Play/Together/TogetherSession.cs b/Assets/Wildbrush/Features/Adventure/Play/Together/TogetherSession.cs
+index 6857337..779cae4 100644
+--- a/Assets/Wildbrush/Features/Adventure/Play/Together/TogetherSession.cs
++++ b/Assets/Wildbrush/Features/Adventure/Play/Together/TogetherSession.cs
+@@ -283,14 +283,18 @@ private void Server(string text)
+                     Code = WireText.Text(said, "code") ?? Code;
+                     tries = 0;
+                     retry = 0f;
++                    var listed = new bool[4];
+                     for (int i = 0; i < 4; i++) Gone(i, false);
+                     if (said.TryGetValue("players", out object list) && list is List<object> players)
+                         foreach (object one in players)
+                             if (one is Dictionary<string, object> p)
+                             {
+                                 int at = WireText.Number(p, "slot");
++                                if (at >= 0 && at < 4) listed[at] = true;
+                                 if (at >= 0 && at < 4 && at != Slot) Came(at, WireText.Text(p, "name"), p.TryGetValue("here", out object h) && h is true);
+                             }
++                    for (int i = 0; i < 4; i++)
++                        if (!listed[i]) Gone(i, true);
+                     Count();
+                     if (IsHost) Phase = TogetherPhase.Playing;
+                     else
+@@ -369,6 +373,12 @@ private void Count()
+                     count++;
+             HereCount = count;
+             if (State == null) return;
++            // What was paid before the number changes is wished with the old number.
++            if (guest != null)
++            {
++                if (wire.State == WireState.Open && !syncing) Flush();
++                else guest.Compare(State);
++            }
+             while (State.Players.Count > 1) State.Players.RemoveAt(State.Players.Count - 1);
+             for (int i = 0; i < 4; i++)
+                 if (members[i] != null && members[i].Friend.Here && State.Players.Count < 4)
+@@ -432,7 +442,7 @@ private void FromGuest(int slot, Member member, TogetherKind kind, byte[] payloa
+         {
+             switch (kind)
+             {
+-                case TogetherKind.Hello when TogetherMessages.TryHello(payload, out (string key, bool again) hello) && hello.key.Length == 32:
++                case TogetherKind.Hello when TogetherMessages.TryHello(payload, out (string key, bool again) hello) && hello.key.Length == 32 && !member.Syncing:
+                     if (member.Key != hello.key || !hello.again)
+                     {
+                         member.Taken = 0;
+@@ -559,7 +569,8 @@ private void FromHost(TogetherKind kind, byte[] payload)
+                     else Again(all);
+                     break;
+                 case TogetherKind.Now when guest != null && !syncing && TogetherMessages.TryNow(payload, out TogetherNow now):
+-                    Flush();
++                    if (wire.State == WireState.Open) Flush();
++                    else guest.Compare(State);
+                     int mine = now.From == Slot ? now.Number : 0;
+                     if (mine > 0) answered = mine;
+                     var built = new HashSet<string>(State.Built);
