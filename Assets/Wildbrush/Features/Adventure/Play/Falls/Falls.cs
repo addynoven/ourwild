@@ -17,7 +17,7 @@ namespace Wildbrush.Adventure.Play
         private AudioClip clip;
         private AudioSource source;
         private AudioLowPassFilter tone;
-        private Vector3 foot;
+        private Vector3 foot, top;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Join() => Parts.Add("falls", 27, () => new Falls());
@@ -28,6 +28,7 @@ namespace Wildbrush.Adventure.Play
             if (!world.Big || BigMaker.LandOf(world.Seed) != LandKind.Mountains) return;
             Shader shader = Resources.Load<Shader>("Waterfall");
             if (shader == null || !Drop(world.Afar(), out Vector3 lip, out Vector2 down)) return;
+            top = lip;
             thing = new GameObject("Waterfall");
             thing.transform.SetParent(Play.Root, false);
             mesh = Shape(world.Afar(), lip, down);
@@ -57,6 +58,14 @@ namespace Wildbrush.Adventure.Play
             tone.cutoffFrequency = Mathf.Lerp(900f, 16000f, near * near * near);
             if (source.volume > 0f && !source.isPlaying) source.Play();
             else if (source.volume <= 0f && source.isPlaying) source.Stop();
+        }
+
+        /// <summary>Where it falls from and to, if this land has one.</summary>
+        internal bool Stands(out Vector3 lip, out Vector3 pool)
+        {
+            lip = top;
+            pool = foot;
+            return thing != null;
         }
 
         public override void End()

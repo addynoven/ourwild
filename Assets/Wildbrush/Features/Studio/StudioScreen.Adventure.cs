@@ -115,6 +115,15 @@ namespace Wildbrush.Studio
             savePath = path;
         }
 
+        /// <summary>For the picture tour: out of any adventure into this world, seen from above. It is kept in
+        /// this file from now on, so that the player's own is never written over.</summary>
+        internal void ShowForPictures(WorldData world, string path)
+        {
+            EndAdventure();
+            savePath = ownPath = path;
+            Swap(world);
+        }
+
         /// <summary>Back to the player's own world, seen from above.</summary>
         public void EndAdventure()
         {
