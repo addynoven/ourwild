@@ -304,6 +304,17 @@ namespace Wildbrush.World
             }
 
             /// <summary>Lays the plan out a metre at a time, smooth in every direction, and hands over the places.</summary>
+            /// <summary>
+            /// On the sea's beach these heights are added to the sand: below zero the house and the spot where one
+            /// first stands were under water. About both the land does not dip. In the plan's metres.
+            /// </summary>
+            private int Dooryard(int land, int x, int z)
+            {
+                if (!Salt || land >= 0) return land;
+                int share = Math.Max(Smooth(40, 17, Far(x, z, homeX, homeZ)), Smooth(28, 14, Far(x, z, startX, startZ)));
+                return share == 0 ? land : Mix(land, 0, share);
+            }
+
             public IEnumerable<int> Lay(WorldData world)
             {
                 int size = world.Size;
@@ -379,6 +390,7 @@ namespace Wildbrush.World
                     // Near the sea the game lays these heights on its beach: below zero they would dig pools behind it.
                     for (int x = 0; x < size; x++)
                         if (land[x] < lowest[x]) land[x] = lowest[x];
+                    for (int x = 0; x < size; x++) land[x] = Dooryard(land[x], x, z);
                     for (int x = 0; x < size; x++) world.Land[z * size + x] = (short)Shaping.Mark(land[x] + 8 >> 4);
                     if (z % 5 == 4) yield return z;
                 }
