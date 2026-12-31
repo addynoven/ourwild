@@ -43,30 +43,31 @@ namespace Wildbrush.World
 
         /// <summary>
         /// The same, a piece at a time, for a screen that shows progress: each value is the share done,
-        /// 0 to 1. <paramref name="into"/> is filled when the last piece is done.
+        /// 0 to 1. <paramref name="into"/> is filled when the last piece is done. A piece is small enough to fit
+        /// into a frame: the long parts of the making pause in themselves, which changes nothing of what is made.
         /// </summary>
         public static IEnumerable<float> Steps(WorldCode code, Made into)
         {
             var plan = new Plan(code);
             yield return .02f;
-            plan.Shape();
+            foreach (bool _ in plan.Shape()) yield return .02f;
             yield return .2f;
-            plan.Waters();
+            foreach (bool _ in plan.Waters()) yield return .2f;
             yield return .3f;
             for (int i = 0; i < 3; i++)
             {
                 plan.Weather(4);
                 yield return .35f + i * .05f;
             }
-            plan.Gullies();
+            foreach (bool _ in plan.Gullies()) yield return .45f;
             yield return .55f;
-            plan.River();
+            foreach (bool _ in plan.River()) yield return .55f;
             yield return .65f;
-            plan.Places();
+            foreach (bool _ in plan.Places()) yield return .65f;
             yield return .75f;
-            plan.Cover();
+            foreach (bool _ in plan.Cover()) yield return .75f;
             yield return .92f;
-            plan.Finish(into);
+            foreach (bool _ in plan.Finish(into)) yield return .92f;
             yield return 1f;
         }
     }

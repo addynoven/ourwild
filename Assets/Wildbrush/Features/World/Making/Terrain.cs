@@ -108,7 +108,7 @@ namespace Wildbrush.World
 
             private bool HasSea => kind == WorldKind.Island || kind == WorldKind.Coast || code.Sea != Side.Auto;
 
-            public void Shape()
+            public IEnumerable<bool> Shape()
             {
                 Way(axis, out int ax, out int az);
                 int seaTurn = code.Sea == Side.Auto ? dice.Below(16) : ((int)code.Sea - 1) * 4;
@@ -120,6 +120,7 @@ namespace Wildbrush.World
                 for (int z = 0, i = 0; z < Field.N; z++)
                 for (int x = 0; x < Field.N; x++, i++)
                 {
+                    if (x == 0 && (z & 7) == 7) yield return true;
                     int px = x - Mid, pz = z - Mid;
                     // Warped, so that no shape comes out ruled.
                     int wx = px + (Noise(x, z, 47, salt + 3) - 2048) / 110, wz = pz + (Noise(x, z, 47, salt + 4) - 2048) / 110;
@@ -196,7 +197,7 @@ namespace Wildbrush.World
             }
 
             /// <summary>Specks of land cut off from the rest go under: every place is on the mainland.</summary>
-            private void Sink()
+            private IEnumerable<bool> Sink()
             {
                 var group = new int[Cells];
                 var line = new int[Cells];
@@ -210,6 +211,7 @@ namespace Wildbrush.World
                     int end = 1, within = 0;
                     for (int at = 0; at < end; at++)
                     {
+                        if ((at & 8191) == 8191) yield return true;
                         int c = line[at], x = c % Field.N;
                         // Only land one could walk on counts: the ring outside the sea is larger than a small island.
                         if (Far(Mid, Mid, x, c / Field.N) < 150) within++;
@@ -239,10 +241,12 @@ namespace Wildbrush.World
             }
 
             /// <summary>The sea's shore is low; lakes lie in hollows of their own.</summary>
-            public void Waters()
+            public IEnumerable<bool> Waters()
             {
-                Sink();
+                foreach (bool pause in Sink()) yield return pause;
+                yield return true;
                 toSea = Distance(sea);
+                yield return true;
                 for (int i = 0; i < Cells; i++)
                     if (sea[i]) h[i] = 0;
                     else h[i] = (int)((long)h[i] * Smooth(20, 280, toSea[i]) >> 10);
@@ -264,6 +268,7 @@ namespace Wildbrush.World
                 if (code.LakeSize == LakeSize.Small) size = 12;
                 else if (code.LakeSize == LakeSize.Big) size = 38;
 
+                yield return true;
                 Way(axis, out int ax, out int az);
                 for (int n = 0; n < count; n++)
                 {
@@ -299,13 +304,14 @@ namespace Wildbrush.World
                         if (best == int.MaxValue) continue;
                     }
                     lakes.Add((x, z, longer));
-                    Hollow(x, z, across, turn, stretch);
+                    foreach (bool pause in Hollow(x, z, across, turn, stretch)) yield return pause;
                 }
-                if (kind == WorldKind.Lakes) Join();
+                if (kind != WorldKind.Lakes) yield break;
+                foreach (bool pause in Join()) yield return pause;
             }
 
             /// <summary>One or two streams between neighbouring lakes.</summary>
-            private void Join()
+            private IEnumerable<bool> Join()
             {
                 int joins = 1 + dice.Below(2);
                 for (int a = 1; a < lakes.Count && joins > 0; a++)
@@ -318,19 +324,20 @@ namespace Wildbrush.World
                     var path = Course(lakes[a].x, lakes[a].z, lakes[near].x, lakes[near].z, 14);
                     var level = new int[path.Count];
                     for (int k = 0; k < level.Length; k++) level[k] = Metre / 2;
-                    Stream(path, level, 24, 24);
+                    foreach (bool pause in Stream(path, level, 24, 24)) yield return pause;
                     joins--;
                 }
             }
 
             /// <summary>A hollow of water, long or round: <paramref name="across"/> tenths of a metre to its shore sideways.</summary>
-            private void Hollow(int cx, int cz, int across, int turn, int stretch)
+            private IEnumerable<bool> Hollow(int cx, int cz, int across, int turn, int stretch)
             {
                 Way(turn, out int wx, out int wz);
                 int r = across * stretch / 100, reach = r * 2 + 40;
                 for (int z = Math.Max(2, cz - reach); z < Math.Min(Field.N - 2, cz + reach); z++)
                 for (int x = Math.Max(2, cx - reach); x < Math.Min(Field.N - 2, cx + reach); x++)
                 {
+                    if (x == Math.Max(2, cx - reach) && (z & 15) == 15) yield return true;
                     int i = z * Field.N + x;
                     int along = ((x - cx) * wx + (z - cz) * wz) * 10 >> 10, aside = ((x - cx) * wz - (z - cz) * wx) * 10 >> 10;
                     // Metres to the shore, in tenths; bays and points from the noise.
@@ -378,9 +385,12 @@ namespace Wildbrush.World
             }
 
             /// <summary>Where much water gathers, it has worn a gully.</summary>
-            public void Gullies()
+            public IEnumerable<bool> Gullies()
             {
-                Drain(Jittered(), Outlets(), out int[] into, out int[] order);
+                int[] key = Jittered();
+                yield return true;
+                Drain(key, Outlets(), out int[] into, out int[] order);
+                yield return true;
                 var gathered = new int[Cells];
                 for (int k = Cells - 1; k >= 0; k--)
                 {
@@ -395,9 +405,11 @@ namespace Wildbrush.World
                     for (int g = gathered[i] / 24; g > 0 && depth < 5; g >>= 1) depth++;
                     cut[i] = depth * Metre / 4;
                 }
+                yield return true;
                 for (int z = 2; z < Field.N - 2; z++)
                 for (int x = 2; x < Field.N - 2; x++)
                 {
+                    if (x == 2 && (z & 31) == 31) yield return true;
                     int i = z * Field.N + x;
                     if (sea[i]) continue;
                     // Widened and softened: a gully, not a scratch.
@@ -407,16 +419,18 @@ namespace Wildbrush.World
                         sum += cut[i + b * Field.N + a];
                     h[i] = Math.Max(0, h[i] - sum / 9);
                 }
-                if (kind == WorldKind.Mountains || code.Hills == Hills.High) Crags();
+                if (kind != WorldKind.Mountains && code.Hills != Hills.High) yield break;
+                foreach (bool pause in Crags()) yield return pause;
             }
 
             /// <summary>Breaks long even slopes into ribs and gullies, with soft ways through between them.</summary>
-            private void Crags()
+            private IEnumerable<bool> Crags()
             {
                 var was = (int[])h.Clone();
                 for (int z = 9; z < Field.N - 9; z++)
                 for (int x = 9; x < Field.N - 9; x++)
                 {
+                    if (x == 9 && (z & 31) == 31) yield return true;
                     int i = z * Field.N + x;
                     if (sea[i] || water[i] > 0) continue;
                     int rise = was[i + 3] - was[i - 3], run = was[i + 3 * Field.N] - was[i - 3 * Field.N];
@@ -459,21 +473,22 @@ namespace Wildbrush.World
                 Math.Max(2, Math.Min(Field.N - 3, point.z / 10)) * Field.N + Math.Max(2, Math.Min(Field.N - 3, point.x / 10));
 
             /// <summary>One river from the outer hills down to a lake or the sea.</summary>
-            public void River()
+            public IEnumerable<bool> River()
             {
                 bool wanted = code.River == Choice.Yes
                               || code.River == Choice.Auto && kind != WorldKind.Island && code.Lakes != Amount.None;
-                if (!wanted) return;
+                if (!wanted) yield break;
                 if (lakes.Count == 0 && !HasSea)
                 {
                     var (x, z) = Spot(code.LakePlace, 70);
                     lakes.Add((x, z, 14));
-                    Hollow(x, z, 140, 0, 10);
+                    foreach (bool pause in Hollow(x, z, 140, 0, 10)) yield return pause;
                 }
                 List<(int x, int z)> best = null;
                 int score = int.MinValue;
                 for (int t = 0; t < 300; t++)
                 {
+                    if ((t & 15) == 15) yield return true;
                     int mx, mz;
                     if (lakes.Count > 0) (mx, mz) = (lakes[t % lakes.Count].x, lakes[t % lakes.Count].z);
                     else
@@ -501,7 +516,7 @@ namespace Wildbrush.World
                     score = value;
                     best = course.GetRange(0, length + 1);
                 }
-                if (best == null) return;
+                if (best == null) yield break;
 
                 // The valley floor only ever falls on the way down.
                 var level = new int[best.Count];
@@ -511,15 +526,16 @@ namespace Wildbrush.World
                     below = Math.Max(below, Math.Min(h[Under(best[k])], below + Metre / 8));
                     level[k] = below;
                 }
-                Stream(best, level, 18, 38);
+                foreach (bool pause in Stream(best, level, 18, 38)) yield return pause;
             }
 
             /// <summary>Lays water along a course and grades a valley to it; widths in tenths of a metre.</summary>
-            private void Stream(List<(int x, int z)> path, int[] level, int narrow, int broad)
+            private IEnumerable<bool> Stream(List<(int x, int z)> path, int[] level, int narrow, int broad)
             {
                 const int reach = 30;
                 for (int k = 0; k < path.Count; k++)
                 {
+                    if ((k & 15) == 15) yield return true;
                     var (px, pz) = path[k];
                     int cx = px / 10, cz = pz / 10, wide = narrow + (broad - narrow) * k / path.Count;
                     for (int z = Math.Max(2, cz - reach); z < Math.Min(Field.N - 2, cz + reach); z++)
