@@ -244,6 +244,26 @@ def render_felled(out, objects, leaf_img):
     shot(os.path.join(out, "preview-felled-end.png"))
 
 
+def render_sheet(out, objects, leaf_img, names):
+    """Every felled tree lying, cut end to the left, and beside it its standing self, small on the right."""
+    setup(8)
+    clear()
+    world((0.62, 0.55, 0.50), (0.45, 0.52, 0.62))
+    lit = materials(leaf_img, fog=0.0)
+    row = 11.0
+    for i, name in enumerate(names):
+        top = max(v.co.z for v in objects[name][0].data.vertices)
+        col, line = i % 2, i // 2
+        x, z = col * 62.0, -line * row
+        lying = stand(objects[name + "Felled"][0], lit, (x, 0, z))
+        lying.rotation_euler = (0, math.pi / 2, 0)  # up becomes +x
+        lying.scale = (min(1.0, 40.0 / top) if top > 8 else 8.0 / top,) * 3
+        up = stand(objects[name][0], lit, (x + 50, 0, z - 4.5))
+        up.scale = (min(9.5 / top, 3.0),) * 3
+    camera((55, -300, -1.5 * row), (55, 0, -1.5 * row), ortho=124)
+    shot(os.path.join(out, "preview-sheet.png"), 1920, 1080)
+
+
 def render_all(out, objects, leaf_img, far_img):
     setup(8)
     for obs in objects.values():  # the originals stay out of the pictures; copies stand in

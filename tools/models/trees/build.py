@@ -151,6 +151,13 @@ def main():
     felled = [to_object(f"PineFelled_LOD{i}", m, mats) for i, m in enumerate(shapes.felled())]
     felled.append(to_object("PineFelled_LOD3", far_mesh(*boxes["PineBroken"], shapes.CUT), mats))
     objects["PineFelled"] = felled
+    for name, cut in shapes.FELLED.items():
+        full = sum(len(p.vertices) - 2 for p in objects[name][0].data.polygons)
+        obs = [to_object(f"{name}Felled_LOD{i}", m, mats) for i, m in enumerate(shapes.felled_of(name, int(full * 0.58)))]
+        obs.append(to_object(f"{name}Felled_LOD3", far_mesh(*boxes[name], cut), mats))
+        objects[name + "Felled"] = obs
+        print("BARK", name, " ".join(f"{r:.3f}" for r in shapes.BARKS[name]))
+    print("BARK PineBroken", " ".join(f"{r:.3f}" for r in shapes.bark_round(shapes.broken()[0], shapes.CUT)))
     for name, obs in objects.items():
         path = export(name, obs)
         check(path, obs)
@@ -159,6 +166,7 @@ def main():
     print("TOTAL", sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT) if not f.startswith("preview-")))
     preview.render_all(OUT, objects, leaf_img, far_img)
     preview.render_felled(OUT, objects, leaf_img)
+    preview.render_sheet(OUT, objects, leaf_img, list(shapes.FELLED))
 
 
 main()

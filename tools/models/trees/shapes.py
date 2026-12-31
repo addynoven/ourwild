@@ -294,7 +294,8 @@ PINES = {
 }
 
 
-def conifer(name):
+def conifer(name, cut=None, budget=None):
+    """With `cut` the same tree as it lies once it is down: from that height up, at most `budget` triangles."""
     p = PINES[name]
     rng = random.Random(p["seed"])
     H = p["h"]
@@ -360,14 +361,21 @@ def conifer(name):
         if not young and lod == 0:
             bark(m, random.Random(p["seed"] + 100), tr.on, 0.25, min(H * 0.34, 11.0), tr.r,
                  8 if thin else 10, 1.15, plate_colour, tr.wind)
+        if cut is not None:
+            m = end_cut(m, tr, cut, levels, sides, shade(BARK, 1.6), name if lod == 0 else None)
         tip = tr.at(H) + Vector((0.04, 0.02, 0))
         tube(m, [tr.at(top - 0.05), tip], [tr.radius(top) * (1, 1.2, 1.6)[lod], 0], 3, shade(p["col"], 0.8), [0.35, 0.55], cap=False)
         step = (1, 2, 6)[lod]
         for i, t in enumerate(twigs):
+            if cut is not None and t["base"].z < cut:
+                continue
             if i % step == 0 or (thin and i % max(1, step // 2) == 0):
                 dead_twig(m, random.Random(t["seed"]), t["base"], t["az"], t["len"], t["r"] * (1, 1.3, 1.8)[lod],
                           t["wind"], lod == 0)
-        if lod == 0:
+        live = branches if cut is None else [b for b in branches if b["base"].z >= cut]
+        if lod == 0 and cut is not None:
+            fewer(m, live, budget, lambda to, b: bough(to, random.Random(b["seed"]), b, 2 if b["len"] < p["reach"] * 0.3 else 4))
+        elif lod == 0:
             small = [b for b in branches if b["len"] < p["reach"] * 0.3]
             large = [b for b in branches if b["len"] >= p["reach"] * 0.3]
             for b in small:
@@ -380,14 +388,14 @@ def conifer(name):
             for b in large:
                 bough(m, random.Random(b["seed"]), b, seg, 1.0, True, wood, tuft)
         elif lod == 1:
-            keep = min(len(branches), max(8, int((2450 - m.tris()) / 18)))
-            widen = max(1.05, (len(branches) / keep) ** 0.6 * 1.05)
-            for b in thin_out(branches, keep):
+            keep = min(len(live), max(8, int((2450 - m.tris()) / 18)))
+            widen = max(1.05, (len(live) / keep) ** 0.6 * 1.05)
+            for b in thin_out(live, keep):
                 bough(m, random.Random(b["seed"]), b, 3, widened(b, widen, p["reach"] * 0.46))
         else:
-            keep = min(len(branches), max(6, int((498 - m.tris()) / 4)))
-            widen = max(1.1, (len(branches) / keep) ** 0.5)
-            for b in thin_out(branches, keep):
+            keep = min(len(live), max(6, int((498 - m.tris()) / 4)))
+            widen = max(1.1, (len(live) / keep) ** 0.5)
+            for b in thin_out(live, keep):
                 leaf_blade(m, b, widened(b, widen, p["reach"] * 0.46))
         lods.append(m)
     return lods
@@ -414,7 +422,7 @@ def cross_mark(m, rng, tr, z, a, span, height, wind):
             m.face([lo[0], hi[0], hi[1], lo[1]], BIRCH_MARK)
 
 
-def birch():
+def birch(cut=None, budget=None):
     rng = random.Random(31)
     H = 19.0
     tr = Trunk(rng, H, 0.27, 0.07, 0.11, roots=4)
@@ -468,6 +476,8 @@ def birch():
         if lod == 0:
             # the cracked dark foot
             bark(m, random.Random(33), tr.on, 0.02, 1.35, tr.r, 9, 0.55, lambda z: mix(GROOVE, DEAD, 0.25 + z * 0.4), tr.wind)
+        if cut is not None:
+            m = end_cut(m, tr, cut, (26, 9, 4)[lod], (12, 7, 5)[lod], shade(BIRCH_BARK, 0.8), "Birch" if lod == 0 else None)
         for _ in range((90, 30, 0)[lod]):
             z = r2.uniform(1.3, H * 0.8)
             cross_mark(m, r2, tr, z, r2.uniform(0, math.tau), r2.uniform(0.7, 2.6), r2.uniform(0.045, 0.11) * (1, 1.4, 1)[lod], tr.wind(z))
@@ -477,7 +487,14 @@ def birch():
             q = pts if lod == 0 else [pts[0], pts[2], pts[3]]
             tube(m, q, [r * (1 - k / (len(q) - 1)) for k in range(len(q))], (5, 3, 3)[lod], shade(BIRCH_BARK, 0.4),
                  [w + 0.1 * k for k in range(len(q))], cap=False)
-        if lod == 0:
+        if lod == 0 and cut is not None:
+            def twig_and_leaves(to, pair):
+                (root, end, w), b = pair
+                tube(to, [root, end], [0.025, 0], 3, DEAD, [w, w + 0.15], cap=False)
+                bough(to, random.Random(b["seed"]), b, 3)
+            fewer(m, list(zip(twigs, clumps)), budget, twig_and_leaves, lambda items, n: [
+                items[i] for i in sorted(clumps.index(b) for b in thin_out(clumps, n))])
+        elif lod == 0:
             for root, end, w in twigs:
                 tube(m, [root, end], [0.025, 0], 3, DEAD, [w, w + 0.15], cap=False)
             for b in clumps:
@@ -593,37 +610,96 @@ def clip(m, floor, core):
 FRESH = 2.6
 
 
-def felled():
-    """PineBroken as it lies once it is down: the same tree from the cut up, closed underneath with light wood."""
-    tr = Trunk(random.Random(53), 30.0, 0.55, 0.05, 0.14, roots=6)  # as broken() makes it
-    lods = []
-    for lod, whole in enumerate(broken()):
-        levels, sides = (22, 9, 4)[lod], (14, 8, 6)[lod]
-        core = sides * levels + sides  # the faces of trunk_mesh, which broken() lays first
-        m, rim = clip(whole, CUT, core)
-        hub = tr.at(CUT)
-        rim.sort(key=lambda i: math.atan2(m.verts[i].y - hub.y, m.verts[i].x - hub.x))
-        n = len(rim)
-        assert n == sides, (lod, n)
-        rng = random.Random(91)
-        outer = list(rim)
-        # the cut, seen from below: a bark rim, then year rings, rising unevenly into the wood
-        for ring, (frac, up, k_col) in enumerate(((0.88, .07, None), (0.66, .12, 1.0), (0.60, .14, 0.62),
-                                                  (0.40, .15, 0.95), (0.34, .17, 0.62), (0.14, .18, 0.9))):
-            inner = []
-            for k in range(n):
-                p = hub + (m.verts[rim[k]] - hub) * frac
-                p.z = CUT + up + 0.025 * math.sin(k * math.tau / n * 3 + ring) + rng.uniform(-.008, .008)
-                inner.append(m.v(p, 0))
-            for k in range(n):
-                j = (k + 1) % n
-                m.face([outer[j], outer[k], inner[k], inner[j]], shade(BARK, 1.6) if k_col is None else shade(WOOD, FRESH * k_col))
-            outer = inner
-        mid = m.v(hub + Vector((0.02, 0, .19)), 0)
+def fewer(m, items, budget, draw, pick=thin_out):
+    """Adds as many of the branches as the budget holds, spread over height and around the trunk."""
+    keep = len(items)
+    while True:
+        trial = Mesh()
+        for item in pick(items, keep):
+            draw(trial, item)
+        if m.tris() + trial.tris() <= budget or keep <= 1:
+            break
+        keep = min(keep - 1, int(keep * max(0.5, (budget - m.tris()) / trial.tris())))
+    for item in pick(items, keep):
+        draw(m, item)
+
+
+# how thick each felled trunk is where the axe went through: name -> 72 radii, the table Bark of DeadCut.cs
+BARKS = {}
+
+
+def bark_round(m, cut):
+    """How far the mesh reaches out at that height, every 5 degrees as the game counts them."""
+    cuts = []
+    for idx, _, _, _ in m.faces:
+        ends = []
+        for a, b in zip(idx, idx[1:] + idx[:1]):
+            p, q = m.verts[a], m.verts[b]
+            if (p.z >= cut) != (q.z >= cut):
+                ends.append(p.lerp(q, (cut - p.z) / (q.z - p.z)))
+        cuts += zip(ends[::2], ends[1::2])
+    out = []
+    for k in range(72):
+        a = math.radians(k * 5)
+        dx, dy = -math.sin(a), -math.cos(a)  # Unity's x and z are this file's -x and -y
+        far = 0.0
+        for p, q in cuts:
+            ex, ey = q.x - p.x, q.y - p.y
+            det = ex * dy - ey * dx
+            if abs(det) < 1e-12:
+                continue
+            u = (dx * p.y - dy * p.x) / det
+            t = (ex * p.y - ey * p.x) / det
+            if -1e-6 <= u <= 1 + 1e-6:
+                far = max(far, t)
+        out.append(far)
+    return out
+
+
+def end_cut(whole, tr, cut, levels, sides, rim_colour, name=None):
+    """The trunk from the cut up, closed underneath with light wood. `whole` begins with trunk_mesh."""
+    if name:
+        BARKS[name] = bark_round(whole, cut)
+    m, rim = clip(whole, cut, sides * (levels + 1))  # the faces of trunk_mesh, its top cap aside
+    hub = tr.at(cut)
+    rim.sort(key=lambda i: math.atan2(m.verts[i].y - hub.y, m.verts[i].x - hub.x))
+    n = len(rim)
+    assert n == sides, (name, n, sides)
+    deep = min(1.0, tr.radius(cut) / 0.52)  # a thin trunk gets a flatter face
+    rng = random.Random(91)
+    outer = list(rim)
+    # the cut, seen from below: a bark rim, then year rings, rising unevenly into the wood
+    for ring, (frac, up, k_col) in enumerate(((0.88, .07, None), (0.66, .12, 1.0), (0.60, .14, 0.62),
+                                              (0.40, .15, 0.95), (0.34, .17, 0.62), (0.14, .18, 0.9))):
+        inner = []
         for k in range(n):
-            m.face([outer[(k + 1) % n], outer[k], mid], shade(WOOD, FRESH * 0.6))
-        lods.append(m)
-    return lods
+            p = hub + (m.verts[rim[k]] - hub) * frac
+            p.z = cut + deep * (up + 0.025 * math.sin(k * math.tau / n * 3 + ring) + rng.uniform(-.008, .008))
+            inner.append(m.v(p, 0))
+        for k in range(n):
+            j = (k + 1) % n
+            m.face([outer[j], outer[k], inner[k], inner[j]], rim_colour if k_col is None else shade(WOOD, FRESH * k_col))
+        outer = inner
+    mid = m.v(hub + Vector((0.02 * deep, 0, .19 * deep)), 0)
+    for k in range(n):
+        m.face([outer[(k + 1) % n], outer[k], mid], shade(WOOD, FRESH * 0.6))
+    return m
+
+
+def felled():
+    """PineBroken as it lies once it is down: the same tree from the cut up."""
+    tr = Trunk(random.Random(53), 30.0, 0.55, 0.05, 0.14, roots=6)  # as broken() makes it
+    return [end_cut(whole, tr, CUT, (22, 9, 4)[lod], (14, 8, 6)[lod], shade(BARK, 1.6))
+            for lod, whole in enumerate(broken())]
+
+
+# the living trees that fall, and where each is cut: the smallest is no trunk any more at the axe's height
+FELLED = {"PineTallA": CUT, "PineTallB": CUT, "PineTallC": CUT, "PineThin": CUT, "PineYoungA": CUT,
+          "PineYoungB": 0.5, "Birch": CUT, "Larch": CUT}
+
+
+def felled_of(name, budget):
+    return birch(FELLED[name], budget) if name == "Birch" else conifer(name, FELLED[name], budget)
 
 
 def fallen():
