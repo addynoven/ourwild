@@ -29,6 +29,8 @@ namespace Wildbrush.Adventure.Play
             string server = Word("-server") ?? TogetherPageRules.Home;
             bool host = role == "host";
             Together.Server = server;
+            Together.PlayerPerson = host ? 2 : 3; // the two women; the men are in the leader trial
+            if (Word("-trial") == "lead") Together.PlayerPerson = host ? 0 : 1;
             if (Word("-trial") == "lead")
             {
                 yield return LeaderDies(host);

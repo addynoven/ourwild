@@ -95,6 +95,10 @@ namespace Wildbrush.App
             yield return new WaitForSecondsRealtime(.5f);
             yield return Sheet("Start a valley");
             yield return Picture("9-start");
+            yield return Sheet("From my adventure");
+            yield return Picture("9b-nobody-chosen");
+            yield return Sheet("the explorer");
+            yield return Picture("9c-the-explorer");
             TitleScreen.PictureName("Ana");
             yield return Sheet("Back");
             yield return new WaitForSecondsRealtime(.5f);
