@@ -51,7 +51,9 @@ namespace Wildbrush.Land
         {
             if (clump == null) Make();
             int cx = Mathf.FloorToInt(focus.x / Gap), cz = Mathf.FloorToInt(focus.z / Gap);
+            long begun = LandCost.Start();
             if (cx != centreX || cz != centreZ || behind) Fill(world, path, houses, cx, cz, all ? int.MaxValue : MostAFrame);
+            LandCost.Stop("land: lawn cells", begun);
             // Each clump is whole to 11 m and gone at its own distance before the rim of the square.
             float reach = Reach;
             Shader.SetGlobalVector("_LawnEdge", new Vector4(reach * .83f, reach * .155f, reach * .117f, 0f));

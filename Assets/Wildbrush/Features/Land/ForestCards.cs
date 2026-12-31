@@ -44,7 +44,9 @@ namespace Wildbrush.Land
             if (!turned && !all && Time.time < cardsAt) return;
             cardsAt = Time.time + .25f;
             if (stepped) StaleLawns();
+            long from = LandCost.Start();
             Cards(focus);
+            LandCost.Stop("land: cards", from);
         }
 
         private void Cards(Vector3 focus)

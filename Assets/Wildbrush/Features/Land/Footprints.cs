@@ -40,7 +40,12 @@ namespace Wildbrush.Land
         public void Draw()
         {
             if (seen == null || trail.Count == 0) return;
-            if (drawn != trail.Changes) Build();
+            if (drawn != trail.Changes)
+            {
+                long from = LandCost.Start();
+                Build();
+                LandCost.Stop("land: footprints", from);
+            }
             Graphics.DrawMesh(mesh, Matrix4x4.identity, material, 0);
         }
 

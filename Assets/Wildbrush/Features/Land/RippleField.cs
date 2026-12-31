@@ -24,6 +24,7 @@ namespace Wildbrush.Land
         private Texture2D map;
         private WorldData world;
         private float left, top, awake, owed;
+        private bool unsent;
 
         /// <summary>The one field of the game; a new world view takes over the old one.</summary>
         public static RippleField Make()
@@ -96,6 +97,7 @@ namespace Wildbrush.Land
         private void Sleep()
         {
             awake = owed = 0f;
+            unsent = false;
             Shader.SetGlobalVector("_RippleWin", Vector4.zero);
         }
 
@@ -109,13 +111,27 @@ namespace Wildbrush.Land
                 return;
             }
             owed = Mathf.Min(owed + Time.deltaTime, Step * 2f);
-            if (owed < Step) return;
-            while (owed >= Step)
+            // The waves move in one frame and their picture is sent in the next. Where a frame is as long as a
+            // step there is no free one between, and both are done at once.
+            bool due = owed >= Step;
+            if (!due && !unsent) return;
+            long from = LandCost.Start();
+            if (due)
             {
-                owed -= Step;
-                Advance();
+                while (owed >= Step)
+                {
+                    owed -= Step;
+                    Advance();
+                }
+                unsent = Time.deltaTime < Step * .9f;
+                if (!unsent) Upload();
             }
-            Upload();
+            else
+            {
+                unsent = false;
+                Upload();
+            }
+            LandCost.Stop("land: ripples", from);
         }
 
         private void Advance()

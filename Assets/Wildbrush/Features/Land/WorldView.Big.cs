@@ -37,6 +37,7 @@ namespace Wildbrush.Land
         private Vector3 lastFocus;
         private Vector2 speed;
         private System.Func<bool> step;
+        private System.Func<double> elapsed;
 
         private void LoadBig()
         {
@@ -159,8 +160,10 @@ namespace Wildbrush.Land
             streaming.Look(focus.x, focus.z, speed.x, speed.y, opened, closed);
             foreach (int block in closed)
             {
+                long left = LandCost.Start();
                 for (int n = 0; n < Streaming.PatchesInBlock; n++) Release(streaming.PatchOf(block, n));
                 tiles[block].Root.SetActive(true);
+                LandCost.Stop("land: release", left);
             }
             foreach (int block in opened)
                 for (int n = 0; n < Streaming.PatchesInBlock; n++)
@@ -170,7 +173,8 @@ namespace Wildbrush.Land
                     patches[i].Stale = true;
                 }
             step ??= Step;
-            Streaming.Spend(all ? double.MaxValue : FrameBudget, () => clock.Elapsed.TotalMilliseconds, step);
+            elapsed ??= () => clock.Elapsed.TotalMilliseconds;
+            Streaming.Spend(all ? double.MaxValue : FrameBudget, elapsed, step);
             // A coarse tile goes only once all that replaces it stands.
             foreach (int block in streaming.Open)
             {
@@ -208,8 +212,10 @@ namespace Wildbrush.Land
             for (int b = 0; b < tiles.Length; b++)
             {
                 if (!tiles[b].Root.activeSelf || !(tiles[b].GroundStale || tiles[b].TreesStale)) continue;
+                long from = LandCost.Start();
                 if (tiles[b].GroundStale) TileGround(b);
                 else TileTrees(b);
+                LandCost.Stop("land: far tiles", from);
                 return true;
             }
             return false;
@@ -231,18 +237,35 @@ namespace Wildbrush.Land
                 patch.Full = streaming.Full(index, patch.Full);
             }
             float x0 = streaming.PatchX(index), z0 = streaming.PatchZ(index);
+            // Each piece is sent to the graphics card as it is made. Left to the first picture, the sixteen
+            // patches of a block would all be sent in the one frame in which they take the coarse tile's place.
+            long from = LandCost.Start();
             switch (patch.Stage)
             {
                 case 0:
                     Meshes.Terrain(patch.Ground, world, x0, z0, Chunk, Chunk, patch.Full ? 1f : MiddleStep, patch.Full ? 0f : Skirt);
+                    Send(patch.Ground);
                     patch.Stage = 1;
+                    LandCost.Stop("land: patch ground", from);
                     break;
                 case 1:
                     BuildTrees(patch, index, x0, z0, patch.Full);
+                    Send(patch.Trees);
+                    if (patch.Full)
+                    {
+                        Send(patch.Tops);
+                        Send(patch.Shade);
+                    }
                     patch.Stage = 2;
+                    LandCost.Stop("land: patch trees", from);
                     break;
                 default:
-                    if (patch.Full) BuildPlants(patch, x0, z0);
+                    if (patch.Full)
+                    {
+                        BuildPlants(patch, x0, z0);
+                        Send(patch.Plants);
+                        Send(patch.Rocks);
+                    }
                     else
                     {
                         patch.Tops.Clear();
@@ -253,8 +276,14 @@ namespace Wildbrush.Land
                     patch.Stage = 0;
                     patch.Built = true;
                     craggy.Add(index);
+                    LandCost.Stop("land: patch plants", from);
                     break;
             }
+        }
+
+        private static void Send(Mesh mesh)
+        {
+            if (mesh.vertexCount > 0) mesh.UploadMeshData(false);
         }
 
         private void GrassBig(Vector3 focus, List<int> near)
@@ -304,15 +333,18 @@ namespace Wildbrush.Land
                 Aim(x, z);
                 Shade(WindowArea(0, 0, Window, Window));
                 leavesStale = true;
+                leafBusy = false;
                 return;
             }
             // One strip a frame: sideways first, then forwards.
+            long from = LandCost.Start();
             int dx = Mathf.Clamp(x - windowX, -Follow, Follow), dz = dx != 0 ? 0 : Mathf.Clamp(z - windowZ, -Follow, Follow);
-            if (dx != 0)
-                for (int row = 0; row < Window; row++)
-                    System.Array.Copy(shadePixels, row * Window + Mathf.Max(dx, 0), shadePixels, row * Window + Mathf.Max(-dx, 0), Window - Mathf.Abs(dx));
-            else
-                System.Array.Copy(shadePixels, Mathf.Max(dz, 0) * Window, shadePixels, Mathf.Max(-dz, 0) * Window, (Window - Mathf.Abs(dz)) * Window);
+            Slide(shadePixels, dx, dz);
+            // The leaves shown slide with their window at once; what is new is gathered over some frames.
+            Slide(leafPixels, dx, dz);
+            leafShade.LoadRawTextureData(leafPixels);
+            leafShade.Apply(false);
+            leafBusy = false;
             Aim(windowX + dx, windowZ + dz);
             // Shade looks 5 m beyond an area, so ask for that much less.
             const int look = 5;
@@ -322,6 +354,16 @@ namespace Wildbrush.Land
                 : WindowArea(look, look, Window - look, -dz - look);
             Shade(strip);
             leavesStale = true;
+            LandCost.Stop("land: shade strip", from);
+        }
+
+        private static void Slide(System.Array pixels, int dx, int dz)
+        {
+            if (dx != 0)
+                for (int row = 0; row < Window; row++)
+                    System.Array.Copy(pixels, row * Window + Mathf.Max(dx, 0), pixels, row * Window + Mathf.Max(-dx, 0), Window - Mathf.Abs(dx));
+            else
+                System.Array.Copy(pixels, Mathf.Max(dz, 0) * Window, pixels, Mathf.Max(-dz, 0) * Window, (Window - Mathf.Abs(dz)) * Window);
         }
 
         /// <summary>Cells of the window, as metres of the world.</summary>
@@ -337,6 +379,49 @@ namespace Wildbrush.Land
             windowZ = z;
             var rect = new Vector4(x - world.Half, z - world.Half, 1f / windowSize, world.Big ? 1f : 0f);
             Shader.SetGlobalVector("_WindowRect", rect);
+        }
+    }
+
+    /// <summary>
+    /// Names what a frame of the land went on. The land cannot see the screen's cost meter, so whoever owns
+    /// the meter sets <see cref="Report"/>; until then this costs one comparison.
+    /// </summary>
+    public static class LandCost
+    {
+        /// <summary>A name and the timestamp <see cref="Start"/> gave: Studio's Cost.Stop.</summary>
+        public static System.Action<string, long> Report;
+
+        public static long Start() => Report != null ? Stopwatch.GetTimestamp() : 0L;
+
+        public static void Stop(string name, long from) => Report?.Invoke(name, from);
+    }
+
+    /// <summary>
+    /// One pass over a list of things, spread over frames: what was there when it began, each once and in
+    /// that order, at least one a call, until the call's time is up.
+    /// </summary>
+    public sealed class Round<T>
+    {
+        private readonly List<T> items = new List<T>();
+        private int next;
+
+        public void Begin(IEnumerable<T> all)
+        {
+            items.Clear();
+            items.AddRange(all);
+            next = 0;
+        }
+
+        /// <summary>True once all of them are done.</summary>
+        public bool Step(double milliseconds, System.Func<double> clock, System.Action<T> one)
+        {
+            double until = clock() + milliseconds;
+            while (next < items.Count)
+            {
+                one(items[next++]);
+                if (clock() >= until) break;
+            }
+            return next >= items.Count;
         }
     }
 }
