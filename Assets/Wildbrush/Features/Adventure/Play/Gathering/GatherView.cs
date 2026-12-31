@@ -119,6 +119,14 @@ namespace Wildbrush.Adventure.Play
                 Dead = true, Living = true, Young = one.Young, Trunkwide = .05f + one.Tall * .012f, Used = used, Grow = 1f, Want = 1f
             };
             lying.CutYaw = DeadTree.Way(used);
+            if (one.Model == "PineFallen")
+            {
+                // As the forest drew it, level: no lean, or it would jump as we take it over.
+                lying.Dead = false;
+                lying.Lies = true;
+                lying.Half = model.Bounds.extents.x * lying.Scale * .92f;
+                lying.FallYaw = lying.Yaw + 90f;
+            }
             if (lying.Spent) Spend(lying, one.Model);
             return lying;
         }
@@ -131,6 +139,7 @@ namespace Wildbrush.Adventure.Play
             if (one == null) return null;
             patch.All.Add(one);
             if (one.Empty) Stale(patch);
+            else if (one.Lies) Stale(patch);
             else if (DeadTree.Felled(used)) Lay(one, patch);
             else if (used > 0) Notch(one);
             return one;
@@ -221,7 +230,7 @@ namespace Wildbrush.Adventure.Play
         {
             lying.Empty = true;
             string rest = Rest(from);
-            bool tree = from == "PineBroken" || lying.Living;
+            bool tree = from == "PineBroken" || lying.Living && !lying.Lies;
             if (tree) rest = "Stump";
             Model left = tree ? CutStump(lying.Name) : rest != null ? Find(rest) : null;
             if (left == null)
@@ -334,6 +343,7 @@ namespace Wildbrush.Adventure.Play
             order.Clear();
             dirty.Clear();
             notched.Clear();
+            ForestRules.Shaking.Clear();
             moving.RemoveAll(m => m.Leaving == Leaving.No);
             middle = new Vector2Int(int.MinValue, 0);
             Around(walker);
@@ -363,12 +373,14 @@ namespace Wildbrush.Adventure.Play
             float way = DeadTree.Way(one.Used), turn = way * Mathf.Deg2Rad;
             var along = new Vector3(Mathf.Sin(turn), 0f, Mathf.Cos(turn));
             notched.Remove(one);
+            ForestRules.Shaking.Remove(one.At);
             one.Felled = true;
             one.Foot = one.At;
             one.FootYaw = one.Yaw;
             one.FallYaw = way;
             // The tree from the cut up, without its roots.
-            one.Model = (one.Living ? Find(one.Name + "Felled") : Find("PineFelled")) ?? one.Model;
+            // A broken pine of the woods is the dead pine: the same felled model.
+            one.Model = Find(one.Living && one.Name != "PineBroken" ? one.Name + "Felled" : "PineFelled") ?? one.Model;
             // It rests on the ground at both ends: its cut end just off the stump, its top a little lower.
             Vector3 end = one.Foot + along * (DeadTree.EndOut * one.Thick * one.Scale);
             float body = one.Long - one.CutAt * one.Scale;
@@ -441,6 +453,7 @@ namespace Wildbrush.Adventure.Play
                 foreach (Lying one in order[i].All)
                 {
                     notched.Remove(one);
+                    if (one.Living) ForestRules.Shaking.Remove(one.At);
                     if (one.Moving)
                         moving.Remove(one);
                 }
@@ -492,7 +505,18 @@ namespace Wildbrush.Adventure.Play
                 bool goes = one.Tick(step, hand);
                 if (one.Cracks()) Cracks?.Invoke(one);
                 if (one.Lands()) Lands?.Invoke(one);
-                if (goes) continue;
+                // Only while it shakes is a standing tree ours to draw. A phone draws no forest, only cards: they stay.
+                if (one.Living)
+                {
+                    if (one.Hidden && one.Shake > 0f && !PhoneLook.On)
+                    {
+                        ForestRules.Shaking.Add(one.At);
+                        one.Borrowed = true;
+                    }
+                    else ForestRules.Shaking.Remove(one.At);
+                }
+                // The forest may have drawn this frame without it already: one more picture of ours, or it blinks.
+                if (goes || one.Borrowed) continue;
                 // A leaning trunk cannot be drawn with the others: it stays here while it is seen.
                 if (one.Leaving == Leaving.No && one.Half > 0f && one.Grow > 0f) continue;
                 moving.RemoveAt(i);
@@ -519,8 +543,11 @@ namespace Wildbrush.Adventure.Play
                 cut.Draw(one, depth, done > 0 && !old ? DeadTree.Way(one.Used) : one.CutYaw, eye);
             }
             foreach (Lying one in moving)
-                if (one.Shown && !one.Hidden)
+            {
+                if (one.Shown && (!one.Hidden || one.Borrowed))
                     Draw(one, eye, now, camera);
+                one.Borrowed = one.Borrowed && ForestRules.Shaking.Contains(one.At);
+            }
         }
 
         private static void Draw(Lying one, Vector3 eye, float now, Camera camera)
@@ -615,6 +642,8 @@ namespace Wildbrush.Adventure.Play
         /// <summary>The model now shown goes this way, and what is left of the thing takes its place.</summary>
         public void Leave(Lying one, Leaving how, Vector3 from)
         {
+            // Before it moves to its stump: an entry left behind would hide the tree when it is back.
+            ForestRules.Shaking.Remove(one.At);
             string name = NameOf(one.Model);
             bool keeps = one.Drop == null && Rest(name) != null && Find(Rest(name)) != null;
             // A bush only loses its berries, a bank gets smaller: it stays itself.
@@ -672,6 +701,7 @@ namespace Wildbrush.Adventure.Play
                 {
                     if (one.Key != key || one.Empty) continue;
                     if (one.Dead) return TookDead(one, picks.Used(key, Day));
+                    if (one.Lies) return TookLying(one, picks.Used(key, Day));
                     one.Used = picks.Used(key, Day);
                     if (one.Used <= 0) return null;
                     if (one.Model != null && one.Used >= one.Times) Leave(one, Leaving.Sinks, one.At);
@@ -686,8 +716,26 @@ namespace Wildbrush.Adventure.Play
             foreach (Patch patch in order)
                 for (int i = 0; i < patch.Trees.Count; i++)
                     if (Growth.Key(patch.Cell.x, patch.Cell.y, patch.Trees[i].Number) == key)
-                        return picks.Used(key, Day) > 0 && Wake(patch, i, 0) is Lying woken ? TookDead(woken, picks.Used(key, Day)) : null;
+                        {
+                            if (picks.Used(key, Day) <= 0 || !(Wake(patch, i, 0) is Lying woken)) return null;
+                            return woken.Lies ? TookLying(woken, picks.Used(key, Day)) : TookDead(woken, picks.Used(key, Day));
+                        }
             return null;
+        }
+
+        /// <summary>A press on a trunk that lay already, ours or a friend's: the first takes it over from the forest.</summary>
+        public Lying TookLying(Lying one, int used)
+        {
+            if (used <= 0 || used == one.Used && !one.Spent) return null;
+            one.Used = used;
+            ForestRules.Shaking.Remove(one.At);
+            if (one.Spent) Leave(one, Leaving.Sinks, one.At);
+            else
+            {
+                Shake(one);
+                if (patches.TryGetValue(one.Cell, out Patch patch)) Stale(patch);
+            }
+            return one;
         }
 
         /// <summary>Somebody else's strokes: the notch, the fall, the logs off the trunk.</summary>
@@ -713,7 +761,11 @@ namespace Wildbrush.Adventure.Play
             return one;
         }
 
-        public void Free() => cut.Free();
+        public void Free()
+        {
+            ForestRules.Shaking.Clear();
+            cut.Free();
+        }
 
         /// <summary>Somebody else took the whole heap.</summary>
         public void Gone(Dropped drop)

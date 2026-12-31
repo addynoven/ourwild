@@ -91,7 +91,11 @@ namespace Wildbrush.Adventure.Play
         public float Trunkwide;
         /// <summary>How high it is cut, at scale 1, and how thick it is there beside the dead pine.</summary>
         public float CutAt = DeadTree.CutHeight, Thick = 1f;
-        public bool Hidden => Living && !Felled && !Empty;
+        /// <summary>A tree of the woods that lay already: two presses, no fall.</summary>
+        public bool Lies;
+        /// <summary>Taken from the forest's drawing: ours is drawn once more after it is given back.</summary>
+        public bool Borrowed;
+        public bool Hidden => Living && !Felled && !Empty && !(Lies && Used > 0);
         /// <summary>This player felled it: theirs is the noise.</summary>
         public bool Mine;
         /// <summary>Where it stood, how its model was turned there, and how far over it goes.</summary>
@@ -104,13 +108,13 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Which way the notch looks before the first press is done, and the strokes a press takes.</summary>
         public float CutYaw;
         public int Strokes = 3;
-        public bool Spent => Dead ? DeadTree.IsGone(Used) : Used >= Times;
+        public bool Spent => Dead ? DeadTree.IsGone(Used) : Lies ? Used >= DeadTree.Gone : Used >= Times;
 
         public bool Shown => Model != null && Grow > .001f;
         public float High => Model == null ? 0f : Felled ? .9f * Scale * Mathf.Max(.3f, Thick) : Model.Bounds.size.y * Scale * Size;
         /// <summary>The length of the trunk, standing or lying.</summary>
         public float Long => Model == null ? 0f : Model.Bounds.max.y * Scale;
-        public float WantSize => By == GrownBy.Hand || Empty || Dead ? 1f : 1f - .06f * Used;
+        public float WantSize => By == GrownBy.Hand || Empty || Dead || Lies ? 1f : 1f - .06f * Used;
 
         /// <summary>One step further. False when it has come to rest (or, leaving, is gone).</summary>
         public bool Tick(float step, Vector3 hand)
@@ -229,7 +233,7 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>How far it reaches from its middle, for things too big to walk through.</summary>
-        public float Girth => Model == null ? 0f : Living && !Felled ? Trunkwide : By == GrownBy.Pick ? Mathf.Min(Model.Bounds.extents.x, Model.Bounds.extents.z) * Scale * Size * .9f : .45f * Scale * Mathf.Max(.3f, Thick);
+        public float Girth => Model == null ? 0f : Living && !Felled && !Lies ? Trunkwide : By == GrownBy.Pick ? Mathf.Min(Model.Bounds.extents.x, Model.Bounds.extents.z) * Scale * Size * .9f : .45f * Scale * Mathf.Max(.3f, Thick);
 
         /// <summary>Metres from its side to this point on the ground, below 0 inside.</summary>
         public float Away(float x, float z)

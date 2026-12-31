@@ -72,6 +72,9 @@ namespace Wildbrush.Scenery
 
         public Instances(float cell = CellSize) => size = cell;
 
+        /// <summary>Copies standing just here are not drawn: somebody else shows them for now. Null or empty: all are.</summary>
+        public HashSet<Vector3> LeftOut { get; set; }
+
         public int Count { get; private set; }
         /// <summary>Copies drawn by the last <see cref="Draw"/>, and the calls that took.</summary>
         public int Drawn { get; private set; }
@@ -226,6 +229,7 @@ namespace Wildbrush.Scenery
             }
             Drawn = 0;
             Calls = 0;
+            HashSet<Vector3> out_ = LeftOut != null && LeftOut.Count > 0 ? LeftOut : null;
             Order(eye);
             for (int c = 0; c < order.Count; c++)
             {
@@ -247,6 +251,7 @@ namespace Wildbrush.Scenery
                     for (int i = 0; i < ones.Count; i++)
                     {
                         One one = ones[i];
+                        if (out_ != null && out_.Contains(one.At)) continue;
                         float far = Vector3.Distance(eye, one.At);
                         float reach = one.Reach, grow = fade, coarser = 1f;
                         if (phone)
@@ -392,6 +397,9 @@ namespace Wildbrush.Scenery
     /// </summary>
     public static class ForestRules
     {
+        /// <summary>Trees of the forest that shake under an axe, by their foot: the game draws these itself meanwhile.</summary>
+        public static readonly HashSet<Vector3> Shaking = new HashSet<Vector3>();
+
         /// <summary>How far trees, the larger things of the floor and its small growth are drawn.</summary>
         public const float TreeFar = 420f, MidFar = 130f, FloorFar = 46f;
         /// <summary>The share of that reach over which they grow in.</summary>
