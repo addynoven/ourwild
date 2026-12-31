@@ -165,10 +165,16 @@ def pick_up():
     side = move(REST, (0.09, -0.16, -0.10))
     down = dict(drop=0.74, lean=0.85, back=0.20, shback=0.03, shdown=0.28)
     half = dict(drop=0.36, lean=0.45, back=0.10, shback=0.09)
-    return [(0.0, pose()), (0.40, pose(open_down, side, **half)),
-            (0.75, pose(there, side, ground=1.0, **down)), (0.95, pose(got, side, ground=1.0, **down)),
-            (1.10, pose(closed, side, ground=1.0, **down)), (1.50, pose(move(bring, (0, -0.08, 0)), side, **half)),
-            (1.85, pose(bring, REST)), (2.05, pose(bring, REST)), (2.40, pose())]
+    early = move(REST, (0.01, 0.025, -0.035))
+    under = dict(down, drop=0.77, lean=0.88)
+    return [(0.0, pose()), (0.14, pose(early, lean=-0.02)),
+            (0.45, pose(open_down, side, **half)),
+            (0.75, pose(there, side, ground=1.0, **down)), (0.95, pose(got, side, ground=1.0, **down), "stop"),
+            (1.10, pose(closed, side, ground=1.0, **down), "stop"),
+            (1.22, pose(move(closed, (0, -0.012, 0)), side, ground=1.0, **under), "stop"),
+            (1.55, pose(move(bring, (0, -0.07, 0)), side, **half)),
+            (1.85, pose(move(bring, (-0.005, 0.02, 0.005)), REST, lean=-0.02), "stop"),
+            (2.05, pose(bring, REST)), (2.40, pose())]
 
 
 # rod: the right hand holds the handle, the left turns the crank of the reel under it
@@ -192,8 +198,8 @@ def cast_rod():
     return [(0.0, pose(ROD, ready)),
             (0.45, pose(move(back, (0, -0.06, 0.03), f=(0.0, 0.98, 0.10)), loose, twist=-0.08)),
             (0.90, pose(back, loose, twist=-0.14, lean=-0.05)),
-            (1.05, pose(move(back, (0.005, 0.005, -0.01)), loose, twist=-0.15, lean=-0.06)),
-            (1.20, pose(flick, loose, twist=0.07, lean=0.09)),
+            (1.05, pose(move(back, (0.005, 0.005, -0.01)), loose, twist=-0.15, lean=-0.06), "stop"),
+            (1.20, pose(flick, loose, twist=0.07, lean=0.09), "whip"),
             (1.38, pose(through, loose, twist=0.09, lean=0.11)),
             (1.62, pose(move(through, (0, 0.03, -0.005), f=(-0.18, 0.14, 0.97)), loose, lean=0.07)),
             (2.20, pose(ROD, ready))]
@@ -302,9 +308,12 @@ def eat():
     food = hand((0.13, -0.23, 0.36), (-0.55, 0.45, 0.70), (0.80, -0.20, 0.55), "bite")
     mouth = hand((0.02, -0.11, 0.19), (-0.72, 0.62, 0.32), (0.35, -0.10, 0.93), "bite", pole=(0.8, -0.6, 0))
     other = move(REST, (0.04, -0.12, -0.04))
-    return [(0.0, pose(food, other)), (0.55, pose(mouth, other, lean=0.04)),
-            (0.80, pose(move(mouth, (0, -0.012, 0)), other, lean=0.04, eyez=-0.01)),
-            (1.00, pose(mouth, other, lean=0.02)), (1.60, pose(food, other)), (2.00, pose(food, other))]
+    return [(0.0, pose(food, other)), (0.12, pose(move(food, (0.005, -0.014, 0)), other)),
+            (0.55, pose(mouth, other, lean=0.05), "stop"),
+            (0.66, pose(mouth, other, lean=0.055, eyez=-0.008)),
+            (0.82, pose(move(mouth, (0.01, -0.025, 0.02)), other, lean=0.02, eyez=-0.012), "stop"),
+            (1.00, pose(move(mouth, (0.012, -0.022, 0.025)), other, lean=0.01)),
+            (1.55, pose(move(food, (0, -0.012, 0)), other)), (1.80, pose(food, other), "stop")]
 
 
 def pet():
@@ -333,7 +342,7 @@ def knock():
     other = move(REST, (0.06, -0.16, -0.08))
     keys = [(0.0, pose(REST, other)), (0.35, pose(cocked, other))]
     for k in range(3):
-        keys += [(0.45 + k * 0.24, pose(hit, other, lean=0.03)), (0.57 + k * 0.24, pose(cocked, other))]
+        keys += [(0.45 + k * 0.24, pose(hit, other, lean=0.03), "whip"), (0.57 + k * 0.24, pose(cocked, other), "stop")]
     return keys + [(1.45, pose(REST, other))]
 
 
@@ -370,8 +379,9 @@ def open_door():
     on = hand((0.06, -0.23, 0.44), (-0.55, 0.05, 0.83), (0.45, 0.89, 0.05), "latch")
     lifted = move(on, (0.0, -0.035, 0.0), f=(-0.55, -0.22, 0.80), shape="fist")
     pushed = move(lifted, (-0.07, 0.02, 0.07))
-    return [(0.0, pose()), (0.40, pose(reach, REST, lean=0.05)), (0.62, pose(on, REST, lean=0.09)),
-            (0.85, pose(lifted, REST, lean=0.09)),
+    return [(0.0, pose()), (0.12, pose(move(REST, (0, 0.02, -0.03)))),
+            (0.40, pose(reach, REST, lean=0.05)), (0.62, pose(on, REST, lean=0.09), "stop"),
+            (0.85, pose(lifted, REST, lean=0.09), "stop"),
             (1.30, pose(pushed, REST, lean=0.30, twist=-0.08, drop=0.02, shback=0.10)),
             (1.65, pose(move(reach, (0, -0.02, 0)), REST, lean=0.06)), (2.0, pose())]
 
