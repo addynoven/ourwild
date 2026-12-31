@@ -96,12 +96,13 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>A deed of the hands, when there are hands.</summary>
-        internal Offer Deed(Vector3 at, string what, float far, System.Action done) => new Offer
+        internal Offer Deed(Vector3 at, string what, float far, System.Action done, bool afloat = false) => new Offer
         {
-            At = at, Words = what, Far = far,
+            At = at, Words = what, Far = far, Afloat = afloat,
             Do = () =>
             {
-                IHands hands = Play.Get<IHands>();
+                // In a boat the hands are at the oars.
+                IHands hands = afloat ? null : Play.Get<IHands>();
                 if (hands == null) done();
                 else hands.Do("pickup", at, done);
             }
