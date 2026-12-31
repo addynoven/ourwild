@@ -119,18 +119,21 @@ namespace Wildbrush.Tests
         public void TheTitleLooksFromAnywhereButNotFromInsideSomething()
         {
             int low = 0, high = 0;
-            for (int seed = 0; seed < 24; seed++)
+            for (int seed = 0; seed < 6; seed++)
             {
                 var random = new System.Random(seed);
                 WorldData world = WorldMaker.Make(TitleView.Code(random));
-                TitleView view = TitleView.Pick(world, random);
-                view.Where(world, out float x, out float y, out float z);
-                Assert.IsTrue(TitleView.Free(world, x, y, z), "world " + seed);
-                if (view.Low) low++;
-                else high++;
+                for (int i = 0; i < 10; i++)
+                {
+                    TitleView view = TitleView.Pick(world, random);
+                    view.Where(world, out float x, out float y, out float z);
+                    Assert.IsTrue(TitleView.Free(world, x, y, z), $"world {seed}, view {i}");
+                    if (view.Low) low++;
+                    else high++;
+                }
             }
-            Assert.Greater(low, 4);
-            Assert.Greater(high, 4);
+            Assert.Greater(low, 10);
+            Assert.Greater(high, 10);
         }
 
         [Test]
