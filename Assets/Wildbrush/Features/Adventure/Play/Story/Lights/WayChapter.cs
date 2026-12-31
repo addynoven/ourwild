@@ -36,6 +36,7 @@ namespace Wildbrush.Adventure.Play
         protected virtual int First => Play.State.Day + 1;
         /// <summary>This near, one has found it.</summary>
         protected virtual float Arrive => 16f;
+        protected virtual bool Found(Vector3 feet) => Flat(feet, Goal) < Arrive;
         protected abstract string Call { get; }
         protected abstract string[] Intro();
         protected abstract string LastLeg(string heading);
@@ -111,7 +112,7 @@ namespace Wildbrush.Adventure.Play
                     // Whoever gets further has passed the ones before.
                     for (int j = 0; j <= i; j++)
                         Set("mark" + j);
-            if (!Has("there") && Flat(feet, Goal) < Arrive) Set("there");
+            if (!Has("there") && Found(feet)) Set("there");
 
             string at = Reached();
             Say(at);

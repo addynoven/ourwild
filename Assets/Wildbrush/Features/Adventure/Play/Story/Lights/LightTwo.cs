@@ -111,6 +111,8 @@ namespace Wildbrush.Adventure.Play
 
         protected override List<Mark> Marks() => new List<Mark>();
         protected override float Arrive => 30f;
+        // The landing may lie further from the post than that: there is where one begins.
+        protected override bool Found(Vector3 feet) => base.Found(feet) || Flat(feet, landing) < 16f;
         protected override string Call => "Are you there? It is about the ferry.";
 
         protected override string[] Intro() => new[]
