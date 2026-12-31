@@ -16,6 +16,8 @@ namespace Wildbrush.Adventure.Play
         /// softly at twelve.
         /// </summary>
         public const float Fall = 10f, LanternReach = 9f, LanternThrow = 12f, LanternStrength = 1.3f;
+        /// <summary>How much further the lantern throws its light in the hall of the lake.</summary>
+        public const float OverWater = 1.6f;
         /// <summary>
         /// What stays of a thing's day brightness where no daylight comes (a little less at the far end), the
         /// brightness of the cave's air and how thick it is a metre.

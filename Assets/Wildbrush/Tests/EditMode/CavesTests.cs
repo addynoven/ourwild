@@ -261,6 +261,15 @@ namespace Wildbrush.Tests
             Assert.LessOrEqual(CaveLight.Lantern(0f), 1.33f, "nothing burns out");
         }
 
+        /// <summary>By day a lamp is small in the sun; under a hill the hour outside is nothing to it.</summary>
+        [Test]
+        public void ALampInACaveKnowsNoDay()
+        {
+            Assert.AreEqual(.3f, Lamps.Hour(.3f, 0f), 1e-5f, "outside it goes by the sky");
+            Assert.AreEqual(Lamps.Hour(0f, 1f), Lamps.Hour(1f, 1f), 1e-5f, "in a cave noon and midnight are the same");
+            Assert.That(Lamps.Hour(0f, 1f), Is.InRange(.4f, .7f), "an evening's light: more than by day, not a night lamp in the eyes");
+        }
+
         [Test]
         public void StalagmitesStandAtTheWallsAndNeverInTheWay()
         {
