@@ -171,10 +171,10 @@ def pick_up():
             (0.45, pose(open_down, side, **half)),
             (0.75, pose(there, side, ground=1.0, **down)), (0.95, pose(got, side, ground=1.0, **down), "stop"),
             (1.10, pose(closed, side, ground=1.0, **down), "stop"),
-            (1.22, pose(move(closed, (0, -0.012, 0)), side, ground=1.0, **under), "stop"),
-            (1.55, pose(move(bring, (0, -0.07, 0)), side, **half)),
-            (1.85, pose(move(bring, (-0.005, 0.02, 0.005)), REST, lean=-0.02), "stop"),
-            (2.05, pose(bring, REST)), (2.40, pose())]
+            (1.20, pose(move(closed, (0, -0.012, 0)), side, ground=1.0, **under), "stop"),
+            (1.64, pose(move(bring, (0, -0.07, 0)), side, **half)),
+            (1.94, pose(move(bring, (-0.005, 0.02, 0.005)), REST, lean=-0.02), "stop"),
+            (2.10, pose(bring, REST)), (2.40, pose())]
 
 
 # rod: the right hand holds the handle, the left turns the crank of the reel under it

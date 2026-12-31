@@ -120,8 +120,11 @@ namespace Wildbrush.Explore
         {
             if (item == null) return;
             int hold = armActions != null ? armActions.Find(holds) : -1;
+            // Which way a blade faces in the fist is read from its swing, not from how it is carried between two.
+            int lies = how == Carry.Haft && armActions != null && holds.Length > 1 ? armActions.Find(holds[1], holds[holds.Length - 1]) : -1;
             things[name] = new HeldThing(transform, name, item, size, how)
             {
+                Lies = lies < 0 ? (hold < 0 ? armIdle : hold) : lies,
                 Hold = hold < 0 ? armIdle : hold,
                 Round = round < 0f && armActions != null ? armActions.Length(hold < 0 ? armIdle : hold) : Mathf.Max(0f, round)
             };
@@ -275,13 +278,14 @@ namespace Wildbrush.Explore
             for (int i = 0; i < joints.Length; i++)
             {
                 turns[i] = joints[i].localRotation;
-                places[i] = joints[i].localPosition;
+                places[i] = Vector3.Scale(joints[i].localPosition, joints[i].parent.lossyScale); // in metres
             }
             blend.Apply(dt, turns, places);
             for (int i = 0; i < joints.Length; i++)
             {
                 joints[i].localRotation = turns[i];
-                joints[i].localPosition = places[i];
+                Vector3 by = joints[i].parent.lossyScale;
+                joints[i].localPosition = new Vector3(places[i].x / by.x, places[i].y / by.y, places[i].z / by.z);
             }
         }
 
@@ -294,8 +298,8 @@ namespace Wildbrush.Explore
                 return;
             }
             arms.rotation = eye.rotation;
-            armActions.At(held.Hold, 0f);
-            armActions.Weigh(held.Hold, 1f);
+            armActions.At(held.Lies, 0f);
+            armActions.Weigh(held.Lies, 1f);
             armActions.Pose();
             held.Take(gripRight.rotation, eye.rotation);
         }

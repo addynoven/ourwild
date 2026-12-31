@@ -35,6 +35,8 @@ namespace Wildbrush.Explore
 
         /// <summary>The arms' action that holds it, found once; -1 for none.</summary>
         public int Hold = -1;
+        /// <summary>The action whose first frame tells how the thing lies in the fist.</summary>
+        public int Lies;
         /// <summary>That action is run through this many seconds and then again; 0 keeps its first frame.</summary>
         public float Round;
 
