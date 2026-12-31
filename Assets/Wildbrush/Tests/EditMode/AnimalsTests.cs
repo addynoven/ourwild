@@ -119,7 +119,7 @@ namespace Wildbrush.Tests
         {
             const float dt = .1f;
             int sightings = 0, hours = 0;
-            float closest = 999f;
+            float closest = 999f, firstNear = 999f, firstFar = 0f, firstSum = 0f;
             for (int seed = 1; seed <= 20; seed++)
             {
                 WorldData world = Wildbrush.Adventure.AdventureMaker.Whole(seed * 911);
@@ -157,6 +157,12 @@ namespace Wildbrush.Tests
                     {
                         if (b.Species != Species.Bear || b.Mood == Mood.Sleep || b.Far > 90f) continue;
                         if (Mathf.Abs(Mathf.DeltaAngle(yaw, Mathf.Atan2(b.At.x - at.x, b.At.z - at.y) * Mathf.Rad2Deg)) > 45f) continue;
+                        if (own == 0)
+                        {
+                            firstNear = Mathf.Min(firstNear, b.Far);
+                            firstFar = Mathf.Max(firstFar, b.Far);
+                            firstSum += b.Far;
+                        }
                         if (unseen > 60f) { sightings++; own++; }
                         unseen = 0f;
                         closest = Mathf.Min(closest, b.Far);
@@ -164,8 +170,8 @@ namespace Wildbrush.Tests
                 }
                 if (own > 0) hours++;
             }
-            TestContext.WriteLine($"bear sightings in 20 hours: {sightings}, hours with one: {hours}, closest: {closest:0} m");
-            System.IO.File.WriteAllText("/storage/programs/games/bear-sightings-" + (typeof(Den).GetField("Spot") == null ? "before" : "after") + ".txt", $"sightings {sightings}, hours {hours}, closest {closest:0}\n");
+            TestContext.WriteLine($"bear sightings in 20 hours: {sightings}, hours with one: {hours}, closest: {closest:0} m, first: {firstNear:0} to {firstFar:0}");
+            System.IO.File.WriteAllText("/storage/programs/games/bear-sightings-" + (typeof(Den).GetField("Spot") == null ? "before" : "after") + ".txt", $"sightings {sightings}, hours {hours}, closest {closest:0}, first {firstNear:0}..{firstFar:0} mean {firstSum / Mathf.Max(1, hours):0}\n");
             Assert.That(hours, Is.GreaterThanOrEqualTo(17));
         }
 

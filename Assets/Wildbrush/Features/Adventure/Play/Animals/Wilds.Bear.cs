@@ -75,8 +75,7 @@ namespace Wildbrush.Adventure.Play.Wild
                 if (Footing.Open(shore.x, shore.y, .8f, false, 26f)) den.Round.Add(shore);
             }
             chance ??= new System.Random(world.Seed * 17 + 3);
-            den.Step = chance.Next(den.Round.Count);
-            den.Spot = den.Round[den.Step];
+            den.Spot = den.Home; // the round starts there
             den.Stay = Chance(60f, RoundTime);
         }
 
