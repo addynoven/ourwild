@@ -142,12 +142,18 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   });
 
   var sharing = share.walking;
-  var total = Number('39.9') || 0, painting = false;
+  var total = Number('39.7') || 0, painting = false;
   // The game speaks to one object: this page's part, and sharing's.
   window.wildbrush = Object.assign(share, {
     painting: function (done) {
       painting = true;
       status.textContent = 'Painting the trees… ' + Math.round(done * 100) + '%';
+      fill.style.width = (done * 100) + '%';
+    },
+    preparing: function (done) {
+      if (started) return;
+      painting = true;
+      status.textContent = 'Mixing the colours… ' + Math.round(done * 100) + '%. The first time takes longest.';
       fill.style.width = (done * 100) + '%';
     },
     ready: function () {
@@ -162,12 +168,12 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   });
 
   var script = document.createElement('script');
-  script.src = 'Build/f7225217902879c6d51ef04bc97679c2.loader.js';
+  script.src = 'Build/73da5b8ae59266961ea99f9261bb8cfb.loader.js';
   script.onload = function () {
     createUnityInstance(canvas, {
-      dataUrl: 'Build/da57291ac84af587eed90ec9572ffc45.data.unityweb',
-      frameworkUrl: 'Build/c0fb38594b968508abdd59c2d41eb53e.framework.js.unityweb',
-      codeUrl: 'Build/f7a5bc4b0e9af0bb6c26e2aecc80361c.wasm.unityweb',
+      dataUrl: 'Build/3333ae5de0c31221f387595abfa4eede.data.unityweb',
+      frameworkUrl: 'Build/091a4e1d32786791d48e418824d85a6a.framework.js.unityweb',
+      codeUrl: 'Build/2c2e7108025b2e5581280fa4b87d5ee6.wasm.unityweb',
       streamingAssetsUrl: 'StreamingAssets',
       companyName: 'Wildbrush Studio',
       productName: 'Wildbrush',
