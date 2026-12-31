@@ -369,15 +369,20 @@ namespace Wildbrush.Land
             for (int i = 0; i < rocks.Count; i++)
             {
                 Rock rock = rocks[i];
+                if (rock.Sx >= KindRules.BigRockMin && boulders.Length > 0)
+                {
+                    if (Boulders.Painted(world, path, rock, out Boulder one))
+                        mid.Shown.Add(key, boulders[Mathf.Min(one.Look, boulders.Length - 1)], new Vector3(one.X, one.Y, one.Z), one.Yaw, one.Scale, mid.Far);
+                    continue;
+                }
                 long id = ForestRules.SpotId(Stones, Mathf.RoundToInt(rock.X * 8f), Mathf.RoundToInt(rock.Z * 8f));
-                if (ForestRules.Open(world, path, rock.X, rock.Z) < .5f) continue;
-                bool big = rock.Sx >= KindRules.BigRockMin && boulders.Length > 0;
-                Model model = big ? Of(boulders, ForestRules.Unit(id, 2)) : Of(stones, ForestRules.Unit(id, 2));
-                if (model == null) continue;
+                Model model = Of(stones, ForestRules.Unit(id, 2));
+                if (model == null || ForestRules.Open(world, path, rock.X, rock.Z) < .5f) continue;
                 float wide = Mathf.Max(model.Bounds.size.x, model.Bounds.size.z);
-                float scale = Mathf.Clamp(rock.Sx / Mathf.Max(.1f, wide), .4f, 4f);
-                // Scatter lifts its own boulders by a little of their height; a model stands on its foot.
-                mid.Shown.Add(key, model, new Vector3(rock.X, rock.Y - rock.Sy * .12f - .06f * scale, rock.Z), rock.Turn * Mathf.Rad2Deg, scale, mid.Far);
+                float scale = Mathf.Clamp(rock.Sx / Mathf.Max(.1f, wide), .4f, 4f), yaw = rock.Turn * Mathf.Rad2Deg;
+                // Scatter lifts its own stones by a little of their height; a model stands on its foot.
+                float foot = Mathf.Min(rock.Y - rock.Sy * .12f, Settled(model, rock.X, rock.Z, yaw, scale));
+                mid.Shown.Add(key, model, new Vector3(rock.X, foot - .06f * scale, rock.Z), yaw, scale, mid.Far);
             }
 
             Sow(mid, key, x0, z0, Lying, 11f);
@@ -448,7 +453,7 @@ namespace Wildbrush.Land
                         if (chance < .7f) Reed(ring, key, id, x, z);
                         break;
                     case Lying:
-                        if (chance < .04f + .26f * ForestRules.Wood(world, x, z)) Stand(ring, key, id, x, z, Of(lying, ForestRules.Unit(id, 2)), .8f, 1.3f, .9f);
+                        if (chance < .04f + .26f * ForestRules.Wood(world, x, z)) Stand(ring, key, id, x, z, Of(lying, ForestRules.Unit(id, 2)), .8f, 1.3f, .9f, heavy: true);
                         break;
                     case EdgeBush:
                     {
@@ -463,16 +468,35 @@ namespace Wildbrush.Land
             }
         }
 
+        /// <summary>The height a stone or a stump belongs at, so that on a slope no side of it hangs in the air.</summary>
+        private float Settled(Model model, float x, float z, float yaw, float scale) =>
+            ForestRules.Foot(world, x, z, yaw, model.Bounds.size.x * .45f * scale, model.Bounds.size.z * .45f * scale);
+
+        /// <summary>What is long lies across a slope, as it came to rest there; on even ground just as it fell.</summary>
+        private float Resting(Model model, float x, float z, float yaw)
+        {
+            float gx = (world.Height(x + 1f, z) - world.Height(x - 1f, z)) * .5f, gz = (world.Height(x, z + 1f) - world.Height(x, z - 1f)) * .5f;
+            if (gx * gx + gz * gz < .15f * .15f) return yaw;
+            float across = model.Bounds.size.x > model.Bounds.size.z ? Mathf.Atan2(-gx, -gz) : Mathf.Atan2(-gz, gx);
+            return across * Mathf.Rad2Deg + yaw % 30f - 15f + (yaw > 180f ? 180f : 0f);
+        }
+
         /// <summary>One thing on dry ground, unless the way or a place of people wants the ground free.</summary>
-        private void Stand(Ring ring, Vector2Int key, long id, float x, float z, Model model, float small, float large, float least, float reach = 0f)
+        private void Stand(Ring ring, Vector2Int key, long id, float x, float z, Model model, float small, float large, float least, float reach = 0f,
+            bool heavy = false)
         {
             if (model == null || ForestRules.Roofed(houses, x, z)) return;
             float open = ForestRules.Open(world, path, x, z);
             if (open < least && ForestRules.Unit(id, 7) >= open) return;
             float y = world.Height(x, z);
             if (y < WorldData.WaterLevel + .08f) return;
-            float scale = Mathf.Lerp(small, large, ForestRules.Unit(id, 4));
-            ring.Shown.Add(key, model, new Vector3(x, y - .04f * scale, z), ForestRules.Unit(id, 6) * 360f, scale, reach > 0f ? reach : ring.Far);
+            float scale = Mathf.Lerp(small, large, ForestRules.Unit(id, 4)), yaw = ForestRules.Unit(id, 6) * 360f;
+            if (heavy)
+            {
+                yaw = Resting(model, x, z, yaw);
+                y = Settled(model, x, z, yaw, scale);
+            }
+            ring.Shown.Add(key, model, new Vector3(x, y - .04f * scale, z), yaw, scale, reach > 0f ? reach : ring.Far);
         }
 
         /// <summary>Tall grass stands in groups of five to nine, knee-high at most, never one alone.</summary>
@@ -559,7 +583,7 @@ namespace Wildbrush.Land
                 // The walker goes round it by the same rule.
                 if (!Boulders.At(world, path, id, x, z, out Boulder one)) return;
                 Model big = Of(boulders, ForestRules.Unit(id, 2));
-                float ground = world.Height(x, z), scale = one.Scale;
+                float scale = one.Scale;
                 if (big == null)
                 {
                     // Until the boulders are made, a mossy rock grown large.
@@ -567,7 +591,7 @@ namespace Wildbrush.Land
                     if (big == null) return;
                     scale = Mathf.Lerp(3f, 5f, ForestRules.Unit(id, 4)) / Mathf.Max(.3f, Mathf.Max(big.Bounds.size.x, big.Bounds.size.z));
                 }
-                ring.Shown.Add(key, big, new Vector3(x, ground - .15f * scale, z), ForestRules.Unit(id, 6) * 360f, scale, 300f);
+                ring.Shown.Add(key, big, new Vector3(x, one.Y, z), one.Yaw, scale, 300f);
                 return;
             }
             if (ForestRules.Open(world, path, x, z) < 1f || world.Height(x, z) < WorldData.WaterLevel + .1f) return;
@@ -576,7 +600,7 @@ namespace Wildbrush.Land
             {
                 float turn = ForestRules.Unit(id, 20 + i) * Mathf.PI * 2f, far = 2.2f + ForestRules.Unit(id, 40 + i) * 3f;
                 long one = id + (i + 1) * 7919L;
-                Stand(ring, key, one, x + Mathf.Sin(turn) * far, z + Mathf.Cos(turn) * far, Of(stones, ForestRules.Unit(one, 2)), .6f, 1.4f, 1f);
+                Stand(ring, key, one, x + Mathf.Sin(turn) * far, z + Mathf.Cos(turn) * far, Of(stones, ForestRules.Unit(one, 2)), .6f, 1.4f, 1f, heavy: true);
             }
         }
     }

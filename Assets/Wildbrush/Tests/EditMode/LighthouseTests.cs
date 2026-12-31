@@ -70,12 +70,14 @@ namespace Wildbrush.Tests
             return false;
         }
 
+        /// <summary>Whoever is within the wall stands in the doorway, and by its leaf, in the outer face, only when it is open.</summary>
         private void InTheWallOnlyByTheOpenDoor()
         {
             Vector3 p = Local;
             float out_ = new Vector2(p.x, p.z).magnitude;
             if (p.y < Plan.Ground - .2f || p.y > Plan.Ground + .3f || out_ <= Plan.In || out_ >= Plan.Out(p.y)) return;
-            Assert.That(p.z < 0f && Mathf.Abs(p.x) < Plan.DoorHalf && state.Door.Passable, Is.True, $"in the wall at {p}");
+            Assert.That(p.z < 0f && Mathf.Abs(p.x) < Plan.DoorHalf, Is.True, $"in the wall at {p}");
+            if (-p.z > Plan.Out(Plan.Ground) - .2f) Assert.That(state.Door.Passable, Is.True, $"through the shut door at {p}");
         }
 
         private bool WalkTo(float angle, float out_)

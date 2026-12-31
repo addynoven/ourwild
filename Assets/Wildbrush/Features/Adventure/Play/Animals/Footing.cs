@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using Wildbrush.Core;
+using Wildbrush.Scenery;
 using Wildbrush.World;
 
 namespace Wildbrush.Adventure.Play.Wild
@@ -20,6 +21,8 @@ namespace Wildbrush.Adventure.Play.Wild
         private readonly List<Round> places = new List<Round>(), found = new List<Round>();
         private readonly List<Plant> trees = new List<Plant>();
         private readonly List<Rock> rocks = new List<Rock>();
+        private readonly Boulders stones;
+        private readonly List<Boulder> boulders = new List<Boulder>();
         private readonly float homeX, homeZ, homeSin, homeCos, homeY;
 
         /// <summary>Is there a cabin, and where.</summary>
@@ -30,6 +33,7 @@ namespace Wildbrush.Adventure.Play.Wild
         public Footing(WorldData world)
         {
             this.world = world;
+            stones = new Boulders(world);
             foreach (MapPlace place in world.Spots)
                 switch (place.Type)
                 {
@@ -163,8 +167,11 @@ namespace Wildbrush.Adventure.Play.Wild
             Scatter.Rocks(world, key.x * Cell - rim, key.y * Cell - rim, Cell + 2f * rim, rocks);
             foreach (Plant tree in trees) found.Add(new Round { X = tree.X, Z = tree.Z, R = .2f + tree.Height * .012f });
             foreach (Rock rock in rocks)
-                if (rock.Sy > .25f)
+                if (rock.Sy > .25f && rock.Sx < KindRules.BigRockMin)
                     found.Add(new Round { X = rock.X, Z = rock.Z, R = rock.Sx * .5f });
+            // The big ones, up to five metres to their far end.
+            stones.All(key.x * Cell - 5f, key.y * Cell - 5f, Cell + 10f, boulders);
+            foreach (Boulder one in boulders) found.Add(new Round { X = one.X, Z = one.Z, R = one.Reach });
             return cells[key] = found.ToArray();
         }
 

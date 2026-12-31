@@ -581,6 +581,24 @@ namespace Wildbrush.Scenery
         /// <summary>The size of a clump of the near lawn: 0.24 m high and 0.5 m across at 1.</summary>
         public static float LawnScale(long id) => .7f + .6f * Unit(id, 4);
 
+        /// <summary>
+        /// Where the foot of a wide thing belongs, turned by so many degrees and reaching so far to its two sides: the
+        /// lowest ground under its rim. On a slope it goes into the hill, and nothing hangs in the air downhill.
+        /// </summary>
+        public static float Foot(WorldData world, float x, float z, float yaw, float halfX, float halfZ)
+        {
+            double turn = yaw * Math.PI / 180;
+            float cos = (float)Math.Cos(turn), sin = (float)Math.Sin(turn), low = world.Height(x, z);
+            // Small things: their four sides are enough.
+            int step = Math.Max(halfX, halfZ) > .8f ? 1 : 2;
+            for (int i = 0; i < 8; i += step)
+            {
+                float lx = (float)Math.Sin(i * Math.PI / 4) * halfX, lz = (float)Math.Cos(i * Math.PI / 4) * halfZ;
+                low = Math.Min(low, world.Height(x + lx * cos + lz * sin, z - lx * sin + lz * cos));
+            }
+            return low;
+        }
+
         /// <summary>The bush is small and thin: it stands three or four together, a third sunk into the grass.</summary>
         public const float BushSunk = .32f, BushLargest = 1.35f;
         public static int BushGroup(long id) => 3 + (int)(Unit(id, 3) * 2f);
