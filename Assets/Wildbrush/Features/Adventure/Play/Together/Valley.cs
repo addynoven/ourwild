@@ -267,8 +267,11 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>A valley is begun from a file of its own, never over an adventure that is one's own.</summary>
+        private static TogetherSession plannedFor;
+
         private static void Load(TogetherSession session)
         {
+            if (screen.PlanningAhead) return;
             ValleyWorld came = session.World;
             Loading = session;
             try
@@ -280,9 +283,18 @@ namespace Wildbrush.Adventure.Play
                     screen.Quiet = true;
                     screen.EndAdventure();
                     screen.Quiet = quiet;
+                    inside = false;
                 }
                 string path = Path.Combine(Files.Folder(session.Code), "playing.wild");
                 Files.Put(path, came.Land);
+                // A 4 km land is planned first, under the bar; this is come to again each frame until it is.
+                // Once for each session: a plan that failed is left to Load, which says so.
+                if (plannedFor != session && WorldStore.PlanSeed(path) is int seed && !BigMaker.Planned(seed))
+                {
+                    plannedFor = session;
+                    screen.PlanAhead(BigMaker.Planning(seed));
+                    return;
+                }
                 WorldData world = WorldStore.Load(path) ?? throw new FileNotFoundException(path);
                 world.Blocks.Clear();
                 foreach (KeyValuePair<string, byte[]> block in came.Save.Blocks) world.Blocks[block.Key] = block.Value;
