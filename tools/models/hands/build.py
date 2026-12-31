@@ -22,6 +22,7 @@ from measure import measure  # noqa: E402
 
 OUT = sys.argv[sys.argv.index("--") + 1]
 LODS = (1.0, 0.45, 0.2)
+RATE = 30  # what bake() counts in, and what the game's deeds are timed by
 
 
 def triangles(ob):
@@ -70,6 +71,8 @@ def keep_held_poses():
 
 
 def export(name, meshes, rig):
+    # The pictures load tools from FBX files, and that sets the scene to those files' rate.
+    bpy.context.scene.render.fps, bpy.context.scene.render.fps_base = RATE, 1.0
     keep_held_poses()
     bpy.ops.object.select_all(action="DESELECT")
     for ob in [rig.object, *meshes]:
@@ -89,8 +92,11 @@ def export(name, meshes, rig):
 def check(name, grip=None):
     """Reads a written file again: colours, bones and actions must have arrived."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.context.scene.render.fps = 30
+    bpy.context.scene.render.fps = RATE
     bpy.ops.import_scene.fbx(filepath=os.path.join(OUT, f"{name}.fbx"))
+    rate = bpy.context.scene.render.fps / bpy.context.scene.render.fps_base
+    if abs(rate - RATE) > 0.01:
+        raise SystemExit(f"{name}.fbx plays at {rate} pictures a second, not {RATE}: the arms would lag behind the deeds")
     for ob in bpy.data.objects:
         if ob.type == "MESH":
             colours = ob.data.color_attributes
@@ -118,7 +124,7 @@ def check(name, grip=None):
 
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.context.scene.render.fps = 30
+bpy.context.scene.render.fps = RATE
 material = bpy.data.materials.new("Solid")
 material.use_nodes = True
 nodes = material.node_tree.nodes
