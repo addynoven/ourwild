@@ -74,7 +74,7 @@ namespace Wildbrush.Scenery
             float busy = card * Math.Min(chosen, Frames) / 1000f, finer = card * chosen / 1000f;
             bool slow = known ? busy > Most : rate < aim * .85f;
             // Without the card's word only a long stretch at the full rate says there may be room.
-            bool easy = known ? finer < Least : rate >= aim * .97f && aim >= chosen;
+            bool easy = known ? finer < Least : rate >= aim * .97f && aim >= Math.Min(chosen, Frames);
             over = slow ? over + 1 : 0;
             under = easy ? under + 1 : 0;
             int last = chosen > 30 ? Steps.Length - 1 : Steps.Length - 2;

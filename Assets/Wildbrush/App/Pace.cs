@@ -154,9 +154,10 @@ namespace Wildbrush.App
             }
             if (PictureChoice.Wanted != asked || PictureChoice.Frames != askedFrames) Choose();
             else if (Mathf.Min(Screen.width, Screen.height) != lines) Apply();
-            if (Phone && TitleScreen.Up != titled)
+            bool up = TitleScreen.Up || studio != null && studio.PageOpen;
+            if (Phone && up != titled)
             {
-                titled = TitleScreen.Up;
+                titled = up;
                 Application.targetFrameRate = titled ? Mathf.Min(30, phone.Target) : phone.Target;
             }
             FrameTimingManager.CaptureFrameTimings();

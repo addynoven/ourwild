@@ -56,6 +56,9 @@ namespace Wildbrush.Adventure.Play
         private NewChoice choice;
         /// <summary>The sheet "Play with friends", while it is open.</summary>
         private ValleyPage friends;
+        /// <summary>The settings' sheet, opened by the small word in the corner.</summary>
+        private SettingsSheet settings;
+        private static Rect Corner => new Rect(Room.xMax - 220f * Unit, Room.yMax - Mathf.Max(60f * Unit, Finger), 200f * Unit, Mathf.Max(44f * Unit, Finger));
         /// <summary>The valley "Go on" leads to, or null for one's own adventure.</summary>
         private Known last;
         private bool steppedAside;
@@ -412,6 +415,11 @@ namespace Wildbrush.Adventure.Play
                 if (!(back ? friends.Back() : friends.Tick(keys, mouse))) CloseFriends();
                 return;
             }
+            if (settings != null)
+            {
+                if (keys != null && keys.escapeKey.wasPressedThisFrame || !settings.Tick(keys, mouse)) settings = null;
+                return;
+            }
             if (ahead != null)
             {
                 if (ahead.Step(Time.unscaledDeltaTime)) SetOut();
@@ -428,6 +436,11 @@ namespace Wildbrush.Adventure.Play
             }
             // Under fingers the sheet lies over the words: they are not there to touch meanwhile.
             bool covered = choice != null && choice.Compact;
+            if (choice == null && clicked && Corner.Contains(point))
+            {
+                settings = new SettingsSheet();
+                return;
+            }
             for (int i = 0; i < words.Count; i++)
             {
                 if (!covered && (moved || clicked) && WordAt(i).Contains(point))
@@ -794,6 +807,13 @@ namespace Wildbrush.Adventure.Play
                 string under = last != null ? ValleyPageRules.Short(last.Title) : kept != null ? TitleRules.Kept(kept.Day, kept.Played) : null;
                 if (under != null)
                     Ui.Label(new Rect(box.x, box.yMax - 4f * u, box.width, Under), under, Mathf.Max(19f * u, finger * .36f), Ui.Cream, TextAnchor.MiddleLeft);
+            }
+            if (choice == null && ahead == null && friends == null && settings == null)
+                Ui.Name(Corner, "Settings", Mathf.Max(24f * u, finger * .4f), Ui.Cream, TextAnchor.MiddleRight);
+            if (settings != null)
+            {
+                settings.Draw();
+                return;
             }
             if (said.Length > 0)
             {

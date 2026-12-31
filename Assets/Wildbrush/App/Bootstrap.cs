@@ -10,7 +10,7 @@ using Wildbrush.Scenery.Room;
 namespace Wildbrush.App
 {
     /// <summary>
-    /// Starts the game at its title (a shared link goes straight to what it names). <c>-title folder</c> takes pictures of that by itself. <c>-sights folder [1|2]</c> takes the picture tour of what is new. <c>-look [-shot file]</c> shows the fixed test scene of the approved picture;
+    /// Starts the game at its title (a shared link goes straight to what it names). <c>-title folder</c> takes pictures of that by itself. <c>-measure folder</c> writes down what each place asks of the computer. <c>-sights folder [1|2]</c> takes the picture tour of what is new. <c>-look [-shot file]</c> shows the fixed test scene of the approved picture;
     /// <c>-tour folder</c> plays the game by itself, with pictures and frame times; <c>-world file</c>
     /// saves somewhere else; <c>-adventure 77</c> with <c>-auto folder</c>, <c>-look folder</c> or <c>-walk folder</c>
     /// plays it by itself, takes its fixed pictures or crosses its map; <c>-bay</c> visits Lighthouse Bay; <c>-huge</c> a 4096 m world; <c>-film out.mp4</c> records the game film (with <c>-bay</c>, the film of the bay); <c>-time hour</c> starts with the clock standing at that hour.
@@ -131,7 +131,7 @@ namespace Wildbrush.App
                 if (!straight) TitleScreen.Open(app);
                 yield break;
             }
-            if (!Calm.Scripted()) gameObject.AddComponent<Pace>();
+            if (!Calm.Scripted() && !Application.isBatchMode) gameObject.AddComponent<Pace>();
             string measure = Argument("-measure");
             string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film"), coast = Argument("-seastills"), shots = Argument("-shots"), pages = Argument("-pages"), worlds = Argument("-worlds"), map = Argument("-map"), seasons = Argument("-seasons"), titles = Argument("-title"), views = Argument("-titleviews"), sights = Argument("-sights");
             string auto = adventure ? Argument("-auto") : null, look = adventure ? Argument("-look") : null, walk = adventure ? Argument("-walk") : null, ways = adventure ? Argument("-ways") : null, pair = adventure ? Argument("-pair") : null, chop = adventure ? Argument("-chop") : null;
