@@ -213,6 +213,19 @@ namespace Wildbrush.Adventure.Play
             return block;
         }
 
+        /// <summary>
+        /// Bags of friends which an adventure kept from the rooms of the last release: left as they are. In a valley
+        /// the session writes this block itself.
+        /// </summary>
+        private byte[] kept;
+
+        public override void Write(BinaryWriter to)
+        {
+            if (kept != null) to.Write(kept);
+        }
+
+        public override void Read(BinaryReader from) => kept = from.ReadBytes((int)(from.BaseStream.Length - from.BaseStream.Position));
+
         public override void End()
         {
             if (bound == null) return;
