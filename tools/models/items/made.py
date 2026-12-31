@@ -132,7 +132,6 @@ def mushroom_soup(m):
         m.move(start, (x, 0.0465, z), yaw=a)
     for i in range(3):
         leaflet(m, (-0.004, 0.051, -0.004), i * 2.1 + .5, 0.022, GREEN)
-    spoon(m, (0.045, 0.052, 0.018), (0.125, 0.092, 0.05))
 
 
 def fish_stew(m):

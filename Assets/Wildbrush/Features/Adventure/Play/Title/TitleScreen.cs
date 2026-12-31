@@ -563,7 +563,7 @@ namespace Wildbrush.Adventure.Play
         private void Ask()
         {
             // Also a kept file that cannot be read is only written over when asked twice.
-            if (choice.Ready(File.Exists(StartPage.Kept), out int number, out string code)) ahead = new LandMaking(number, code);
+            if (choice.Ready(File.Exists(StartPage.Kept), out int number, out string code)) ahead = new LandMaking(number, code, choice.Huge);
         }
 
         private void SetOut()

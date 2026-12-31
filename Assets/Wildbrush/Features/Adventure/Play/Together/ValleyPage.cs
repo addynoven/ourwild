@@ -468,7 +468,7 @@ namespace Wildbrush.Adventure.Play
         private void SetOutNew()
         {
             // Nothing is written over, so it is not asked twice.
-            if (making == null && choice.Ready(false, out int number, out string map)) making = new LandMaking(number, map);
+            if (making == null && choice.Ready(false, out int number, out string map)) making = new LandMaking(number, map, choice.Huge);
         }
 
         public void Draw()

@@ -13,7 +13,7 @@ namespace Wildbrush.Editor
 
         private bool Ours => assetPath.StartsWith(Folder, System.StringComparison.Ordinal);
 
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 3;
 
         private void OnPreprocessModel()
         {
@@ -44,6 +44,13 @@ namespace Wildbrush.Editor
             picture.mipmapEnabled = false;
             picture.wrapMode = TextureWrapMode.Clamp;
             picture.maxTextureSize = 256;
+            TextureImporterPlatformSettings web = picture.GetPlatformTextureSettings("WebGL");
+            web.overridden = true;
+            web.maxTextureSize = 256;
+            web.format = TextureImporterFormat.DXT5Crunched;
+            web.crunchedCompression = true;
+            web.compressionQuality = 50;
+            picture.SetPlatformTextureSettings(web);
         }
 
         private void OnPreprocessAnimation()

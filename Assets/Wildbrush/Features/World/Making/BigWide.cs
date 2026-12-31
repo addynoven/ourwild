@@ -87,6 +87,8 @@ namespace Wildbrush.World
                 for (int i = 0; i < Cells; i++) lake[i] = Math.Min(lake[i], 4000);
                 fine = new[] { h, lake, rock, woods, old, birch, flowers, stones };
                 Country();
+                Outer();
+                Tracks();
                 Mark();
 
                 // A world of its own to look about in: what is laid for it here is let go again.
@@ -104,6 +106,7 @@ namespace Wildbrush.World
             internal void HandOver(WorldData world)
             {
                 world.Spots.AddRange(spots);
+                world.Cabins.AddRange(cabins);
                 world.Things.AddRange(boats);
                 world.Hour = FirstHour;
             }
@@ -152,6 +155,8 @@ namespace Wildbrush.World
                     int bend = (Noise(along + 2000, 3, 330, salt + 61) - 2048) * 70 / 2048;
                     int wide = 24 + Noise(along + 2000, 9, 210, salt + 62) * 16 / 4096;
                     e = (Math.Abs(Aside(x, z) - riverAside - bend) - wide) * 10 + Ragged(x, z, 60);
+                    // A ford every half a kilometre, for whoever drives.
+                    if (e < 40 && (along + 4096) % 512 < 40) e = 40;
                 }
                 return Math.Max(-4000, Math.Min(4000, e));
             }
@@ -350,6 +355,7 @@ namespace Wildbrush.World
                     for (int s = 1; s < trails[t].Count; s++)
                         Tread(into, cx, cz, z0, z1, trails[t][s - 1], trails[t][s], t == 0);
                 Clay(bared, cx, cz, z0, z1);
+                Track(into, cx, cz, z0, z1);
             }
 
             private void Streams(byte[] wet, int cx, int cz, int z0, int z1)
