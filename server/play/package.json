@@ -1,0 +1,23 @@
+{
+  "name": "wildbrush-play-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Passes messages between the games of up to four friends.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "tsc",
+    "prestart": "tsc",
+    "start": "node dist/main.js",
+    "pretest": "tsc",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/ws": "^8.18.2",
+    "typescript": "~5.9.3"
+  }
+}
