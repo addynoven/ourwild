@@ -142,6 +142,12 @@ namespace Wildbrush.Adventure.Play
             Vector3 home = Walker.Position - fishAt;
             home.y = 0f;
             home = home.normalized;
+            if (atHole)
+            {
+                floatAt = Vector3.Lerp(floatAt, target + Vector3.down * (.06f * fight.Tension), 1f - Mathf.Exp(-12f * step));
+                bobbed = Vector3.zero;
+                return;
+            }
             Vector3 at = jump >= 0f ? shown.Position : fishAt + home * (.3f + shown.Length * .3f);
             if (jump < 0f) at.y = level - .05f - .12f * fight.Tension + .03f * Mathf.Sin(time * 9f);
             floatAt = Vector3.Lerp(floatAt, at, 1f - Mathf.Exp(-12f * step));
@@ -267,7 +273,7 @@ namespace Wildbrush.Adventure.Play
 
         private void Splash(Vector3 at, float strength)
         {
-            if (waters.InCave) line.AddRing(new Vector3(at.x, level, at.z), strength);
+            if (waters.InCave || atHole) line.AddRing(new Vector3(at.x, level, at.z), strength);
             else Play.Land.Ripple(at.x, at.z, strength);
         }
 

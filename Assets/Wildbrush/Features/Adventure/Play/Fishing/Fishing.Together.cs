@@ -52,6 +52,7 @@ namespace Wildbrush.Adventure.Play
 
         private void Received(int from, byte[] payload)
         {
+            if (payload[0] == SharedKind.Hole) ReceivedHole(payload);
             if (payload[0] != SharedKind.Line || !SharedLine.Receive(room, from, payload, out SharedLine said)) return;
             Friend friend = FriendAt(said.Slot);
             if (friend == null) return;

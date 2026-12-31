@@ -58,7 +58,7 @@ namespace Wildbrush.Adventure.Play
             {
                 Id = "fish_perch", Name = "perch", Least = .08, Usual = .3, Most = 2.4, Vigour = .35f, Big = 1,
                 Likes = c => c.Water == WaterKind.CaveLake ? 0 : 1.2 * Day(c.Hour) * (c.Reeds ? 1.7 : .6) * (c.Water == WaterKind.Stream ? .4 : 1)
-                    * (Baited(c, Baits.Minnow) ? 1.5 : Baited(c, Baits.Berry) ? 1.3 : 1) * (c.Season == Season.Winter ? .5 : 1),
+                    * (Baited(c, Baits.Minnow) ? 1.5 : Baited(c, Baits.Berry) ? 1.3 : 1) * (c.Season == Season.Winter ? 1.6 : 1),
             },
             new FishKind
             {
@@ -70,7 +70,7 @@ namespace Wildbrush.Adventure.Play
             {
                 Id = "fish_pike", Name = "pike", Least = .8, Usual = 2.6, Most = 14, Vigour = .9f, Big = 5,
                 Likes = c => c.Water == WaterKind.CaveLake || c.Water == WaterKind.Stream ? 0 : (.08 + 1.1 * Bump(c.Hour, 19, 2.6)) * (c.Reeds ? 1.3 : .25)
-                    * (c.Water == WaterKind.BigLake ? 1.2 : .7) * (Baited(c, Baits.Minnow) ? 2.6 : .5) * (c.Season == Season.Autumn ? 1.4 : 1),
+                    * (c.Water == WaterKind.BigLake ? 1.2 : .7) * (Baited(c, Baits.Minnow) ? 2.6 : .5) * (c.Season == Season.Winter ? 4 : c.Season == Season.Autumn ? 1.4 : 1),
             },
             new FishKind
             {

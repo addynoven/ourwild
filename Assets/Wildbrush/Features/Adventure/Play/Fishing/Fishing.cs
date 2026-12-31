@@ -37,14 +37,14 @@ namespace Wildbrush.Adventure.Play
         private const float BiteTime = 1.9f, LandTime = 1.15f, LeaveTime = .75f, ReturnTime = .95f, JumpTime = 1.05f;
         private const float Gravity = 9.8f, TwitchStep = .9f;
         private const int MostTwitches = 5;
-        private const byte Version = 1;
+        private const byte Version = 1, WithHoles = 2;
 
         private Waters waters;
         private Now now;
         /// <summary>Seconds in this state.</summary>
         private float since;
         private string bait, unpacked;
-        private bool asked, rod, ahead, crowded, beside, goodSpot;
+        private bool iceAhead, asked, rod, ahead, crowded, beside, goodSpot;
         private float lookAt, power, walkingOff;
         private Vector3 stoodAt;
         private int rowing;
@@ -113,6 +113,7 @@ namespace Wildbrush.Adventure.Play
             }
 
             since += step;
+            TickHoles(step);
             if ((lookAt -= step) <= 0f) LookAbout();
             if (now != Now.Idle)
             {
@@ -159,11 +160,16 @@ namespace Wildbrush.Adventure.Play
             crowded = now != Now.Idle && (Walker.Rowing == 0 && (Walker.BoatNear() > 0 || Walker.BuildingHint != null));
             if (now != Now.Idle) return;
             beside = Beside();
-            ahead = false;
+            ahead = iceAhead = false;
             if (!rod || Walker.Indoors && !waters.InCave) return;
             Vector3 way = Flat(Walker.Yaw);
             for (float s = 2.5f; s <= 14f && !ahead; s += 1.5f)
-                ahead = waters.At(Walker.Position.x + way.x * s, Walker.Position.z + way.z * s, out float height) && Mathf.Abs(Walker.Position.y - height) < 7f;
+            {
+                Vector3 there = Walker.Position + way * s;
+                if (!waters.At(there.x, there.z, out float height) || Mathf.Abs(Walker.Position.y - height) >= 7f) continue;
+                if (Iced(there)) iceAhead = true;
+                else ahead = true;
+            }
             goodSpot = ahead && AtStation();
         }
 
@@ -201,7 +207,13 @@ namespace Wildbrush.Adventure.Play
                 else Click(1.1f);
                 SetBait(next);
             }
+            if (pressed && !(hands?.Busy ?? false) && HoleNear(out IceHole hole))
+            {
+                LetDown(hole);
+                return;
+            }
             if (!pressed || !ahead || (hands?.Busy ?? false)) return;
+            atHole = false;
             stoodAt = Walker.Position;
             rowing = Walker.Rowing;
             power = 0f;
@@ -222,6 +234,7 @@ namespace Wildbrush.Adventure.Play
             float wanted = Mathf.Lerp(ShortestCast, LongestCast, 1f - (1f - power) * (1f - power));
             bool wet = waters.Along(Walker.Position, way, wanted, 2.2f, 20f, out target);
             if (wet) Aim(target);
+            if (wet && Iced(target)) wet = false;
             if (held || since < .22f) return;
             if (!wet)
             {
@@ -331,8 +344,9 @@ namespace Wildbrush.Adventure.Play
         {
             Vector3 home = Walker.Position - target;
             home.y = 0f;
-            Vector3 next = target + home.normalized * TwitchStep;
-            if (home.magnitude < 3f || !waters.At(next.x, next.z, out _))
+            // In a hole the bait is only lifted and let fall.
+            Vector3 next = atHole ? target : target + home.normalized * TwitchStep;
+            if (!atHole && home.magnitude < 3f || !waters.At(next.x, next.z, out _))
             {
                 ReelIn();
                 return;
@@ -363,6 +377,12 @@ namespace Wildbrush.Adventure.Play
             float far = to.magnitude;
             hookedYaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
             float near = Mathf.Clamp(waters.Edge(Walker.Position, to / Mathf.Max(.01f, far), far) + .3f, 1.6f, Mathf.Max(1.6f, far - 1.5f));
+            // Down under the ice the line has its length whatever the hole's distance.
+            if (atHole)
+            {
+                far = 7f;
+                near = 1.6f;
+            }
             fight = new Fight(kind, kg, far, near, Play.Random);
             fishAt = floatAt + Vector3.down * .25f;
             nextSplash = nextTick = 0f;
@@ -399,7 +419,7 @@ namespace Wildbrush.Adventure.Play
                 Splashing(.1f + .25f * fight.Strength, fishAt);
                 if (fight.Strength > .3f) Word("whirr", fishAt);
             }
-            if (fight.Jumped) jump = 0f;
+            if (fight.Jumped && !atHole) jump = 0f;
             if ((nextSplash -= step) <= 0f)
             {
                 nextSplash = fight.Running ? .3f : .7f;
@@ -438,6 +458,14 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Where the fish is now: as the fight says, but never on dry land.</summary>
         private void Swim(float step)
         {
+            if (atHole)
+            {
+                // Under the hole, deeper the more line it has.
+                var under = target + Flat(hookedYaw + fight.Angle * 3f) * .25f;
+                under.y = level - .2f - fight.Distance * .12f;
+                fishAt = Vector3.Lerp(fishAt, under, 1f - Mathf.Exp(-5f * step));
+                return;
+            }
             for (int i = 0; i < 4; i++)
             {
                 Vector3 at = Walker.Position + Flat(hookedYaw + fight.Angle * (1f - i / 3f)) * fight.Distance;
@@ -489,7 +517,7 @@ namespace Wildbrush.Adventure.Play
             from = shown.Position;
             fishTurn = shown.Rotation;
             // Back in where one looks, or else where it came from.
-            if (!keep) target = waters.Along(Walker.Position, Flat(Walker.Yaw), 2.6f, 1f, 9f, out Vector3 near) ? near : new Vector3(fishAt.x, level, fishAt.z);
+            if (!keep && !atHole) target = waters.Along(Walker.Position, Flat(Walker.Yaw), 2.6f, 1f, 9f, out Vector3 near) ? near : new Vector3(fishAt.x, level, fishAt.z);
             Become(Now.Leaving);
         }
 
@@ -516,7 +544,7 @@ namespace Wildbrush.Adventure.Play
         public override bool Offers(out Offer offer)
         {
             offer = new Offer { At = floatAt, Do = use, Far = -1f };
-            if (now == Now.Idle && Frozen(ref offer)) return true;
+            if (now == Now.Idle && (Frozen(ref offer) || IceOffer(ref offer))) return true;
             switch (now)
             {
                 case Now.Idle:
@@ -553,23 +581,28 @@ namespace Wildbrush.Adventure.Play
         {
             // A fish in the hand is not in the bag yet: it is there when one comes back.
             string inHand = now == Now.Landing || now == Now.Caught ? kind.Id : "";
-            if (bait == null && inHand.Length == 0) return;
-            to.Write(Version);
+            bool cut = holes.All.Count > 0;
+            if (bait == null && inHand.Length == 0 && !cut) return;
+            to.Write(cut ? WithHoles : Version);
             to.Write(bait ?? "");
             to.Write(inHand);
+            if (cut) holes.Write(to);
         }
 
         public override void Read(BinaryReader from)
         {
-            if (from.ReadByte() != Version) return;
+            byte version = from.ReadByte();
+            if (version != Version && version != WithHoles) return;
             string was = from.ReadString(), inHand = from.ReadString();
             bait = Baits.Group(was) != null ? was : null;
             unpacked = Fishes.Of(inHand) != null ? inHand : null;
+            if (version == WithHoles) holes.Read(from);
         }
 
         public override void End()
         {
             if (now != Now.Idle && Walker != null) Walker.Rooted = false;
+            EndHoles();
             EndShow();
         }
     }

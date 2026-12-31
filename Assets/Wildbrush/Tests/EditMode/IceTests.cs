@@ -1,5 +1,7 @@
+using System.IO;
 using NUnit.Framework;
 using UnityEngine;
+using Wildbrush.Adventure.Play;
 using Wildbrush.Explore;
 using Wildbrush.World;
 
@@ -84,6 +86,30 @@ namespace Wildbrush.Tests
             world.Season = Season.Winter;
             walker.Step(default, 1f / 30f);
             Assert.AreEqual(0, walker.Rowing);
+        }
+
+        [Test]
+        public void AHoleStaysUntilTheNextMorning()
+        {
+            var holes = new IceHoles();
+            Assert.IsTrue(holes.Add(new IceHole { X = 3f, Z = 4f, Until = IceHoles.NextMorning(2, 6) }));
+            Assert.IsFalse(holes.Add(new IceHole { X = 3.2f, Z = 4f, Until = 90 }), "the same hole twice");
+            holes.Freeze(2 * 24 + 29);
+            Assert.IsTrue(holes.Near(3f, 4.5f, 1f, out _));
+            holes.Freeze(3 * 24 + 6);
+            Assert.AreEqual(0, holes.All.Count);
+        }
+
+        [Test]
+        public void HolesGoIntoTheSaveAndComeBack()
+        {
+            var holes = new IceHoles();
+            holes.Add(new IceHole { X = 3f, Z = 4f, Until = 78 });
+            var bytes = new MemoryStream();
+            holes.Write(new BinaryWriter(bytes));
+            var back = new IceHoles();
+            back.Read(new BinaryReader(new MemoryStream(bytes.ToArray())));
+            CollectionAssert.AreEqual(holes.All, back.All);
         }
     }
 }

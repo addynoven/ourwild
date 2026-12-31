@@ -94,7 +94,7 @@ namespace Wildbrush.Adventure.Play
         private static float Wide(Vector3 at, Vector3 eye) => Mathf.Max(.0022f, Vector3.Distance(at, eye) * .0011f);
 
         /// <summary>The models' shader takes linear colours, with the wind in the alpha: none here.</summary>
-        private static Color Paint(Color colour, float bright)
+        internal static Color Paint(Color colour, float bright)
         {
             Color c = (colour * bright).linear;
             c.a = 0f;
