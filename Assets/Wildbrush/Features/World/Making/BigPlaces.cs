@@ -52,8 +52,7 @@ namespace Wildbrush.World
                             int nx = x + StepX[s], nz = z + StepZ[s], n = nz * C + nx, far = s < 4 ? 40 : 57;
                             if (nx < 2 || nz < 2 || nx >= C - 2 || nz >= C - 2 || shore[n] < 25) continue;
                             int rise = Math.Abs(h[n] - h[c]);
-                            Indoors(Middle(nx), Middle(nz), out int right, out int ahead);
-                            if (right > -11 && right < 7 && ahead > -10 && ahead < 14) continue;
+                            if (House(Middle(nx), Middle(nz))) continue;
                             if (rise * 10 > far * Climb || Far(Middle(nx), Middle(nz), Mid, Mid) > 700) continue;
                             int cost = at + far + rise / 6 + rough;
                             if (cost >= walk[n]) continue;
@@ -66,6 +65,13 @@ namespace Wildbrush.World
                     }
                     now.Clear();
                 }
+            }
+
+            /// <summary>Within the house or so near it that no way leads there.</summary>
+            private bool House(int x, int z)
+            {
+                Indoors(x, z, out int right, out int ahead);
+                return right > -11 && right < 7 && ahead > -10 && ahead < 14;
             }
 
             /// <summary>Metres to the nearest place that is there already, lakes not counted; at most this many.</summary>
@@ -409,15 +415,21 @@ namespace Wildbrush.World
                 {
                     if (path.Count == had && Far(steps[k].x, steps[k].z, fromX, fromZ) < from) continue;
                     // Near the yard it is not softened: the corner of the house is near.
-                    int sx = 0, sz = 0, wide = Math.Min(soft, steps.Count - 1 - k);
-                    for (int j = -wide; j <= wide; j++)
+                    int sx, sz, wide = Math.Min(soft, steps.Count - 1 - k);
+                    for (;; wide--)
                     {
-                        (int px, int pz) = steps[Math.Max(0, k + j)];
-                        sx += px;
-                        sz += pz;
+                        sx = sz = 0;
+                        for (int j = -wide; j <= wide; j++)
+                        {
+                            (int px, int pz) = steps[Math.Max(0, k + j)];
+                            sx += px;
+                            sz += pz;
+                        }
+                        sx /= 2 * wide + 1;
+                        sz /= 2 * wide + 1;
+                        // Nor where it would cut through a bay or the house.
+                        if (wide <= 0 || shore[At(sx / 10, sz / 10)] >= 40 && !House(sx / 10, sz / 10)) break;
                     }
-                    sx /= 2 * wide + 1;
-                    sz /= 2 * wide + 1;
                     // It wanders a little more; two paths that run together wander together.
                     path.Add((sx + (Noise(sx, sz, 340, salt + 72) - 2048) * wide * sway / 2048, sz + (Noise(sx, sz, 340, salt + 73) - 2048) * wide * sway / 2048));
                 }

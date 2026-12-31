@@ -184,7 +184,7 @@ namespace Wildbrush.World
             /// </summary>
             private void FirstLook(WorldData world)
             {
-                const float room = 44f, eye = 1.65f;
+                const float room = 52f, eye = 1.65f;
                 float homeAtX = homeX - Mid, homeAtZ = homeZ - Mid, midX = startX - Mid, midZ = startZ - Mid;
                 var plants = new List<Plant>();
                 var rocks = new List<Rock>();
@@ -196,8 +196,8 @@ namespace Wildbrush.World
                 float floor = world.Height(homeAtX, homeAtZ);
 
                 int best = int.MinValue, atX = startX * 10, atZ = startZ * 10;
-                for (int dz = -8; dz <= 8; dz += 2)
-                for (int dx = -8; dx <= 8; dx += 2)
+                for (int dz = -12; dz <= 12; dz += 2)
+                for (int dx = -12; dx <= 12; dx += 2)
                 {
                     float x = midX + dx, z = midZ + dz, tox = homeAtX - x, toz = homeAtZ - z, far = (float)Math.Sqrt(tox * tox + toz * toz);
                     if (far < 52f || far > 83f || walk[At(startX + dx, startZ + dz)] == Never) continue;
@@ -221,15 +221,15 @@ namespace Wildbrush.World
                             break;
                         }
 
-                    void Hides(float px, float pz, float half)
+                    void Hides(float px, float pz, float half, float top)
                     {
                         float ox = px - x, oz = pz - z, ahead = ox * tox + oz * toz, beside = Math.Abs(ox * toz - oz * tox) - half;
                         float gap = (float)Math.Sqrt(ox * ox + oz * oz) - half;
                         if (gap < 1.5f || ahead > 0f && gap < 6.3f && ahead > .5f * Math.Abs(ox * toz - oz * tox)) score -= 600;
-                        if (ahead > 0f && ahead < far && beside < .8f + 5f * ahead / far) score -= 900;
+                        if (ahead > 0f && ahead < far && top > ground + eye + (floor + .6f - ground - eye) * ahead / far && beside < .8f + 5f * ahead / far) score -= 900;
                     }
-                    foreach (Plant p in plants) Hides(p.X, p.Z, p.Kind == PlantKind.Pine ? .3f : p.Width / 2);
-                    foreach (Rock p in rocks) Hides(p.X, p.Z, Math.Max(p.Sx, p.Sz) / 2);
+                    foreach (Plant p in plants) Hides(p.X, p.Z, p.Kind == PlantKind.Pine ? .3f : p.Width / 2, p.Y + p.Height);
+                    foreach (Rock p in rocks) Hides(p.X, p.Z, Math.Max(p.Sx, p.Sz) / 2, p.Y + p.Sy);
                     if (score <= best) continue;
                     best = score;
                     atX = (startX + dx) * 10;
@@ -397,7 +397,8 @@ namespace Wildbrush.World
                     int px = x * 10 + 5, pz = z * 10 + 5, c = z * world.Size + x;
                     long t = Math.Max(0, Math.Min(1024, ((px - from.x) * dx + (pz - from.z) * dz) * 1024 / whole));
                     int d = Far(px, pz, from.x + (int)(dx * t >> 10), from.z + (int)(dz * t >> 10));
-                    if (wet[c] > 0 || Built(x, z)) continue;
+                    // The way to the door also goes along the very edge of the water.
+                    if (wet[c] > (daily ? 140 : 0) || Built(x, z)) continue;
                     int keep = Smooth(18, 36, d);
                     if (keep < 1024)
                         for (int f = 0; f < (daily ? brushes.Length : 3); f++)
@@ -407,7 +408,7 @@ namespace Wildbrush.World
                         }
                     // Here and there the grass has closed over it again.
                     int worn = Smooth(12, 3, d) * (daily ? 34 : Smooth(900, 1700, Noise(x, z, 19, salt + 113)) * 40 >> 10) >> 10;
-                    if (worn >= 12 && ground[c] == 0) ground[c] = GroundPaint.Pack(GroundKind.Sand, worn);
+                    if (worn >= 12 && (daily || ground[c] == 0)) ground[c] = GroundPaint.Pack(GroundKind.Sand, worn);
                 }
             }
 

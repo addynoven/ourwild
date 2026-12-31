@@ -96,14 +96,14 @@ namespace Wildbrush.Tests
             Scatter.Trees(world, midX - 75f, midZ - 75f, 150f, plants);
             Scatter.Rocks(world, midX - 75f, midZ - 75f, 150f, rocks);
             rocks.RemoveAll(p => p.Sy < .4f);
-            void Hides(string what, float x, float z, float half)
+            void Hides(string what, float x, float z, float half, float top)
             {
                 float ox = x - start.X, oz = z - start.Z, ahead = ox * dx + oz * dz, beside = Math.Abs(ox * dz - oz * dx), gap = (float)Math.Sqrt(ox * ox + oz * oz) - half;
                 if (gap < 6f && ahead > beside * .6f) Check(false, $"{what} {gap:F1} m before the eye");
-                else if (ahead > 0f && ahead < far - 9f && beside - half < .5f + 4f * ahead / far) Check(false, $"{what} in the line to the cabin, {ahead:F0} m ahead");
+                else if (ahead > 0f && ahead < far - 9f && top > eye + (floor + 1f - eye) * ahead / far && beside - half < .5f + 4f * ahead / far) Check(false, $"{what} in the line to the cabin, {ahead:F0} of {far:F0} m ahead, {beside - half:F1} m beside it, {top - eye - (floor + 1f - eye) * ahead / far:F1} m too high");
             }
-            foreach (Plant p in plants) Hides(p.Kind.ToString(), p.X, p.Z, p.Kind == PlantKind.Pine ? .3f : p.Width / 2f);
-            foreach (Rock p in rocks) Hides("a rock", p.X, p.Z, Math.Max(p.Sx, p.Sz) / 2f);
+            foreach (Plant p in plants) Hides(p.Kind.ToString(), p.X, p.Z, p.Kind == PlantKind.Pine ? .3f : p.Width / 2f, p.Y + p.Height);
+            foreach (Rock p in rocks) Hides("a rock", p.X, p.Z, Math.Max(p.Sx, p.Sz) / 2f, p.Y + p.Sy);
 
             float walked = Footpath(world, start, Out(cabin, 4.7f, -1.2f), plants, rocks);
             if (walked < 0f)

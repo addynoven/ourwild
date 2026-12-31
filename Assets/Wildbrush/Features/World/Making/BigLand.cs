@@ -147,7 +147,7 @@ namespace Wildbrush.World
                         if (wet < 5) continue;
                         // Low over the lake and in the picture, if it can be had.
                         int sun = ((hx - sx) * SunX + (hz - sz) * SunZ) / far;
-                        int score = wet * 170 + Math.Min(facing, 760) + Math.Min(sun, 850) / 2 - middle;
+                        int score = wet * 170 + Math.Min(facing, 760) + Math.Min(sun, 850) - middle;
                         if (score <= best) continue;
                         stroll ??= Strolls(hx, hz, fx, fz);
                         if (!stroll.TryGetValue(At(sx, sz), out int walked)) continue;
@@ -176,7 +176,7 @@ namespace Wildbrush.World
                 }
                 spots.Add(new MapPlace { Type = PlaceType.Cabin, X = homeX - Mid, Z = homeZ - Mid, Yaw = Yaw(frontX, frontZ), Radius = 14f });
                 // Where exactly one stands is settled when all that grows is known: FirstLook.
-                spots.Add(new MapPlace { Type = PlaceType.Start, X = startX - Mid, Z = startZ - Mid, Yaw = Yaw(homeX - startX, homeZ - startZ), Radius = 3f });
+                spots.Add(new MapPlace { Type = PlaceType.Start, X = startX - Mid, Z = startZ - Mid, Yaw = Yaw(homeX - startX, homeZ - startZ), Radius = 5f });
             }
 
             /// <summary>How far it is on foot to the yard of a house that might stand here, round the water and round the house, in tenths of a metre.</summary>
