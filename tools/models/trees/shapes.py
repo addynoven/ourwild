@@ -367,14 +367,15 @@ def conifer(name, cut=None, budget=None):
         tube(m, [tr.at(top - 0.05), tip], [tr.radius(top) * (1, 1.2, 1.6)[lod], 0], 3, shade(p["col"], 0.8), [0.35, 0.55], cap=False)
         step = (1, 2, 6)[lod]
         for i, t in enumerate(twigs):
-            if cut is not None and t["base"].z < cut:
+            # felled: half the dry sticks lie under the trunk, and their triangles buy needles
+            if cut is not None and (t["base"].z < cut or i % (4 if thin else 2)):
                 continue
             if i % step == 0 or (thin and i % max(1, step // 2) == 0):
                 dead_twig(m, random.Random(t["seed"]), t["base"], t["az"], t["len"], t["r"] * (1, 1.3, 1.8)[lod],
                           t["wind"], lod == 0)
         live = branches if cut is None else [b for b in branches if b["base"].z >= cut]
         if lod == 0 and cut is not None:
-            fewer(m, live, budget, lambda to, b: bough(to, random.Random(b["seed"]), b, 2 if b["len"] < p["reach"] * 0.3 else 4))
+            fewer(m, live, budget, lambda to, b: bough(to, random.Random(b["seed"]), b, 2 if b["len"] < p["reach"] * 0.3 else 3))
         elif lod == 0:
             small = [b for b in branches if b["len"] < p["reach"] * 0.3]
             large = [b for b in branches if b["len"] >= p["reach"] * 0.3]
@@ -388,7 +389,9 @@ def conifer(name, cut=None, budget=None):
             for b in large:
                 bough(m, random.Random(b["seed"]), b, seg, 1.0, True, wood, tuft)
         elif lod == 1:
-            keep = min(len(live), max(8, int((2450 - m.tris()) / 18)))
+            # a felled young tree has lost its lowest branches: this step must stay under the first
+            room = 2450 if cut is None else min(2450, int(lods[0].tris() * 0.7))
+            keep = min(len(live), max(8, int((room - m.tris()) / 18)))
             widen = max(1.05, (len(live) / keep) ** 0.6 * 1.05)
             for b in thin_out(live, keep):
                 bough(m, random.Random(b["seed"]), b, 3, widened(b, widen, p["reach"] * 0.46))

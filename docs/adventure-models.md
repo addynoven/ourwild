@@ -27,3 +27,9 @@ No file, picture, trace or measurement from another game. In particular never op
 ## Checks without Blender
 - `python3 tools/models/doubles.py [file.fbx ...]` lists faces of different colours lying in one plane less than 2 mm apart (they flicker or show through). Reads the FBX itself, takes minutes for all models. Exit 1 when it finds any; `--gap` and `--colour` change the limits.
 - `python3 tools/shaders/check.py -I <folder with Packages/> ...` compiles the shaders' HLSL with `glslangValidator` (no Unity). With no shader names it checks all of `Assets/Wildbrush`. It stops with "glslangValidator missing" when glslang is not installed.
+
+## Felled trees
+`<Name>Felled` is the living tree `<Name>` as it lies: the same shapes and seed, from the cut up, no roots, a pale round cut face; same origin, direction and height as the standing one, so the game tips it over. There are `PineTallA/B/C`, `PineThin`, `PineYoungA/B`, `Birch` and `Larch`; `PineFelled` is the dead pine's.
+- Cut at 1 m (`DeadTree.CutHeight`), except **`PineYoungB` at 0.5 m**: at 1 m of its 2.4 m there is hardly a trunk.
+- LOD0 has at most 60% of the standing tree's triangles (fewer branches and dry sticks); LOD3 is the standing tree's far picture from the cut up.
+- Bark widths at the cut, for the notch: `DeadCut.Barks`, printed by `tools/models/trees/build.py`.
