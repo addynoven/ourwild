@@ -71,15 +71,23 @@ namespace Wildbrush.Tests
                 // A char takes a hook where the game reads the water as deep (Waters.Read): 1.65 m down, or 14 m out from
                 // dry land. A cast goes 17 m; further out one rows.
                 bool Wet(float x, float z) => world.Height(x, z) < WorldData.WaterLevel;
-                bool boats = world.Things.Any(t => t.Kind == ThingKind.Boat);
-                for (float x = -world.WalkRadius; x <= world.WalkRadius && !(BankWater || BoatWater); x += 4f)
-                for (float z = -world.WalkRadius; z <= world.WalkRadius && !(BankWater || BoatWater); z += 4f)
+                bool Deep(float x, float z, out float shore)
                 {
-                    if (x * x + z * z > world.WalkRadius * world.WalkRadius || !Wet(x, z)) continue;
-                    WaterShape.Measure(Wet, x, z, out float shore);
-                    if (Mathf.Max((WorldData.WaterLevel - world.Height(x, z)) / 3f, (shore - 2f) / 22f) < .55f) continue;
-                    if (shore <= 17f) BankWater = true;
-                    else if (boats) BoatWater = true;
+                    WaterShape.Measure(Wet, x, z, out shore);
+                    return Mathf.Max((WorldData.WaterLevel - world.Height(x, z)) / 3f, (shore - 2f) / 22f) >= .55f;
+                }
+                for (float x = -world.WalkRadius; x <= world.WalkRadius && !BankWater; x += 4f)
+                for (float z = -world.WalkRadius; z <= world.WalkRadius && !BankWater; z += 4f)
+                    BankWater = x * x + z * z <= world.WalkRadius * world.WalkRadius && Wet(x, z) && Deep(x, z, out float shore) && shore <= 17f;
+                // Else out in the boat: only over water that joins the one it lies on.
+                var seen = new HashSet<(int, int)>();
+                var open = new Queue<(int x, int z)>(world.Things.Where(t => t.Kind == ThingKind.Boat).Select(t => (Mathf.RoundToInt(t.X / 4f), Mathf.RoundToInt(t.Z / 4f))));
+                while (!BankWater && !BoatWater && open.Count > 0 && seen.Count < 20000)
+                {
+                    (int x, int z) = open.Dequeue();
+                    if (Mathf.Abs(x * 4f) > world.WalkRadius || Mathf.Abs(z * 4f) > world.WalkRadius || !Wet(x * 4f, z * 4f) || !seen.Add((x, z))) continue;
+                    BoatWater = Deep(x * 4f, z * 4f, out _);
+                    foreach ((int dx, int dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }) open.Enqueue((x + dx, z + dz));
                 }
                 CaveWater = Spots.Of(world, PlaceType.Cave).Any(c => c.Look == 1);
                 treasures = Treasures.Spread(world.Seed, world.Spots);
