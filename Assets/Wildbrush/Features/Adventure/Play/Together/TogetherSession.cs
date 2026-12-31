@@ -199,6 +199,8 @@ namespace Wildbrush.Adventure.Play
         public int Losses { get; private set; }
         public float LostAt { get; private set; }
         public float Age => age;
+        /// <summary>Seconds since the last word of who leads.</summary>
+        public float Unheard => silent;
 
         /// <summary>
         /// Once true each time all have come to lie down. Kept until asked: the message that says so and the one
@@ -323,6 +325,7 @@ namespace Wildbrush.Adventure.Play
             {
                 if ((look += step) >= Look) Flush();
                 Say(step);
+                SayBag(step);
                 if (IsHost) HostTick(step);
                 else GuestTick(step);
             }
@@ -1647,6 +1650,14 @@ namespace Wildbrush.Adventure.Play
         private void GuestTick(float step)
         {
             if (syncing && incoming == null && (unanswered += step) >= 2f) Hello(false);
+        }
+
+        /// <summary>
+        /// One's bag when it changed, at most once a second. The leader's too: its game may die, and who leads then
+        /// saves what it was last told.
+        /// </summary>
+        private void SayBag(float step)
+        {
             if ((bagWait += step) < BagEvery || syncing) return;
             bagWait = 0f;
             SendBag();

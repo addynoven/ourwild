@@ -453,6 +453,22 @@ namespace Wildbrush.Tests
             Assert.That(File.Exists(Path.Combine(ben.Files.Folder(valley.Code), "offline.bin")), Is.False);
         }
 
+        /// <summary>A killed game says nothing more; what it carried is with who leads after it.</summary>
+        [Test]
+        public void ALeadersBagOutlivesItsGame()
+        {
+            using var valley = new ValleyGames();
+            Game ana = valley.Players[0];
+            ana.State.Me.Bag.Add("resin", 4);
+            valley.Run(3f);
+            ana.Cut();
+            ana.Session = null;
+            valley.Run(5f);
+            valley.Enter(ana);
+            valley.Run(20f);
+            Assert.That(ana.State.Me.Bag.Count("resin"), Is.EqualTo(4));
+        }
+
         [Test]
         public void TheOwnAdventureIsNotTouched()
         {
