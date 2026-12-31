@@ -145,6 +145,25 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void ALanternsArmSwingsWithTheStepsAndTrailsATurn()
+        {
+            var bare = new HandFeel();
+            var lantern = new HandFeel();
+            float stride = 0f, yaw = 0f, swung = 0f, trailed = 0f;
+            for (int i = 0; i < 600; i++)
+            {
+                stride += 2.8f * Dt * 3.4f;
+                if (i > 300 && i < 360) yaw += 3f;
+                bare.Tick(Dt, 2.8f, stride, yaw, 0f, 0f, 1f, 0f);
+                lantern.Tick(Dt, 2.8f, stride, yaw, 0f, 0f, 1f, 0f, false, true);
+                swung = Mathf.Max(swung, Mathf.Abs(lantern.Offset.z - bare.Offset.z));
+                if (i > 320 && i < 360) trailed = Mathf.Min(trailed, lantern.Turn.y - bare.Turn.y);
+            }
+            Assert.Greater(swung, .02f, "stiff");
+            Assert.Less(trailed, -4f, "does not trail");
+        }
+
+        [Test]
         public void TheHandTurnsTowardsTheThingButNotOutOfItsShoulder()
         {
             var meets = new Vector3(0f, -.4f, .5f);

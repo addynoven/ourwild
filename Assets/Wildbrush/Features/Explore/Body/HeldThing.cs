@@ -85,7 +85,7 @@ namespace Wildbrush.Explore
         }
 
         /// <summary>How much higher than the arms' action has it a thing is held to be seen, metres right, up and ahead.</summary>
-        public Vector3 Lift => how == Carry.Hang ? new Vector3(-.03f, .15f, .10f) : how == Carry.Sheet ? new Vector3(0f, .06f, .02f)
+        public Vector3 Lift => how == Carry.Hang ? new Vector3(-.03f, .17f, .17f) : how == Carry.Sheet ? new Vector3(0f, .06f, .02f)
             : how == Carry.Dial ? new Vector3(-.06f, .10f, .02f) : Vector3.zero;
 
         /// <summary>So long that it must be tipped away to be out of sight.</summary>

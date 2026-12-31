@@ -18,11 +18,16 @@ GAP, COLOUR, CLEAR, PASSES = 0.002, 0.03, 0.0024, 40
 
 
 def lifts(verts, polys, colours, clear=CLEAR):
-    """One pass: (pairs found, [(polygons that move together, by how much)])."""
+    """One pass: (pairs found, [(polygons that move together, by how much)]).
+    colours: per polygon, one colour or one per corner."""
     verts = np.array(verts, float)
     tris = np.array([(p[0], p[k], p[k + 1]) for p in polys for k in range(1, len(p) - 1)])
     owner = np.array([i for i, p in enumerate(polys) for _ in range(1, len(p) - 1)])
-    pairs = doubles.find_pairs(verts, tris, np.asarray(colours, float)[owner], GAP, COLOUR)
+    shade = []   # per triangle, as doubles.py takes it from the file
+    for p, c in zip(polys, colours):
+        c = np.asarray(c, float)
+        shade += [c if c.ndim == 1 else (c[0] + c[k] + c[k + 1]) / 3 for k in range(1, len(p) - 1)]
+    pairs = doubles.find_pairs(verts, tris, np.array(shade), GAP, COLOUR)
     if not pairs:
         return 0, []
     a, b, c, normal, _ = doubles.triangle_geometry(verts, tris)
@@ -53,7 +58,7 @@ def mesh(me):
     for turn in range(PASSES + 1):
         col = me.color_attributes.get("Col")
         at = "vertices" if col.domain == "POINT" else "loop_indices"   # where the colours are kept
-        colours = [np.mean([col.data[i].color[:3] for i in getattr(p, at)], axis=0) for p in me.polygons]
+        colours = [[col.data[i].color[:3] for i in getattr(p, at)] for p in me.polygons]
         left, groups = lifts([v.co[:] for v in me.vertices], [list(p.vertices) for p in me.polygons], colours,
                              CLEAR + 0.0006 * (turn // 6))   # leaning faces can leapfrog: ask for more
         if not groups or turn == PASSES:

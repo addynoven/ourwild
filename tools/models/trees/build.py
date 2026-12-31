@@ -46,7 +46,6 @@ def to_object(name, mesh, mats):
     # bark keeps its hard ridges, leaf cards shade softly
     me.polygons.foreach_set("use_smooth", [f[3] == shapes.LEAF for f in mesh.faces])
     me.update()
-    unstack.mesh(me)
     ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)
     return ob
@@ -95,6 +94,8 @@ def far_mesh(box, extent, bottom=0.0):
 
 
 def export(name, obs):
+    for o in obs:
+        unstack.mesh(o.data)   # here, where the colours are the ones that are written
     bpy.ops.object.select_all(action="DESELECT")
     for o in obs:
         o.select_set(True)
