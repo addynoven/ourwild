@@ -226,7 +226,7 @@ namespace Wildbrush.Tests
             private int Have(string item) => State.Have(State.Me, item);
 
             /// <summary>Cards, tools and learnings that are open, and the things the goals ask for, broken down to what lies in the land.</summary>
-            private Dictionary<string, int> Wanted(out List<Recipe> ready)
+            private Dictionary<string, int> Wanted(out List<Recipe> ready, bool focus)
             {
                 var raw = new Dictionary<string, int>();
                 var spare = new Dictionary<string, int>();
@@ -258,10 +258,13 @@ namespace Wildbrush.Tests
                 bool all = kind != Kind.Builds;
                 foreach (string tool in new[] { "rod", "pick", "basket", "map", "compass" })
                     if (!made.Contains(tool) && (all || tool == "pick" || tool == "basket")) Also(Book.Recipe(tool));
-                foreach (UpgradeCard card in Book.Cards)
-                    if (State.Open(card))
-                        foreach (Need need in card.Needs)
-                            Want(need.Item, State.Cost(need), 0);
+                // Who follows or builds sees one card through before the next: the one that lacks least.
+                IEnumerable<UpgradeCard> open = Book.Cards.Where(State.Open);
+                if (focus && kind != Kind.Wanders)
+                    open = open.OrderBy(c => c.Needs.Sum(n => Math.Max(0, State.Cost(n) - Have(n.Item)) / (double)State.Cost(n))).Take(1);
+                foreach (UpgradeCard card in open)
+                    foreach (Need need in card.Needs)
+                        Want(need.Item, State.Cost(need), 0);
                 foreach (Recipe recipe in Book.Recipes)
                     if (recipe.Gives == null && (all || !recipe.Id.StartsWith("draw_"))) Also(recipe);
                     else if (recipe.Gives == null && !State.Known.Contains(recipe.Learns)) Also(recipe);
@@ -286,7 +289,7 @@ namespace Wildbrush.Tests
                 double before = me.At;
                 if (walkers.IndexOf(me) == 0 && tended != State.Day && Tend()) return;
                 if (Build()) return;
-                Dictionary<string, int> raw = Wanted(out List<Recipe> makes);
+                Dictionary<string, int> raw = Wanted(out List<Recipe> makes, true);
                 foreach (Recipe recipe in makes)
                     if (Can(recipe) && State.CanPay(State.Me, recipe.Needs, false))
                     {
@@ -307,7 +310,8 @@ namespace Wildbrush.Tests
                 // Somebody looks round: the one who wanders always, the last of several while there is something to find.
                 bool looks = kind == Kind.Wanders || walkers.Count > 1 && walkers.IndexOf(me) == walkers.Count - 1;
                 if (State.Day > 1 && (looks || PlanWanted()) && Visit()) return;
-                if (Gather(raw)) return;
+                // Nothing to be had for that one card: something for the others.
+                if (Gather(raw) || Gather(raw = Wanted(out _, false))) return;
                 if (Have("rod") > 0 && raw.Keys.Any(k => Items.Of(k).Kind == ItemKind.Fish)) { Cast(); return; }
                 if (State.Day > 1 && kind != Kind.Builds && Visit()) return;
                 // Nothing to be had: wait a little, by the water if one has a rod.

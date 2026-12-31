@@ -110,8 +110,8 @@ namespace Wildbrush.Adventure
             ["telescope"] = "See far places from the window, and the stars"
         };
 
-        private const double Ore = 1.5;
-        private static readonly string[] veins = { "iron", "crystal" };
+        private const double Richer = 1.5;
+        private static readonly string[] scarce = { "iron", "crystal", "reed", "clay", "mush_glow" };
 
         /// <summary>Which knowledge makes which thing come easier, and by how much.</summary>
         private static readonly (string known, float times, string[] items)[] easier =
@@ -132,8 +132,9 @@ namespace Wildbrush.Adventure
         /// </summary>
         public static float Yield(AdventureState state, string item)
         {
-            // A map has only a few veins: ore comes richer, and by as much richer for more players as their costs grow.
-            float times = Array.IndexOf(veins, item) >= 0 ? (float)(Ore * AdventureState.Share(state.Players.Count)) : 1f;
+            // A map has only so many veins and reed beds: what runs short comes richer, and by as much richer
+            // for more players as their costs grow.
+            float times = Array.IndexOf(scarce, item) >= 0 ? (float)(Richer * AdventureState.Share(state.Players.Count)) : 1f;
             foreach ((string known, float more, string[] items) in easier)
                 if (state.Known.Contains(known) && Array.IndexOf(items, item) >= 0)
                     times *= more;

@@ -56,7 +56,7 @@ namespace Wildbrush.Adventure
         static partial void FillRecipes()
         {
             // By hand, anywhere.
-            Make("rope", "Rope", Station.Hands, 4, "rope", 1, N("reed", 3));
+            Make("rope", "Rope", Station.Hands, 4, "rope", 1, N("reed", 2));
             Make("rod", "Fishing rod", Station.Hands, 6, "rod", 1, N("stick", 3), N("rope"));
             Make("basket", "Basket", Station.Hands, 10, "basket", 1, N("reed", 10), N("stick", 4)).Learns = "bag_basket";
             Later("salad", "Garden salad", Station.Hands, 8, "salad", 1, N("carrot"), N("tomato"), N("herb_mint"));
@@ -85,7 +85,7 @@ namespace Wildbrush.Adventure
             // At the workbench.
             Later("plank", "Planks", Station.Workbench, 5, "plank", 2, N("wood"));
             Later("nail", "Nails", Station.Workbench, 8, "nail", 6, N("iron"));
-            Later("cloth", "Cloth", Station.Workbench, 12, "cloth", 1, N("reed", 5), N("moss", 2));
+            Later("cloth", "Cloth", Station.Workbench, 12, "cloth", 1, N("reed", 3), N("moss", 2));
             Later("glass", "Glass", Station.Workbench, 15, "glass", 3, N("stone", 3), N("resin"));
             Later("lamp_oil", "Lamp oil", Station.Workbench, 20, "lamp_oil", 1, N("resin", 2));
             Later("plank_fine", "Planks, sawn thin", Station.Workbench, 6, "plank", 3, N("wood"));
