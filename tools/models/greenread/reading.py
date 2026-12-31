@@ -9,6 +9,7 @@ WIN = (-2.35, 0.60, 1.12, 2.55)   # the big window: z from/to, y from/to
 SEAT_X = -7.17
 SEAT_TOP = F + 0.45
 DOOR = (-0.55, 0.40)
+X_IN = X1 + 0.07   # walls, roof and floor end inside the house wall
 
 
 def ceil_y(x):
@@ -16,6 +17,29 @@ def ceil_y(x):
 
 
 # ---------------------------------------------------------------- shell
+def level_board(m, x0, v, top, z_in, mid, col, bev):
+    """An inside board from height v to top, running up 6 cm behind the sloping ceiling."""
+    over = 0.06
+    at_x = lambda h: X1 - (3.17 + over - h) / 0.078   # where the raised ceiling line is at height h
+    left = max(x0, at_x(v + 0.03))
+    if left > X_IN - 0.1:
+        return
+    if at_x(top) <= left:   # wholly under the ceiling
+        m.hexa({(p, q, r): ((left, X_IN)[p], (v, top)[q], (z_in, mid)[r if mid > z_in else 1 - r]) for p in (0, 1) for q in (0, 1) for r in (0, 1)}, col, bev)
+        return
+    kink = min(at_x(top), X_IN)
+    outline = [(left, v), (X_IN, v), (X_IN, min(top, ceil_y(X_IN) + over))]
+    if left < kink < X_IN:
+        outline.append((kink, top))
+    outline.append((left, min(top, ceil_y(left) + over)))
+    centre = ((left + X_IN) / 2, v + 0.01, (z_in + mid) / 2)
+    for z in (z_in, mid):
+        m.face([(x, y, z) for x, y in outline], col, "Solid", centre)
+    for i, a in enumerate(outline):
+        b = outline[(i + 1) % len(outline)]
+        m.face([(a[0], a[1], z_in), (b[0], b[1], z_in), (b[0], b[1], mid), (a[0], a[1], mid)], col, "Solid", centre)
+
+
 def walls(m, fine):
     bev = 0.01 if fine else 0.0
 
@@ -23,50 +47,42 @@ def walls(m, fine):
         n = max(1, round((b - a) / step))
         return [a + (b - a) * i / n for i in range(n + 1)]
 
-    # back and front: dark upright boards outside, light level boards inside
+    # back and front: dark upright boards outside, light level boards inside.
+    # Every part runs a few cm on behind its neighbours, so that no joint lets the night through.
     for z_out, z_in, sign in ((Z0 + 0.01, Z0 + T, -1), (Z1 - 0.01, Z1 - T, 1)):
         mid = z_out - sign * 0.08
+        deep = mid - sign * 0.015   # the outside boards reach a little into the inside ones
         xs = cuts(X0 + 0.02, X1, 0.22 if fine else 9)
+        xs[-1] = X_IN
         for i, (a, b) in enumerate(zip(xs, xs[1:])):
             proud = z_out + sign * (0.022 if i % 2 else 0.0) - sign * 0.022
-            c = {(p, q, r): (x, (F - 0.18) if q == 0 else ceil_y(x) + 0.01, (mid, proud)[r if sign > 0 else 1 - r]) for p, x in enumerate((a, b)) for q in (0, 1) for r in (0, 1)}
+            c = {(p, q, r): (x, (F - 0.18) if q == 0 else ceil_y(x) + 0.08, (deep, proud)[r if sign > 0 else 1 - r]) for p, x in enumerate((a, b)) for q in (0, 1) for r in (0, 1)}
             m.hexa(c, shade(TIMBER, 0.3), bev * 0.8)
         v = F
         while v < 3.16:
             top = v + (0.21 if fine else 9)
-            xa = X0 + T
-            c = {}
             col = shade(LIGHT, 0.13)
-            # a level board, cut off by the sloping ceiling
-            left = max(xa, X1 - (3.17 - v - 0.02) / 0.078)
-            if left < X1 - 0.1:
-                for p, x in enumerate((left, X1)):
-                    for q in (0, 1):
-                        for r in (0, 1):
-                            y = v if q == 0 else min(top - 0.004, ceil_y(x))
-                            c[(p, q, r)] = (x, max(y, v + 0.004) if q else y, (z_in, mid)[r if sign > 0 else 1 - r])
-                m.hexa(c, col, bev * 0.7)
+            level_board(m, X0 + 0.10, v, top - 0.004, z_in, mid, col, bev * 0.7)
             v = top
     # the west wall round the window
-    for x_out, x_in in ((X0 + 0.02, X0 + 0.10),):
+    for x_out, x_in in ((X0 + 0.02, X0 + 0.115),):
         zs = cuts(Z0 + 0.10, Z1 - 0.10, 0.22 if fine else 9)
         edges = sorted(set([round(z, 3) for z in zs] + [WIN[0], WIN[1]]))
         for i, (a, b) in enumerate(zip(edges, edges[1:])):
             out = x_out - (0.022 if i % 2 else 0.0) + 0.022
-            spans = [(F - 0.18, WIN[2]), (WIN[3], ceil_y(X0 + 0.1))] if a >= WIN[0] - 0.01 and b <= WIN[1] + 0.01 else [(F - 0.18, ceil_y(X0 + 0.1))]
+            spans = [(F - 0.18, WIN[2]), (WIN[3], ceil_y(X0 + 0.1) + 0.07)] if a >= WIN[0] - 0.01 and b <= WIN[1] + 0.01 else [(F - 0.18, ceil_y(X0 + 0.1) + 0.07)]
             col = shade(TIMBER, 0.3)
             for y0, y1 in spans:
                 m.box(out, x_in, y0, y1, a, b, col, bev * 0.8)
     v = F
-    while v < ceil_y(X0 + 0.15) - 0.02:
-        top = min(v + (0.21 if fine else 9), ceil_y(X0 + 0.15))
+    while v < ceil_y(X0 + 0.15) + 0.04:
+        top = min(v + (0.21 if fine else 9), ceil_y(X0 + 0.15) + 0.06)
         col = shade(LIGHT, 0.13)
-        spans = [(Z0 + T, Z1 - T)]
         for y0, y1 in ((v, min(top, WIN[2])), (max(v, WIN[2]), min(top, WIN[3])), (max(v, WIN[3]), top)):
             if y1 - y0 < 0.02:
                 continue
             inside = y0 >= WIN[2] - 0.01 and y1 <= WIN[3] + 0.01
-            for z0, z1 in ((Z0 + T, WIN[0]), (WIN[1], Z1 - T)) if inside else ((Z0 + T, Z1 - T),):
+            for z0, z1 in ((Z0 + 0.09, WIN[0]), (WIN[1], Z1 - 0.09)) if inside else ((Z0 + 0.09, Z1 - 0.09),):
                 m.box(X0 + 0.10, X0 + T, y0, y1 - 0.004, z0, z1, col, bev * 0.7)
         v = top
     for z in (Z0 + 0.07, Z1 - 0.07):   # corner posts
@@ -148,13 +164,14 @@ def build_shell(lod=0):
             clod(m, X0 - 0.13, 1.11 + 0.03 * (i % 2), z + 0.08, 0.035, ORANGE if i % 3 else CREAM)
     # floor boards, running towards the house
     n = 17 if fine else 1
-    w = (Z1 - Z0 - 2 * T) / n
+    w = (Z1 - Z0 - 0.20) / n
     for i in range(n):
-        z = Z0 + T + i * w
+        z = Z0 + 0.10 + i * w
         joint = rng.uniform(-6.8, -5.0)
-        for a, b in ((X0 + T, joint), (joint, X1)) if fine else ((X0 + T, X1),):
+        for a, b in ((X0 + 0.10, joint), (joint, X_IN)) if fine else ((X0 + 0.10, X_IN),):
             m.box(a + 0.003, b - 0.003, F - 0.08, F, z + 0.004, z + w - 0.004, shade(FLOOR, 0.18), 0.006 if fine else 0, skip=((1, 0),))
     m.box(X1, -3.82, F - 0.08, F - 0.002, DOOR[0], DOOR[1], BEAM, 0)   # threshold
+    m.box(X0 + 0.04, X_IN, F - 0.11, F - 0.065, Z0 + 0.04, Z1 - 0.04, BARK, 0)   # under the boards: no night through their gaps
     # footing
     for z in (Z0 + 0.09, Z1 - 0.09):
         m.box(X0 + 0.02, X1, F - 0.28, F - 0.18, z - 0.07, z + 0.07, FRAME, 0)
@@ -163,11 +180,11 @@ def build_shell(lod=0):
         for z in (Z0 + 0.12, Z1 - 0.12):
             m.box(x - 0.08, x + 0.08, 0.0, F - 0.28, z - 0.08, z + 0.08, shade(STONE, 0.3), 0.03 if fine else 0, jit=0.015 if fine else 0)
     # low shed roof: ceiling boards, the dark covering, rafters, eave
-    zs = [Z0 + T + i * (Z1 - Z0 - 2 * T) / (12 if fine else 1) for i in range(13 if fine else 2)]
+    zs = [Z0 + 0.09 + i * (Z1 - Z0 - 0.18) / (12 if fine else 1) for i in range(13 if fine else 2)]
     for a, b in zip(zs, zs[1:]):
-        c = {(i, j, k): (x, ceil_y(x) + j * 0.05, z) for i, x in enumerate((X0 + 0.1, X1)) for j in (0, 1) for k, z in enumerate((a, b))}
+        c = {(i, j, k): (x, ceil_y(x) + j * 0.05, z) for i, x in enumerate((X0 + 0.05, X_IN)) for j in (0, 1) for k, z in enumerate((a, b))}
         m.hexa(c, shade(LIGHT, 0.12), 0.006 if fine else 0, skip=((1, 1),))
-    c = {(i, j, k): (x, ceil_y(x) + 0.05 + j * 0.11, z) for i, x in enumerate((X0, X1)) for j in (0, 1) for k, z in enumerate((Z0, Z1))}
+    c = {(i, j, k): (x, ceil_y(x) + 0.05 + j * 0.11, z) for i, x in enumerate((X0, X_IN)) for j in (0, 1) for k, z in enumerate((Z0, Z1))}
     m.hexa(c, ROOF, 0.02 if fine else 0)
     if fine:
         z = Z0 + 0.22
@@ -175,7 +192,7 @@ def build_shell(lod=0):
             m.beam((X0 + 0.02, ceil_y(X0) + 0.175, z), (X1, ceil_y(X1) + 0.175, z), 0.04, 0.035, METAL, 0)
             z += 0.46 + rng.uniform(-0.01, 0.01)
         for z in (-1.85, -0.75, 0.25):
-            m.beam((X0 + T, ceil_y(X0 + T) - 0.045, z), (X1, ceil_y(X1) - 0.045, z), 0.11, 0.09, BEAM, bev)
+            m.beam((X0 + 0.11, ceil_y(X0 + 0.11) - 0.045, z), (X_IN, ceil_y(X_IN) - 0.045, z), 0.11, 0.09, BEAM, bev)
         for z in (Z0 + 0.03, Z1 - 0.03):
             m.beam((X0, ceil_y(X0) + 0.10, z), (X1, ceil_y(X1) + 0.10, z), 0.05, 0.17, METAL, bev)
     m.box(X0, X0 + 0.07, ceil_y(X0) - 0.01, ceil_y(X0) + 0.19, Z0, Z1, METAL, bev)

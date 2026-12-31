@@ -7,6 +7,7 @@ X0, X1, Z0, Z1 = -8.0, -4.0, -7.0, -3.03
 T = 0.16
 EAVE, RIDGE, RX = 2.72, 3.50, -6.0
 BASE = 1.12   # top of the brick wall
+X_IN = X1 + 0.05   # everything towards the kitchen ends inside its wall
 
 
 def roof_y(x):
@@ -49,9 +50,10 @@ def build_shell(lod=0):
     rng.seed(41)
     m = Model("GreenhouseShell")
     fine = lod == 0
-    bricks(m, X0, X1, True, Z0 + 0.01, Z0 + T, fine)
-    bricks(m, X0, X1, True, Z1 - T, Z1 - 0.01, fine)
-    bricks(m, Z0 + T, Z1 - T, False, X0 + 0.01, X0 + T, fine)
+    # the side wall runs on into the other two, so the corners have no slit
+    bricks(m, X0, X_IN, True, Z0 + 0.01, Z0 + T, fine)
+    bricks(m, X0, X_IN, True, Z1 - T, Z1 - 0.01, fine)
+    bricks(m, Z0 + 0.05, Z1 - 0.05, False, X0 + 0.01, X0 + T, fine)
 
     def bar(a, b, w, h=None):
         m.beam(a, b, w, h or w, FRAME, 0.0)
@@ -60,9 +62,9 @@ def build_shell(lod=0):
         m.face(pts, GLASS, "Glass", out)
 
     # corner posts
-    for x in (X0 + 0.08, X1 - 0.06):
+    for x0, x1 in ((X0 + 0.03, X0 + 0.13), (X1 - 0.11, X_IN)):
         for z in (Z0 + 0.08, Z1 - 0.08):
-            m.box(x - 0.05, x + 0.05, BASE, EAVE + 0.02, z - 0.05, z + 0.05, FRAME, 0.01 if fine else 0)
+            m.box(x0, x1, BASE - 0.04, EAVE + 0.02, z - 0.05, z + 0.05, FRAME, 0.01 if fine else 0)
     # front and back: mullions, transom, gable
     for z, out in ((Z0 + 0.08, -20), (Z1 - 0.08, 20)):
         xs = [X0 + 0.08 + i * (X1 - X0 - 0.14) / 6 for i in range(7)]
@@ -76,19 +78,18 @@ def build_shell(lod=0):
                 mid = (a + b) / 2
                 bar((a, 2.16, z), (mid, 2.33, z), 0.018)
                 bar((mid, 2.33, z), (b, 2.16, z), 0.018)
-        for a, b in ((X0 + 0.08, X1 - 0.06),):
-            glass([(a, BASE, z), (b, BASE, z), (b, EAVE, z), (a, EAVE, z)], (RX, 2, z + out))
-            glass([(a, EAVE, z), (b, EAVE, z), (RX, RIDGE - 0.02, z)], (RX, 2, z + out))
+        glass([(X0 + 0.02, BASE - 0.03, z), (X_IN, BASE - 0.03, z), (X_IN, EAVE + 0.03, z), (X0 + 0.02, EAVE + 0.03, z)], (RX, 2, z + out))
+        glass([(X0 + 0.02, EAVE + 0.03, z), (X_IN, EAVE + 0.03, z), (RX, RIDGE, z)], (RX, 2, z + out))
     # the west side
     x = X0 + 0.08
     zs = [Z0 + 0.08 + i * (Z1 - Z0 - 0.16) / 6 for i in range(7)]
-    glass([(x, BASE, zs[0]), (x, BASE, zs[-1]), (x, EAVE, zs[-1]), (x, EAVE, zs[0])], (-20, 2, -5))
+    glass([(x, BASE - 0.03, zs[0]), (x, BASE - 0.03, zs[-1]), (x, EAVE + 0.03, zs[-1]), (x, EAVE + 0.03, zs[0])], (-20, 2, -5))
     if fine:
         for z in zs[1:-1]:
             bar((x, BASE, z), (x, EAVE, z), 0.05, 0.035)
         bar((x, 2.34, zs[0]), (x, 2.34, zs[-1]), 0.035)
-    for x in (X0 + 0.07, X1 - 0.06):   # eave beams
-        m.box(x - 0.05, x + 0.05, EAVE - 0.02, EAVE + 0.05, Z0 + 0.02, Z1 - 0.02, FRAME, 0.008 if fine else 0)
+    for x0, x1 in ((X0 + 0.02, X0 + 0.12), (X1 - 0.11, X_IN)):   # eave beams
+        m.box(x0, x1, EAVE - 0.02, EAVE + 0.05, Z0 + 0.02, Z1 - 0.02, FRAME, 0.008 if fine else 0)
     # roof
     for ex in (X0 + 0.02, X1 - 0.01):
         glass([(ex, EAVE + 0.03, Z0 + 0.05), (ex, EAVE + 0.03, Z1 - 0.05), (RX, RIDGE, Z1 - 0.05), (RX, RIDGE, Z0 + 0.05)], (RX, 0, -5))
@@ -113,7 +114,7 @@ def build_shell(lod=0):
         for z in (Z0 + 0.06, Z1 - 0.06):
             m.lathe((RX, RIDGE + 0.02, z), [(0.035, 0.0), (0.012, 0.03), (0.032, 0.055), (0.004, 0.10)], METAL, 6)
     # floor: a grid of slats over the dark ground
-    m.box(X0 + T, X1, 0.50, 0.565, Z0 + T, Z1 - T, (0.012, 0.009, 0.008), 0.0)
+    m.box(X0 + 0.05, X_IN, 0.50, 0.565, Z0 + 0.05, Z1 - 0.05, (0.030, 0.016, 0.009), 0.0)
     if fine:
         nx, nz = 6, 6
         w, d = (X1 - X0 - T) / nx, (Z1 - Z0 - 2 * T) / nz
