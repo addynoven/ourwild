@@ -19,7 +19,7 @@ def deck(m, x0, x1, z0, z1, fine, bev, w=0.21):
         plank(m, x0, x1, D, z0 + i * step, z0 + (i + 1) * step, shade(DECK, 0.3 if fine else 0), fine=fine)
     if fine:
         for x in (x0 + 0.2, x1 - 0.2):
-            m.box(x - 0.06, x + 0.06, D - 0.19, D - 0.05, z0 + 0.03, z1 - 0.03, FRAME, bev)
+            m.box(x - 0.06, x + 0.06, D - 0.19, D - 0.053, z0 + 0.03, z1 - 0.03, FRAME, bev)
 
 
 def pile(m, x, z, fine, top=D - 0.05, r=0.095):
@@ -70,10 +70,10 @@ def bench(m, name, cx, cz, yaw, fine, bev):
         return (cx + x * math.cos(yaw) + z * math.sin(yaw), D + y, cz - x * math.sin(yaw) + z * math.cos(yaw))
     m.begin()
     for x in (-0.52, 0.52):
-        m.obox(at(x, 0.19, 0), (0.17, 0.38, 0.30), shade(BARK, 0.25), yaw + x * 0.1, 0.05 if fine else 0)
+        m.obox(at(x, 0.184, 0), (0.17, 0.392, 0.30), shade(BARK, 0.25), yaw + x * 0.1, 0.05 if fine else 0)
     for dz, col in ((-0.09, 0.2), (0.09, 0.2)):
         m.obox(at(0, 0.42, dz), (1.45, 0.065, 0.165), shade(BEAM, col), yaw + rng.uniform(-0.02, 0.02), bev)
-    m.obox(at(0, 0.72, -0.24), (1.35, 0.15, 0.04), shade(BEAM, 0.2), yaw, bev, tilt=-0.18)
+    m.obox(at(0, 0.72, -0.248), (1.35, 0.15, 0.04), shade(BEAM, 0.2), yaw, bev, tilt=-0.18)
     for x in (-0.58, 0.58):
         m.beam(at(x, 0.0, -0.17), at(x, 0.80, -0.27), 0.06, 0.06, FRAME, bev)
     block(name, m.end())
@@ -104,7 +104,7 @@ def lantern_post(m, name, x, z, fine, bev, side=1):
     m.beam((x, D + 1.62, z), (x + side * 0.36, D + 1.78, z), 0.05, 0.06, FRAME, bev)
     lx, ly = x + side * 0.34, D + 1.36
     m.box(lx - 0.006, lx + 0.006, ly + 0.22, D + 1.78, z - 0.006, z + 0.006, METAL, 0)
-    m.box(lx - 0.065, lx + 0.065, ly, ly + 0.17, z - 0.065, z + 0.065, GLOW_W, 0.012 if fine else 0, "Glow")
+    m.box(lx - 0.066, lx + 0.066, ly, ly + 0.17, z - 0.066, z + 0.066, GLOW_W, 0.012 if fine else 0, "Glow")
     for dx in (-0.072, 0.072):
         for dz in (-0.072, 0.072):
             m.box(lx + dx - 0.009, lx + dx + 0.009, ly - 0.01, ly + 0.18, z + dz - 0.009, z + dz + 0.009, METAL, 0)
@@ -117,11 +117,11 @@ def lantern_post(m, name, x, z, fine, bev, side=1):
 def fishing_rod(m, x, z, lean_x, lean_z, fine):
     a, b = (x, D + 0.02, z), (x + lean_x, D + 1.75, z + lean_z)
     mid = add(a, mul(sub(b, a), 0.55))
-    m.beam(a, add(a, mul(sub(b, a), 0.2)), 0.035, 0.035, WICKER, 0.0)
+    m.beam(add(a, mul(sub(b, a), -0.003)), add(a, mul(sub(b, a), 0.2)), 0.035, 0.035, WICKER, 0.0)
     m.beam(a, mid, 0.022, 0.022, BARK, 0.0)
     m.beam(mid, b, 0.012, 0.012, BARK, 0.0)
     if fine:
-        cord(m, b, (b[0] + 0.02, D + 0.7, b[2] + 0.06), 0.0, 0.003, CREAM, 1)
+        cord(m, (b[0], b[1] - 0.004, b[2]), (b[0] + 0.02, D + 0.7, b[2] + 0.06), 0.0, 0.003, CREAM, 1)
         gem(m, b[0] + 0.02, D + 0.68, b[2] + 0.06, 0.025, 0.07, ORANGE, "Solid")
 
 
@@ -141,7 +141,7 @@ def net(m, a, b, drop, fine, sag=0.12, nx=9, ny=5):
             m.beam(at(i, j), at(i + 1, j + 1), 0.008, 0.008, col, 0.0)
             m.beam(at(i + 1, j), at(i, j + 1), 0.008, 0.008, col, 0.0)
     for i in range(nx):
-        m.beam(at(i, 0), at(i + 1, 0), 0.022, 0.022, ROPE, 0.0)
+        m.beam(at(i, 0), at(i + 1, 0), 0.023, 0.023, ROPE, 0.0)
         if fine and i % 2 == 0:
             p = at(i + 1, 0)
             gem(m, p[0], p[1] - 0.02, p[2], 0.045, 0.085, ORANGE, "Solid")
@@ -181,14 +181,20 @@ def stone_lantern(m, x, z, fine):
         ring = [(x + r * rng.uniform(0.82, 1.15) * math.cos(a0 + i * 6.283 / n), z + r * rng.uniform(0.82, 1.15) * math.sin(a0 + i * 6.283 / n)) for i in range(n)]
         prism(m, ring, D + y0, D + y1, col)
         return ring
-    slab(0.0, 0.07, 0.17, shade(STONE, 0.2))
-    slab(0.07, 0.30, 0.085, shade(STONE_L, 0.2), 5)
-    slab(0.30, 0.36, 0.15, shade(STONE, 0.2))
-    m.box(x - 0.055, x + 0.055, D + 0.36, D + 0.50, z - 0.055, z + 0.055, GLOW_W, 0.0, "Glow")
+    slab(-0.012, 0.07, 0.17, shade(STONE, 0.2))
+    slab(0.067, 0.30, 0.085, shade(STONE_L, 0.2), 5)
+    slab(0.297, 0.36, 0.15, shade(STONE, 0.2))
+    m.box(x - 0.055, x + 0.055, D + 0.354, D + 0.506, z - 0.055, z + 0.055, GLOW_W, 0.0, "Glow")
     for dx in (-0.08, 0.08):
         for dz in (-0.08, 0.08):
-            m.box(x + dx - 0.025 + j(), x + dx + 0.025 + j(), D + 0.36, D + 0.50, z + dz - 0.025, z + dz + 0.025, shade(STONE, 0.2), 0.008 if fine else 0)
-    ring = slab(0.50, 0.545, 0.19, shade(STONE, 0.2), 7)
+            cx, cz = x + dx - math.copysign(0.0035, dx), z + dz - math.copysign(0.0035, dz)  # into the glow, not flush with it
+            x0, x1 = cx - 0.025 + j(), cx + 0.025 + j()
+            inner = (x0 if dx > 0 else x1) - x  # never in the plane of the glow's side
+            if abs(abs(inner) - 0.055) < 0.0035:
+                moved = math.copysign(0.0515, dx) - inner
+                x0, x1 = (x0 + moved, x1) if dx > 0 else (x0, x1 + moved)
+            m.box(x0, x1, D + 0.357, D + 0.503, cz - 0.025, cz + 0.025, shade(STONE, 0.2), 0.008 if fine else 0)
+    ring = slab(0.497, 0.545, 0.19, shade(STONE, 0.2), 7)
     tip = (x + j() * 2, D + 0.66, z + j() * 2)
     for i, p in enumerate(ring):
         q = ring[(i + 1) % len(ring)]
@@ -199,19 +205,19 @@ def stone_lantern(m, x, z, fine):
 
 def crate(m, x, z, y, s, yaw, fine, bev, name="crate"):
     m.begin()
-    m.obox((x, y + s / 2, z), (s - 0.05, s - 0.06, s - 0.05), shade(BARK, 0.2), yaw, 0.0)
+    m.obox((x, y + s / 2, z), (s - 0.044, s - 0.06, s - 0.044), shade(BARK, 0.2), yaw, 0.0)
 
     def at(a, b, c):
         return (x + a * math.cos(yaw) + c * math.sin(yaw), y + b, z - a * math.sin(yaw) + c * math.cos(yaw))
     h = s / 2
     for side in (-1, 1):
         for k in range(3 if fine else 1):
-            yy = s * (0.18 + 0.32 * k) if fine else s / 2
-            m.obox(at(0, yy, side * (h - 0.012)), (s, s * 0.25 if fine else s, 0.028), shade(BEAM, 0.3), yaw, bev)
-            m.obox(at(side * (h - 0.012), yy, 0), (0.028, s * 0.25 if fine else s, s - 0.05), shade(BEAM, 0.3), yaw, bev)
-        m.obox(at(0, s - 0.012, side * s * 0.24), (s, 0.028, s * 0.46), shade(BEAM, 0.3), yaw, bev)
+            yy = s * (0.18 + 0.32 * k) if fine else s / 2 + 0.002
+            m.obox(at(0, yy, side * (h - 0.012)), (s, s * 0.25 if fine else s - 0.01, 0.028), shade(BEAM, 0.3), yaw, bev)
+            m.obox(at(side * (h - 0.012), yy, 0), (0.028, s * 0.25 if fine else s - 0.01, s - 0.06), shade(BEAM, 0.3), yaw, bev)
+        m.obox(at(0, s - 0.016, side * s * 0.244), (s - 0.008, 0.036, s * 0.46), shade(BEAM, 0.3), yaw, bev)
         for cside in (-1, 1):
-            m.obox(at(cside * (h - 0.02), h, side * (h - 0.02)), (0.06, s + 0.015, 0.06), FRAME, yaw, 0.0)
+            m.obox(at(cside * (h - 0.02), h - 0.002, side * (h - 0.02)), (0.06, s + 0.019, 0.06), FRAME, yaw, 0.0)
     block(name, m.end())
 
 
@@ -277,7 +283,7 @@ def step2(m, fine, bev):
     piles(m, (-0.68, 0.88), (7.35, 9.1), fine, bev)
     piles(m, (-2.15, 0.1, 2.35), (10.6, 12.0, 13.35), fine, bev)
     rail(m, "rail_left", [(-2.33, 13.45), (-2.33, 11.9), (-2.33, 10.45), (-0.85, 10.45)], fine, bev)
-    rail(m, "rail_walk", [(1.05, 8.6), (1.05, 10.45), (2.53, 10.45)], fine, bev)
+    rail(m, "rail_walk", [(1.05, 8.6), (1.05, 10.447), (2.53, 10.447)], fine, bev)
     lantern_post(m, "lantern_left", -2.33, 13.45, fine, bev, -1)
     lantern_post(m, "lantern_right", 2.53, 13.45, fine, bev, 1)
     lantern_post(m, "lantern_walk", -0.85, 8.5, fine, bev, -1)
@@ -364,7 +370,7 @@ def table(m, cx, cz, fine, bev):
     for dx, dz, col in ((-0.17, -0.2, ORANGE), (0.14, 0.22, BLUE)):
         m.lathe((cx + dx, y, cz + dz), [(0.04, 0.0), (0.05, 0.10)], col, 7 if fine else 5, cap_top=(0.05, 0.022, 0.012))
     m.lathe((cx + 0.02, y, cz), [(0.08, 0.0), (0.13, 0.05)], CREAM, 7 if fine else 5, cap_top=RUST)
-    books(m, cx + 0.18, y, cz - 0.24, 2)
+    books(m, cx + 0.18, y, cz - 0.24, 2, sink=0.003)
 
 
 def awning(m, fine, bev):
@@ -426,12 +432,12 @@ def step3(m, fine, bev):
     ladder(m, 3.18, 12.9, 1, fine, bev)
     crate(m, 1.55, 10.05, D, 0.55, 0.12, fine, bev)
     crate(m, 2.12, 10.0, D, 0.42, -0.3, fine, bev, "crate_small")
-    crate(m, 1.6, 10.05, D + 0.55, 0.36, 0.5, fine, bev, "crate_top")
+    crate(m, 1.606, 10.05, D + 0.55, 0.36, 0.55, fine, bev, "crate_top")
     lantern_post(m, "lantern_entry", -0.98, 9.6, fine, bev, -1)
     m.begin()
     for i in range(3):
         fishing_rod(m, 2.75 - i * 0.02, 12.35 + i * 0.12, 0.3, 0.05 * i, fine)
-    net(m, (3.24, D + 0.04, 9.9), (3.24, D + 0.04, 12.3), 0.8, fine, 0.04, 9, 4)
+    net(m, (3.249, D + 0.04, 9.9), (3.249, D + 0.04, 12.3), 0.8, fine, 0.04, 9, 4)
     bucket(m, 2.35, 13.0, fine)
     buoy(m, -3.0 - 0.0, 8.6, (-2.98, D + 0.4, 9.6), fine)
 

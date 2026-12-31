@@ -187,14 +187,15 @@ def leaves_pot(m, x, y, z, r, count, reach, height, fine, pot=CLAY):
         m.leaf(mid, tip, reach * rng.uniform(0.35, 0.55), windy(shade(GREEN, 0.4), 0.08))
 
 
-def books(m, x, y, z, count, yaw=0.0):
+def books(m, x, y, z, count, yaw=0.0, sink=0.0):
+    """`sink` lets each book reach that far into the one below, so their faces do not share a plane."""
     for _ in range(count):
         h = rng.uniform(0.028, 0.05)
         w, d = rng.uniform(0.18, 0.26), rng.uniform(0.13, 0.17)
         a = yaw + rng.uniform(-0.3, 0.3)
         m.obox((x, y + h / 2, z), (w, h, d), rng.choice((BLUE, RUST, GREEN, CREAM, ORANGE)), a, 0.0)
         m.obox((x, y + h / 2, z), (w - 0.012, h - 0.014, d + 0.008), (0.6, 0.52, 0.38), a, 0.0)
-        y += h
+        y += h - sink
     return y
 
 

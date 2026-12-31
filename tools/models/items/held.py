@@ -2,39 +2,51 @@
 `lod` 1 is the cheap one. `thick` and `short` are for the rod's picture only."""
 import math
 
-from kit import Model, rgb, step, add, sub, mul, norm, bezier, lerp, TAU
+from kit import Model, rgb, step, add, sub, mul, norm, dot, cross, basis, bezier, lerp, TAU
 
 BRASS, BRASS_D = rgb("#d9a43a"), rgb("#8a6220")
 BLACK, BLACK_L = rgb("#1b1c22"), rgb("#3a3d48")
 
 
-def ring_loop(m, centre, r, wire, col, plane="xy", n=10, sides=4):
+def ring_loop(m, centre, r, wire, col, plane="xy", n=10, sides=4, closed=False):
+    """`closed` joins the last section to the first, so no two faces lie in each other at the seam."""
     pts = []
-    for i in range(n + 1):
+    for i in range(n if closed else n + 1):
         a = TAU * i / n
         u, v = r * math.cos(a), r * math.sin(a)
         d = (u, v, 0) if plane == "xy" else (0, u, v) if plane == "yz" else (u, 0, v)
         pts.append(add(centre, d))
-    m.sweep(pts, wire, col, sides, spread=0.1)
+    if not closed:
+        m.sweep(pts, wire, col, sides, spread=0.1)
+        return
+    rings, u = [], None
+    for k, p in enumerate(pts):
+        d = norm(sub(pts[(k + 1) % n], pts[k - 1]))
+        if u is None:
+            u, _ = basis(d)
+        u = norm(sub(u, mul(d, dot(u, d))))
+        v = cross(d, u)
+        rings.append([add(p, add(mul(u, wire * math.cos(TAU * i / sides)), mul(v, wire * math.sin(TAU * i / sides)))) for i in range(sides)])
+    m.rings(rings + rings[:1], col, caps=(False, False), spread=0.1)
 
 
 def fishing_rod(m, lod=0, thick=1.0, short=1.0):
     n = 8 if lod == 0 else 6
     cork = rgb("#c99a62")
     # cork handle, 2.6 cm thick, swelling where the palm lies
-    zs = (-0.14, -0.132, -0.10, -0.065, -0.03, 0.0, 0.03, 0.065, 0.10, 0.132, 0.14)
-    rs = (0.0105, 0.013, 0.0136, 0.0122, 0.0128, 0.0134, 0.0128, 0.012, 0.0128, 0.012, 0.0085)
+    zs = (-0.1425, -0.132, -0.10, -0.065, -0.03, 0.0, 0.03, 0.065, 0.10, 0.132, 0.1448)
+    rs = (0.009, 0.013, 0.0136, 0.0122, 0.0128, 0.0134, 0.0128, 0.012, 0.0128, 0.012, 0.0085)
     if lod:
         zs, rs = zs[::2], rs[::2]
     m.sweep([(0, 0, z) for z in zs], [r * thick for r in rs], cork, n, spread=0.09)
     m.sweep([(0, 0, -0.215), (0, 0, -0.205), (0, 0, -0.19)], [0.008 * thick, 0.0135 * thick, 0.0115 * thick], BLACK, n)
-    m.sweep([(0, 0, -0.192), (0, 0, -0.14)], 0.0092 * thick, BLACK_L, n)
+    m.sweep([(0, 0, -0.192), (0, 0, -0.1345)], 0.0092 * thick, BLACK_L, n)
     for z in (-0.188, -0.146, 0.142):
         m.sweep([(0, 0, z), (0, 0, z + 0.008)], 0.0118 * thick, BRASS, n)
     # the dark rod, a little bowed by its own weight
     end = 1.98 * short
     ts = [i / (8 if lod == 0 else 4) for i in range((8 if lod == 0 else 4) + 1)]
-    spine = lambda t: (0.0, -0.07 * short * t * t, 0.15 + (end - 0.15) * t)
+    spine = lambda t: (0.0, -0.07 * short * t * t, 0.1475 + (end - 0.1475) * t)
     radius = lambda t: (0.0085 * (1 - t) + 0.0019 * t) * thick
     m.sweep([spine(t) for t in ts], [radius(t) for t in ts], rgb("#3a2a1c"), 6 if lod == 0 else 4, spread=0.05)
     # thin guide rings under it, each on a red wrapping
@@ -43,28 +55,29 @@ def fishing_rod(m, lod=0, thick=1.0, short=1.0):
     for t, r in guides:
         p, rad = spine(t), radius(t)
         r *= thick ** 0.6
-        c = (0.0, p[1] - rad - r * 1.1, p[2])
+        c = (0.0, p[1] - rad - r * 1.1 - 0.001 * thick, p[2])
         eyes.append(c)
-        m.sweep([spine(t - 0.008), spine(t + 0.008)], rad * 1.35, rgb("#9c3322"), 6 if lod == 0 else 4)
-        ring_loop(m, c, r, 0.0013 * thick, BRASS, "xy", 6 if lod == 0 else 5, 3)
-        m.sweep([(0, p[1] - rad * 0.6, p[2]), (0, c[1] + r, c[2])], 0.0012 * thick, BRASS_D, 3)
+        m.sweep([spine(t - 0.008), spine(t + 0.008)], rad * 1.35, rgb("#9c3322"), 8 if lod == 0 else 5)
+        ring_loop(m, c, r, 0.0013 * thick, BRASS, "xy", 6 if lod == 0 else 5, 3, closed=True)
+        m.sweep([(0, p[1], p[2]), (0, c[1] + r, c[2])], 0.0012 * thick, BRASS_D, 3)
     tip = spine(1.0)
-    ring_loop(m, (0, tip[1] - 0.005 * thick, tip[2]), 0.005 * thick, 0.0011 * thick, BRASS, "xy", 6, 3)
-    eyes.append((0, tip[1] - 0.005 * thick, tip[2]))
+    eye = (0, tip[1] - 0.005 * thick, tip[2] - 0.003 * thick)  # behind the end of the rod, not in it
+    ring_loop(m, eye, 0.005 * thick, 0.0011 * thick, BRASS, "xy", 6, 3, closed=True)
+    eyes.append(eye)
     # brass reel below the grip
     k = thick ** 0.55
     cy, cz = -0.052 * k, -0.163
-    m.sweep([(0, -0.008, cz), (0, cy, cz)], [0.0065 * k, 0.0055 * k], BRASS_D, 6)
+    m.sweep([(0, -0.004, cz), (0, cy, cz)], [0.0065 * k, 0.0055 * k], BRASS_D, 6)
     reel_n = 12 if lod == 0 else 8
 
     def disc(x0, x1, r, col):
         m.sweep([(x0 * k, cy, cz), (x1 * k, cy, cz)], r * k, col, reel_n, spread=0.08)
 
-    disc(-0.016, -0.010, 0.033, BRASS)
-    disc(0.010, 0.016, 0.033, BRASS)
-    disc(-0.010, 0.010, 0.022, rgb("#e9e2c8"))  # the wound line
-    disc(0.016, 0.020, 0.012, BRASS_D)
-    disc(-0.019, -0.016, 0.009, BRASS_D)
+    disc(-0.0165, -0.010, 0.033, BRASS)
+    disc(0.010, 0.0165, 0.033, BRASS)
+    disc(-0.0122, 0.0122, 0.022, rgb("#e9e2c8"))  # the wound line
+    disc(0.0144, 0.0205, 0.012, BRASS_D)
+    disc(-0.0195, -0.0144, 0.009, BRASS_D)
     m.sweep([(0.021 * k, cy, cz), (0.023 * k, cy - 0.026 * k, cz - 0.008)], 0.0033 * k, BRASS, 5)
     m.sweep([(0.021 * k, cy - 0.026 * k, cz - 0.008), (0.042 * k, cy - 0.027 * k, cz - 0.008)], [0.0052 * k, 0.0062 * k], rgb("#5a3422"), 6)
     # the line, from the reel through every ring to the tip
