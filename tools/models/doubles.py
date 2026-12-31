@@ -7,8 +7,11 @@
 Reads the FBX files directly (no Blender needed). Every mesh's faces are cut into triangles. A pair
 is listed when two triangles of different colour (the corner colours, linear, averaged per triangle)
 - do not share a vertex,
-- have planes within 5 degrees of each other and within --gap mm of each other on both sides,
+- look the same way (normals within 5 degrees of each other),
+- have planes within --gap mm of each other on both sides,
 - and their outlines overlap when laid over each other.
+Two faces that look at each other (butted ends, a box standing on a board) are not listed: each hides
+the other, so they never flicker.
 Prints each pair with the file, mesh, both colours (sRGB hex), the place, the gap in mm and the angle.
 Exit code 0 if no pair, 1 if there are pairs. Only the mesh's own vertices are read: the models
 have their transforms applied (docs/adventure-models.md), so the numbers are in the model's metres.
@@ -144,55 +147,70 @@ def overlap2d(p, q, n):
     return ~separated.any(-1)
 
 
+def candidates(lo, hi, cell):
+    """Every pair of boxes that reach into a common cell of a grid, each pair once, in blocks of a few
+    million. No cells are built: two boxes share one exactly when their ranges of cell numbers meet on
+    all three axes, so the boxes are sorted along one axis and swept."""
+    first = np.floor(lo / cell).astype(np.int32)
+    last = np.floor(hi / cell).astype(np.int32)
+    best = None
+    for axis in range(3):   # the axis on which the fewest boxes meet
+        order = np.argsort(first[:, axis], kind='stable').astype(np.int32)
+        after = np.searchsorted(first[order, axis], last[order, axis], side='right') - np.arange(len(order)) - 1
+        if best is None or after.sum() < best[2].sum():
+            best = (axis, order, after)
+    axis, order, after = best
+    y, z = [d for d in range(3) if d != axis]
+    fy, ly, fz, lz = first[order, y], last[order, y], first[order, z], last[order, z]
+    total = np.cumsum(after)
+    begin = 0
+    while begin < len(order):
+        stop = max(begin + 1, int(np.searchsorted(total, total[begin] - after[begin] + 4_000_000, side='right')))
+        n = after[begin:stop]
+        left = np.repeat(np.arange(begin, stop, dtype=np.int32), n)
+        right = left + 1 + (np.arange(len(left), dtype=np.int32) - np.repeat((np.cumsum(n) - n).astype(np.int32), n))
+        meet = fy[left] <= ly[right]
+        left, right = left[meet], right[meet]
+        meet = (fy[right] <= ly[left]) & (fz[left] <= lz[right]) & (fz[right] <= lz[left])
+        i, j = order[left[meet]], order[right[meet]]
+        yield np.minimum(i, j), np.maximum(i, j)
+        begin = stop
+
+
 def find_pairs(verts, tris, tri_col, gap_m, colour_min):
     a, b, c, normal, keep = triangle_geometry(verts, tris)
     cen = (a + b + c) / 3
-    radius = np.max(np.stack([np.linalg.norm(x - cen, axis=1) for x in (a, b, c)]), axis=0)
     idx = np.where(keep)[0]
     if len(idx) < 2:
         return []
-    # candidates: triangles whose boxes, grown by the gap, meet in the same cell of a 5 cm grid
-    cell = 0.05
     lo = np.minimum(np.minimum(a, b), c)[idx] - gap_m
     hi = np.maximum(np.maximum(a, b), c)[idx] + gap_m
-    buckets = {}
-    for k, t in enumerate(idx):
-        ranges = [range(int(np.floor(lo[k, d] / cell)), int(np.floor(hi[k, d] / cell)) + 1) for d in range(3)]
-        for x in ranges[0]:
-            for y in ranges[1]:
-                for z in ranges[2]:
-                    buckets.setdefault((x, y, z), []).append(t)
-    parts = []
-    for members in buckets.values():
-        if len(members) >= 2:
-            m = np.unique(members)
-            i, j = np.triu_indices(len(m), 1)
-            parts.append(np.stack([m[i], m[j]], 1))
-    if not parts:
-        return []
-    P = np.unique(np.concatenate(parts), axis=0)
-    I, J = P[:, 0], P[:, 1]
-    ok = np.linalg.norm(tri_col[I] - tri_col[J], axis=1) >= colour_min
-    ok &= np.abs(np.einsum('ij,ij->i', normal[I], normal[J])) >= COS_PARALLEL
-    # the distance of each centre from the other's plane, on both sides
-    gap_i = np.abs(np.einsum('ij,ij->i', cen[J] - a[I], normal[I]))
-    gap_j = np.abs(np.einsum('ij,ij->i', cen[I] - a[J], normal[J]))
-    ok &= (gap_i < gap_m) & (gap_j < gap_m)
-    # no shared vertex: neighbours of one surface are not doubles
-    shares = np.zeros(len(I), bool)
-    for x in range(3):
-        for y in range(3):
-            shares |= tris[I, x] == tris[J, y]
-    ok &= ~shares
-    I, J, gap_i, gap_j = I[ok], J[ok], gap_i[ok], gap_j[ok]
-    if len(I) == 0:
-        return []
     tri = np.stack([a, b, c], 1)
-    over = overlap2d(tri[I], tri[J], normal[I])
-    I, J = I[over], J[over]
-    angle = np.degrees(np.arccos(np.clip(np.abs(np.einsum('ij,ij->i', normal[I], normal[J])), 0, 1)))
-    gap = np.maximum(gap_i[over], gap_j[over])
-    return list(zip(I.tolist(), J.tolist(), angle.tolist(), gap.tolist()))
+    found = []
+    for i, j in candidates(lo, hi, 0.05):
+        I, J = idx[i], idx[j]
+        # the cheapest tests first; most pairs of a cell are not even nearly parallel
+        ok = np.einsum('ij,ij->i', normal[I], normal[J]) >= COS_PARALLEL
+        I, J = I[ok], J[ok]
+        # the distance of each centre from the other's plane, on both sides
+        gap_i = np.abs(np.einsum('ij,ij->i', cen[J] - a[I], normal[I]))
+        gap_j = np.abs(np.einsum('ij,ij->i', cen[I] - a[J], normal[J]))
+        ok = (gap_i < gap_m) & (gap_j < gap_m)
+        I, J, gap_i, gap_j = I[ok], J[ok], gap_i[ok], gap_j[ok]
+        ok = np.linalg.norm(tri_col[I] - tri_col[J], axis=1) >= colour_min
+        # no shared vertex: neighbours of one surface are not doubles
+        for x in range(3):
+            for y in range(3):
+                ok &= tris[I, x] != tris[J, y]
+        I, J, gap_i, gap_j = I[ok], J[ok], gap_i[ok], gap_j[ok]
+        if len(I) == 0:
+            continue
+        over = overlap2d(tri[I], tri[J], normal[I])
+        I, J = I[over], J[over]
+        angle = np.degrees(np.arccos(np.clip(np.einsum('ij,ij->i', normal[I], normal[J]), -1, 1)))
+        gap = np.maximum(gap_i[over], gap_j[over])
+        found += zip(I.tolist(), J.tolist(), angle.tolist(), gap.tolist())
+    return sorted(found)
 
 
 def main():
