@@ -56,18 +56,19 @@ namespace Wildbrush.Adventure
 
             // The long middle.
             Add("fox", "The fox keeps coming back. Be patient", "kitchen", s => s.Number("fox") >= .999);
-            Add("rooms", "Make every room a good one", "reading pier greenhouse bedroom", s => Steps(s, 2) == Rooms);
+            Add("rooms", "Make every room a good one", "reading pier greenhouse bedroom", s => Steps(s, 2) == Rooms(s));
             Add("caves", "Go into every cave", "iron", s => s.Number("map.Cave") > 0 && Been(s, PlaceType.Cave) >= s.Number("map.Cave"));
             Add("parts", "Find three parts for the old radio", "map", s => Count(s, "radio_part") >= AdventureState.TowerParts || s.Known.Contains("tower"));
             Add("tower", "Climb up to the old radio and mend it", "parts", s => s.Known.Contains("tower"));
 
             // And then there is time.
-            Add("finished", "Finish the cabin, room by room", "rooms", s => Steps(s, 3) == Rooms);
+            Add("finished", "Finish the cabin, room by room", "rooms", s => Steps(s, 3) == Rooms(s));
             Add("finds", "Fill the sketchbook: twenty-four finds", "map", s => s.Number("finds") >= AllFinds);
             Add("all", "Stay a while", "fox caves tower finished finds", s => false);
         }
 
-        private const int Rooms = 6;
+        /// <summary>So many rooms this house can have: without water before it, no pier.</summary>
+        private static int Rooms(AdventureState state) => state.Number(AdventureState.NoPier) > 0 ? 5 : 6;
 
         private static int Steps(AdventureState state, int step)
         {
@@ -100,6 +101,7 @@ namespace Wildbrush.Adventure
                 foreach (MapPlace _ in Spots.Of(world, type)) count++;
                 state.Numbers["map." + type] = count;
             }
+            state.Numbers[AdventureState.NoPier] = WaterAhead(world) ? 0 : 1;
         }
 
         /// <summary>
@@ -145,10 +147,24 @@ namespace Wildbrush.Adventure
             if (nearest >= 0 && state.Known.Add("been_" + nearest)) state.Numbers["been." + type] = Been(state, type) + 1;
         }
 
+        /// <summary>
+        /// Does the pier have water to reach into? It goes out 13 m from the middle of the cabin, and one casts
+        /// into the deeper water beyond it. A map without a cabin is taken to have it.
+        /// </summary>
+        public static bool WaterAhead(WorldData world)
+        {
+            if (!Spots.First(world, PlaceType.Cabin, out MapPlace cabin)) return true;
+            double turn = cabin.Yaw * Math.PI / 180;
+            float Ground(float far) => world.Height(cabin.X + (float)Math.Sin(turn) * far, cabin.Z + (float)Math.Cos(turn) * far);
+            return Ground(13f) < WorldData.WaterLevel && Ground(20f) < WorldData.WaterLevel - .4f;
+        }
+
         private static bool Ready(AdventureState state, Goal goal)
         {
+            bool noPier = state.Number(AdventureState.NoPier) > 0;
+            if (noPier && goal.Id == "pier") return false;
             foreach (string before in goal.After)
-                if (!state.Known.Contains("goal_" + before))
+                if (!(noPier && before == "pier") && !state.Known.Contains("goal_" + before))
                     return false;
             return true;
         }

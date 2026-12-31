@@ -29,10 +29,12 @@ namespace Wildbrush.Adventure
         public const string Block = "adventure";
         /// <summary>In <see cref="Numbers"/>: the mornings that passed with nobody in a shared valley. They were not slept.</summary>
         public const string DaysAway = "away.days";
+        /// <summary>In <see cref="Numbers"/>: 1 where the cabin has no water ahead, so no pier is offered. Set by Goals.Begin.</summary>
+        public const string NoPier = "no.pier";
         private const int Version = 1, MostPlayers = 4;
         public const int TowerParts = 3, FirstSeeds = 4;
 
-        /// <summary>The map's code: the same code always makes the same map.</summary>
+        /// <summary>The map's code, as it was typed or drawn. An update may make another land of it.</summary>
         public string Code = "";
         public int Day = 1;
         /// <summary>Seconds played.</summary>
@@ -103,11 +105,15 @@ namespace Wildbrush.Adventure
         public bool Open(UpgradeCard card)
         {
             if (Built.Contains(card.Id) || !Learned(card.Behind)) return false;
+            if (Pierless(card)) return false;
             foreach (string before in card.After)
                 if (!Built.Contains(before))
                     return false;
             return true;
         }
+
+        /// <summary>A step of the pier where there is no water for it.</summary>
+        public bool Pierless(UpgradeCard card) => Number(NoPier) > 0 && card.Id.StartsWith("pier_", StringComparison.Ordinal);
 
         /// <summary>Pay for the card and build it.</summary>
         public bool Build(Player player, UpgradeCard card)

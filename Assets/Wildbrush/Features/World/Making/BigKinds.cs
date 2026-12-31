@@ -263,8 +263,11 @@ namespace Wildbrush.World
                         int along = Along(x, z), aside = Math.Abs(Aside(x, z));
                         int high = land / 2 + Smooth(-260, 320, along) * 26 * M / 1024 + Smooth(330, 560, aside) * 14 * M / 1024;
                         // Two long rock walls, broken in places, that shut the high valley in.
-                        int ridge = Smooth(130, 165, aside) * Smooth(300, 235, aside) >> 10;
-                        ridge = ridge * Smooth(1500, 2100, Drift(x, z, 150, salt + 66)) >> 10;
+                        // They bend, and break off into single crags with scree between them.
+                        int bent = aside + (Drift(x, z, 170, salt + 67) - 2048) * 90 / 2048 + (Drift(x, z, 55, salt + 68) - 2048) * 28 / 2048;
+                        int ridge = Smooth(125, 165, bent) * Smooth(305, 225, bent) >> 10;
+                        ridge = ridge * Smooth(1800, 2300, Drift(x, z, 105, salt + 66)) >> 10;
+                        ridge = ridge * (600 + Drift(x, z, 40, salt + 69) / 10) >> 10;
                         if (Far(x, z, homeX, homeZ) < 100) ridge = 0;
                         if (ridge > 80 && ridge < 960) crag[At(x, z)] = true;
                         return high + ridge * 22 * M / 1024;
