@@ -66,6 +66,9 @@ namespace Wildbrush.Adventure.Play
             yield return Wait(2f);
             while (studio.Moving) yield return null;
             IEnumerator run = Report.Mode == "look" ? Look() : Report.Mode == "walk" ? Cross() : Report.Mode == "ways" ? Ways() : PlayThrough();
+#if !UNITY_WEBGL || UNITY_EDITOR
+            if (Report.Mode == "pair") run = Pair();
+#endif
             yield return run;
             Finish();
         }
