@@ -214,11 +214,15 @@ export class ValleyObject extends DurableObject<Env> {
     });
   }
 
+  /** Also a line that is closing and has not been reported yet: what it passed on still counts. */
   private leader(): WebSocket | undefined {
-    return this.entered().find((ws) => line(ws).slot === this.meta!.lead);
+    return this.ctx.getWebSockets().find((ws) => {
+      const l = line(ws);
+      return !l.dead && l.slot === this.meta!.lead;
+    });
   }
 
-  webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): void {
+  webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): void | Promise<void> {
     const l = line(ws);
     if (l.dead || !this.meta) return;
     const size = typeof data === "string" ? new TextEncoder().encode(data).length : data.byteLength;
@@ -228,7 +232,7 @@ export class ValleyObject extends DurableObject<Env> {
       l.silent = false;
       keep(ws, l);
     }
-    if (typeof data === "string") this.obey(ws, l, data);
+    if (typeof data === "string") return this.obey(ws, l, data);
     else if (l.slot >= 0) this.pass(ws, l, new Uint8Array(data));
   }
 
@@ -251,7 +255,7 @@ export class ValleyObject extends DurableObject<Env> {
     return bucket.used <= perSecond * RATE_SECONDS;
   }
 
-  private obey(ws: WebSocket, l: Line, text: string): void {
+  private obey(ws: WebSocket, l: Line, text: string): void | Promise<void> {
     const message = read(text);
     if (typeof message === "string") return tell(ws, { is: "no", why: message });
     switch (message.do) {
@@ -266,14 +270,14 @@ export class ValleyObject extends DurableObject<Env> {
         const old = this.leader();
         if (old) {
           // It has a gap now: the last to be asked again.
-          keep(old, { ...line(old), silent: true, ready: false, since: this.nextSince() });
+          keep(old, { ...line(old), silent: true, since: this.nextSince() });
         }
         return this.handOn(old);
       }
       case "enter":
         if (l.slot >= 0) return tell(ws, { is: "no", why: "bad" });
         // Hashing is the one thing here that takes a moment; nothing is decided before it is done.
-        void sha256(message.key).then((hash) => this.enter(ws, message.name, hash));
+        return sha256(message.key).then((hash) => this.enter(ws, message.name, hash));
     }
   }
 
@@ -284,6 +288,10 @@ export class ValleyObject extends DurableObject<Env> {
   private enter(ws: WebSocket, name: string, hash: string): void {
     const l = line(ws);
     if (l.dead || l.slot >= 0 || ws.readyState !== WebSocket.READY_STATE_OPEN) return;
+    // Lines already closing go first, so that nobody is counted as in who is not.
+    for (const other of this.ctx.getWebSockets()) {
+      if (line(other).slot >= 0 && other.readyState !== WebSocket.READY_STATE_OPEN) this.gone(other);
+    }
     const members = this.store.members();
     let member = members.find((m) => m.hash === hash);
     if (!member) {
@@ -370,14 +378,15 @@ export class ValleyObject extends DurableObject<Env> {
       meta.lead = next.l.slot;
       keep(next.ws, { ...next.l, passed: meta.passed, played: false });
       this.heardLeader = Date.now();
-      // Told first, written after: the writes are held back by the runtime until they are safe anyway.
-      for (const ws of this.entered()) tell(ws, { is: "leads", slot: meta.lead, turn: meta.turn, passed: meta.passed });
     } else {
       meta.lead = -1;
       meta.played = seconds();
     }
+    // Written first: the runtime sends nothing until it is safe, so a turn once heard never comes again.
     this.store.change(meta);
     this.meta = meta;
+    if (!next) return;
+    for (const ws of this.entered()) tell(ws, { is: "leads", slot: meta.lead, turn: meta.turn, passed: meta.passed });
   }
 
   /** A binary frame: the first byte says for whom, and leaves saying from whom. */
