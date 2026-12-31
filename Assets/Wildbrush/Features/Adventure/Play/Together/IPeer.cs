@@ -30,6 +30,8 @@ namespace Wildbrush.Adventure.Play
     {
         /// <summary>Set by the platform's part before the first scene; null: everything goes over the server.</summary>
         public static Func<IPeer> Make;
+        /// <summary>One line for the log about how the straight lines go; never an address or a description.</summary>
+        public static Action<string> Say;
         public static readonly string[] Stun = { "stun:stun.cloudflare.com:3478" };
 
         /// <summary>Friends with an open straight line now, and messages sent either way since coming in.</summary>

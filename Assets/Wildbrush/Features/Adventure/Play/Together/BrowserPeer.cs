@@ -27,7 +27,9 @@ namespace Wildbrush.Adventure.Play
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Register()
         {
-            if (WildPeerCan() != 0) Direct.Make = () => new BrowserPeer();
+            if (WildPeerCan() == 0) return;
+            Direct.Make = () => new BrowserPeer();
+            Direct.Say = Debug.Log;
         }
 
         public PeerState State => dead ? PeerState.Failed : id == 0 ? PeerState.Linking : (PeerState)WildPeerState(id);

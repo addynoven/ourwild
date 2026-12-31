@@ -116,6 +116,15 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void ADescriptionKeepsItsLineEndsThroughTheServer()
+        {
+            In(1, 0);
+            // As the server writes it: JSON.stringify, with \r and \n.
+            Says("{\"is\":\"signal\",\"from\":0,\"line\":5,\"s\":\"ov=0\\r\\na=x\\r\\n\"}");
+            CollectionAssert.AreEqual(new[] { "ov=0\r\na=x\r\n" }, peers[1].Heard);
+        }
+
+        [Test]
         public void GoesStraightWhereALineIsOpenAndElseOverTheServer()
         {
             In(1, 0);
@@ -151,7 +160,7 @@ namespace Wildbrush.Tests
             server.Frames.Clear();
             time += 1;
             Send(255, Animals);
-            Assert.IsEmpty(server.Frames, "animals carry news: never twice");
+            Assert.AreEqual(Here, server.Frames.Single()[1], "standing still: the last Here again, never the animals");
         }
 
         [Test]

@@ -44,6 +44,7 @@ namespace Wildbrush.Adventure.Play
                 return;
             }
             Direct.Make = () => new NativePeer();
+            Direct.Say = Debug.Log;
             // No callback may come while the runtime goes down.
             Application.quitting += DisposeAll;
         }

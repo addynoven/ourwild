@@ -126,6 +126,10 @@ namespace Wildbrush.World
                 if (c == '"' || c == '\\' || c == '/') result.Append(c);
                 else if (c == 'n') result.Append('\n');
                 else if (c == 't') result.Append('\t');
+                // What a server's JSON.stringify writes: an SDP's line ends come as \r\n.
+                else if (c == 'r') result.Append('\r');
+                else if (c == 'b') result.Append('\b');
+                else if (c == 'f') result.Append('\f');
                 else if (c == 'u' && at + 4 <= text.Length
                          && int.TryParse(text.Substring(at, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int code))
                 {

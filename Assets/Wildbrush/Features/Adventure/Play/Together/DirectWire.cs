@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 
 namespace Wildbrush.Adventure.Play
 {
@@ -19,7 +20,9 @@ namespace Wildbrush.Adventure.Play
         private sealed class Link
         {
             public IPeer Peer;
-            public int Line, Tries, EarlyLine, Got = -1;
+            public int Line, Tries, EarlyLine, Got = -1, CandidatesOut, CandidatesIn;
+            /// <summary>This side's description has gone to the server.</summary>
+            public bool Told;
             /// <summary>The other side's description has been given to the peer; the line has been open.</summary>
             public bool Described, Opened;
             public double Since, Due = -1, HereAt = Never, AnimalsAt = Never;
@@ -239,10 +242,13 @@ namespace Wildbrush.Adventure.Play
             if (me < 0 || seat < 0 || seat >= Seats || seat == me) return;
             Drop(seat);
             Link link = links[seat] = new Link();
-            if (me < seat) Fresh(link, ++lines, true);
+            if (me < seat) Fresh(seat, link, ++lines, true);
+            else Say(seat, "waits for its offer");
         }
 
-        private void Fresh(Link link, int line, bool offers)
+        private static void Say(int seat, string what) => Direct.Say?.Invoke("Straight line to seat " + WireText.Of(seat) + ": " + what);
+
+        private void Fresh(int seat, Link link, int line, bool offers)
         {
             link.Peer?.Dispose();
             link.Peer = make();
@@ -251,7 +257,9 @@ namespace Wildbrush.Adventure.Play
             link.Due = -1;
             link.Sent = 0;
             link.Got = -1;
-            link.Described = link.Opened = false;
+            link.Described = link.Opened = link.Told = false;
+            link.CandidatesOut = link.CandidatesIn = 0;
+            Say(seat, offers ? "a try begins, this side offers" : "a try begins, this side answers");
             link.HereAt = link.AnimalsAt = Never;
             link.Peer?.Start(offers, Direct.Stun);
         }
@@ -275,13 +283,14 @@ namespace Wildbrush.Adventure.Play
             switch (signal[0])
             {
                 case 'o' when from < me && !(current && link.Described):
-                    Fresh(link, line, false);
+                    Fresh(from, link, line, false);
                     Describe(link, signal);
                     break;
                 case 'a' when me < from && current && !link.Described:
                     Describe(link, signal);
                     break;
                 case 'c' when current && link.Described:
+                    link.CandidatesIn++;
                     link.Peer.Signal(signal);
                     break;
                 case 'c':
@@ -299,9 +308,14 @@ namespace Wildbrush.Adventure.Play
             link.Peer.Signal(description);
             if (link.EarlyLine == link.Line)
                 foreach (string candidate in link.Early)
+                {
+                    link.CandidatesIn++;
                     link.Peer.Signal(candidate);
+                }
             link.Early.Clear();
         }
+
+        private static string Seconds(double time) => time.ToString("0.0", CultureInfo.InvariantCulture) + " s";
 
         /// <summary>Tries, waits, and what the peers have to say to the other side.</summary>
         private void Tick()
@@ -314,18 +328,22 @@ namespace Wildbrush.Adventure.Play
                 if (link == null) continue;
                 if (link.Peer == null)
                 {
-                    if (link.Due >= 0 && time >= link.Due && server.State == WireState.Open) Fresh(link, ++lines, true);
+                    if (link.Due >= 0 && time >= link.Due && server.State == WireState.Open) Fresh(seat, link, ++lines, true);
                     continue;
                 }
                 PeerState state = link.Peer.State;
                 if (state == PeerState.Open)
                 {
+                    if (!link.Opened) Say(seat, "open after " + Seconds(time - link.Since));
                     link.Opened = true;
                     link.Tries = 0;
                     open++;
                 }
                 else if (state == PeerState.Failed || !link.Opened && time - link.Since >= TryFor)
                 {
+                    Say(seat, "thrown away, " + (state == PeerState.Failed ? "failed after " : "not open after ") + Seconds(time - link.Since)
+                        + "; description sent " + (link.Told ? "yes" : "no") + ", came " + (link.Described ? "yes" : "no")
+                        + "; candidates sent " + WireText.Of(link.CandidatesOut) + ", came " + WireText.Of(link.CandidatesIn));
                     link.Peer.Dispose();
                     link.Peer = null;
                     // Only who offers tries again; the other waits for the offer.
@@ -333,8 +351,12 @@ namespace Wildbrush.Adventure.Play
                     continue;
                 }
                 while (server.State == WireState.Open && link.Peer.TakeSignal(out string signal))
-                    if (signal != null && signal.Length <= LongestSignal)
+                    if (!string.IsNullOrEmpty(signal) && signal.Length <= LongestSignal)
+                    {
+                        if (signal[0] == 'c') link.CandidatesOut++;
+                        else link.Told = true;
                         server.Send("{\"do\":\"signal\",\"to\":" + WireText.Of(seat) + ",\"line\":" + WireText.Of(link.Line) + ",\"s\":" + WireText.Quote(signal) + "}");
+                    }
             }
             Direct.Lines = open;
         }
