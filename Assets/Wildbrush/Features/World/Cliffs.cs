@@ -397,12 +397,39 @@ namespace Wildbrush.World
         /// <summary>The rocks of every cell whose corner lies in this square.</summary>
         public static void Dress(WorldData world, float x0, float z0, float size, List<Crag> into)
         {
-            Site site = Begin(world);
-            int from = (int)Math.Ceiling((x0 + world.Half) / Cell), to = (int)Math.Ceiling((x0 + size + world.Half) / Cell);
-            int back = (int)Math.Ceiling((z0 + world.Half) / Cell), front = (int)Math.Ceiling((z0 + size + world.Half) / Cell);
-            for (int j = Math.Max(0, back); j < Math.Min(Across(world), front); j++)
-            for (int i = Math.Max(0, from); i < Math.Min(Across(world), to); i++)
+            var dressing = new Dressing(world, x0, z0, size);
+            while (dressing.Next(into)) { }
+        }
+
+        /// <summary>
+        /// <see cref="Dress"/> cell by cell, for whoever may only spend a little of each frame on it. The land must
+        /// not change between the first cell and the last; begin anew if it did.
+        /// </summary>
+        public sealed class Dressing
+        {
+            private readonly Site site;
+            private readonly int from, to, front;
+            private int i, j;
+
+            public Dressing(WorldData world, float x0, float z0, float size)
+            {
+                site = Begin(world);
+                from = Math.Max(0, (int)Math.Ceiling((x0 + world.Half) / Cell));
+                to = Math.Min(Across(world), (int)Math.Ceiling((x0 + size + world.Half) / Cell));
+                front = Math.Min(Across(world), (int)Math.Ceiling((z0 + size + world.Half) / Cell));
+                i = from;
+                j = Math.Max(0, (int)Math.Ceiling((z0 + world.Half) / Cell));
+            }
+
+            /// <summary>The rocks of one more cell. False once there is none left.</summary>
+            public bool Next(List<Crag> into)
+            {
+                if (from >= to || j >= front) return false;
                 RocksOf(site, i, j, into);
+                if (++i < to) return true;
+                i = from;
+                return ++j < front;
+            }
         }
 
         private static bool Free(WorldData world, float x, float z, float radius)

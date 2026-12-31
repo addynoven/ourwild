@@ -52,6 +52,11 @@ namespace Wildbrush.Land
         private readonly HashSet<int> dirty = new HashSet<int>();
         // Cliff rock has its own list: it looks further than the ground and is rebuilt after it, a patch a frame.
         private readonly HashSet<int> craggy = new HashSet<int>();
+        /// <summary>The square of cliffs in the making, and the seconds of a frame it may take: on foot, and from above.</summary>
+        private readonly CragView.Work rockWork = new CragView.Work();
+        private int rockOf;
+        private Patch rockPatch;
+        private const double RockTime = .0015, RockTimeAbove = .008;
         private const float RockReach = 16f, RockNear = 56f, RockFar = 72f;
         private const int FlatChecks = 8;
         private float touched = -10f;
@@ -276,9 +281,23 @@ namespace Wildbrush.Land
                 float d = (Middle(i, Chunk, Chunks) - at).magnitude;
                 if (other || (patches[i].FarRock ? d < RockNear : d > RockFar)) craggy.Add(i);
             }
+            // A square of cliffs is 20 to 50 ms of work. On foot it gets a little of each frame.
+            long until = all ? long.MaxValue
+                : System.Diagnostics.Stopwatch.GetTimestamp() + (long)((walking ? RockTime : RockTimeAbove) * System.Diagnostics.Stopwatch.Frequency);
             int flat = 0;
-            while (free && craggy.Count > 0)
+            while (free && (craggy.Count > 0 || rockWork.Busy))
             {
+                if (rockWork.Busy)
+                {
+                    // Gone, or its land changed under it: whoever still needs it is in the list.
+                    if (patches[rockOf] != rockPatch || craggy.Contains(rockOf)) rockWork.Stop();
+                    else
+                    {
+                        rockWork.Go(until);
+                        if (!all) return;
+                    }
+                    continue;
+                }
                 int best = -1;
                 float near = float.MaxValue;
                 foreach (int i in craggy)
@@ -295,11 +314,12 @@ namespace Wildbrush.Land
                 Patch patch = patches[best];
                 patch.FarRock = near > RockNear * RockNear;
                 float x0 = best % Chunks * Chunk - world.Half, z0 = best / Chunks * Chunk - world.Half;
-                if (CragView.Build(patch.Crags, world, x0, z0, Chunk, patch.FarRock))
+                if (rockWork.Begin(patch.Crags, world, x0, z0, Chunk, patch.FarRock))
                 {
-                    if (!all) return;
+                    rockOf = best;
+                    rockPatch = patch;
                 }
-                else if (++flat >= FlatChecks && !all) return;
+                else if (!all && (++flat >= FlatChecks || System.Diagnostics.Stopwatch.GetTimestamp() >= until)) return;
             }
         }
 

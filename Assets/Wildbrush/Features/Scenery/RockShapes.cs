@@ -89,15 +89,18 @@ namespace Wildbrush.Scenery
         /// </summary>
         public static void Add(RockGather into, System.Collections.Generic.List<World.Crag> crags, bool far, int quality)
         {
+            foreach (World.Crag c in crags) Add(into, c, far, quality);
+        }
+
+        /// <summary>One of such a patch, or nothing when it is left out there.</summary>
+        public static void Add(RockGather into, in World.Crag c, bool far, int quality)
+        {
             // Of every six pebbles, how many are kept at this step.
             int kept = far ? 0 : quality >= 3 ? 6 : quality == 2 ? 3 : quality == 1 ? 2 : 0;
-            foreach (World.Crag c in crags)
-            {
-                int pick = (int)(c.Tone * 997f);
-                if (c.Kind == World.CragKind.Pebble && pick % 6 >= kept) continue;
-                if (c.Kind == World.CragKind.Tuft && (quality == 0 || (far && pick % 2 == 0))) continue;
-                Add(into, c, far || quality < 3);
-            }
+            int pick = (int)(c.Tone * 997f);
+            if (c.Kind == World.CragKind.Pebble && pick % 6 >= kept) return;
+            if (c.Kind == World.CragKind.Tuft && (quality == 0 || (far && pick % 2 == 0))) return;
+            Add(into, c, far || quality < 3);
         }
 
         public static void Add(RockGather into, in World.Crag c, bool coarse)
