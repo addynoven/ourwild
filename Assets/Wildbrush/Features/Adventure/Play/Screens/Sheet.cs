@@ -12,7 +12,6 @@ namespace Wildbrush.Adventure.Play.PaperPages
     internal sealed class Sheet
     {
         public const float Wide = 1560f, Tall = 880f, Left = 72f, Right = Wide - 72f;
-        private const float DeskWide = 1680f, DeskTall = 950f;
 
         public static readonly Color Ink = new Color32(48, 40, 34, 255), Soft = new Color32(92, 79, 67, 255),
             Paper = new Color32(244, 236, 220, 255), Rust = new Color32(148, 52, 36, 255), Thin = new Color32(48, 40, 34, 90),
@@ -42,7 +41,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
 
         public void Lay(float rise)
         {
-            scale = Mathf.Min(Screen.height / DeskTall, Screen.width / DeskWide);
+            scale = TouchSums.PaperScale(Screen.width, Screen.height);
             origin = new Vector2((Screen.width - Wide * scale) / 2f, (Screen.height - Tall * scale) / 2f + rise * scale);
             spots.Clear();
             boxes.Clear();
@@ -113,17 +112,29 @@ namespace Wildbrush.Adventure.Play.PaperPages
 
         public bool On(string group, string what) => Group == group && What == what;
 
-        /// <summary>The spot under the pointer, or false.</summary>
+        private readonly List<Rect> reach = new List<Rect>();
+
+        /// <summary>The spot under the pointer, or false. A finger reaches a little further than a pointer.</summary>
         public bool Under(Vector2 at, out string group, out string what)
         {
+            int found = -1;
+            if (StudioScreen.Touching)
+            {
+                reach.Clear();
+                foreach (Spot spot in spots) reach.Add(spot.Seen);
+                found = TouchMath.Pick(reach, at, TouchMath.Finger);
+            }
             // The last drawn lies on top.
-            for (int i = spots.Count - 1; i >= 0; i--)
-                if (spots[i].Seen.Contains(at))
-                {
-                    group = spots[i].Group;
-                    what = spots[i].What;
-                    return true;
-                }
+            else
+                for (int i = spots.Count - 1; i >= 0 && found < 0; i--)
+                    if (spots[i].Seen.Contains(at))
+                        found = i;
+            if (found >= 0)
+            {
+                group = spots[found].Group;
+                what = spots[found].What;
+                return true;
+            }
             group = what = null;
             return false;
         }

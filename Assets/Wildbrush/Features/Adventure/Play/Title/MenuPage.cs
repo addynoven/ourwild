@@ -37,10 +37,14 @@ namespace Wildbrush.Adventure.Play
 
         public void Close() { }
 
+        /// <summary>Under a finger each row is at least 44 points, and the sheet grows with them.</summary>
+        private static float Pitch => StudioScreen.Touching ? Mathf.Max(66f, TouchMath.Finger / Paper.Unit + 14f) : 66f;
+        private static float Tall => High + (Pitch - 66f) * Rows;
+
         private static Rect Row(Rect sheet, int i)
         {
-            float u = Paper.Unit;
-            return new Rect(sheet.x + 30f * u, sheet.y + (50f + i * 66f) * u, sheet.width - 60f * u, 52f * u);
+            float u = Paper.Unit, pitch = Pitch;
+            return new Rect(sheet.x + 30f * u, sheet.y + (50f + i * pitch) * u, sheet.width - 60f * u, (pitch - 14f) * u);
         }
 
         private string Text(int row)
@@ -92,7 +96,7 @@ namespace Wildbrush.Adventure.Play
             {
                 Vector2 p = mouse.position.ReadValue();
                 var point = new Vector2(p.x, Screen.height - p.y);
-                Rect sheet = Paper.Middle(Wide, High);
+                Rect sheet = Paper.Middle(Wide, Tall);
                 for (int i = 0; i < Rows; i++)
                 {
                     if (!Row(sheet, i).Contains(point)) continue;
@@ -113,7 +117,7 @@ namespace Wildbrush.Adventure.Play
         public void Draw()
         {
             Ui.Alpha = Ui.Come(Time.unscaledTime - opened, .18f);
-            Rect sheet = Paper.Middle(Wide, High);
+            Rect sheet = Paper.Middle(Wide, Tall);
             Paper.Lay(sheet);
             for (int i = 0; i < Rows; i++) Paper.Word(Row(sheet, i), Text(i), 30f, i == at);
             Ui.Alpha = 1f;

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Wildbrush.Studio;
 
 namespace Wildbrush.Adventure.Play.PaperPages
 {
@@ -82,6 +83,9 @@ namespace Wildbrush.Adventure.Play.PaperPages
                 Sheet.Fill(far, Top + slide.Now * share, 4f, length * share, Sheet.Thin, 2f);
             }
         }
+
+        public override void Drag(Vector2 from, float up) =>
+            (from.x < Sheet.At((BagX + BagAcross * Pitch + StoreX - Gap) / 2f, 0f, 0f, 0f).x ? bagSlide : storeSlide).By(up);
 
         public override void Wheel(float up)
         {

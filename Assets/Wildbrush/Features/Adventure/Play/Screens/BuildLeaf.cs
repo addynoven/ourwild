@@ -30,6 +30,15 @@ namespace Wildbrush.Adventure.Play.PaperPages
             if (group == "room") chosen = rooms.Find(r => r.Id == what);
         }
 
+        private const float ChipWindow = 250f;
+        private readonly Slide chips = new Slide();
+
+        public override void Drag(Vector2 from, float up)
+        {
+            Rect list = Sheet.At(500f, 566f, 300f, ChipWindow);
+            if (list.Contains(from)) chips.By(up);
+        }
+
         private static Box Paper(Box floor, bool up)
         {
             float x = up ? UpX : HouseX, y = up ? UpY : HouseY;
@@ -49,17 +58,25 @@ namespace Wildbrush.Adventure.Play.PaperPages
             Sheet.Text(UpX - 160f, 452f, 320f, 26f, "Upstairs", 18f, Sheet.Soft, TextAnchor.MiddleCenter);
 
             float chip = 0f;
+            bool finger = StudioScreen.Touching;
+            float pitch = finger ? TouchSums.Row : 40f, tall = finger ? TouchSums.Row - 12f : 36f;
+            int listed = 0;
+            foreach (RoomPlan room in rooms)
+                if (room.Floor.W <= 0f && room.Look != RoomLook.Fog) listed++;
+            chips.Tick(finger ? listed * pitch : 0f, ChipWindow);
             foreach (RoomPlan room in rooms)
                 if (room.Floor.W > 0f) Room(room);
                 else
                 {
                     // What is no room of the house stands in a small list beside the pier.
-                    if (room.Look == RoomLook.Fog || chip > 5f) continue;
-                    float y = 566f + chip++ * 40f;
+                    if (room.Look == RoomLook.Fog || !finger && chip > 5f) continue;
+                    float y = 566f + chip++ * pitch - chips.Now;
+                    if (finger) Sheet.Clip(500f, 566f, 300f, ChipWindow);
                     bool on = room == chosen;
-                    if (on) Sheet.Fill(500f, y, 300f, 36f, new Color(Sheet.Gold.r, Sheet.Gold.g, Sheet.Gold.b, .62f), 6f);
-                    Sheet.NameFit(512f, y + 4f, room.Name, 21f, 276f, room.Look == RoomLook.Built ? Sheet.Ink : Sheet.Soft);
-                    Sheet.Press("room", room.Id, 500f, y, 300f, 36f);
+                    if (on) Sheet.Fill(500f, y, 300f, tall, new Color(Sheet.Gold.r, Sheet.Gold.g, Sheet.Gold.b, .62f), 6f);
+                    Sheet.NameFit(512f, y + (tall - 36f) / 2f + 4f, room.Name, 21f, 276f, room.Look == RoomLook.Built ? Sheet.Ink : Sheet.Soft);
+                    Sheet.Press("room", room.Id, 500f, y, 300f, tall);
+                    if (finger) Sheet.Unclip();
                 }
 
             Sheet.Line(X - 40f, 124f, X - 40f, 796f, Sheet.Thin);

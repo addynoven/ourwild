@@ -27,6 +27,8 @@ namespace Wildbrush.Adventure.Play.PaperPages
         /// <summary>The arrow keys have come to this spot.</summary>
         public virtual void Came(string group, string what) { }
         public virtual void Wheel(float up) { }
+        /// <summary>A finger that began at <paramref name="from"/> has slid on, <paramref name="up"/> paper units upward.</summary>
+        public virtual void Drag(Vector2 from, float up) { }
         /// <summary>What the foot of the page says about the keys.</summary>
         public virtual string Foot => "";
     }
@@ -157,6 +159,12 @@ namespace Wildbrush.Adventure.Play.PaperPages
             float wheel = mouse.scroll.ReadValue().y;
             if (wheel != 0f) leaves[leaf].Wheel(Mathf.Sign(wheel));
             bool pressed = mouse.leftButton.wasPressedThisFrame;
+            // A finger that rested before it lifted means the whole pile, as Shift does.
+            if (StudioScreen.Touching)
+            {
+                pressed = Finger(mouse, at);
+                all |= pressed && Time.unscaledTime - beganAt >= Rests;
+            }
             // A pointer that lies still does not take the mark from the keys.
             if (pressed || wheel != 0f || (at - pointer).sqrMagnitude > 2f)
             {
@@ -166,6 +174,31 @@ namespace Wildbrush.Adventure.Play.PaperPages
                 else if (!first && !Sheet.ByKeys) Sheet.Mark(null, null, false);
             }
             if (pressed && Sheet.Under(at, out string onto, out string thing)) Press(onto, thing, all);
+        }
+
+        private Vector2 began, last;
+        private bool down, slid;
+        private float beganAt;
+        private const float Rests = .45f;
+
+        /// <summary>A finger that slides moves the list; only one that lifts where it came down presses.</summary>
+        private bool Finger(Mouse mouse, Vector2 at)
+        {
+            if (mouse.leftButton.wasPressedThisFrame)
+            {
+                began = last = at;
+                beganAt = Time.unscaledTime;
+                down = true;
+                slid = false;
+                return false;
+            }
+            if (!down) return false;
+            slid |= Vector2.Distance(began, at) > TouchMath.Finger / 4f;
+            if (slid) leaves[leaf].Drag(began, (last.y - at.y) / Sheet.Scale);
+            last = at;
+            if (mouse.leftButton.isPressed) return false;
+            down = false;
+            return !slid;
         }
 
         private static bool Down(KeyControl a, KeyControl b, out bool fresh)
@@ -309,8 +342,12 @@ namespace Wildbrush.Adventure.Play.PaperPages
         private void Foot()
         {
             Sheet.Line(Sheet.Left, 822f, Sheet.Right, 822f, Sheet.Thin);
-            Sheet.Text(Sheet.Left, 832f, 700f, 30f, leaves[leaf].Foot, 17f, Sheet.Soft, TextAnchor.MiddleLeft);
-            Sheet.Text(Sheet.Right - 500f, 832f, 500f, 30f, "Tab turns the page, Esc closes", 17f, Sheet.Soft, TextAnchor.MiddleRight);
+            // The foot is about keys: fingers need none of it.
+            if (!StudioScreen.Touching)
+            {
+                Sheet.Text(Sheet.Left, 832f, 700f, 30f, leaves[leaf].Foot, 17f, Sheet.Soft, TextAnchor.MiddleLeft);
+                Sheet.Text(Sheet.Right - 500f, 832f, 500f, 30f, "Tab turns the page, Esc closes", 17f, Sheet.Soft, TextAnchor.MiddleRight);
+            }
             float age = Time.unscaledTime - saidAt;
             if (said == null || age > 3f) return;
             float shown = Ui.Still ? 1f : Mathf.Clamp01(age / .12f) * Mathf.Clamp01((3f - age) / .5f);

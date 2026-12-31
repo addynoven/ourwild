@@ -74,6 +74,18 @@ namespace Wildbrush.Adventure.Play
             return Box(sheet, Wide * .5f - row.Count * step * .5f + i * step, 566f, step, 44f);
         }
 
+        private bool scrubbing;
+
+        private static bool Reaches(Rect at, Vector2 point) => (StudioScreen.Touching ? TouchMath.Grow(at, TouchMath.Finger) : at).Contains(point);
+
+        /// <summary>The whole row of small pictures.</summary>
+        private Rect Strip(Rect sheet)
+        {
+            if (row.Count == 0) return default;
+            Rect first = Thumb(sheet, 0), final = Thumb(sheet, row.Count - 1);
+            return Rect.MinMaxRect(first.xMin, first.yMin, final.xMax, final.yMax);
+        }
+
         public bool Tick(Keyboard keys, Mouse mouse)
         {
             if (keys != null)
@@ -81,26 +93,37 @@ namespace Wildbrush.Adventure.Play
                 if (keys.aKey.wasPressedThisFrame || keys.leftArrowKey.wasPressedThisFrame) Turn(at - 1);
                 if (keys.dKey.wasPressedThisFrame || keys.rightArrowKey.wasPressedThisFrame) Turn(at + 1);
             }
-            if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return true;
+            if (mouse == null) return true;
+            bool finger = StudioScreen.Touching, pressed = mouse.leftButton.wasPressedThisFrame;
+            if (!pressed && !(finger && mouse.leftButton.isPressed && scrubbing)) return true;
             Vector2 p = mouse.position.ReadValue();
             var point = new Vector2(p.x, Screen.height - p.y);
             Rect sheet = Paper.Middle(Wide, High);
+            // Under a finger the small pictures are one strip to slide along: it turns to the one under it.
+            if (pressed) scrubbing = finger && row.Count > 0 && TouchMath.Grow(Strip(sheet), TouchMath.Finger).Contains(point);
+            if (scrubbing)
+            {
+                Rect strip = Strip(sheet);
+                int under = Mathf.Clamp((int)((point.x - strip.x) / strip.width * row.Count), 0, row.Count - 1);
+                if (row[under] != at) Turn(row[under]);
+                return true;
+            }
             for (int i = 0; i < tabs.Length; i++)
-                if (Tab(sheet, i).Contains(point))
+                if (Reaches(Tab(sheet, i), point))
                 {
                     int first = sketches.FindIndex(s => (int)s.Chapter == i - 1);
                     Turn(first + 1);
                     return true;
                 }
             for (int i = 0; i < row.Count; i++)
-                if (Thumb(sheet, i).Contains(point))
+                if (!finger && Thumb(sheet, i).Contains(point))
                 {
                     Turn(row[i]);
                     return true;
                 }
-            if (Back(sheet).Contains(point)) Turn(at - 1);
-            else if (On(sheet).Contains(point)) Turn(at + 1);
-            else if (at == 0 && Leave(sheet).Contains(point))
+            if (Reaches(Back(sheet), point)) Turn(at - 1);
+            else if (Reaches(On(sheet), point)) Turn(at + 1);
+            else if (at == 0 && Reaches(Leave(sheet), point))
             {
                 // This shuts the book as well; the adventure is saved on the way.
                 studio.EndAdventure();

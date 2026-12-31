@@ -366,10 +366,13 @@ namespace Wildbrush.Adventure.Play
 
         private Rect WordAt(int i)
         {
-            float u = Unit, y = Screen.height * .46f + i * 66f * u;
+            // Under a finger the words stand further apart, and begin higher so that all of them fit.
+            bool finger = StudioScreen.Touching;
+            float u = Unit, pitch = finger ? Mathf.Max(66f * u, TouchMath.Finger + 2f) : 66f * u;
+            float y = Screen.height * (finger ? .37f : .46f) + i * pitch;
             // "Go on" has its small line under it.
             if (words[0] == TitleWord.GoOn && i > 0) y += 26f * u;
-            return new Rect(Screen.width * .075f, y, 380f * u, 54f * u);
+            return new Rect(Screen.width * .075f, y, 380f * u, finger ? pitch - 2f : 54f * u);
         }
 
         private static Rect Sheet()

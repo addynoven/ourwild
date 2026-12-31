@@ -1,12 +1,15 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Wildbrush.Studio;
 
 namespace Wildbrush.Adventure.Play.PaperPages
 {
     /// <summary>Crafting and cooking: what can be made here on the left, the chosen one large on the right.</summary>
     internal sealed class MakeLeaf : PageLeaf
     {
-        private const float Top = 124f, Row = 66f, Window = 10f * Row, ListWide = 500f, X = 660f, WideRight = Sheet.Right - X;
+        /// <summary>Taller under a finger: 44 points on a phone.</summary>
+        private static float Row => StudioScreen.Touching ? TouchSums.Row : 66f;
+        private const float Top = 124f, Window = 660f, ListWide = 500f, X = 660f, WideRight = Sheet.Right - X;
 
         private readonly Slide slide = new Slide();
         private List<Recipe> all = new List<Recipe>();
@@ -63,6 +66,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
         }
 
         public override void Wheel(float up) => slide.By(-up * Row);
+        public override void Drag(Vector2 from, float up) => slide.By(up);
 
         public override void Draw()
         {
@@ -85,6 +89,7 @@ namespace Wildbrush.Adventure.Play.PaperPages
                 if (at >= 0) slide.Show(at * Row, (at + 1) * Row, Window);
             }
             slide.Tick(all.Count * Row, Window);
+            float low = (Row - 66f) / 2f;
             Making making = Page.Work.Now;
             Sheet.Clip(Sheet.Left - 14f, Top, ListWide + 28f, Window);
             for (int i = 0; i < all.Count; i++)
@@ -95,8 +100,8 @@ namespace Wildbrush.Adventure.Play.PaperPages
                 if (y > Top + Window || y < Top - Row) continue;
                 bool can = Workshop.Can(State, Play.Me, recipe, Page.Home), on = recipe == chosen;
                 if (on) Sheet.Fill(Sheet.Left - 10f, y + 2f, ListWide + 20f, Row - 4f, new Color(Sheet.Gold.r, Sheet.Gold.g, Sheet.Gold.b, .62f), 8f);
-                Sheet.Icon(PictureOf(recipe), Sheet.Left, y + 7f, 52f, can || on ? 1f : .55f);
-                Sheet.NameFit(Sheet.Left + 70f, y + 14f, recipe.Name, 27f, ListWide - 200f, can || on ? Sheet.Ink : Sheet.Soft);
+                Sheet.Icon(PictureOf(recipe), Sheet.Left, y + low + 7f, 52f, can || on ? 1f : .55f);
+                Sheet.NameFit(Sheet.Left + 70f, y + low + 14f, recipe.Name, 27f, ListWide - 200f, can || on ? Sheet.Ink : Sheet.Soft);
                 bool running = making.Recipe == recipe;
                 int missing = can || running ? 0 : Workshop.Short(State, Play.Me, recipe, Page.Home);
                 Sheet.Text(Sheet.Left + ListWide - 132f, y, 126f, Row, running ? "in the making" : Workshop.Spent(State, recipe) ? "done" : can ? "" : missing == 1 ? "1 missing" : missing + " missing", 17f,
