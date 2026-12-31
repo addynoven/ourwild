@@ -533,7 +533,7 @@ namespace Wildbrush.Adventure.Play
             if (ways > 0f)
             {
                 yaw += side / ways;
-                pitch = Mathf.Clamp(low / ways, 12f, 38f);
+                pitch = Mathf.Clamp(low / ways, 12f, 48f);
             }
             Walker.Put(spot, yaw - 30f, 8f, false);
             yield return Settle();
@@ -543,7 +543,7 @@ namespace Wildbrush.Adventure.Play
             yield return Tap(Key.E);
             for (float until = Now + 6f; Heard("lit") == before && Now < until;) yield return null;
             if (Heard("lit") == before) yield return new Trial.Failed("it did not light");
-            yield return Gaze(yaw, pitch - 8f, 3f);
+            yield return Gaze(yaw, pitch, 3f);
         }
 
         private IEnumerator Angle()
