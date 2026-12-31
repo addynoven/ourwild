@@ -24,7 +24,7 @@ namespace Wildbrush.Adventure.Play
     public static class CarRules
     {
         public const float Fastest = 9f, Backwards = 3.5f, Wheelbase = 2.4f, MostSteer = 32f, HalfTrack = .75f;
-        public const float WheelWater = .4f, DeepWater = .9f, Round = .9f, Steepest = .9f, Level = .45f, Away = 20f;
+        public const float WheelWater = .4f, DeepWater = .9f, Round = .9f, Steepest = .9f, Level = .45f, Away = 30f;
         public const float NearestToCabin = 250f, FurthestFromCabin = 450f;
         /// <summary>Three circles along the car.</summary>
         private static readonly float[] Along = { 1.15f, 0f, -1.15f };
@@ -180,7 +180,7 @@ namespace Wildbrush.Adventure.Play
         /// </summary>
         public static IEnumerable<bool> Leaving(ICarLand land, CarState from)
         {
-            const int most = 400;
+            const int most = 45; // An easy way out: few dead ends on it.
             var open = new List<CarState> { from };
             var seen = new HashSet<(int, int, int)>();
             float Far(CarState c) => (c.X - from.X) * (c.X - from.X) + (c.Z - from.Z) * (c.Z - from.Z);
