@@ -950,7 +950,7 @@ def export(objs, path):
         filepath=path, use_selection=True, object_types={"MESH"}, global_scale=1.0,
         apply_unit_scale=True, apply_scale_options="FBX_SCALE_NONE", axis_forward="-Z", axis_up="Y",
         use_mesh_modifiers=True, mesh_smooth_type="FACE", use_custom_props=False,
-        add_leaf_bones=False, bake_anim=False, embed_textures=False, path_mode="AUTO")
+        add_leaf_bones=False, bake_anim=False, embed_textures=False, path_mode="AUTO", colors_type="LINEAR")
 
 
 # ---------------------------------------------------------------- previews

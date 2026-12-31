@@ -207,6 +207,9 @@ namespace Wildbrush.Land
         /// </summary>
         public void Tick(Vector3 focus, Camera camera, bool onGround, int budget = 6, bool indoors = false)
         {
+            // Set down far from where one stood (a night out that ends in bed): what lies round the new place stands
+            // at once, or one would look at the coarse land from below.
+            if (world.Big && (focus - lastFocus).sqrMagnitude > 60f * 60f) budget = int.MaxValue;
             if (world.Big) TickBig(focus, budget == int.MaxValue);
             for (int n = 0; n < budget && dirty.Count > 0; n++)
             {

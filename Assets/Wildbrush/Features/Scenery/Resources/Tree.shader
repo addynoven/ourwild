@@ -48,9 +48,10 @@ Shader "Wildbrush/Tree"
                 o.color = v.color;
                 o.data = v.data;
                 o.foot = foot;
+                o.fog = 0;
+                o.ground = 0;
 #ifdef WILDBRUSH_PHONE
                 o.fog = HazeOver(o.w);
-                o.ground = 0;
 #endif
                 if (above < .02 || distance(foot, _WorldSpaceCameraPos) > 170.) o.cs = float4(0, 0, 0, 0);
                 return o;
