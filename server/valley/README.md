@@ -24,7 +24,11 @@ npm run times        # 200 changes of leader each for leaves, cut, silent: about
 200 changes of each kind, four games sending 10 times a second, everything on one computer, from the
 leader's end until the last of the other three has heard `leads` (2026-12-31, wrangler 4.177.0):
 
-TIMES
+| the leader | middle | 99 of 100 | worst | asked for |
+|---|---|---|---|---|
+| leaves | 7.9 ms | 22.1 ms | 27.6 ms | under 50 ms |
+| is cut | 7.7 ms | 21.7 ms | 43.2 ms | under 50 ms |
+| goes silent, line open | 1039 ms | 1067 ms | 1068 ms | under 1.3 s |
 
 Online, the two ways to Cloudflare and back come on top. A silent leader costs the second of waiting
 that the contract asks for; the rest is the same as the others.
