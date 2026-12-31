@@ -135,6 +135,8 @@ namespace Wildbrush.Land
                 if (lawns[i].Root != null) lawns[i].Root.SetActive(false);
             }
             Frame();
+            // 225 to 318 m in the small world. Fixed at that, a large one was white from there on.
+            Shader.SetGlobalVector("_LandEnd", new Vector4(world.WalkRadius - 4f, world.WalkRadius + 89f));
             Shader.SetGlobalVector("_ShadeRect", new Vector4(-world.Half, -world.Half, 1f / world.Size, 0));
             Aim(windowX, windowZ);
             Shade(new Area { MinX = -world.Half, MinZ = -world.Half, MaxX = world.Half, MaxZ = world.Half });
@@ -205,6 +207,9 @@ namespace Wildbrush.Land
         /// </summary>
         public void Tick(Vector3 focus, Camera camera, bool onGround, int budget = 6, bool indoors = false)
         {
+            // Set down far from where one stood (a night out that ends in bed): what lies round the new place stands
+            // at once, or one would look at the coarse land from below.
+            if (world.Big && (focus - lastFocus).sqrMagnitude > 60f * 60f) budget = int.MaxValue;
             if (world.Big) TickBig(focus, budget == int.MaxValue);
             for (int n = 0; n < budget && dirty.Count > 0; n++)
             {
