@@ -14,6 +14,8 @@ namespace Wildbrush.Adventure.Play
     {
         internal static AutoReport Report;
         internal static string Folder, SavePath;
+        /// <summary>The looks of the game, for a run that begins no adventure of its own.</summary>
+        internal static Wildbrush.Scenery.Kit Kit;
 
         public static void Prepare(string mode, string folder, int seed, string savePath)
         {
@@ -32,8 +34,9 @@ namespace Wildbrush.Adventure.Play
             else if (message.IndexOf("model missing", StringComparison.OrdinalIgnoreCase) >= 0) Report.Note(message.Split('\n')[0]);
         }
 
-        public static void Go(StudioScreen studio, float mapSeconds)
+        public static void Go(StudioScreen studio, float mapSeconds, Wildbrush.Scenery.Kit kit = null)
         {
+            Kit = kit;
             Report.MapSeconds = mapSeconds;
             if (Parts.Without.Count > 0) Report.Note("left out on request: " + string.Join(", ", Parts.Without));
             studio.gameObject.AddComponent<AutoPlayer>().Begin(studio);

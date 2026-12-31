@@ -138,6 +138,18 @@ namespace Wildbrush.Adventure.Play
 
         public void PutCopy(string code, byte[] zipped) => Put(CopyPath(code), zipped);
 
+        /// <summary>What was done without a line and is not yet safe with the others.</summary>
+        private string OfflinePath(string code) => Path.Combine(Folder(code), "offline.bin");
+        public byte[] Offline(string code) => Bytes(OfflinePath(code));
+        public void PutOffline(string code, byte[] bytes) => Put(OfflinePath(code), bytes);
+
+        public void DropOffline(string code)
+        {
+            foreach (string path in new[] { OfflinePath(code), OfflinePath(code) + ".new" })
+                try { File.Delete(path); }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+        }
+
         private static byte[] Bytes(string path)
         {
             try { return File.Exists(path) ? File.ReadAllBytes(path) : null; }

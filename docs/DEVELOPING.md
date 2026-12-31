@@ -79,6 +79,7 @@ with a Linux build in `Builds/next`:
 
     (cd server/valley && npm ci && npm run dev)          # 127.0.0.1:8788, leave it running
     tools/pair.sh Builds/next /storage/tmp-wildbrush/pair
+    tools/pair.sh Builds/next /storage/tmp-wildbrush/pair lead    # the leader's game is killed
 
 `tools/valley-test.sh` needs no build: it starts the server itself, runs the games' code against it over real
 sockets and HTTP, and stops it.

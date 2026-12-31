@@ -96,6 +96,14 @@ namespace Wildbrush.Tests
 
             public void Done(bool all) { }
 
+            /// <summary>Plays on without a line: the session runs, nothing arrives.</summary>
+            public void Offline(Action deeds, float seconds)
+            {
+                ((TableWire)Wire).Down = true;
+                deeds();
+                for (float t = 0; t < seconds; t += Step) Session.Update(Step);
+            }
+
             public ValleySave Snapshot()
             {
                 var save = new ValleySave();
@@ -208,6 +216,8 @@ namespace Wildbrush.Tests
         /// <summary>Everybody back and quiet for a while.</summary>
         public void Settle()
         {
+            // Who is on the way out (two seconds at most) is out before asking who is missing.
+            if (Players.Any(p => p.Session != null && p.Session.Leaving && p.Session.Phase != TogetherPhase.Over)) Run(2.5f);
             foreach (Game game in Players)
             {
                 game.Silent = false;

@@ -187,6 +187,9 @@ namespace Wildbrush.Adventure.Play
             });
         }
 
+        /// <summary>For the trial: how long nobody had played, in seconds, when the valley was last loaded.</summary>
+        internal static int Away { get; private set; }
+
         /// <summary>Saves, then goes.</summary>
         public static void Leave()
         {
@@ -292,6 +295,7 @@ namespace Wildbrush.Adventure.Play
                     return;
                 }
                 inside = true;
+                Away = came.Away;
                 if (came.Away > 0)
                 {
                     play.PassAway(came.Away);

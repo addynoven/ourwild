@@ -88,6 +88,8 @@ Good and neutral things only: plants grow as if watered, berries and mushrooms a
 - Who comes back alone to find others have played since loads the valley anew, whole, as on first entering. What was done on the old copy and is in no saved state is done again there: changes of the shared things as wishes (kind 11), beds, fires and gathered things as askings. Until then nothing is saved to the server.
 - All keep the last `Now`s for 10 minutes. Back after a lost line, a guest sends those above the copy the new lead began from; the things of the parts told in the 10 seconds before the line was lost are asked again where the leader does not have them.
 
+- What was done without a line is also kept on disk (`valleys/CODE/offline.bin`, written with the copy every 20 s). A game that was closed before all was through does it again when it next comes into that valley, each thing once: wishes by their number, askings of the parts by who asked and the number, both saved in the state. The leader deletes the file when the server took a state; a guest 30 s after all was answered.
+
 ## 4. What the pages use
 ```csharp
 public static class Valley   // Features/Adventure/Play/Together/Valley.cs

@@ -37,14 +37,16 @@ namespace Wildbrush.App
             {
                 // Such a run writes over its file: it goes on in a copy, never in the one given.
                 if (resume != null && Path.GetFullPath(resume) != path) File.Copy(resume, path, true);
-                Start(studio, kit, run, from, players, resume != null ? path : null);
+                // -back: a game started again, which goes into its valley from the list; its adventure file is not opened.
+                if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-back") < 0)
+                    Start(studio, kit, run, from, players, resume != null ? path : null);
             }
             catch (System.Exception e)
             {
                 AutoRun.Abort(e);
                 return;
             }
-            AutoRun.Go(studio, mapSeconds);
+            AutoRun.Go(studio, mapSeconds, kit);
         }
 
         private static void Start(StudioScreen studio, Kit kit, string folder, int from, string players, string resume)

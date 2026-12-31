@@ -302,8 +302,12 @@ namespace Wildbrush.Adventure.Play
         /// <summary>The valley's code: what stands last in the address.</summary>
         internal string Code { get; private set; }
 
+        /// <summary>No way to the table: trying again gets nowhere.</summary>
+        public bool Down { get; set; }
+
         public void Open(string address)
         {
+            if (Down) return;
             string[] parts = (address ?? "").Split('/');
             Code = parts.Length > 1 ? parts[parts.Length - 2] : "";
             State = WireState.Open;

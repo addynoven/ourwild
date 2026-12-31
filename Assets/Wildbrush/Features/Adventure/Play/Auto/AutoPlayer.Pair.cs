@@ -29,6 +29,11 @@ namespace Wildbrush.Adventure.Play
             string server = Word("-server") ?? TogetherPageRules.Home;
             bool host = role == "host";
             Together.Server = server;
+            if (Word("-trial") == "lead")
+            {
+                yield return LeaderDies(host);
+                yield break;
+            }
             yield return Step("into one valley", 90f, host ? Open() : Enter());
             if (Valley.Phase != ValleyPhase.Playing) yield break;
             // On the way in one's own adventure was saved a last time. From here on nobody may touch it.
@@ -110,6 +115,12 @@ namespace Wildbrush.Adventure.Play
             foreach (var one in all.Found.OrderBy(s => s.Key, StringComparer.Ordinal)) text.Append("found ").Append(one.Key).Append(' ').Append(one.Value.count).Append('\n');
             foreach (var one in all.Numbers.OrderBy(s => s.Key, StringComparer.Ordinal)) text.Append("number ").Append(one.Key).Append(' ').Append(one.Value.ToString("F3", CultureInfo.InvariantCulture)).Append('\n');
             foreach (string room in CabinRooms.All) text.Append("room ").Append(room).Append(' ').Append(Play.Get<ICabin>()?.Step(room) ?? -1).Append('\n');
+            CraftData craft = Play.Get<Craft>()?.Data;
+            if (craft != null)
+            {
+                foreach (var bed in craft.Beds.Where(p => !p.Value.Empty).OrderBy(p => p.Key, StringComparer.Ordinal)) text.Append("bed ").Append(bed.Key).Append(' ').Append(bed.Value.Seed).Append('\n');
+                foreach (var fire in craft.Fires.Where(p => p.Value.Burning).OrderBy(p => p.Key, StringComparer.Ordinal)) text.Append("fire ").Append(fire.Key).Append('\n');
+            }
             return text.ToString();
         }
 

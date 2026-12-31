@@ -14,6 +14,8 @@ namespace Wildbrush.Adventure.Play
         private const float Near = 120f;
 
         private readonly CraftData data = new CraftData();
+        /// <summary>For the two games that try the valley.</summary>
+        internal CraftData Data => data;
         private readonly Shapes shapes = new Shapes();
         private readonly List<Puffs> puffs = new List<Puffs>();
         private Transform root;
