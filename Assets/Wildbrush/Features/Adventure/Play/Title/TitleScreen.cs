@@ -392,10 +392,12 @@ namespace Wildbrush.Adventure.Play
             {
                 // The loading page stays until the game has the same picture, a moment at most.
                 Fetched();
-                if (fetch == null || Time.unscaledTime - born > 1.5f) TellUp();
+                // Not before the shaders are built: until then a click would be lost in a frame that takes seconds.
+                if (ShaderWarm.Done && (fetch == null || Time.unscaledTime - born > 1.5f)) TellUp();
                 if (!ShaderWarm.Done)
                 {
                     ShaderWarm.Step();
+                    WebPage.Preparing(ShaderWarm.Share);
                     if (ShaderWarm.Done)
                     {
                         Mark("shaders built");
@@ -406,7 +408,7 @@ namespace Wildbrush.Adventure.Play
             }
             GrowSome();
             Come();
-            if (leaveFor != null) return;
+            if (leaveFor != null || !ShaderWarm.Done) return;
             if (friends != null)
             {
                 bool back = keys != null && keys.escapeKey.wasPressedThisFrame;
@@ -799,6 +801,17 @@ namespace Wildbrush.Adventure.Play
             float named = Mathf.Max(96f * u, finger * 1.2f), tall = touch ? Mathf.Min(named * 1.25f, WordAt(0).y - Room.y) : 120f * u;
             Ui.Name(new Rect(x, touch ? WordAt(0).y - tall : Screen.height * .24f, Mathf.Max(600f * u, named * 6f), tall), "Wildbrush",
                 touch ? Mathf.Min(named, tall * .8f) : named, Ui.Cream, TextAnchor.MiddleLeft);
+            if (!ShaderWarm.Done)
+            {
+                // The words come when they can answer. Long only once, after the game or the driver is new.
+                Rect line = WordAt(0);
+                float wide = Mathf.Min(360f * u + finger * 2f, line.width);
+                Ui.Fill(new Rect(line.x, line.y + 14f * u, wide, 4f * u), new Color(1f, .96f, .88f, .22f));
+                Ui.Fill(new Rect(line.x, line.y + 14f * u, wide * ShaderWarm.Share, 4f * u), Ui.Cream);
+                Ui.Label(new Rect(line.x, line.y + 26f * u, wide * 1.6f, Mathf.Max(34f * u, finger * .5f)), "Mixing the colours. The first start takes longest.",
+                    Mathf.Max(20f * u, finger * .36f), Ui.Cream, TextAnchor.MiddleLeft);
+                return;
+            }
             for (int i = 0; i < words.Count; i++)
             {
                 Rect box = WordAt(i);

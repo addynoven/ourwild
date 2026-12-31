@@ -23,7 +23,7 @@ namespace Wildbrush.App
 
         private StudioScreen studio;
         private float since, settle = 4f, cardSum;
-        private int drawn, cards, step, good;
+        private int drawn, cards, step, good, slow;
         private bool coarse, titled, started;
         private Picture asked;
         private int askedFrames, lines;
@@ -162,9 +162,10 @@ namespace Wildbrush.App
             }
             FrameTimingManager.CaptureFrameTimings();
             // Not while the land is built, a picture is held or nothing is drawn, and not across a hidden tab.
-            if (PictureChoice.Resting || titled || studio != null && studio.Settling && !studio.Backdrop)
+            // Nor while the shaders are built or a land comes in behind the title: that is slow on every machine, once.
+            if (PictureChoice.Resting || titled || TitleScreen.Up && !ShaderWarm.Done || studio != null && studio.Settling)
             {
-                settle = Mathf.Max(settle, 1f);
+                settle = Mathf.Max(settle, 2f);
                 return;
             }
             if (settle > 0f)
@@ -213,11 +214,13 @@ namespace Wildbrush.App
                 return;
             }
             good = rate > aim * .92f ? good + 1 : 0;
-            if (rate < aim * .6f && step < WebSteps.Length - 1) step++;
+            slow = rate < aim * .6f ? slow + 1 : 0;
+            // One slow stretch may be the browser's own doing.
+            if (slow >= 2 && step < WebSteps.Length - 1) step++;
             // Finer again only after a long quick stretch, so that it does not swing to and fro.
             else if (good >= 8 && step > 0) step--;
             else return;
-            good = 0;
+            good = slow = 0;
             settle = 1f;
             Apply();
         }

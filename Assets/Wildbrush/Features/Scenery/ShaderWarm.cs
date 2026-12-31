@@ -28,6 +28,8 @@ namespace Wildbrush.Scenery
         private static readonly Matrix4x4[] one = { Matrix4x4.identity };
 
         public static bool Done => shader >= Shaders.Length;
+        /// <summary>How much of it is done, 0 to 1.</summary>
+        public static float Share => shader / (float)Shaders.Length;
 
         /// <summary>Once a frame until <see cref="Done"/>: at least one pass of one shader.</summary>
         public static void Step()

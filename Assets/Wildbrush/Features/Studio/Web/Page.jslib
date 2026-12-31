@@ -2,6 +2,9 @@ mergeInto(LibraryManager.library, {
   WildProgress: function (done) {
     if (window.wildbrush) window.wildbrush.painting(done);
   },
+  WildPreparing: function (done) {
+    if (window.wildbrush) window.wildbrush.preparing(done);
+  },
   WildReady: function () {
     if (window.wildbrush) window.wildbrush.ready();
   },

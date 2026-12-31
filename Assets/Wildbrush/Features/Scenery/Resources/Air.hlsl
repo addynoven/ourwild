@@ -17,6 +17,7 @@ TEXTURE2D(_NoiseMap);
 #else
 #define WB_FWIDTH(x) ((x) * 0. + 2.)
 #endif
+TEXTURE2D(_NoiseCorners); // the corners of ns, for computers (Scenery/NoiseCorners.cs)
 
 
 float _Now, _FogStart, _FogDensity, _SunPatch, _NearShade;
@@ -159,9 +160,11 @@ float ns(float2 p)
     // The same corners, baked: one read in the place of four hashes. It repeats every 256 cells.
     return SAMPLE_TEXTURE2D_LOD(_NoiseMap, sampler_LinearRepeat, (cell + f + .5) / 256., 0).r;
 #else
-    int2 i = int2(cell);
-    return lerp(lerp(Hash21(i), Hash21(i + int2(1, 0)), f.x),
-                lerp(Hash21(i + int2(0, 1)), Hash21(i + int2(1, 1)), f.x), f.y);
+    // The four corners' numbers in one read. Worked out here they made the ground's shader 1.4 million letters
+    // long, and the driver took seconds to build it. The land repeats after 256 cells, which nobody sees.
+    float4 k = LOAD_TEXTURE2D(_NoiseCorners, int2(cell) & 255);
+    float2 h = lerp(k.xz, k.yw, f.x);
+    return lerp(h.x, h.y, f.y);
 #endif
 }
 

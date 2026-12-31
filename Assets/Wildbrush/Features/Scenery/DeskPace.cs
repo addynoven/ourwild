@@ -57,10 +57,11 @@ namespace Wildbrush.Scenery
 
         private const float Most = .60f, Least = .40f, Hopeless = 1.2f;
         private const float FirstWait = 60f, LongestWait = 480f;
+        private readonly int floor;
         private int over, under, blind, barred = -1;
         private float until, wait = FirstWait;
 
-        public DeskPace(int start = 0) => Step = start;
+        public DeskPace(int start = 0) => Step = floor = start;
 
         public int Step { get; private set; }
         /// <summary>The card does not tell its time.</summary>
@@ -76,9 +77,10 @@ namespace Wildbrush.Scenery
             bool known = card >= 0f;
             // Going down it is judged at the rate it draws; coming back up from 30, at what 60 would ask.
             float busy = card * Math.Min(chosen, Frames) / 1000f, finer = card * chosen / 1000f;
-            // Where the card never tells, headroom cannot be seen: it draws no finer than a weak card begins with.
+            // Where the card never tells, headroom cannot be seen: a weak one draws no finer than it begins with. A strong
+            // one keeps the whole picture as long as it holds the rate (Linux never tells, and looked blurred).
             blind = known ? 0 : blind + 1;
-            int finest = blind >= 2 ? WeakStart : 0;
+            int finest = blind >= 2 ? floor : 0;
             if (Step < finest)
             {
                 Step = finest;

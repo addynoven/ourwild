@@ -150,6 +150,12 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
       status.textContent = 'Painting the trees… ' + Math.round(done * 100) + '%';
       fill.style.width = (done * 100) + '%';
     },
+    preparing: function (done) {
+      if (started) return;
+      painting = true;
+      status.textContent = 'Mixing the colours… ' + Math.round(done * 100) + '%. The first time takes longest.';
+      fill.style.width = (done * 100) + '%';
+    },
     ready: function () {
       started = true;
       $('loading').hidden = true;
