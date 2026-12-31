@@ -1,5 +1,5 @@
-#corner { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 8px }
-#corner.walking { bottom: 40px }
+#corner { position: absolute; right: 12px; bottom: 58px; display: flex; gap: 8px }
+#corner.walking { bottom: 58px }
 #corner[hidden] { display: none }
 button, .button { font: inherit; font-size: 15px; color: inherit; text-decoration: none;
   background: rgba(43, 26, 38, .7); border: 1px solid rgba(255, 243, 230, .4); border-radius: 8px;
