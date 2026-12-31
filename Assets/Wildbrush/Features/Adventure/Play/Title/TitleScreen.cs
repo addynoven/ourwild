@@ -562,6 +562,8 @@ namespace Wildbrush.Adventure.Play
         /// <summary>For pictures by script: this world and this hour, not any and now.</summary>
         public static int? PictureSeed;
         public static float? PictureHour;
+        /// <summary>For the still pictures: the world alone, without the words and the dark under them.</summary>
+        public static bool PictureWordless;
         public Vector2 PictureNewAt => Pointer(WordAt(words.IndexOf(TitleWord.NewAdventure)));
         public Vector2 PictureGoOnAt => Pointer(WordAt(words.IndexOf(TitleWord.GoOn)));
         public Vector2 PictureSetOutAt => Pointer(choice.SetOut(Choice()));
@@ -790,6 +792,7 @@ namespace Wildbrush.Adventure.Play
                 }
                 else Ui.Fill(new Rect(0f, 0f, Screen.width, Screen.height), new Color(.02f, .02f, .06f, night));
             }
+            if (PictureWordless) return;
             // A soft dark that fades to nothing, so that the words read on bright mist too.
             Ui.Picture(new Rect(0f, 0f, Screen.width * .55f, Screen.height), Fall(), Color.white);
             float x = Left, finger = Finger;

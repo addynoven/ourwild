@@ -1,5 +1,6 @@
 #if !UNITY_WEBGL || UNITY_EDITOR
 using System.Collections;
+using System.Globalization;
 using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -18,14 +19,15 @@ namespace Wildbrush.App
         private StudioScreen studio;
         private string folder;
 
-        private bool views;
+        private bool views, wordless;
 
-        public static void Start(StudioScreen studio, string folder, bool views = false)
+        public static void Start(StudioScreen studio, string folder, bool views = false, bool wordless = false)
         {
             var shots = studio.gameObject.AddComponent<TitleShots>();
             shots.studio = studio;
             shots.folder = folder;
             shots.views = views;
+            shots.wordless = wordless;
         }
 
         private void LateUpdate()
@@ -66,6 +68,62 @@ namespace Wildbrush.App
                 if (studio.PageOpen || studio.Visiting) Debug.Log("TITLE FAILED: one's own world did not come back");
             }
             Application.Quit();
+        }
+
+        /// <summary>
+        /// The pictures that stand in a browser and on a phone until the live world is there: two worlds for each of
+        /// these hours, in the light the title has when the clock says so, with nothing but the world on them.
+        /// </summary>
+        private IEnumerator Stills()
+        {
+            TitleScreen.KeepIn(Path.Combine(folder, "none.wild"));
+            TitleScreen.PictureWordless = true;
+            Cursor.visible = false;
+            float[] hours = { 6f, 8f, 12f, 15.5f, 17.5f, 19f, 20.5f, 23f };
+            int first = System.Environment.TickCount & 0xffff;
+            for (int i = 0; i < hours.Length * 2; i++)
+            {
+                float hour = hours[i / 2];
+                string name = hour.ToString("00.0", CultureInfo.InvariantCulture) + (i % 2 == 0 ? "-a" : "-b");
+                TitleScreen.PictureSeed = first + i;
+                TitleScreen.PictureHour = TitleRules.SoftLight(hour);
+                TitleScreen title = TitleScreen.Open(studio);
+                float from = Time.realtimeSinceStartup;
+                while ((!title.PictureShown || studio.View.Left > 0) && Time.realtimeSinceStartup < from + 30f) yield return null;
+                if (!title.PictureShown) Debug.Log("TITLE FAILED: no world for " + name);
+                else
+                {
+                    yield return new WaitForSecondsRealtime(1f);
+                    yield return new WaitForEndOfFrame();
+                    Small(Path.Combine(folder, name + ".jpg"));
+                }
+                title.PictureBuild();
+                while (TitleScreen.Up) yield return null;
+            }
+            TitleScreen.PictureWordless = false;
+            Application.Quit();
+        }
+
+        /// <summary>The screen as it is, 1280 wide and about 150 kB.</summary>
+        private static void Small(string path)
+        {
+            Texture2D whole = ScreenCapture.CaptureScreenshotAsTexture();
+            int high = Mathf.RoundToInt(1280f * whole.height / whole.width);
+            RenderTexture less = RenderTexture.GetTemporary(1280, high, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            whole.filterMode = FilterMode.Bilinear;
+            Graphics.Blit(whole, less);
+            RenderTexture before = RenderTexture.active;
+            RenderTexture.active = less;
+            var shot = new Texture2D(1280, high, TextureFormat.RGB24, false);
+            shot.ReadPixels(new Rect(0f, 0f, 1280f, high), 0, 0);
+            RenderTexture.active = before;
+            RenderTexture.ReleaseTemporary(less);
+            int quality = 90;
+            byte[] jpg = shot.EncodeToJPG(quality);
+            while (jpg.Length > 165000 && quality > 40) jpg = shot.EncodeToJPG(quality -= 6);
+            File.WriteAllBytes(path, jpg);
+            Destroy(whole);
+            Destroy(shot);
         }
 
         private Mouse mouse;
@@ -151,7 +209,7 @@ namespace Wildbrush.App
             Scripted.TakeOver();
             if (views)
             {
-                yield return Views();
+                yield return wordless ? Stills() : Views();
                 yield break;
             }
             string kept = Path.Combine(folder, "adventure.wild");
