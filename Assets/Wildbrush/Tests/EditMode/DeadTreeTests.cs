@@ -128,6 +128,28 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void TheCutEndLeavesTheStumpAndRestsJustOffIt()
+        {
+            DeadTree.CutEnd(0f, DeadTree.EndRest, out float out_, out float up);
+            Assert.AreEqual(0f, out_);
+            Assert.AreEqual(DeadTree.CutHeight, up, .0001f, "on the stump as the fall begins");
+            float wasOut = 0f, wasUp = up;
+            for (float over = .05f; over <= 1.001f; over += .05f)
+            {
+                DeadTree.CutEnd(over, DeadTree.EndRest, out out_, out up);
+                Assert.GreaterOrEqual(out_, wasOut);
+                Assert.LessOrEqual(up, wasUp);
+                wasOut = out_;
+                wasUp = up;
+            }
+            Assert.AreEqual(DeadTree.EndOut, out_, .001f);
+            Assert.AreEqual(DeadTree.EndRest, up, .001f);
+            // The trunk is .6 thick at the cut: the end is past the stump's side and not far from it.
+            Assert.That(DeadTree.EndOut - .6f, Is.InRange(.1f, .5f));
+            Assert.AreEqual(.6f, .5f * DeadTree.StumpWide, .05f);
+        }
+
+        [Test]
         public void TheCutDeepensWithEveryStroke()
         {
             float was = 0f;

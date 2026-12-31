@@ -554,6 +554,81 @@ def broken():
     return lods
 
 
+CUT = 1.0  # where the axe goes through: DeadTree.CutHeight in the game
+
+
+def clip(m, floor, core):
+    """The mesh without anything below this height. Also the new corners of its first `core` faces, on the cut."""
+    out, kept, made, rim = Mesh(), {}, {}, set()
+
+    def keep(i):
+        if i not in kept:
+            kept[i] = out.v(m.verts[i], m.wind[i])
+        return kept[i]
+
+    for n, (idx, cols, uvs, mat) in enumerate(m.faces):
+        poly = []
+        for k, a in enumerate(idx):
+            j = (k + 1) % len(idx)
+            b = idx[j]
+            za, zb = m.verts[a].z, m.verts[b].z
+            if za >= floor:
+                poly.append((keep(a), cols[k], uvs[k]))
+            if (za >= floor) != (zb >= floor):
+                t = (floor - za) / (zb - za)
+                key = (min(a, b), max(a, b))
+                if key not in made:
+                    p = m.verts[a].lerp(m.verts[b], t)
+                    p.z = floor
+                    made[key] = out.v(p, m.wind[a] + (m.wind[b] - m.wind[a]) * t)
+                if n < core:
+                    rim.add(made[key])
+                poly.append((made[key], mix(cols[k], cols[j], t), tuple(x + (y - x) * t for x, y in zip(uvs[k], uvs[j]))))
+        if len(poly) > 2:
+            out.faces.append(([p[0] for p in poly], [p[1] for p in poly], [p[2] for p in poly], mat))
+    return out, sorted(rim)
+
+
+def felled():
+    """PineBroken as it lies once it is down: the same tree from the cut up, closed underneath with light wood."""
+    tr = Trunk(random.Random(53), 30.0, 0.55, 0.05, 0.14, roots=6)  # as broken() makes it
+    lods = []
+    for lod, whole in enumerate(broken()):
+        levels, sides = (22, 9, 4)[lod], (14, 8, 6)[lod]
+        core = sides * levels + sides  # the faces of trunk_mesh, which broken() lays first
+        m, rim = clip(whole, CUT, core)
+        hub = tr.at(CUT)
+        rim.sort(key=lambda i: math.atan2(m.verts[i].y - hub.y, m.verts[i].x - hub.x))
+        n = len(rim)
+        assert n == sides, (lod, n)
+        rng = random.Random(91)
+        outer = list(rim)
+        # the cut, seen from below: a bark rim, then year rings, rising unevenly into the wood
+        for ring, (frac, up, k_col) in enumerate(((0.88, .07, None), (0.66, .12, 1.0), (0.60, .14, 0.62),
+                                                  (0.40, .15, 0.95), (0.34, .17, 0.62), (0.14, .18, 0.9))):
+            inner = []
+            for k in range(n):
+                p = hub + (m.verts[rim[k]] - hub) * frac
+                p.z = CUT + up + 0.025 * math.sin(k * math.tau / n * 3 + ring) + rng.uniform(-.008, .008)
+                inner.append(m.v(p, 0))
+            for k in range(n):
+                j = (k + 1) % n
+                m.face([outer[j], outer[k], inner[k], inner[j]], shade(BARK, 1.6) if k_col is None else shade(WOOD, k_col))
+            outer = inner
+        mid = m.v(hub + Vector((0.02, 0, .19)), 0)
+        for k in range(n):
+            m.face([outer[(k + 1) % n], outer[k], mid], shade(WOOD, 0.6))
+        # the hinge that held to the last: a strip of splinters across one side, torn out of the wood
+        count = (7, 5, 3)[lod]
+        for k in range(count):
+            y = (k / (count - 1) - 0.5) * 0.62
+            base = hub + Vector((-0.26 + rng.uniform(-.04, .04), y, rng.uniform(.19, .24)))
+            tip = Vector((base.x + rng.uniform(-.03, .03), base.y, CUT + rng.uniform(0, .05)))
+            tube(m, [base, tip], [(0.07, 0.09, 0.13)[lod], 0], 3, shade(WOOD, 0.8 + 0.2 * (k % 2)), [0, 0], cap=False)
+        lods.append(m)
+    return lods
+
+
 def fallen():
     def centre(x):
         t = (x + 6.5) / 13.5

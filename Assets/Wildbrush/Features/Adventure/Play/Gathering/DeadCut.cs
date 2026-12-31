@@ -10,8 +10,8 @@ namespace Wildbrush.Adventure.Play
     /// </summary>
     internal sealed class DeadCut
     {
-        /// <summary>How high the axe meets the trunk, and how far one sees it.</summary>
-        private const float Height = 1.05f, Seen = 40f;
+        /// <summary>How far one sees it.</summary>
+        private const float Seen = 40f;
         private const int Depths = 12, Across = 8, Sides = 24;
 
         /// <summary>
@@ -35,7 +35,7 @@ namespace Wildbrush.Adventure.Play
             int side = Mathf.RoundToInt(Mathf.Repeat(way - tree.Yaw, 360f) / (360f / Sides)) % Sides;
             if (!meshes.TryGetValue(side * (Depths + 1) + step, out Mesh mesh))
                 meshes[side * (Depths + 1) + step] = mesh = Make(step / (float)Depths, side * 360f / Sides);
-            var place = Matrix4x4.TRS(tree.At + Vector3.up * (Height * tree.Scale), Quaternion.Euler(0f, way, 0f), Vector3.one * tree.Scale);
+            var place = Matrix4x4.TRS(tree.At + Vector3.up * (DeadTree.CutHeight * tree.Scale), Quaternion.Euler(0f, way, 0f), Vector3.one * tree.Scale);
             Graphics.RenderMesh(new RenderParams(Models.Material("Solid")), mesh, 0, place);
         }
 

@@ -89,6 +89,8 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Where it stood, how its model was turned there, and how far over it goes.</summary>
         public Vector3 Foot;
         public float FootYaw, Final;
+        /// <summary>How high the middle of the cut end lies, from the foot.</summary>
+        public float EndUp;
         /// <summary>A trunk that goes into the ground keeps lying as it lay.</summary>
         public Quaternion? Sinking;
         /// <summary>Which way the notch looks before the first press is done, and the strokes a press takes.</summary>
@@ -99,7 +101,7 @@ namespace Wildbrush.Adventure.Play
         public bool Shown => Model != null && Grow > .001f;
         public float High => Model == null ? 0f : Felled ? .9f * Scale : Model.Bounds.size.y * Scale * Size;
         /// <summary>The length of the trunk, standing or lying.</summary>
-        public float Long => Model == null ? 0f : Model.Bounds.size.y * Scale;
+        public float Long => Model == null ? 0f : Model.Bounds.max.y * Scale;
         public float WantSize => By == GrownBy.Hand || Empty || Dead ? 1f : 1f - .06f * Used;
 
         /// <summary>One step further. False when it has come to rest (or, leaving, is gone).</summary>
@@ -171,8 +173,7 @@ namespace Wildbrush.Adventure.Play
             float over = Final > 0f ? Mathf.Clamp01(angle / Final) : 1f;
             Quaternion way = Quaternion.Euler(0f, FallYaw, 0f);
             Quaternion turn = Quaternion.AngleAxis(angle + (Falling ? DeadTree.Tremble(Since) : 0f), way * Vector3.right) * Quaternion.Euler(0f, FootYaw, 0f);
-            // It slides off the stump and comes to rest on its bark, not half in the ground.
-            Vector3 at = Foot + way * Vector3.forward * (.5f * over * over) + Vector3.up * (.4f * over * Scale + .04f * Shake * Mathf.Abs(Mathf.Sin(Shake * 23f)));
+            Vector3 at = Origin(turn, over) + Vector3.up * (.04f * Shake * Mathf.Abs(Mathf.Sin(Shake * 23f)));
             at.y -= (1f - grown) * High;
             return Matrix4x4.TRS(at, turn, Vector3.one * Scale);
         }
@@ -189,6 +190,14 @@ namespace Wildbrush.Adventure.Play
         {
             if (!Cracked || Thumped || Since < DeadTree.Land) return false;
             return Thumped = true;
+        }
+
+        /// <summary>Where the trunk's model has its origin, so that its cut end is where it should be by now.</summary>
+        public Vector3 Origin(Quaternion turn, float over)
+        {
+            DeadTree.CutEnd(over, EndUp / Scale, out float far, out float up);
+            Vector3 end = Foot + Quaternion.Euler(0f, FallYaw, 0f) * Vector3.forward * (far * Scale) + Vector3.up * (up * Scale);
+            return end - turn * Vector3.up * (DeadTree.CutHeight * Scale);
         }
 
         private float Sunk(float t)
