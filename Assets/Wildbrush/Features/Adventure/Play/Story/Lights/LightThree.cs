@@ -35,21 +35,13 @@ namespace Wildbrush.Adventure.Play
             return true;
         }
 
-        /// <summary>The deepest cave of the plan, the nearest of those: the lamp where one can sit, the mirrors where finds lie.</summary>
+        /// <summary>A cave further off than this from the cabin is no walk for an evening.</summary>
+        private const float Reach = 900f;
+
+        /// <summary>The nearest cave within reach: the lamp where one can sit, the mirrors where finds lie.</summary>
         private bool InCave(WorldData world)
         {
-            bool found = false;
-            MapPlace best = default;
-            float least = float.MaxValue;
-            foreach (MapPlace place in Spots.Of(world, PlaceType.Cave))
-            {
-                float far = new Vector2(place.X - Cabin.x, place.Z - Cabin.z).magnitude - place.Look * 10000f;
-                if (far >= least) continue;
-                least = far;
-                best = place;
-                found = true;
-            }
-            if (!found) return false;
+            if (!Spots.Nearest(world, PlaceType.Cave, Cabin.x, Cabin.z, out MapPlace best, out float far) || far > Reach) return false;
             string[] looks = { "CaveSmall", "CaveWater", "CaveDeep" };
             CavePlan plan = CavePlan.Of(Plan.Load("Plan" + looks[Mathf.Clamp(best.Look, 0, looks.Length - 1)]));
             if (plan == null) return false;
