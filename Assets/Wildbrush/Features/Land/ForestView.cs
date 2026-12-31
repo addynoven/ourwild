@@ -68,6 +68,7 @@ namespace Wildbrush.Land
         private ForestPath path;
         private readonly List<Cabin> houses = new List<Cabin>();
         private int places = -1;
+        private readonly ForestLawn lawn = new ForestLawn();
         private float sweepAt;
 
         /// <summary>Copies standing, copies drawn last frame and the draw calls they took.</summary>
@@ -102,7 +103,12 @@ namespace Wildbrush.Land
             Clear(trees);
             Clear(mid);
             Clear(floor);
+            lawn.Clear();
         }
+
+        /// <summary>Clumps of the near lawn and the triangles they are drawn with.</summary>
+        public int LawnCells => lawn.Cells;
+        public int LawnTriangles => lawn.Triangles;
 
         /// <summary>The way and the cabins, from the places of the map as they now are.</summary>
         private void Places()
@@ -125,6 +131,7 @@ namespace Wildbrush.Land
             Touch(trees, area, 2f * WoodStep);
             Touch(mid, area, 4f);
             Touch(floor, area, 4f);
+            lawn.Clear();
         }
 
         private void Touch(Ring ring, Area area, float spill)
@@ -166,6 +173,7 @@ namespace Wildbrush.Land
                 Places();
                 Clear(mid);
                 Clear(floor);
+                lawn.Clear();
             }
             double until = all ? double.MaxValue : clock.Elapsed.TotalMilliseconds + Budget;
             while (Step(focus) && clock.Elapsed.TotalMilliseconds < until) { }
@@ -180,6 +188,7 @@ namespace Wildbrush.Land
             mid.Shown.Draw(camera);
             floor.Shown.Draw(camera);
             floor.Grass.Draw(camera);
+            lawn.Tick(world, path, houses, focus, camera, all);
         }
 
         private void Name()
@@ -330,7 +339,9 @@ namespace Wildbrush.Land
                 float reach = mid.Far;
                 switch (p.Kind)
                 {
-                    case PlantKind.Bush: model = p.Look == 0 ? bushBerry ?? bushLeafy : bushLeafy ?? bushBerry; break;
+                    case PlantKind.Bush:
+                        Thicket(key, p.Id, p.X, p.Z, p.Look == 0 ? bushBerry ?? bushLeafy : bushLeafy ?? bushBerry);
+                        continue;
                     case PlantKind.Fern:
                         model = Of(ferns, p.Look * .5f + .1f);
                         reach = 80f;
@@ -435,7 +446,7 @@ namespace Wildbrush.Land
                     case EdgeBush:
                     {
                         float thick = ForestRules.Wood(world, x, z);
-                        if (thick > .08f && thick < .5f && chance < .3f) Stand(ring, key, id, x, z, Of(bushes, ForestRules.Unit(id, 2)), .8f, 1.5f, 1f);
+                        if (thick > .08f && thick < .5f && chance < .3f && path.Distance(x, z) > 6f) Thicket(key, id, x, z, Of(bushes, ForestRules.Unit(id, 2)));
                         break;
                     }
                     case Stones:
@@ -473,6 +484,28 @@ namespace Wildbrush.Land
                 if (y < WorldData.WaterLevel + .05f) continue;
                 float scale = Mathf.Clamp(ForestRules.TuftTall(one) / Mathf.Max(.05f, model.Bounds.size.y), .12f, 1.5f);
                 floor.Grass.Add(key, model, new Vector3(px, y - .03f, pz), ForestRules.Unit(one, 6) * 360f, scale, TuftFar);
+            }
+        }
+
+        /// <summary>
+        /// A bush never stands alone: three or four of them close together, a third sunk into the grass, so
+        /// that their thin sticks stay hidden and their leaves make one mass.
+        /// </summary>
+        private void Thicket(Vector2Int key, long id, float x, float z, Model model)
+        {
+            if (model == null) return;
+            int n = ForestRules.BushGroup(id);
+            for (int i = 0; i < n; i++)
+            {
+                long one = id + (i + 1) * 7919L;
+                float turn = (i + ForestRules.Unit(one, 20)) * Mathf.PI * 2f / n, far = i == 0 ? 0f : .28f + ForestRules.Unit(one, 40) * .22f;
+                float px = x + Mathf.Sin(turn) * far, pz = z + Mathf.Cos(turn) * far;
+                if (ForestRules.Roofed(houses, px, pz) || ForestRules.Unit(one, 7) >= ForestRules.Open(world, path, px, pz)) continue;
+                float y = world.Height(px, pz);
+                if (y < WorldData.WaterLevel + .08f) continue;
+                float scale = Mathf.Lerp(.95f, ForestRules.BushLargest, ForestRules.Unit(one, 4));
+                float sunk = model.Bounds.size.y * scale * ForestRules.BushSunk;
+                mid.Shown.Add(key, model, new Vector3(px, y - sunk, pz), ForestRules.Unit(one, 6) * 360f, scale, mid.Far);
             }
         }
 

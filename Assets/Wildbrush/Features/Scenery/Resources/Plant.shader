@@ -65,13 +65,15 @@ Shader "Wildbrush/Plant"
 #else
                     float3 g = GroundColor(i.w.xz) * (.82 + .36 * fb(p * float2(2.2, 5.)));
 #endif
-                    c = g * lerp(1., 1.75 * ink.r + .55, smoothstep(.05, .9, i.uv.y));
+                    // On foot (ForestCards) no tip is nearly white: the carpet stays in the ground's hue.
+                    float calm = _GrassEdge.y > 0. ? 1. : 0.;
+                    c = g * lerp(1., min(1.75 * ink.r + .55, lerp(4., 1.45, calm)), smoothstep(.05, .9, i.uv.y));
 #ifdef WILDBRUSH_PHONE
                     float golden = i.ground.a;
 #else
                     float golden = lerp(ShadeAt(i.w.xz).g, smoothstep(8., -6., i.w.x), _SunPatch);
 #endif
-                    c = lerp(c, c + float3(.20, .12, .03), smoothstep(.55, .95, ink.r) * smoothstep(.4, 1., i.uv.y) * golden);
+                    c = lerp(c, c + float3(.20, .12, .03) * (1. - .6 * calm), smoothstep(.55, .95, ink.r) * smoothstep(.4, 1., i.uv.y) * golden);
                 }
                 else
                 {
@@ -99,7 +101,7 @@ Shader "Wildbrush/Plant"
                 float3 near = Foreground(c, i.w);
                 // Grass keeps a lit edge in the dark front: its tips warm against the low sun, pale under the moon.
                 if (i.data.w < .5)
-                    near += c * smoothstep(.45, 1., i.uv.y) * (_LookRim.rgb * (2. * smoothstep(.3, -.6, AirX(normalize(i.w - _WorldSpaceCameraPos)))) + _LookMoon.rgb);
+                    near += (_GrassEdge.y > 0. ? .35 : 1.) * c * smoothstep(.45, 1., i.uv.y) * (_LookRim.rgb * (2. * smoothstep(.3, -.6, AirX(normalize(i.w - _WorldSpaceCameraPos)))) + _LookMoon.rgb);
                 return float4(Fogged(near, i.w), a);
 #endif
             }
