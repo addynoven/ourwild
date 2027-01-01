@@ -109,6 +109,7 @@ namespace Wildbrush.Adventure.Play
             one.Walked += walked;
             one.Moving = Mathf.MoveTowards(one.Moving, step > 0f ? Mathf.Clamp01(walked / step / 1.5f) : 0f, step * 3f);
             one.At = at;
+            if (!one.InCar && (friend.Flags & TogetherFlags.Boat) == 0) GrassTrail.Follow(1 + friend.Slot, at, .45f, .85f);
             one.Yaw = friend.Yaw;
             one.Pitch = friend.Pitch;
             one.Flags = one.InCar ? friend.Flags & ~TogetherFlags.Boat | TogetherFlags.Sitting : friend.Flags;

@@ -22,6 +22,7 @@ Shader "Wildbrush/Model"
         HLSLINCLUDE
         #include "Air.hlsl"
         #include "Cave.hlsl"
+        #include "GrassMotion.hlsl"
         #define BOW_START .16 // RodBow.Handle
 
         TEXTURE2D(_Picture);
@@ -71,7 +72,8 @@ Shader "Wildbrush/Model"
                 float3 foot = TransformObjectToWorld(float3(0, 0, 0));
                 float gust = sin(_Now * .9 + foot.x * .21 + foot.z * .17);
                 float shiver = sin(_Now * 2.7 + foot.x * 1.3 + o.w.y * 2. + o.w.z);
-                o.w.xz += float2(.8, .6) * ((gust * .09 + shiver * .03) * a.color.a * (1. + 1.8 * _Weather2.x));
+                o.w.xz += GrassSway(o.w, float2(.8, .6) * (gust * .09 + shiver * .03)) * (a.color.a * (1. + 1.8 * _Weather2.x));
+                if (_Floor > .5) o.w = GrassPlace(foot, TransformObjectToWorld(a.p.xyz), o.w, a.color.a * (_Floor > 2.5 ? 2. : 1.));
                 // Winter's grass (the tufts, 1, and the lawn, 3): fewer stand out of the snow, and shorter.
                 if ((_Floor > 2.5 || (_Floor > .5 && _Floor < 1.5)) && SeasonAny())
                 {

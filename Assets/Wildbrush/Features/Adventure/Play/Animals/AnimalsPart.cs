@@ -244,6 +244,8 @@ namespace Wildbrush.Adventure.Play.Wild
                     view.Begin(b);
                     shown[b] = view;
                 }
+                float width = b.Species == Species.Bear ? .75f : b.Species == Species.Duck ? .2f : .4f;
+                GrassTrail.Follow(b.GetHashCode() | 1 << 30, b.At, width, .8f);
                 view.Tick(b, step, Mathf.Max(Atmosphere.Night, Mathf.InverseLerp(17f, 19.5f, Play.Hour)));
             }
             if (shown.Count == wilds.Beasts.Count) return;

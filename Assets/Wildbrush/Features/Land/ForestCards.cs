@@ -37,7 +37,10 @@ namespace Wildbrush.Land
             afoot = onGround;
             // Plant.shader and Model.shader: the grass leans away from these feet, and on foot the carpet of
             // cards is whole to 20 m and thins out, card by card, into the painted ground by 50 m.
-            Shader.SetGlobalVector("_Walker", new Vector4(focus.x, focus.y, focus.z, walking ? 1f : 0f));
+            Shader.SetGlobalVector("_Walker", new Vector4(focus.x, focus.y, focus.z, walking && !GrassTrail.On ? 1f : 0f));
+            // The living grass's own trail takes the place of the lean (GrassMotion.hlsl).
+            GrassTrail.Ground = world.Height;
+            if (walking) GrassTrail.Follow(0, focus, .45f, .85f);
             ForestRules.CarpetEdge(GrassFar, out float whole, out float gone, out float spread);
             Shader.SetGlobalVector("_GrassEdge", walking ? new Vector4(whole, gone, spread, 0f) : Vector4.zero);
             if (afoot) forest.Tick(focus, camera, all);
