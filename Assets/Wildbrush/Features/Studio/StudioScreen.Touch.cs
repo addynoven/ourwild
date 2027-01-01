@@ -34,6 +34,8 @@ namespace Wildbrush.Studio
         public static bool Line, Rod;
         /// <summary>Sitting in a boat: what the rod's button says, or null. There E gets out, so the rod has its own.</summary>
         public static string Boat;
+        /// <summary>Sits in the old car: the view can be switched.</summary>
+        public static bool Car;
         /// <summary>The key that button holds down. No computer key does anything with it.</summary>
         public const InputKey BoatKey = InputKey.F8;
 
@@ -43,6 +45,7 @@ namespace Wildbrush.Studio
             Held = null;
             Line = Rod = false;
             Boat = null;
+            Car = false;
         }
     }
 

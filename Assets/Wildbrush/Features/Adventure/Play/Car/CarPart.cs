@@ -125,8 +125,10 @@ namespace Wildbrush.Adventure.Play
             view.Place(land, car, step);
             view.Hinges(!Runs, step);
             view.Load(Logs);
-            if (seat >= 0) Ride();
+            if (seat >= 0 && Play.Keys != null && Play.Keys.vKey.wasPressedThisFrame) Switch();
+            if (seat >= 0) Ride(step);
             else KeepOut();
+            Own(step);
             // Asked before the push: the hands come after and must get the same answer.
             Pushes = seat < 0 && Runs && driver == null && Near() < Reach && !(Play.Get<ILine>()?.Holds ?? false);
             if (Pushes && Play.Keys != null && Play.Keys.fKey.wasPressedThisFrame) Push();
@@ -136,12 +138,12 @@ namespace Wildbrush.Adventure.Play
                 keepIn = 1f;
                 if (!Follows) Keep();
             }
-            Lights(seat >= 0 || driver != null);
+            Lights(posed || seat >= 0 || driver != null);
         }
 
         private void Lights(bool used)
         {
-            if (!used || !Play.Night) return;
+            if (!used || !Play.Night && !posed) return;
             foreach (Vector3 lamp in view.Lamps)
                 Play.Lamps.Shine(view.Root.TransformPoint(lamp + Vector3.forward * .15f), new Color(1f, .88f, .62f), 11f, 1f);
         }
@@ -178,7 +180,7 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>Hold the walker in the seat and the camera in its head.</summary>
-        private void Ride()
+        private void Ride(float step = 0f)
         {
             Vector3 eye = view.Root.TransformPoint(view.Seats[seat] + Vector3.up * HeadOverSeat);
             Play.Walker.Put(eye - Vector3.up * Explore.Explorer.EyeHeight, Play.Walker.Yaw, Play.Walker.Pitch, false);
@@ -186,6 +188,7 @@ namespace Wildbrush.Adventure.Play
             // Sitting, as in a chair: no legs of one's own stand through the floor, and friends hear of it.
             Play.Walker.SitAt(eye, Play.Walker.Yaw, Play.Walker.Pitch, false);
             Play.Camera.transform.SetPositionAndRotation(Play.Walker.Eye, Quaternion.Euler(Play.Walker.Pitch, Play.Walker.Yaw, 0f));
+            Look(step);
         }
 
         /// <summary>Nobody walks through it: who is inside its outline is set just outside the nearest side.</summary>
@@ -296,6 +299,7 @@ namespace Wildbrush.Adventure.Play
             stuck = false;
             view.Swing(seat);
             Play.Walker.Put(Play.Walker.Position, car.Yaw, 4f, false);
+            cam?.Reset();
             Ride();
         }
 
@@ -354,7 +358,11 @@ namespace Wildbrush.Adventure.Play
 
         private static float Axis(bool plus, bool minus) => (plus ? 1f : 0f) - (minus ? 1f : 0f);
 
-        public override void End() => engine?.End();
+        public override void End()
+        {
+            engine?.End();
+            EndOutside();
+        }
 
         // ---- friends ----
 
@@ -419,22 +427,7 @@ namespace Wildbrush.Adventure.Play
         {
             sitter = default;
             if (view == null || slot < 0 || slot > 3 || Here(slot) == null || theirs[slot].Seat >= 4) return false;
-            int sits = theirs[slot].Seat;
-            Vector3 seat = view.Seats[sits];
-            Transform root = view.Root;
-            // Ankles so high that the boots stand on the floor (tools/models/hands/driving.py).
-            var feet = new Vector3(seat.x, CarView.FloorTop + .16f, seat.z + .52f);
-            sitter = new Sitter
-            {
-                Cushion = root.TransformPoint(seat), Turn = root.rotation, Drives = sits == 0,
-                FootL = root.TransformPoint(feet + Vector3.left * .11f), FootR = root.TransformPoint(feet + Vector3.right * .11f),
-            };
-            if (!sitter.Drives) return true;
-            float turned = theirs[slot].Steer / CarRules.MostSteer * CarView.WheelTurn;
-            // The wrist is a little on the near side of the rim.
-            var wrist = new Vector3(0f, -.01f, -.07f);
-            sitter.HandL = root.TransformPoint(CarView.OnRim(-70f + turned) + wrist);
-            sitter.HandR = root.TransformPoint(CarView.OnRim(70f + turned) + wrist);
+            sitter = SitterAt(theirs[slot].Seat, theirs[slot].Steer);
             return true;
         }
 

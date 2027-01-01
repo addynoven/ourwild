@@ -20,6 +20,7 @@
   {"id": "fox", "sort": "animal", "stage": "animal", "arg": "Fox", "weathers": ["clear", "mist", "after"], "subject": 0.012, "near": 0.35},
   {"id": "rabbit", "sort": "animal", "stage": "animal", "arg": "Rabbit", "seasons": ["Spring", "Summer", "Autumn"], "weathers": ["clear", "after"], "subject": 0.008, "near": 0.35},
   {"id": "bear", "sort": "animal", "stage": "animal", "arg": "Bear", "lands": ["Valley", "Mountains", "River"], "seasons": ["Spring", "Summer", "Autumn"], "weathers": ["clear", "mist", "after"], "subject": 0.02, "near": 0.35},
+  {"id": "drive", "sort": "drive", "stage": "drive", "arg": "any", "weathers": ["clear", "after", "wind"], "hours": [18, 19], "subject": 0.02, "light": 26},
   {"id": "flower-blue", "sort": "forage", "stage": "forage", "arg": "FlowerBlue", "seasons": ["Spring", "Summer"], "weathers": ["clear", "after", "wind"], "subject": 0.006, "near": 0.35},
   {"id": "flower-white", "sort": "forage", "stage": "forage", "arg": "FlowerWhite", "seasons": ["Spring", "Summer"], "weathers": ["clear", "after", "wind"], "subject": 0.006, "near": 0.35},
   {"id": "herb-mint", "sort": "forage", "stage": "forage", "arg": "HerbMint", "seasons": ["Spring", "Summer", "Autumn"], "weathers": ["clear", "after"], "subject": 0.006, "near": 0.35},

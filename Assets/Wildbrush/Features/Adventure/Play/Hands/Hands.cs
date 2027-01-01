@@ -29,6 +29,7 @@ namespace Wildbrush.Adventure.Play
         private readonly bool[] owned = new bool[Tools.Order.Length];
 
         private WalkerBody body;
+        private bool unseen;
         private readonly Dictionary<string, Meal> meals = new Dictionary<string, Meal>(StringComparer.Ordinal);
         private Transform gripLeft, gripRight;
         private PersonClothes clothes;
@@ -216,7 +217,10 @@ namespace Wildbrush.Adventure.Play
             Nod(eye, step);
             HandPose pose = Pose(walker, eye, oars, step);
             if (wheel && work.Shown == null && !work.Busy) Wheel(ref pose, turn, car);
-            body.Follow(walker, eye, pose, step);
+            // Seen from outside the car the camera is not the eye: a whole person sits there instead.
+            bool outside = Play.Get<IWheel>()?.Outside ?? false;
+            if (outside != unseen) body.gameObject.SetActive(!(unseen = outside));
+            if (!outside) body.Follow(walker, eye, pose, step);
             if (pose.Item != null && meals.TryGetValue(pose.Item, out Meal laid)) laid.Place(eye, gripLeft, gripRight);
             Lights(walker, step);
         }
@@ -279,7 +283,7 @@ namespace Wildbrush.Adventure.Play
         {
             light = Mathf.MoveTowards(light, Held == Tools.Lantern ? 1f : 0f, step / (HandWork.Down + HandWork.Up));
             // Put down for a moment, to pick something up, it goes on shining by the side.
-            Vector3 at = (work.Shown == Tools.Lantern && work.Raised > 0f ? body.Middle : Hip) - walker.Eye;
+            Vector3 at = (!unseen && work.Shown == Tools.Lantern && work.Raised > 0f ? body.Middle : Hip) - walker.Eye;
             flame = light <= 0f ? at : Vector3.Lerp(flame, at, 1f - Mathf.Exp(-14f * step));
             float dark = Mathf.Max(Atmosphere.Night, Play.Get<ICaves>()?.Depth ?? 0f), on = Mathf.SmoothStep(0f, 1f, light);
             if (on > 0f) Play.Lamps.Shine(walker.Eye + flame, Flame, reach, Mathf.Lerp(.5f, 1f, dark) * on, true);

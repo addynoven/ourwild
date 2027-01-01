@@ -22,6 +22,8 @@ namespace Wildbrush.Adventure.Play
         bool Holding(out float turn, out Quaternion car);
         /// <summary>Sits in the car, at the wheel or not.</summary>
         bool Aboard { get; }
+        /// <summary>Sits in it and looks from outside: one's own hands and legs are not drawn then.</summary>
+        bool Outside { get; }
         /// <summary>F pushes the car from where one stands: it is not the lantern's then.</summary>
         bool Pushes { get; }
     }
