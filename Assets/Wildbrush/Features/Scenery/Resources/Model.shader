@@ -257,7 +257,7 @@ Shader "Wildbrush/Model"
                     // Indoors a bulb or flame is only as bright as the room's lamps burn.
                     float4 at = _RoomCount > .5 ? RoomAt(i.w) : 0;
                     float3 burns = c * float3(1.02, .88, .66) * lerp(1., lerp(.5, 1.5, at.y), at.x * _Night);
-                    return float4(lerp(burns, FromScreen(HEX(26, 30, 66)), at.x * _Night * (1. - smoothstep(0., .15, at.y))), 1);
+                    return float4(lerp(burns, FromScreen(HEX(26, 30, 66), i.w), at.x * _Night * (1. - smoothstep(0., .15, at.y))), 1);
                 }
 #endif
                 if (_Kind > 1.5 && _Kind < 2.5) return float4(HazedBy(c * 1.35, i.w, i.haze), 1);
@@ -349,9 +349,22 @@ Shader "Wildbrush/Model"
                         // From inside: blue-cyan with the moon, brighter up high; by day and evening a pale mist
                         // over the view, so the land outside never burns.
                         float up = saturate((i.w.y - _CabinAt.y - .6) / 2.4);
-                        float3 moon = FromScreen(lerp(HEX(28, 76, 156), HEX(58, 166, 200), up));
-                        float3 mist = FromScreen(lerp(HEX(146, 190, 192), HEX(224, 164, 138), _CabinSky.x));
-                        return float4(lerp(mist, moon, _Night), saturate(lerp(.52 - .14 * up + .2 * rim, .9, _Night)));
+                        float3 sky = lerp(HEX(30, 70, 134), HEX(21, 47, 120), up);
+                        // The far shore by night as soft shapes: a ridge of mountains and the trees before it,
+                        // and a few stars over them.
+                        float3 far = -view;
+                        float high = far.y, round_ = atan2(far.x, far.z);
+                        float ridge = .025 + .11 * ns(float2(round_ * 4.5, 3.)) + .03 * ns(float2(round_ * 13., 9.));
+                        float wood = .004 + .03 * ns(float2(round_ * 17., 5.)) + .022 * ns(float2(round_ * 75., 1.));
+                        sky = lerp(sky, HEX(23, 52, 112), smoothstep(ridge + .008, ridge - .008, high) * smoothstep(-.09, -.02, high));
+                        sky = lerp(sky, HEX(16, 36, 88), smoothstep(wood + .006, wood - .006, high) * smoothstep(-.06, -.01, high));
+                        float2 cell = float2(round_, high) * 70.;
+                        float star = step(.985, frac(sin(dot(floor(cell), float2(12.9898, 78.233))) * 43758.5453))
+                                   * smoothstep(.28, .08, length(frac(cell) - .5)) * step(ridge + .04, high);
+                        sky = lerp(sky, HEX(120, 148, 206), star);
+                        float3 moon = FromScreen(Halo(sky, i.w), i.w);
+                        float3 mist = FromScreen(lerp(HEX(146, 190, 192), HEX(224, 164, 138), _CabinSky.x), i.w);
+                        return float4(lerp(mist, moon, _Night), saturate(lerp(.52 - .14 * up + .2 * rim, .84, _Night)));
                     }
                     // From outside: pale blue with the moon; warm gold where something burns, the room showing through.
                     float3 outer = lerp(done, float3(.42, .66, .92), _Night);

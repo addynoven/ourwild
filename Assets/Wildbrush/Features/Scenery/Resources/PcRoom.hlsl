@@ -8,6 +8,7 @@
 float4 _CabinAt;  // xyz = where the cabin stands, w = its turn in radians
 float4 _CabinSky; // x = how low the sun stands (0..1), y = 1 while the cabin says so, z = how warm its main room is
 float4 _PcInside; // x = exposure in a room, y = contrast there
+float4 _PcGrade;  // w = how dark the corners of the picture are
 
 float3 CabinLocal(float3 w)
 {
@@ -43,7 +44,7 @@ float3 PcToneOf(float l)
 
 // What to draw in a room so that it comes out as `want` after PcAir.shader's last pass: its colour by brightness
 // (which turned every dim warm tone pink or violet), lift, saturation, contrast and exposure, undone in turn.
-float3 FromScreen(float3 want)
+float3 FromScreen(float3 want, float3 w)
 {
     float3 c = want;
     for (int k = 0; k < 8; k++)
@@ -54,6 +55,11 @@ float3 FromScreen(float3 want)
         float take = .65 * (1. - warm) * (1. - .45 * grass) * (1. - .7 * (1. - _Night));
         c = max(c + (want - lerp(c, PcToneOf(l), take)) * .7, 0.);
     }
+    // By night most of the dark corners of the picture is taken back.
+    float4 h = mul(UNITY_MATRIX_VP, float4(w, 1.));
+    float2 uv = h.xy / max(h.w, 1e-3) * .5 + .5;
+    float corner = smoothstep(.28, .75, length(float2(uv.x - .5, (uv.y - .55) * 1.1))) * _PcGrade.w;
+    c /= lerp(float3(1, 1, 1), float3(.25, .28, .5), corner * .7 * _Night);
     c = max(c - float3(.002, .008, .04) * (1. - saturate(c * 3.)), 0.);
     float lum = dot(c, float3(.3, .55, .15));
     c = max(lum + (c - lum) / 1.15, 0.);
@@ -157,6 +163,60 @@ float WindowSight(float3 p, float3 m)
     return saturate(front + side) * (1. - .65 * saturate(-m.y));
 }
 
+// The night's pools: wide and gentle, 3 m round the stove (before its door) and 2 m round a lamp. The nearest
+// flame counts, the others add only a little, so that nothing burns out between them.
+bool IsStove(float3 local) { return distance(local, float3(-2.85, 1.1, 1.3)) < .35; }
+
+float LampPower(int k)
+{
+    float power = saturate(dot(_SpotColours[k].rgb, float3(.5, .4, .1)) * 1.6);
+    return power * saturate(_CabinSky.z * 6. + step(distance(_SpotLights[k].xyz, _WorldSpaceCameraPos), 1.3));
+}
+
+float NightPool(float3 w, float3 n)
+{
+    float most = 0., rest = 0.;
+    float3 p = CabinLocal(w);
+    for (int k = 0; k < (int)_SpotCount; k++)
+    {
+        float3 at = _SpotLights[k].xyz, from = CabinLocal(at);
+        float reach = 2.1, throws = 1.;
+        if (IsStove(from))
+        {
+            at = CabinWorld(from + float3(.7, -.15, 0.));
+            reach = 3.1;
+            throws = lerp(.6, 1., smoothstep(-3.6, -2.2, p.x));
+        }
+        float3 l = at - w;
+        float d = length(l);
+        float face = .65 + .35 * saturate(dot(n, l / max(d, 1e-3)) * 1.4);
+        float q = saturate(1. - d / reach);
+        q = q * q * (3. - 2. * q) * face * throws * saturate(LampPower(k) * 1.3);
+        rest += min(q, most);
+        most = max(most, q);
+    }
+    return saturate(most + rest * .15);
+}
+
+// The dim orange-brown that dust in the air catches round a flame: how near the sight line to w passes it.
+float3 Halo(float3 want, float3 w)
+{
+    float3 eye = _WorldSpaceCameraPos, v = w - eye;
+    float far = length(v), glow = 0.;
+    v /= max(far, 1e-3);
+    for (int k = 0; k < (int)_SpotCount; k++)
+    {
+        float3 at = _SpotLights[k].xyz, from = CabinLocal(at);
+        float reach = .5;
+        if (IsStove(from)) { at = CabinWorld(from + float3(.35, -.1, 0.)); reach = .8; }
+        float3 to = at - eye;
+        float miss = length(to - v * clamp(dot(to, v), 0., far));
+        float q = saturate(1. - miss / reach);
+        glow = max(glow, q * q * saturate(LampPower(k) * 1.3));
+    }
+    return lerp(want, max(want, HEX(140, 82, 56)), glow * .7 * _Night);
+}
+
 // The colour on screen of a thing of colour c at w in a room, facing n, before the grade.
 float3 PcRoomColour(float3 c, float3 w, float3 n, float3 view)
 {
@@ -172,15 +232,27 @@ float3 PcRoomColour(float3 c, float3 w, float3 n, float3 view)
     float facing = .55 + .25 * m.y + .2 * saturate(dot(n, view));
     float patch_ = _CabinSky.y > .5 ? WindowPatch(p, m) * main_ : 0.;
 
-    // By night: almost black in the corners, under the roof and away from the windows; only wood that looks at
-    // a window comes up to a deep blue, and pale things near it to the moon's blue-lilac.
-    float sight = main_ > .5 ? WindowSight(p, m) : .2;
-    float3 dark = lerp(HEX(3, 3, 26), HEX(9, 10, 54), saturate(ao * facing * 1.1));
-    dark = lerp(dark, HEX(17, 33, 110), saturate((sight * 2.1 - .22) * ao));
-    dark *= clamp(.65 + own * 1.1, .75, 1.35);
-    float pale = smoothstep(.45, .85, own);
-    dark = lerp(dark, HEX(112, 120, 190), pale * saturate(sight * 2.2 - .35));
-    dark = lerp(dark, HEX(138, 146, 216) * clamp(.55 + own * .9, .6, 1.05), patch_ * .9);
+    // By night: medium-deep blue wood, each face its own, brighter the more it sees of a window; only gaps and
+    // the deepest corners near black.
+    float sight = saturate((main_ > .5 ? WindowSight(p, m) : .2) * 1.7);
+    float floor_ = smoothstep(.5, .8, m.y) * step(p.y, .75);
+    float top = smoothstep(.5, .8, m.y) * step(.75, p.y);
+    float under = smoothstep(.4, .8, -m.y);
+    float seen = saturate(dot(n, view));
+    float3 dark = lerp(HEX(28, 42, 112), HEX(42, 58, 136), saturate(sight + seen * .35 - .15));
+    dark *= 1. - .14 * abs(m.x);
+    dark = lerp(dark, lerp(HEX(24, 34, 94), HEX(38, 53, 124), sight), floor_);
+    dark = lerp(dark, HEX(60, 76, 156), top);
+    dark = lerp(dark, lerp(HEX(21, 29, 86), HEX(34, 48, 116), sight), under);
+    dark *= clamp(.86 + own * .45, .86, 1.12);
+    // The curtains of the two alcoves: a shade lighter than the wall, the folds by the way they face.
+    float ends = p.x < 0. ? max(step(abs(p.z + 2.45), .27), step(abs(p.z + .87), .19))
+                          : max(step(abs(p.z + 1.85), .27), step(abs(p.z + .27), .19));
+    float cloth = ends * step(3.2, abs(p.x)) * step(abs(p.x), 3.9) * step(.7, p.y) * step(p.y, 2.34) * step(abs(m.y), .5);
+    float fold = saturate(.5 + .9 * dot(m, float3(.25, 0., .97)) * sign(-p.x));
+    dark = lerp(dark, lerp(HEX(36, 50, 118), HEX(66, 82, 160), fold), cloth);
+    dark = lerp(HEX(12, 16, 56), dark, saturate(ao * 1.9 - .45));
+    dark = lerp(dark, HEX(90, 104, 176) * clamp(.8 + own * .4, .85, 1.08), patch_ * .85);
 
     // By day: warm brown wood, dark violet-brown corners, cream where the sun comes in; sofa and plants keep
     // their own colours.
@@ -194,17 +266,20 @@ float3 PcRoomColour(float3 c, float3 w, float3 n, float3 view)
     float3 cream = lerp(HEX(232, 196, 142), HEX(240, 158, 108), low);
     day = lerp(day, cream * clamp(.55 + own * .8, .6, 1.08), patch_ * .8);
 
-    float3 lit = lerp(day, dark, night);
-
-    // Candles, lamps and the stove: from the wall's own colour through brown and dull orange to gold close by.
-    float pool = LampPool(w, n) * lerp(.4, 1., night);
+    // Candles, lamps and the stove by day, small: from the wall's own colour through brown and orange to gold.
     float tint = clamp(.6 + own * .9, .7, 1.0);
-    lit = lerp(lit, HEX(90, 44, 60) * tint, smoothstep(0., .34, pool));
-    lit = lerp(lit, HEX(160, 84, 50) * tint, smoothstep(.22, .58, pool));
-    lit = lerp(lit, HEX(182, 104, 52) * tint, smoothstep(.48, .82, pool));
-    lit = lerp(lit, HEX(176, 122, 60) * tint, smoothstep(.76, 1., pool));
+    float pool = LampPool(w, n) * .4;
+    day = lerp(day, HEX(90, 44, 60) * tint, smoothstep(0., .34, pool));
+    day = lerp(day, HEX(160, 84, 50) * tint, smoothstep(.22, .58, pool));
 
-    return FromScreen(lit);
+    // By night: from the wall's blue through red-violet and brown to a muted amber close by.
+    pool = NightPool(w, n);
+    dark = lerp(dark, HEX(84, 56, 76) * tint, smoothstep(0., .3, pool));
+    dark = lerp(dark, HEX(138, 82, 54) * tint, smoothstep(.22, .58, pool));
+    dark = lerp(dark, HEX(200, 138, 74) * min(tint, .94), smoothstep(.52, 1., pool));
+    float3 lit = lerp(day, Halo(dark, w), night);
+
+    return FromScreen(lit, w);
 }
 
 // Outside by night there is no grade to undo, but PcAir.shader keeps only what is warm and bright: so the
