@@ -41,8 +41,8 @@ Shader "Wildbrush/PcShaft"
                 float inside = _RoomCount > .5 ? RoomAt(_WorldSpaceCameraPos).x : 0.;
                 float soft = smoothstep(0., .08, i.uv.x) * (1. - smoothstep(.45, 1., i.uv.x)) * sin(saturate(i.uv.y) * 3.14159);
                 float near = smoothstep(.2, 1.2, distance(i.w, _WorldSpaceCameraPos));
-                float3 day = lerp(float3(.115, .100, .070), float3(.140, .072, .034), _CabinSky.x);
-                float3 colour = lerp(day, float3(.026, .050, .110), _Night);
+                float3 day = lerp(float3(.115, .090, .052), float3(.130, .064, .028), _CabinSky.x);
+                float3 colour = lerp(day, float3(.004, .010, .030), _Night);
                 float3 c = colour * soft * (.75 + .5 * ns(i.w.xz * 3. + i.w.y * 2. + _Now * .05));
                 // Specks: one now and then in cells of 9 cm, sinking slowly.
                 float3 cell = (i.w + float3(sin(_Now * .11), -_Now * .05, cos(_Now * .09)) * .35) / .09;

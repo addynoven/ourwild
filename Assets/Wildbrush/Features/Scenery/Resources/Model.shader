@@ -240,7 +240,8 @@ Shader "Wildbrush/Model"
                 {
                     // Indoors a bulb or flame is only as bright as the room's lamps burn.
                     float4 at = _RoomCount > .5 ? RoomAt(i.w) : 0;
-                    return float4(c * float3(1.02, .88, .66) * lerp(1., lerp(.22, 1.5, at.y), at.x * _Night), 1);
+                    float3 burns = c * float3(1.02, .88, .66) * lerp(1., lerp(.5, 1.5, at.y), at.x * _Night);
+                    return float4(lerp(burns, FromScreen(HEX(26, 30, 66)), at.x * _Night * (1. - smoothstep(0., .15, at.y))), 1);
                 }
 #endif
                 if (_Kind > 1.5 && _Kind < 2.5) return float4(HazedBy(c * 1.35, i.w, i.haze), 1);
@@ -266,6 +267,10 @@ Shader "Wildbrush/Model"
                 // The player's own hands are lit by the room the eye is in.
                 float4 room = 0;
                 if (_RoomCount > .5) room = RoomAt(_Hand < .5 ? i.w : _WorldSpaceCameraPos);
+#ifdef WILDBRUSH_PC
+                // Seen from outdoors the outer walls are outdoors, though the room's box takes in the doorway.
+                if (_Hand < .5 && _CabinSky.y > .5 && room.x > 0. && RoomAt(_WorldSpaceCameraPos).x < .5 && CabinOuter(i.w)) room.x = 0.;
+#endif
                 // Fill and lamps are one light there, so that no wall burns out.
                 float3 lamps = SpotGlow(i.w, n);
                 float3 within = RoomLight(room, n) + lamps;
@@ -298,13 +303,17 @@ Shader "Wildbrush/Model"
 #ifdef WILDBRUSH_PC
                 // The PC look's own light in a room.
                 if (room.x > 0.) done = lerp(done, PcRoomColour(c, i.w, n, view), room.x);
-                // The cabin's own walls outside by night: gold round its lamps, straight out of the blue.
+                // The cabin's own walls outside by night: a small soft amber pool under each lamp, and the lit
+                // windows' faint warmth on the deck.
                 if (ours > 0.)
                 {
-                    float pool = LampPool(i.w, n);
-                    float take = smoothstep(.12, .6, pool) * ours;
-                    done.b *= 1. - smoothstep(0., .25, take);
-                    done = lerp(done, float3(1.0, .58, .18) * clamp(.45 + dot(c, float3(.3, .55, .15)) * 1.3, .5, 1.), take);
+                    float pool = OuterPool(i.w) * ours;
+                    float3 q = CabinLocal(i.w);
+                    float deck = smoothstep(4.9, 3.0, q.z) * smoothstep(2.9, 3.05, q.z) * smoothstep(4.2, 3.2, abs(q.x))
+                               * step(q.y, .75) * _CabinSky.z;
+                    done.b *= 1. - saturate(pool * 2.5);
+                    done = lerp(done, float3(.84, .42, .06) * clamp(.6 + dot(c, float3(.3, .55, .15)), .65, 1.05), pool);
+                    done += float3(.16, .08, .0) * deck * ours;
                 }
 #endif
                 // Under a hill the day goes out by how far in the point lies; lamps stay (Cave.hlsl).
@@ -321,13 +330,17 @@ Shader "Wildbrush/Model"
                     float inside = _RoomCount > .5 ? RoomAt(_WorldSpaceCameraPos).x : 0.;
                     if (inside > .5)
                     {
-                        // From inside by night: pale with the moon, brighter up high.
-                        float3 moon = PreGrade(lerp(float3(.24, .50, .74), float3(.56, .84, .96), saturate((i.w.y - _CabinAt.y - .6) / 2.4)));
-                        return float4(lerp(done, moon, _Night), saturate(lerp(.18 + .3 * rim, .72, _Night)));
+                        // From inside: blue-cyan with the moon, brighter up high; by day and evening a pale mist
+                        // over the view, so the land outside never burns.
+                        float up = saturate((i.w.y - _CabinAt.y - .6) / 2.4);
+                        float3 moon = FromScreen(lerp(HEX(28, 76, 156), HEX(58, 166, 200), up));
+                        float3 mist = FromScreen(lerp(HEX(146, 190, 192), HEX(224, 164, 138), _CabinSky.x));
+                        return float4(lerp(mist, moon, _Night), saturate(lerp(.52 - .14 * up + .2 * rim, .9, _Night)));
                     }
-                    // From outside: pale blue with the moon, warm gold where something burns.
+                    // From outside: pale blue with the moon; warm gold where something burns, the room showing through.
                     float3 outer = lerp(done, float3(.42, .66, .92), _Night);
-                    return float4(lerp(outer, float3(1.0, .68, .22), warm), saturate(.22 + .3 * rim + .45 * _Night + .35 * warm));
+                    float alpha = saturate(.22 + .3 * rim + .45 * _Night);
+                    return float4(lerp(outer, float3(.98, .64, .22), warm), lerp(alpha, .56 + .2 * rim, warm));
 #endif
                     return float4(lerp(lerp(done, Air(reflect(-view, n)), .5 * (1. - .8 * warm)), float3(1., .66, .32), warm), saturate(.22 + .5 * rim + .3 * warm));
                 }
