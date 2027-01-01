@@ -1,37 +1,11 @@
 {
  "about": "The scenes tools/maker.sh makes and what may go with each. sort: one of each sort is taken before a second. stage and arg: SceneStage.cs. subject: least share of the picture that must show it. near: most share that may stand right before the eye. light: darkest mean allowed, of 255. allow: faults of daily_pick.py that are this scene's own look. Seasons say what makes sense: no flowers in snow, no bear in winter; caves have no weather.",
  "defaults": {
-  "lands": [
-   "Valley",
-   "Coast",
-   "Islands",
-   "Mountains",
-   "River"
-  ],
-  "seasons": [
-   "Spring",
-   "Summer",
-   "Autumn",
-   "Winter"
-  ],
-  "weathers": [
-   "clear",
-   "mist",
-   "after",
-   "rain",
-   "wind"
-  ],
-  "hours": [
-   7,
-   10,
-   13,
-   16,
-   19
-  ],
-  "subject": 0,
-  "near": 0.3,
-  "light": 38,
-  "allow": []
+  "lands": ["Valley", "Coast", "Islands", "Mountains", "River"],
+  "seasons": ["Spring", "Summer", "Autumn", "Winter"],
+  "weathers": ["clear", "mist", "after", "rain", "wind"],
+  "hours": [7, 10, 13, 16, 19],
+  "subject": 0, "near": 0.3, "light": 38, "allow": []
  },
  "scenes": [
   {"id": "hearth", "sort": "hearth", "stage": "hearth", "weathers": ["clear"], "hours": [19, 21, 23], "subject": 0.01, "near": 0.2, "light": 22, "allow": ["something stands before the lens", "only fog", "nothing to see"]},

@@ -158,7 +158,7 @@ namespace Wildbrush.Adventure.Play
             Vector3 way = spot - eye;
             way.y = 0f;
             way.Normalize();
-            foreach (float turn in new[] { -24f, -12f, 0f, 12f, 24f })
+            foreach (float turn in new[] { -42f, -31f, -20f, -10f, 0f, 10f, 20f, 31f, 42f })
                 for (float far = 1f; far < 16f; far += 1f)
                 {
                     Vector3 at = eye + Quaternion.Euler(0f, turn, 0f) * way * far;
