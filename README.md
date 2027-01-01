@@ -168,7 +168,7 @@ It has a sibling, too: [World Creator](https://github.com/addynoven/world-creato
 
 ## For developers
 
-The code in this repository is the world painting game. The adventure is new and its code is not in here yet.
+All of the game is in this repository: the adventure, the world painting game and the server for playing together.
 How it is built, and the options for tests and recording: [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
 ## Licence
