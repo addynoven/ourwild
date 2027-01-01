@@ -201,13 +201,35 @@ namespace Wildbrush.Scenery
         {
             variant = ((variant % counts[(int)family]) + counts[(int)family]) % counts[(int)family];
             int key = (int)family * 64 + variant * 2 + (coarse ? 1 : 0);
+            if (FineModels.On && !coarse) return Worn(family, variant, key);
+            return Plain(family, variant, coarse, key);
+        }
+
+        /// <summary>The same rock with wide round edges (<see cref="FineModels"/>), fitted as the plain one is, so
+        /// it covers the same ground.</summary>
+        private static RockMesh Worn(RockFamily family, int variant, int key)
+        {
+            if (made.TryGetValue(key + WornKey, out RockMesh mesh)) return mesh;
+            RockMesh plain = Plain(family, variant, false, key);
+            var b = Make(family, variant, out bool tall, out Fit? _);
+            var skin = new Skin(b.Seed + 1, false, true);
+            foreach (Action<Skin> part in b.Parts) part(skin);
+            mesh = skin.Pack(tall, fits[key], out _);
+            mesh.Height = plain.Height;
+            return made[key + WornKey] = mesh;
+        }
+
+        private const int WornKey = 4096;
+
+        private static RockMesh Plain(RockFamily family, int variant, bool coarse, int key)
+        {
             if (made.TryGetValue(key, out RockMesh mesh)) return mesh;
             RockMesh fine = null;
-            if (coarse) fine = Get(family, variant);
+            if (coarse) fine = Plain(family, variant, false, key - 1);
             var b = Make(family, variant, out bool tall, out Fit? frame);
             Fit? fit = frame;
             if (coarse && !fit.HasValue) fit = fits[key - 1];
-            var skin = new Skin(b.Seed + 1, coarse);
+            var skin = new Skin(b.Seed + 1, coarse, false);
             foreach (Action<Skin> part in b.Parts) part(skin);
             mesh = skin.Pack(tall, fit, out Fit used);
             fits[key] = used;
@@ -404,15 +426,16 @@ namespace Wildbrush.Scenery
         private sealed class Skin
         {
             private Lcg rand;
-            private readonly bool coarse;
+            private readonly bool coarse, worn;
             private readonly List<Vert> verts = new List<Vert>();
             private readonly List<int> index = new List<int>();
             private readonly List<Plane3[]> bodies = new List<Plane3[]>();
 
-            public Skin(int seed, bool coarse)
+            public Skin(int seed, bool coarse, bool worn)
             {
                 rand = new Lcg(seed);
                 this.coarse = coarse;
+                this.worn = worn;
             }
 
             private int Add(in Vert v)
@@ -433,6 +456,14 @@ namespace Wildbrush.Scenery
             {
                 bodies.Add(planes);
                 int body = bodies.Count - 1;
+                bool round = worn && kind == RockShapes.Hard;
+                if (round)
+                {
+                    // Worn: a wide edge that the light rolls over, and faces less true.
+                    bevel *= 3.2f;
+                    warp *= 1.8f;
+                    seg *= .7f;
+                }
                 var bend = new Warp(ref rand, warp, freq);
                 int Put(Vector3 p, Vector3 n, Vert rest)
                 {
@@ -497,7 +528,9 @@ namespace Wildbrush.Scenery
                             float sink = bevel * .3f * (1 - least);
                             Vector3 p = v.P + (c.P - v.P) * f - m * sink;
                             Vector3 q = inset[k] + (inset[(k + 1) % count] - inset[k]) * f;
-                            outer.Add(Put(p, m, Attr(p, 0)));
+                            Vert rim = Attr(p, 0);
+                            if (round) rim.Fn = m;
+                            outer.Add(Put(p, m, rim));
                             within.Add(Put(q, n, Attr(q, w)));
                         }
                     }
@@ -900,13 +933,14 @@ namespace Wildbrush.Scenery
         {
             variant = ((variant % counts[(int)RockFamily.Buttress]) + counts[(int)RockFamily.Buttress]) % counts[(int)RockFamily.Buttress];
             int tilt = Mathf.RoundToInt(Mathf.Clamp(skew, -.6f, .6f) * 20f);
-            var key = new System.Text.StringBuilder().Append(variant).Append(coarse ? 'c' : 'f').Append(tilt);
+            bool worn = FineModels.On && !coarse;
+            var key = new System.Text.StringBuilder().Append(variant).Append(coarse ? 'c' : worn ? 'w' : 'f').Append(tilt);
             foreach (float y in beds) key.Append(',').Append(Mathf.RoundToInt(y * 50f));
             string name = key.ToString();
             if (walls.TryGetValue(name, out RockMesh mesh)) return mesh;
             if (walls.Count > 600) walls.Clear();
             Builder b = Buttress(variant, beds, tilt / 20f);
-            var skin = new Skin(b.Seed + 1, coarse);
+            var skin = new Skin(b.Seed + 1, coarse, worn);
             foreach (Action<Skin> part in b.Parts) part(skin);
             return walls[name] = skin.Pack(false, new Fit { S = 1, Height = ButtressHigh }, out _);
         }
