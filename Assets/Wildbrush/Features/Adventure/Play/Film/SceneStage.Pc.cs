@@ -102,27 +102,33 @@ namespace Wildbrush.Adventure.Play
                 tree.Id = id;
                 mine.Add(tree);
             }
-            // Behind them the far woods: slim pines in three layers, which the mist makes pale.
+            // Behind them the far woods: slim pines in clumps, layer behind layer, which the mist makes pale.
             var dice = new System.Random(7);
-            foreach ((float from, float to, int many) in new[] { (60f, 88f, 55), (115f, 155f, 130), (195f, 250f, 260) })
-                for (int k = 0; k < many; k++)
+            float Roll01() => (float)dice.NextDouble();
+            foreach ((float from, float to, int clumps) in new[] { (40f, 58f, 11), (65f, 92f, 26), (108f, 152f, 48), (195f, 250f, 55) })
+                for (int k = 0; k < clumps; k++)
                 {
-                    float far = Mathf.Lerp(from, to, (float)dice.NextDouble());
-                    Vector3 p = best + Way(yaw + Mathf.Lerp(-56f, 56f, (float)dice.NextDouble())) * far;
-                    if (World.Height(p.x, p.z) < WorldData.WaterLevel + .2f) continue;
-                    // The thin shape.
-                    do id++;
-                    while (ForestRules.Unit(id, 1) < .05f || ForestRules.Unit(id, 3) >= .1f);
-                    var tree = Plant.At(PlantKind.Pine, 0, p.x, World.Height(p.x, p.z) - .3f, p.z, 5f, 14f + 6f * (float)dice.NextDouble());
-                    tree.Id = id;
-                    mine.Add(tree);
+                    // Spread over the view, each clump its own few.
+                    float turn = Mathf.Lerp(-56f, 56f, (k + Roll01()) / clumps), far = Mathf.Lerp(from, to, Roll01());
+                    Vector3 middle = best + Way(yaw + turn) * far;
+                    for (int n = 2 + dice.Next(5); n > 0; n--)
+                    {
+                        Vector3 p = middle + new Vector3(Roll01() - .5f, 0f, Roll01() - .5f) * 11f;
+                        if (World.Height(p.x, p.z) < WorldData.WaterLevel + .2f || Vector3.Distance(p, best) < 38f) continue;
+                        // The thin shape.
+                        do id++;
+                        while (ForestRules.Unit(id, 1) < .05f || ForestRules.Unit(id, 3) >= .1f);
+                        var tree = Plant.At(PlantKind.Pine, 0, p.x, World.Height(p.x, p.z) - .3f, p.z, 5f, 14f + 6f * Roll01());
+                        tree.Id = id;
+                        mine.Add(tree);
+                    }
                 }
             ForestView.Staged = (x0, z0, size, plants) =>
             {
                 plants.RemoveAll(p =>
                 {
                     var off = new Vector3(p.X - best.x, 0f, p.Z - best.z);
-                    return off.magnitude < 7f || off.magnitude < 55f && Vector3.Angle(off, ahead) < 58f;
+                    return off.magnitude < 7f || off.magnitude < 45f && Vector3.Angle(off, ahead) < 58f;
                 });
                 foreach (Plant tree in mine)
                     if (tree.X >= x0 && tree.X < x0 + size && tree.Z >= z0 && tree.Z < z0 + size) plants.Add(tree);
