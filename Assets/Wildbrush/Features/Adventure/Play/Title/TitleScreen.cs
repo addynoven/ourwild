@@ -815,10 +815,10 @@ namespace Wildbrush.Adventure.Play
             Ui.Picture(new Rect(0f, 0f, Screen.width * .55f, Screen.height), Fall(), Color.white);
             float x = Left, finger = Finger;
             bool touch = StudioScreen.Touching;
-            // The mark is nearly twice as tall as a word of it would be; under fingers it stands right over the first word.
+            // The mark is three words tall; under fingers it stands right over the first word.
             float named = Mathf.Max(96f * u, finger * 1.2f), top = WordAt(0).y;
             Texture2D mark = Ui.Picture("mark");
-            (float markY, float markHigh) = TitleRules.Mark(Room.y, top, touch ? top : Screen.height * .24f + 60f * u, named * 1.9f, 6f * u);
+            (float markY, float markHigh) = TitleRules.Mark(Room.y, top, touch ? top : Screen.height * .24f + 60f * u, named * 3f, 6f * u);
             Ui.Picture(new Rect(x, markY, markHigh * mark.width / mark.height, markHigh), mark, Color.white);
             if (!ShaderWarm.Done)
             {
