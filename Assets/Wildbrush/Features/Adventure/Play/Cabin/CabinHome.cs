@@ -440,6 +440,7 @@ namespace Wildbrush.Adventure.Play
             }
             if (growing != null || holding) Growing(step, me);
             if (near > 120f) return;
+            RoomLightTick();
             Door(step);
             Glows(step);
             Rooms();

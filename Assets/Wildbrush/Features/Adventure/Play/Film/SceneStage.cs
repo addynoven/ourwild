@@ -99,7 +99,7 @@ namespace Wildbrush.Adventure.Play
                 case Sunward: StageSunward(arg); break;
                 case Drive: StageDrive(arg); break;
                 default:
-                    if (!StagePc(stage)) throw new InvalidOperationException("no stage called " + stage);
+                    if (!StagePc(stage, arg)) throw new InvalidOperationException("no stage called " + stage);
                     break;
             }
             if (stage != Hearth && stage != CaveInside && stage != Room) Tidy(stage);
@@ -794,9 +794,13 @@ namespace Wildbrush.Adventure.Play
         private void StageRoom(string room)
         {
             var cabin = play.Get<CabinHome>() ?? throw new InvalidOperationException("no cabin");
+            // "main:dark" or "main:stove": with the lamps out.
+            string[] asked = (room ?? "").Split(':');
+            room = asked[0];
             Vector3 from, to;
             switch (room)
             {
+                case "main": from = new Vector3(1.2f, 2.15f, -1.7f); to = new Vector3(-2.2f, 1.0f, 1.5f); break;
                 case "kitchen": from = new Vector3(.6f, 2.25f, -3.4f); to = new Vector3(-2.5f, 1.5f, -6.4f); break;
                 case "workshop": from = new Vector3(1.4f, 2.25f, -3.5f); to = new Vector3(4.8f, 1.5f, -6.4f); break;
                 case "greenhouse": from = new Vector3(-4.4f, 2.25f, -3.5f); to = new Vector3(-7.4f, 1.5f, -6.4f); break;
@@ -804,7 +808,8 @@ namespace Wildbrush.Adventure.Play
                 case "bedroom": from = new Vector3(0f, 4.5f, -3.3f); to = new Vector3(-.4f, 3.8f, -6.8f); break;
                 default: throw new InvalidOperationException("no room called " + room);
             }
-            cabin.StageRoom(room);
+            if (room != "main") cabin.StageRoom(room);
+            if (asked.Length > 1) cabin.StageLights(asked[1]);
             // Past the shelves by the door; in the kitchen under the lamp that hangs before the eye too.
             if (room == "workshop" || room == "kitchen") from = Vector3.Lerp(from, to, .25f);
             if (room == "kitchen") from.y -= .25f;

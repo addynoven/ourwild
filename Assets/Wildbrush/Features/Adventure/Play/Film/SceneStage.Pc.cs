@@ -14,9 +14,14 @@ namespace Wildbrush.Adventure.Play
     {
         public const string Sunward = "pc-sunward", Outside = "pc-cabin", River = "pc-river";
 
-        private bool StagePc(string stage)
+        private bool StagePc(string stage, string stageArg)
         {
-            if (stage == Outside) StageOutside();
+            if (stage == Outside)
+            {
+                StageOutside();
+                // "dark": with the lamps and the stove out.
+                if (stageArg == "dark") play.Get<CabinHome>()?.StageLights(stageArg);
+            }
             else if (stage == River) StageRiver();
             else return false;
             return true;

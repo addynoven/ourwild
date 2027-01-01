@@ -23,6 +23,9 @@ Shader "Wildbrush/Model"
         #include "Air.hlsl"
         #include "Cave.hlsl"
         #include "GrassMotion.hlsl"
+        #ifdef WILDBRUSH_PC
+        #include "PcRoom.hlsl"
+        #endif
         #define BOW_START .16 // RodBow.Handle
 
         TEXTURE2D(_Picture);
@@ -232,7 +235,12 @@ Shader "Wildbrush/Model"
                 }
                 if (_Unlit > .5) return float4(FoggedBy(Foreground(c, i.w), i.w, i.haze), 1);
                 #ifdef WILDBRUSH_PC
-                if (_Kind > 1.5 && _Kind < 2.5) return float4(c * float3(1.02, .88, .66), 1);
+                if (_Kind > 1.5 && _Kind < 2.5)
+                {
+                    // Indoors a bulb or flame is only as bright as the room's lamps burn.
+                    float4 at = _RoomCount > .5 ? RoomAt(i.w) : 0;
+                    return float4(c * float3(1.02, .88, .66) * lerp(1., lerp(.22, 1.5, at.y), at.x * _Night), 1);
+                }
 #endif
                 if (_Kind > 1.5 && _Kind < 2.5) return float4(HazedBy(c * 1.35, i.w, i.haze), 1);
                 float3 n = normalize(i.n), view = normalize(_WorldSpaceCameraPos - i.w);
@@ -260,10 +268,6 @@ Shader "Wildbrush/Model"
                 // Fill and lamps are one light there, so that no wall burns out.
                 float3 lamps = SpotGlow(i.w, n);
                 float3 within = RoomLight(room, n) + lamps;
-#ifdef WILDBRUSH_PC
-                // The moon through the window, with the shadow of its bars.
-                if (room.x > 0.) within += float3(.22, .30, .85) * (_Night * PcSunSeen(i.w) * saturate(dot(n, _PcToLight.xyz)));
-#endif
                 L = lerp(L, SoftLight(within), room.x);
                 // Winter out of doors: red-brown bark a little colder, so that no trunk glows in the snow; what is
                 // green and looks up (moss, grass on a rock, a cave's brow) lies under frost. Crowns have their own.
@@ -276,15 +280,32 @@ Shader "Wildbrush/Model"
                     c = lerp(c, float3(.62, .70, .84) * (.55 + SeasonTone(c)), cold * moss * .8);
                 }
                 float3 done = c * L;
+                float ours = 0.;
+#ifdef WILDBRUSH_PC
+                // Near the cabin by night its lamps are drawn below, not by the world's firelight (pink on blue).
+                if (_Hand < .5 && _CabinSky.y > .5 && distance(i.w.xz, _CabinAt.xz) < 9.) ours = _Night * (1. - room.x);
+#endif
                 if (_Hand < .5) done = WetOver(done, i.w, n);
                 // In the dark front an edge keeps its light, so shapes stay readable: warm from the low sun,
                 // pale from the moon, which also lies on what looks up at it.
                 // Lamps and fires light the thing's own colour, however dark the hour has made it.
-                if (_Hand < .5) done = WithFire(Fronted(done, i.w), Firelight(c, i.w, n) * (1. - room.x)) + c * (rim * 2. * _LookRim.rgb + (rim * 2. + saturate(n.y) * .6) * _LookMoon.rgb) * (1. - room.x);
+                if (_Hand < .5) done = WithFire(Fronted(done, i.w), Firelight(c, i.w, n) * (1. - room.x) * (1. - ours)) + c * (rim * 2. * _LookRim.rgb + (rim * 2. + saturate(n.y) * .6) * _LookMoon.rgb) * (1. - room.x);
                 else done = done * lerp(float3(.88, .90, .97), float3(1, 1, 1), room.x) + c * SoftLight(lamps) * (1. - room.x);
                 // Ferns and flowers of the floor rise out of the ground's own colour and keep theirs above the foot.
                 if (_Floor > 1.5) done = lerp(Foreground(i.ground, i.w), done, smoothstep(0., .45, i.color.a));
                 done = _Hand < .5 ? FoggedBy(done, i.w, i.haze) : lerp(Lit(done), done, room.x);
+#ifdef WILDBRUSH_PC
+                // The PC look's own light in a room.
+                if (room.x > 0.) done = lerp(done, PcRoomColour(c, i.w, n, view), room.x);
+                // The cabin's own walls outside by night: gold round its lamps, straight out of the blue.
+                if (ours > 0.)
+                {
+                    float pool = LampPool(i.w, n);
+                    float take = smoothstep(.12, .6, pool) * ours;
+                    done.b *= 1. - smoothstep(0., .25, take);
+                    done = lerp(done, float3(1.0, .58, .18) * clamp(.45 + dot(c, float3(.3, .55, .15)) * 1.3, .5, 1.), take);
+                }
+#endif
                 // Under a hill the day goes out by how far in the point lies; lamps stay (Cave.hlsl).
                 done = _Hand < .5 ? Caved(done, c, n, lamps, i.w) : CavedHand(done, c, n, lamps);
                 if (_Kind > 2.5)
@@ -297,8 +318,15 @@ Shader "Wildbrush/Model"
                     #ifdef WILDBRUSH_PC
                     // From inside by night the pane is pale with the moon; from outside a deep amber glow.
                     float inside = _RoomCount > .5 ? RoomAt(_WorldSpaceCameraPos).x : 0.;
-                    float3 pane = lerp(done, float3(.30, .42, .74), inside * _Night * .8);
-                    return float4(lerp(pane, float3(.78, .40, .09), warm * .9), saturate(.22 + .3 * rim + .25 * warm + .2 * inside * _Night));
+                    if (inside > .5)
+                    {
+                        // From inside by night: pale with the moon, brighter up high.
+                        float3 moon = PreGrade(lerp(float3(.24, .50, .74), float3(.56, .84, .96), saturate((i.w.y - _CabinAt.y - .6) / 2.4)));
+                        return float4(lerp(done, moon, _Night), saturate(lerp(.18 + .3 * rim, .72, _Night)));
+                    }
+                    // From outside: pale blue with the moon, warm gold where something burns.
+                    float3 outer = lerp(done, float3(.42, .66, .92), _Night);
+                    return float4(lerp(outer, float3(1.0, .68, .22), warm), saturate(.22 + .3 * rim + .45 * _Night + .35 * warm));
 #endif
                     return float4(lerp(lerp(done, Air(reflect(-view, n)), .5 * (1. - .8 * warm)), float3(1., .66, .32), warm), saturate(.22 + .5 * rim + .3 * warm));
                 }
