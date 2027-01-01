@@ -51,8 +51,11 @@ namespace Wildbrush.Scenery
 
         private static void Begin(ScriptableRenderContext context, Camera camera)
         {
-            if (camera != of || !PcLook.On) return;
-            Colours();
+            // "Graphics: light" has the plain water, which in Classic is also the cheaper one; in Dreamy the painted
+            // picture would turn it navy, so there it stays.
+            if (camera != of || !PcLook.On || PcLook.Simple && !PcLook.Dreaming) return;
+            // Classic keeps Water.shader's own colours (PcWater.hlsl, PcClassicFrag).
+            if (PcLook.Dreaming) Colours();
             pass ??= new Pass { renderPassEvent = RenderPassEvent.AfterRenderingPostProcessing };
             pass.ConfigureInput(ScriptableRenderPassInput.Depth);
             camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(pass);

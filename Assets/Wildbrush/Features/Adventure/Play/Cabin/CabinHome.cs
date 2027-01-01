@@ -547,8 +547,8 @@ namespace Wildbrush.Adventure.Play
             {
                 lamp.Drawn = lamp.Glow;
                 if (lamp.Glow <= 0f) continue;
-                // The PC look paints the pools itself, and a halo laid over the blue turns pink.
-                if (FineModels.On) continue;
+                // Dreamy paints the pools itself, and a halo laid over the blue turns pink.
+                if (PcLook.Dreaming && FineModels.On) continue;
                 float size = lamp.Fire ? 1.6f : 1.1f;
                 wisps.Add(new Wisp { X = lamp.At.x, Y = lamp.At.y, Z = lamp.At.z, Width = size, Height = size, R = 1f, G = .55f, B = .22f, A = (lamp.Fire ? .55f : .35f) * lamp.Glow });
             }

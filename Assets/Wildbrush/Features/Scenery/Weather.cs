@@ -43,6 +43,17 @@ namespace Wildbrush.Scenery
 
         private float windows, outside = 1f;
 
+        /// <summary>How much winter there is (0..1), as Season.hlsl's SeasonWeights has it.</summary>
+        public static float Winter
+        {
+            get
+            {
+                Vector4 blend = Shader.GetGlobalVector("_SeasonBlend");
+                return blend.w > .5f ? blend.y
+                    : Mathf.Clamp01(1f - Mathf.Abs(Mathf.Repeat(Shader.GetGlobalFloat("_Season"), 4f) - 2f));
+            }
+        }
+
         private void LateUpdate()
         {
             // Windows glow warm from outside; in a room the glass is clear. It comes and goes softly.

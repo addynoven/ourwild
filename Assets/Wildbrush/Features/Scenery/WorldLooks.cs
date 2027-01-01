@@ -10,27 +10,23 @@ namespace Wildbrush.Scenery
         public readonly string Name;
         /// <summary>The picture of its card, in Resources/Looks.</summary>
         public readonly string Card;
-        /// <summary>The PC light (<see cref="PcLook"/>): shadows, fog, its own colours and sky.</summary>
-        public readonly bool PcLight;
-        public readonly bool FineModels;
-        public readonly bool LivingGrass;
+        /// <summary>The theme of <see cref="PcLook.Dreaming"/>: its own colours, mist, sky and mood.</summary>
+        public readonly bool Dream;
 
-        public WorldLook(string id, string name, string card, bool pcLight, bool fineModels, bool livingGrass)
+        public WorldLook(string id, string name, string card, bool dream)
         {
             Id = id;
             Name = name;
             Card = card;
-            PcLight = pcLight;
-            FineModels = fineModels;
-            LivingGrass = livingGrass;
+            Dream = dream;
         }
     }
 
     /// <summary>The list of looks. A new one is one more row here, and its picture.</summary>
     public static class WorldLooks
     {
-        public static readonly WorldLook Classic = new WorldLook("", "Classic", "classic", false, false, false);
-        public static readonly WorldLook Dreamy = new WorldLook("dreamy", "Dreamy", "dreamy", true, true, true);
+        public static readonly WorldLook Classic = new WorldLook("", "Classic", "classic", false);
+        public static readonly WorldLook Dreamy = new WorldLook("dreamy", "Dreamy", "dreamy", true);
         public static readonly WorldLook[] All = { Classic, Dreamy };
 
         /// <summary>What is preselected for a new world.</summary>
@@ -52,11 +48,14 @@ namespace Wildbrush.Scenery
                 || platform == RuntimePlatform.LinuxEditor || platform == RuntimePlatform.WindowsEditor);
 
         /// <summary>
-        /// What is switched on for a world of this look. <paramref name="can"/>: this game can show more than Classic
-        /// (a PC without -oldlook). <paramref name="light"/>: the player's "Graphics: light", which keeps the
-        /// colours, sky and mist and drops what costs (<c>Simple</c>).
+        /// The graphics, the same for every look. <paramref name="can"/>: this game has the PC's graphics (a PC without
+        /// -oldlook). <paramref name="light"/>: the player's "Graphics: light": plain models, no living grass, no real
+        /// shadows (<c>Simple</c>).
         /// </summary>
-        public static (bool Pc, bool Fine, bool Grass, bool Simple) Switches(WorldLook look, bool can, bool light) =>
-            can ? (look.PcLight, look.FineModels && !light, look.LivingGrass, look.PcLight && light) : default;
+        public static (bool Pc, bool Fine, bool Grass, bool Simple) Switches(bool can, bool light) =>
+            can ? (true, !light, !light, light) : default;
+
+        /// <summary>Whether a world of this look is shown in Dreamy's theme.</summary>
+        public static bool Dreams(WorldLook look, bool can) => can && look.Dream;
     }
 }

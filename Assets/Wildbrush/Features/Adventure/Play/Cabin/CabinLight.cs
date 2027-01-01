@@ -22,7 +22,12 @@ namespace Wildbrush.Adventure.Play
 
         private void RoomLightTick()
         {
-            if (!FineModels.On)
+            // Where the house stands: for every look, as winter lays snow on its roof (PcRoom.hlsl, RoofSnow).
+            // z = 1: there is a house.
+            Shader.SetGlobalVector("_CabinAt", new Vector4(At.x, At.y, At.z, Yaw * Mathf.Deg2Rad));
+            Shader.SetGlobalVector("_CabinTurn", new Vector4(Mathf.Sin(Yaw * Mathf.Deg2Rad), Mathf.Cos(Yaw * Mathf.Deg2Rad), 1f, 0f));
+            // Dreamy's light in a room; Classic's cabin has its own.
+            if (!PcLook.Dreaming || !FineModels.On)
             {
                 if (shafts != null) shafts.SetActive(false);
                 Shader.SetGlobalVector("_CabinSky", Vector4.zero);
@@ -31,8 +36,6 @@ namespace Wildbrush.Adventure.Play
             // The same hours as the light worker's rows (Scenery/PcLook.cs).
             float night = Atmosphere.Night, hour = Atmosphere.Hour;
             float low = (1f - night) * Mathf.Clamp01(Mathf.Max((hour - 15.5f) / 2.5f, (9f - hour) / 2f));
-            Shader.SetGlobalVector("_CabinAt", new Vector4(At.x, At.y, At.z, Yaw * Mathf.Deg2Rad));
-            Shader.SetGlobalVector("_CabinTurn", new Vector4(Mathf.Sin(Yaw * Mathf.Deg2Rad), Mathf.Cos(Yaw * Mathf.Deg2Rad), 0f, 0f));
             Shader.SetGlobalVector("_CabinSky", new Vector4(low, 1f, Warmth(CabinRooms.Main), 0f));
             if (shafts == null) shafts = Shafts();
             if (shafts != null) shafts.SetActive(inside);

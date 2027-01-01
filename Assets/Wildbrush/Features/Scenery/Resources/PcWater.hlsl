@@ -109,6 +109,70 @@ float PcFleck(float2 m, int own)
         * smoothstep(.75, .25, abs(at.y - mid.y) * 4.2 / (.5 + .7 * frac(h * 3.1)));
 }
 
+// Classic's water stays as Water.shader painted it, with its own colour and sky. Only what the PC's water has besides
+// is laid over it: the soft shore, the drift, the streaks of light and the smear under what stands at the bank.
+float4 _PcClassicWater; // strengths (ClassicPc.cs): x = shore, y = dashes, z = path of light, w = smear
+float _PcClassicPatch;  // and of the drifting patches
+
+// One more thin layer over those gathered so far.
+void PcOver(inout float3 col, inout float a, float3 c, float k)
+{
+    k = saturate(k);
+    col = c * k + col * (1. - k);
+    a = k + a * (1. - k);
+}
+
+// pale, dark: Classic's sky low down and its deep water, in the air and light of the hour. They come from outside,
+// because Fogged asks for the theme itself (see GrassTone in GrassMotion.hlsl).
+float4 PcClassicFrag(V i, float3 pale, float3 dark)
+{
+    float3 v = i.w - _WorldSpaceCameraPos;
+    float d = length(v);
+    v /= max(d, 1e-4);
+    float2 f = float2(i.w.x, -i.w.z);
+    float along = f.y - _Now * .22, warp = ns(f * .14) * 4.;
+    float2 look = v.xz * v.xz;
+    look = look * look * look + 1e-6;
+    look /= look.x + look.y;
+    float near = smoothstep(75., 20., d);
+
+    float3 col = 0.;
+    float a = 0.;
+    float n = PcLevel(float2(f.x + warp, along + warp), look, .26, .065);
+    PcOver(col, a, dark, _PcClassicPatch * smoothstep(.47, .38, n) * near);
+    PcOver(col, a, pale, _PcClassicPatch * smoothstep(.55, .68, n) * near);
+    PcOver(col, a, dark, _PcClassicWater.w * PcSmear(i.w, v) * near);
+
+    // The path towards the sun or the moon, broken into flat strokes across the view; not under clouds.
+    float2 sunWay = normalize(_PcToLight.xz + float2(1e-5, 0.));
+    float towards = saturate(dot(normalize(v.xz + float2(1e-5, 0.)), sunWay));
+    float2 across = float2(dot(i.w.xz, float2(sunWay.y, -sunWay.x)), dot(i.w.xz, sunWay));
+    float stroke = fb(float2(across.x * .35 + fb(across * .2) * 1.5, across.y * 1.1 + _Now * .16));
+    float path_ = pow(towards, 10.) * smoothstep(.44, .56, stroke) + pow(towards, 60.) * .35;
+    float3 glow = lerp(lerp(_SunGlow.rgb, float3(1, 1, 1), .25), float3(.75, .85, 1.), _Night);
+    PcOver(col, a, glow, _PcClassicWater.z * path_ * (1. - saturate(_Weather.x + _Weather.z)) * smoothstep(110., 40., d));
+
+    float drift = f.y - _Now * .34;
+    float fleck = PcFleck(float2(f.x, drift), 0) * look.x + PcFleck(float2(drift, f.x), 57) * look.y;
+    PcOver(col, a, pale, _PcClassicWater.y * fleck * near);
+
+    // The soft shore: a pale thin halo round land and rock, and a broken line where they meet.
+    float2 shore = PcShore(i.w);
+    float sea = 0., coast = 16.;
+    if (_HasSea > .5)
+    {
+        coast = Shore(i.w.xz);
+        sea = smoothstep(-3.5, -.8, coast);
+    }
+    float edge = max(shore.x, sea * smoothstep(.35, .1, abs(coast - .15)));
+    float broken = .4 + .6 * smoothstep(.34, .52, ns(i.w.xz * 2.6 + float2(_Now * .25, -_Now * .18)));
+    PcOver(col, a, pale, _PcClassicWater.x * shore.y * .3 * smoothstep(60., 15., d));
+    PcOver(col, a, lerp(pale, float3(1, 1, 1), .2 * (1. - _Night)), _PcClassicWater.x * edge * broken * smoothstep(110., 40., d));
+
+    col = CavedWater(col / max(a, 1e-4), i.w);
+    return float4(col, a * (1. - SeasonIceShare(i.w, sea)));
+}
+
 float4 PcWaterFrag(V i) : SV_Target
 {
     // Only where the water is what one sees.
@@ -116,6 +180,9 @@ float4 PcWaterFrag(V i) : SV_Target
     float own = -TransformWorldToView(i.w).z;
     float seen = LinearEyeDepth(PcRawDepth(screen), _ZBufferParams);
     clip(seen - own + .06 + own * .004);
+    float3 low = Fogged(lerp(AirAt(AirX(normalize(i.w - _WorldSpaceCameraPos)), .12), float3(1, 1, 1), .4), i.w);
+    float3 deepest = Fogged(float3(.05, .20, .30), i.w);
+    if (_PcDream < .5) return PcClassicFrag(i, low, deepest);
 
     float3 v = i.w - _WorldSpaceCameraPos;
     float d = length(v);

@@ -43,7 +43,7 @@ namespace Wildbrush.Scenery
         {
             Vector4 weather = Shader.GetGlobalVector("_Weather");
             Vector4 cave = Shader.GetGlobalVector("_CaveTurn");
-            float wanted = Weather.Indoors || cave.w > .05f || PcLook.On ? 0f
+            float wanted = Weather.Indoors || cave.w > .05f || PcLook.Dreaming ? 0f
                 : Atmosphere.Beams * (1f - Mathf.Clamp01(weather.x + weather.z));
             shown = Mathf.MoveTowards(shown, wanted, Time.deltaTime * .5f);
             if (shown < .002f || !OnDemandRendering.willCurrentFrameRender) return;

@@ -237,7 +237,7 @@ namespace Wildbrush.Scenery
             Calls = 0;
             HashSet<Vector3> out_ = LeftOut != null && LeftOut.Count > 0 ? LeftOut : null;
             Order(eye);
-            bool casting = PcLook.On, thinned = PcLook.Simple;
+            bool casting = PcLook.Shadows, thinned = PcLook.Simple;
             if (casting) Gather(eye, out_);
             for (int c = 0; c < order.Count; c++)
             {

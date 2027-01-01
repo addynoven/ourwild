@@ -90,11 +90,12 @@ float3 GrassTurned(float3 colour, float3 root)
 
 // The meadow's calm patches, as a share of the ground's own colour: deep teal where it lies in shade, a middle
 // green, light straw where the tips take the sun; dark at the roots, bright at the tips, and the gusts' light on it.
-// up: 0 at the foot to 1 at the tip. Without the PC look the colour comes back as it was.
+// up: 0 at the foot to 1 at the tip. Ask for _GrassMotion > .5 before
+// calling it, and not again in here: Unity's compiler (FXC) never ends on the same question inside itself, and the
+// shader is then left out of the build without a word.
 float3 GrassTone(float3 colour, float2 at, float up)
 {
 #ifdef WB_GRASS_MOTION
-    if (_GrassMotion < .5) return colour;
     float patch = ns(at * .11 + 3.7) + (ns(at * .45) - .5) * .16;
     float mid = smoothstep(.36, .46, patch), light = smoothstep(.60, .72, patch);
     float3 tip = lerp(lerp(float3(.85, .98, 1.08), float3(1.45, 1.5, 1.2), mid), float3(2.5, 2.25, 1.25), light);
