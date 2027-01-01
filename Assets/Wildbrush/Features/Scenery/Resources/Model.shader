@@ -319,16 +319,12 @@ Shader "Wildbrush/Model"
 #ifdef WILDBRUSH_PC
                 // The PC look's own light in a room.
                 if (room.x > 0.) done = lerp(done, PcRoomColour(c, i.w, n, view), room.x);
-                // The cabin's own walls outside by night: a small soft amber pool under each lamp, and the lit
-                // windows' faint warmth on the deck.
+                // The lit windows' faint warmth on the deck by night. (The lamps' own light: PcAir.shader.)
                 if (ours > 0.)
                 {
-                    float pool = OuterPool(i.w) * ours;
                     float3 q = CabinLocal(i.w);
                     float deck = smoothstep(4.9, 3.0, q.z) * smoothstep(2.9, 3.05, q.z) * smoothstep(4.2, 3.2, abs(q.x))
                                * step(q.y, .75) * _CabinSky.z;
-                    done.b *= 1. - saturate(pool * 2.5);
-                    done = lerp(done, float3(.84, .42, .06) * clamp(.6 + dot(c, float3(.3, .55, .15)), .65, 1.05), pool);
                     done += float3(.16, .08, .0) * deck * ours;
                 }
 #endif
