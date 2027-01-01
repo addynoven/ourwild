@@ -445,12 +445,15 @@ Shader "Hidden/Wildbrush/PcAir"
                 earth = lerp(earth, _PcGround2.rgb, smoothstep(.18, .5, l));
                 earth = lerp(earth, shade, smoothstep(.55, .9, l));
                 T = lerp(T, earth, ground);
-                // Low light lies warm where the sun really reaches the ground, between the shadows of the trunks,
-                // broken into thin streaks that run with it.
-                float2 along = float2(dot(w.xz, float2(-s.y, s.x)) / 1.3, dot(w.xz, s) / 22.);
-                float streak = smoothstep(.46, .70, Lattice(along, 4096.));
-                float sunlit = smoothstep(.55, .95, seen) * streak * ground * smoothstep(3., 9., d) * (1. - smoothstep(45., 75., d));
-                T = lerp(T, _PcStrip.rgb * lerp(.62, 1.05, smoothstep(.02, .35, l)), sunlit * (.75 - .25 * _PcDayRow));
+                // Near by things keep their own colours: green grass, brown bark, red caps, the cabin's wood, and the sun's
+                // patches as they fall on them. The hour only tints and deepens them; the blue belongs to the shade and the mist.
+                float other = 1. - _PcDayRow - _PcRiseRow - _PcNightRow; // the evening's share
+                float3 hour = float3(1.25, 1.42, 1.42) * _PcDayRow + float3(1.45, 1.45, 1.62) * _PcRiseRow
+                            + float3(1.29, 1.66, 1.96) * other + float3(.55, .95, 1.60) * _PcNightRow;
+                float3 real = pow(saturate(own + (col - own) * 1.15), 1.3) * hour;
+                real += float3(0., .004, .045) * (1. - saturate(own * 3.));
+                real = real / (1. + .25 * real);
+                T = lerp(T, real, .82 - .42 * _PcNightRow);
                 T *= 1. - .45 * exp(-d / 9.) * (1. - seen * .6) * (1. - .75 * ground);
                 // One rule for every fire, lamp and lantern: its light is added to the thing's own colour and fades out
                 // evenly. Nothing is painted over, so a thing keeps its grain, its colour and its dark side.
