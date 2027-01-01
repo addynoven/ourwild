@@ -142,7 +142,7 @@ def built(build, lod, fine):
 
 
 def export(fine=False):
-    folder = os.path.join(OUT, "Fine") if fine else OUT
+    folder = os.path.join(OUT, "ModelsFine") if fine else OUT
     os.makedirs(folder, exist_ok=True)
     for name, build in BUILDERS.items():
         clear()
