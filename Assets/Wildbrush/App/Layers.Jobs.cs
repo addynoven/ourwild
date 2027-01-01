@@ -7,6 +7,7 @@ using UnityEngine;
 using Wildbrush.Adventure;
 using Wildbrush.Adventure.Play;
 using Wildbrush.Explore;
+using Wildbrush.Scenery;
 using Wildbrush.World;
 
 namespace Wildbrush.App
@@ -158,7 +159,21 @@ namespace Wildbrush.App
                 seed++;
                 yield return null;
             }
+            yield return Dump(one.id);
             yield return Take(own);
+        }
+
+        /// <summary>
+        /// <c>-pcdump &lt;folder&gt;</c>: one frame of the staged scene before the PC look, with its distances and
+        /// sun, as the player's camera sees it.
+        /// </summary>
+        private IEnumerator Dump(string id)
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            int at = Array.IndexOf(args, "-pcdump");
+            if (at < 0 || at + 1 >= args.Length) yield break;
+            PcDump.Wanted = System.IO.Path.Combine(args[at + 1], id);
+            for (int i = 0; i < 6; i++) yield return null;
         }
 
         /// <summary>

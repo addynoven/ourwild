@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using Wildbrush.Core;
+using Wildbrush.Land;
+using Wildbrush.Scenery;
 using Wildbrush.World;
 
 namespace Wildbrush.Adventure.Play
@@ -14,62 +16,101 @@ namespace Wildbrush.Adventure.Play
 
         private bool StagePc(string stage)
         {
-            if (stage == Sunward) StageSunward();
-            else if (stage == Outside) StageOutside();
+            if (stage == Outside) StageOutside();
             else if (stage == River) StageRiver();
             else return false;
             return true;
         }
 
+        // The pines of the sunset picture: metres off and degrees right of the middle. The sun stands 25 left.
+        private static readonly Vector2[] Pines =
+        {
+            new Vector2(6.5f, -43f), new Vector2(8f, 41f), new Vector2(12f, -11f), new Vector2(14f, 21f),
+            new Vector2(20f, -37f), new Vector2(21f, 5f), new Vector2(23f, 32f),
+            new Vector2(38f, -44f), new Vector2(42f, -17f), new Vector2(40f, -3f), new Vector2(39f, 15f), new Vector2(44f, 27f), new Vector2(41f, 46f),
+            new Vector2(78f, -46f), new Vector2(82f, -34f), new Vector2(80f, -19f), new Vector2(84f, -9f), new Vector2(79f, 1f),
+            new Vector2(83f, 9f), new Vector2(77f, 21f), new Vector2(81f, 34f), new Vector2(80f, 44f)
+        };
+
         /// <summary>
-        /// Inside a pine wood, the low sun off to one side so that both lights are in the picture: 8 to 14 pines
-        /// ahead within 30 m, the nearest 4 to 8 m off, and no leaf tree among them.
+        /// On a rise with the land falling away towards the low sun. The wood's own trees ahead are taken out and
+        /// pines set by hand, so that the sky shows between the trunks; behind and beside, the wood stays.
+        /// <paramref name="arg"/>: which of the best rises, from 0.
         /// </summary>
-        private void StageSunward()
+        private void StageSunward(string arg)
         {
             Vector4 disc = Shader.GetGlobalVector("_SunDisc");
-            float to = Mathf.Atan2(disc.x, disc.z) * Mathf.Rad2Deg;
+            float yaw = Mathf.Atan2(disc.x, disc.z) * Mathf.Rad2Deg + 25f;
+            Vector3 ahead = Way(yaw);
             MapPlace home = Home();
-            float start = Roll(0f, 360f);
-            Vector3 best = default, ahead = default;
-            int most = int.MaxValue;
-            var plants = new List<Plant>();
-            for (int i = 0; i < 600; i++)
+            var boulders = new Boulders(World);
+            var found = new List<(float worth, Vector3 eye)>();
+            for (int i = 0; i < 900; i++)
             {
-                Vector3 eye = Ground(home.X, home.Z) + Way(start + i * 47f) * (40f + i * .6f);
-                if (World.Height(eye.x, eye.z) < WorldData.WaterLevel + .3f) continue;
-                eye = Ground(eye.x, eye.z, 1.6f);
-                plants.Clear();
-                Scatter.Trees(World, eye.x - 32f, eye.z - 32f, 64f, plants);
-                foreach (float turn in new[] { 32f, -32f })
-                {
-                    Vector3 way = Way(to + turn);
-                    if (Tent(eye, eye + way * 9f)) continue;
-                    int pines = 0, leaves = 0;
-                    float nearest = float.MaxValue;
-                    foreach (Plant tree in plants)
+                Vector3 eye = Ground(home.X, home.Z) + Way(i * 47f) * (15f + i * .18f);
+                if (World.Height(eye.x, eye.z) < WorldData.WaterLevel + .4f || Tent(eye, eye + ahead * 9f)) continue;
+                eye = Ground(eye.x, eye.z, 1.9f);
+                bool rock = false;
+                foreach (float turn in new[] { -40f, -20f, 0f, 20f, 40f })
+                    for (float far = 1f; far < 16f; far += 1.5f)
                     {
-                        var off = new Vector2(tree.X - eye.x, tree.Z - eye.z);
-                        float far = off.magnitude;
-                        // Nothing stands in the lens.
-                        if (far < 3.5f) nearest = 0f;
-                        if (far > 30f || Vector2.Dot(off / Mathf.Max(far, .01f), new Vector2(way.x, way.z)) < .7f) continue;
-                        if (tree.Look >= Planting.PineLooks) leaves++;
-                        else pines++;
-                        nearest = Mathf.Min(nearest, far);
+                        Vector3 p = eye + Way(yaw + turn) * far;
+                        rock |= boulders.Covers(p.x, p.z, .4f);
                     }
-                    if (nearest < 4f || nearest > 8f || pines < 6) continue;
-                    int off_ = Mathf.Abs(pines - 11) + leaves * 3;
-                    if (off_ >= most) continue;
-                    most = off_;
-                    best = eye;
-                    ahead = way;
+                if (rock) continue;
+                // How high the land stands in the view, and how much water lies in it.
+                float high = 0f, water = 0f;
+                for (int k = -3; k <= 3; k++)
+                {
+                    Vector3 way = Way(yaw + k * 13f);
+                    float most = -30f;
+                    for (float far = 6f; far < 220f; far += 5f)
+                    {
+                        float h = World.Height(eye.x + way.x * far, eye.z + way.z * far);
+                        if (h < WorldData.WaterLevel && far < 90f) water += .02f;
+                        most = Mathf.Max(most, Mathf.Atan2(h - eye.y, far) * Mathf.Rad2Deg);
+                    }
+                    high += most / 7f;
                 }
+                found.Add((water - high, eye));
             }
-            if (most == int.MaxValue) throw new InvalidOperationException("no pine wood on this map");
-            Vector3 at = best + ahead * 12f;
-            at.y = Floor(at.x, at.z) + 2.6f;
-            Look(best, at);
+            if (found.Count == 0) throw new InvalidOperationException("no rise on this map");
+            found.Sort((a, b) => b.worth.CompareTo(a.worth));
+            int.TryParse(arg, out int rank);
+            var taken = new List<Vector3>();
+            foreach (var one in found)
+            {
+                if (taken.Exists(t => (t - one.eye).sqrMagnitude < 30f * 30f)) continue;
+                taken.Add(one.eye);
+                if (taken.Count > rank) break;
+            }
+            Vector3 best = taken[taken.Count - 1];
+            Debug.Log($"pc sunward: rise {rank} at {best}, view yaw {yaw:0}");
+
+            var mine = new List<Plant>();
+            long id = 1000;
+            foreach (Vector2 pine in Pines)
+            {
+                Vector3 p = best + Way(yaw + pine.y) * pine.x;
+                // A grown pine of the usual shapes: none broken, fallen or thin.
+                do id++;
+                while (ForestRules.Unit(id, 1) < .05f || ForestRules.Unit(id, 3) < .12f);
+                var tree = Plant.At(PlantKind.Pine, 0, p.x, World.Height(p.x, p.z) - .3f, p.z, 6f, pine.x < 30f ? 19f : 15f);
+                tree.Id = id;
+                mine.Add(tree);
+            }
+            ForestView.Staged = (x0, z0, size, plants) =>
+            {
+                plants.RemoveAll(p =>
+                {
+                    var off = new Vector3(p.X - best.x, 0f, p.Z - best.z);
+                    return off.magnitude < 7f || off.magnitude < 260f && Vector3.Angle(off, ahead) < 58f;
+                });
+                foreach (Plant tree in mine)
+                    if (tree.X >= x0 && tree.X < x0 + size && tree.Z >= z0 && tree.Z < z0 + size) plants.Add(tree);
+            };
+            play.Land?.Touch(Area.Around(best.x, best.z, 270f));
+            Look(best, best + ahead * 12f + Vector3.up * 1.5f);
             Fov = 60f;
         }
 

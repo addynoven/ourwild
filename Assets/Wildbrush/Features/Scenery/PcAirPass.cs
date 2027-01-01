@@ -90,6 +90,7 @@ namespace Wildbrush.Scenery
                 Blit(b, a, 3);
             }
 
+            if (PcDump.Wanted != null) PcDump.Take(cmd, d.Material, d.Source, w, h);
             Blit(d.Source, d.Fog, 0);
             cmd.SetGlobalVector("_PcTexel", new Vector4(1f / (w / 2), 1f / (h / 2)));
             cmd.SetGlobalTexture("_PcFogMap", d.Fog);

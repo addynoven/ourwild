@@ -96,6 +96,7 @@ namespace Wildbrush.Adventure.Play
                 case Tower: StageTower(); break;
                 case Lighthouse: StageLighthouse(); break;
                 case Room: StageRoom(arg); break;
+                case Sunward: StageSunward(arg); break;
                 case Drive: StageDrive(arg); break;
                 default:
                     if (!StagePc(stage)) throw new InvalidOperationException("no stage called " + stage);
@@ -125,6 +126,7 @@ namespace Wildbrush.Adventure.Play
             line?.End();
             line = null;
             ForestView.Cleared = null;
+            ForestView.Staged = null;
             GatherView.Cleared = null;
             foreach (GameObject one in made)
                 if (one != null) UnityEngine.Object.Destroy(one);
@@ -155,6 +157,8 @@ namespace Wildbrush.Adventure.Play
                 var at = new Vector2(x, z);
                 bool lies = model.StartsWith("Branches", StringComparison.Ordinal) || model == "RootArch" || model == "Stump";
                 if (lies && (at - from).sqrMagnitude < 14f * 14f) return true;
+                bool high = model.StartsWith("Bush", StringComparison.Ordinal) || model.StartsWith("Fern", StringComparison.Ordinal);
+                if (stage == Sunward && high && (at - from).sqrMagnitude < 9f * 9f) return true;
                 return SubjectSize > 0f && AdRules.Off(at, from, to) < wide;
             };
             GatherView.Cleared = at => (new Vector2(at.x, at.z) - from).sqrMagnitude < 16f * 16f;

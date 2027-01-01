@@ -286,5 +286,26 @@ Shader "Hidden/Wildbrush/PcAir"
             }
             ENDHLSL
         }
+
+        Pass // 5: for -pcdump: metres from the eye, the sun on the surface, the sun along the way to it
+        {
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            float4 Frag(Varyings i) : SV_Target
+            {
+                float raw = RawDepth(i.texcoord);
+                float3 eye = _WorldSpaceCameraPos, v = WorldAt(i.texcoord, raw) - eye;
+                float d = length(v);
+                v /= max(d, 1e-4);
+                bool sky = IsSky(raw);
+                if (sky) d = 1e6;
+                float seen = sky ? 1. : PcSunSeen(eye + v * d);
+                float to = min(d, 90.), from = min(10., to), along = 0.;
+                for (int k = 0; k < 64; k++) along += PcSunSeen(eye + v * lerp(from, to, (k + .5) / 64.));
+                return float4(d, seen, along / 64., 1);
+            }
+            ENDHLSL
+        }
     }
 }

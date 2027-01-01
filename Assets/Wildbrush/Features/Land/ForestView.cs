@@ -373,6 +373,7 @@ namespace Wildbrush.Land
                 plants.Clear();
                 Scatter.Trees(world, x0, z0, trees.Cell, plants);
                 Scatter.FarTrees(world, x0, z0, trees.Cell, plants);
+                Staged?.Invoke(x0, z0, trees.Cell, plants);
                 if (plants.Count > 0) Woods(x0, z0);
                 return false;
             }
@@ -451,6 +452,9 @@ namespace Wildbrush.Land
         /// the squares are made, or touch the land after.
         /// </summary>
         public static System.Func<float, float, string, bool> Cleared;
+
+        /// <summary>For a staged picture that sets its own trees: changes those of one square (corner and side).</summary>
+        public static System.Action<float, float, float, List<Plant>> Staged;
 
         private static bool Hidden(float x, float z, Model model) => Cleared != null && model != null && Cleared(x, z, model.Name);
 
