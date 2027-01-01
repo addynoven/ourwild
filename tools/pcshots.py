@@ -8,7 +8,7 @@ import argparse, json, os, pathlib, shutil, subprocess, sys
 PLACES = [
     ('woods-day', 'woods', '', 'Valley', 'Summer', 'clear', 11, 4211),
     ('woods-sunward', 'pc-sunward', '', 'Valley', 'Summer', 'clear', 18, 913),
-    ('river-evening', 'lake', '', 'River', 'Summer', 'clear', 18.5, 77),
+    ('river-evening', 'pc-river', '', 'River', 'Summer', 'clear', 18.5, 77),
     ('cabin-rain', 'pc-cabin', '', 'Valley', 'Autumn', 'rain', 19, 311),
     ('campfire', 'camp', '', 'Valley', 'Summer', 'clear', 22, 1502),
     ('room-night', 'room', 'reading', 'Valley', 'Autumn', 'clear', 22, 58),

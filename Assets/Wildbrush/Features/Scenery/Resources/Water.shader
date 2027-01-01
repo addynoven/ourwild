@@ -160,6 +160,25 @@ Shader "Wildbrush/Water"
                 float3 done = Fogged(c, i.w);
                 // Nor the glints of open water.
                 done = lerp(SeaShine(done, i.w, v, d, above, sea, Shore(i.w.xz)), done, iced);
+#ifdef WILDBRUSH_PC
+                {
+                    // Strong turquoise with thin broken pale streaks, and sparkle towards the light.
+                    float3 from = normalize(_WorldSpaceCameraPos - i.w);
+                    float slant = pow(1. - saturate(from.y), 4.);
+                    float3 body = lerp(float3(.14, .30, .56), float3(.13, .64, .70), smoothstep(.3, .7, fb(i.w.xz * .06)));
+                    body = lerp(body, Air(float3(-from.x, from.y, -from.z)), slant * .5);
+                    float2 ahead = normalize(-from.xz + float2(1e-4, 0.));
+                    float2 way = normalize(-UNITY_MATRIX_V[2].xz + float2(1e-4, 0.));
+                    float2 q = float2(dot(i.w.xz, float2(way.y, -way.x)), dot(i.w.xz, way));
+                    float streak = smoothstep(.70, .80, ns(float2(q.x * .32 + ns(i.w.xz * .2) * 2., q.y * 2.3 + _Now * .25)))
+                        * smoothstep(.38, .6, ns(i.w.xz * .55 + 9.));
+                    float towards = saturate(-AirX(float3(ahead.x, 0., ahead.y)) / .9);
+                    float spark = step(.90, ns(i.w.xz * 6. + _Now * 1.3)) * step(.6, ns(i.w.xz * 2.1 - _Now)) * towards * towards;
+                    body += streak * float3(.34, .36, .34) + spark * float3(.9, .72, .45);
+                    body *= lerp(1., .28, _Night) * (1. - .35 * _Weather.x);
+                    done = lerp(done, body, .86 * (1. - iced) * smoothstep(.05, .3, bank));
+                }
+#endif
                 done = CavedWater(done, i.w);
                 return float4(done, 1);
             }

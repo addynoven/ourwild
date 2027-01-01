@@ -102,6 +102,16 @@ Shader "Wildbrush/Indoor"
                         ao *= lerp(.5, 1., smoothstep(-.16, .2, d));
                     }
 
+#ifdef WILDBRUSH_PC
+                if (_Night > 0.)
+                {
+                    float3 night = lerp(float3(.07, .08, .26), float3(.12, .14, .38), n.y * .5 + .5) + dusk * .12;
+                    night += Light(p, n, float3(-2.05, .7, .75), float3(1., .47, .17) * (2.3 + 1.7 * _Flare) * flicker, 2.4);
+                    night += Light(p, n, float3(.3, 1.45, .98), float3(1., .66, .33) * 1.35 * _Lamp0, 4.) * (1. - over * .85);
+                    night += Light(p, n, float3(-.7, 3.55, -1.62), float3(1., .64, .34) * 1.5 * _Lamp1, 4.) * (1. - under);
+                    L = lerp(L, night, _Night);
+                }
+#endif
                 c *= L * ao;
                 c /= 1. + max(c - .62, 0.) * .55; // the bright side of the fire keeps its colour
                 return float4(c, 1);

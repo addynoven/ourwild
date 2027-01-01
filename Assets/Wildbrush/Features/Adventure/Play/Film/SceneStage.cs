@@ -732,6 +732,7 @@ namespace Wildbrush.Adventure.Play
             Vector3 fire = Ground(camp.X, camp.Z);
             if (!(play.Get<Craft>()?.Blaze(camp.X, camp.Z) ?? false)) throw new InvalidOperationException("no fire at the camp");
             Vector3 middle = fire + Vector3.up * .55f;
+            every = () => play.Lamps.Shine(middle, new Color(1f, .56f, .24f), 7f, 1.3f, true);
             Around(middle, camp.Yaw, new[] { 3.8f, 4.6f }, .95f, .6f, "camp");
             // Beside the fire, seen from the side, turned to it.
             Vector3 side = Vector3.Cross(Vector3.up, new Vector3(middle.x - Eye.x, 0f, middle.z - Eye.z).normalized);

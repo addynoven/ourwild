@@ -10,12 +10,13 @@ namespace Wildbrush.Adventure.Play
     /// <summary>The two places of tools/pcshots.py that no other scene has: woods towards the sun, the cabin from outside.</summary>
     public sealed partial class SceneStage
     {
-        public const string Sunward = "pc-sunward", Outside = "pc-cabin";
+        public const string Sunward = "pc-sunward", Outside = "pc-cabin", River = "pc-river";
 
         private bool StagePc(string stage)
         {
             if (stage == Sunward) StageSunward();
             else if (stage == Outside) StageOutside();
+            else if (stage == River) StageRiver();
             else return false;
             return true;
         }
@@ -70,6 +71,52 @@ namespace Wildbrush.Adventure.Play
             at.y = Floor(at.x, at.z) + 2.6f;
             Look(best, at);
             Fov = 60f;
+        }
+
+        /// <summary>A shore in front and a narrow water with the most pines on its other side.</summary>
+        private void StageRiver()
+        {
+            var plants = new List<Plant>();
+            Vector3 best = default, ahead = default;
+            float most = 0f;
+            foreach (MapPlace lake in Spots.Of(World, PlaceType.Lake))
+                for (int k = 0; k < 48; k++)
+                {
+                    Vector3 way = Way(k * 7.5f);
+                    for (float far = 3f; far < 130f; far += .75f)
+                    {
+                        float x = lake.X + way.x * far, z = lake.Z + way.z * far;
+                        if (World.Height(x, z) < WorldData.WaterLevel + .12f) continue;
+                        var eye = new Vector3(x, World.Height(x, z) + 1.9f, z) + way * 3f;
+                        Vector3 in_ = -way;
+                        // Across the water to the first land on the other side.
+                        float across = 0f;
+                        for (float past = 8f; past < 70f; past += 2f)
+                            if (World.Height(x + in_.x * past, z + in_.z * past) > WorldData.WaterLevel + .15f)
+                            {
+                                across = past;
+                                break;
+                            }
+                        if (across < 12f || Tent(eye, eye + in_ * 10f)) break;
+                        var there = new Vector2(x + in_.x * (across + 12f), z + in_.z * (across + 12f));
+                        plants.Clear();
+                        Scatter.Trees(World, there.x - 30f, there.y - 30f, 60f, plants);
+                        int pines = 0;
+                        foreach (Plant tree in plants)
+                            if (tree.Look < Planting.PineLooks) pines++;
+                        float worth = pines / (20f + across);
+                        if (worth <= most) break;
+                        most = worth;
+                        best = eye;
+                        ahead = in_;
+                        break;
+                    }
+                }
+            if (most <= 0f) throw new InvalidOperationException("no narrow water on this map");
+            Vector3 at = best + ahead * 24f;
+            at.y = WorldData.WaterLevel + 1.6f;
+            Look(best, at);
+            Fov = 62f;
         }
 
         private void StageOutside()

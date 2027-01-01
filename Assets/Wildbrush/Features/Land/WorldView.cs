@@ -301,6 +301,8 @@ namespace Wildbrush.Land
             var at = new Vector2(focus.x, focus.z);
             bool other = rockQuality != Quality.Step;
             rockQuality = Quality.Step;
+            // A smaller world taken over from a larger one: its squares past the end are no more.
+            craggy.RemoveWhere(i => i >= patches.Length);
             for (int i = 0; i < patches.Length; i++)
             {
                 if (patches[i] == null || !patches[i].Built) continue;

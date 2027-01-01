@@ -231,6 +231,9 @@ Shader "Wildbrush/Model"
                     return float4(FoggedBy(Foreground(tuft, i.w), i.w, i.haze), 1);
                 }
                 if (_Unlit > .5) return float4(FoggedBy(Foreground(c, i.w), i.w, i.haze), 1);
+                #ifdef WILDBRUSH_PC
+                if (_Kind > 1.5 && _Kind < 2.5) return float4(c * float3(1.02, .88, .66), 1);
+#endif
                 if (_Kind > 1.5 && _Kind < 2.5) return float4(HazedBy(c * 1.35, i.w, i.haze), 1);
                 float3 n = normalize(i.n), view = normalize(_WorldSpaceCameraPos - i.w);
                 if (dot(n, view) < 0) n = -n;
@@ -256,7 +259,12 @@ Shader "Wildbrush/Model"
                 if (_RoomCount > .5) room = RoomAt(_Hand < .5 ? i.w : _WorldSpaceCameraPos);
                 // Fill and lamps are one light there, so that no wall burns out.
                 float3 lamps = SpotGlow(i.w, n);
-                L = lerp(L, SoftLight(RoomLight(room, n) + lamps), room.x);
+                float3 within = RoomLight(room, n) + lamps;
+#ifdef WILDBRUSH_PC
+                // The moon through the window, with the shadow of its bars.
+                if (room.x > 0.) within += float3(.22, .30, .85) * (_Night * PcSunSeen(i.w) * saturate(dot(n, _PcToLight.xyz)));
+#endif
+                L = lerp(L, SoftLight(within), room.x);
                 // Winter out of doors: red-brown bark a little colder, so that no trunk glows in the snow; what is
                 // green and looks up (moss, grass on a rock, a cave's brow) lies under frost. Crowns have their own.
                 if (_Hand < .5 && _Kind < .5 && SeasonAny())
@@ -286,6 +294,12 @@ Shader "Wildbrush/Model"
                     // From inside a room every pane is clear.
                     float lit = lerp(_WindowWarm, _RoomGlow * room.y, room.w) * (1. - (_RoomCount > .5 ? RoomAt(_WorldSpaceCameraPos).x : 0.));
                     float warm = saturate(lit * exp(-distance(_WorldSpaceCameraPos, i.w) * .012));
+                    #ifdef WILDBRUSH_PC
+                    // From inside by night the pane is pale with the moon; from outside a deep amber glow.
+                    float inside = _RoomCount > .5 ? RoomAt(_WorldSpaceCameraPos).x : 0.;
+                    float3 pane = lerp(done, float3(.30, .42, .74), inside * _Night * .8);
+                    return float4(lerp(pane, float3(.78, .40, .09), warm * .9), saturate(.22 + .3 * rim + .25 * warm + .2 * inside * _Night));
+#endif
                     return float4(lerp(lerp(done, Air(reflect(-view, n)), .5 * (1. - .8 * warm)), float3(1., .66, .32), warm), saturate(.22 + .5 * rim + .3 * warm));
                 }
                 return float4(done, 1);

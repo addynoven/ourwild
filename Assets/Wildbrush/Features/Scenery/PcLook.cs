@@ -97,17 +97,30 @@ namespace Wildbrush.Scenery
             Set("_PcShade", Mix(new Color(.34f, .48f, .86f), new Color(.24f, .28f, .74f), new Color(.52f, .58f, .90f), low, night));
             Set("_PcSunned", Mix(new Color(.98f, 1.10f, 1.02f), new Color(1.28f, .88f, .74f), new Color(1.0f, 1.10f, 1.35f), low, night));
             // The air: away from the light, beside it, towards it. Then the sky high up.
-            Set("_PcFogCool", Mix(new Color(.24f, .66f, .84f), new Color(.08f, .33f, .72f), new Color(.035f, .08f, .27f), low, night));
-            Set("_PcFogMid", Mix(new Color(.28f, .68f, .82f), new Color(.46f, .30f, .70f), new Color(.05f, .09f, .28f), low, night));
-            Set("_PcFogWarm", Mix(new Color(.50f, .70f, .74f), new Color(.92f, .52f, .38f), new Color(.08f, .11f, .30f), low, night));
+            Set("_PcFogCool", Mix(new Color(.24f, .66f, .84f), new Color(.08f, .33f, .72f), new Color(.06f, .14f, .42f), low, night));
+            Set("_PcFogMid", Mix(new Color(.28f, .68f, .82f), new Color(.46f, .30f, .70f), new Color(.08f, .15f, .42f), low, night));
+            Set("_PcFogWarm", Mix(new Color(.50f, .70f, .74f), new Color(.92f, .52f, .38f), new Color(.11f, .17f, .44f), low, night));
             Vector4 cool = Mix(new Color(.08f, .38f, .76f), new Color(.04f, .18f, .54f), new Color(.012f, .02f, .11f), low, night);
             cool.w = Mathf.Lerp(Mathf.Lerp(.75f, .85f, low), .35f, night);
+            Vector4 weather = Shader.GetGlobalVector("_Weather");
+            float rain = Mathf.Clamp01(weather.x);
+            Vector4 warm = Mix(new Color(.20f, .52f, .80f), new Color(.80f, .40f, .55f), new Color(.03f, .04f, .16f), low, night);
+            var blue = new Color(.07f, .17f, .40f);
+            var deep = new Color(.04f, .09f, .28f);
+            // A rainy dusk is blue all round: no gold, no pink.
+            foreach (string name in new[] { "_PcFogCool", "_PcFogMid", "_PcFogWarm" })
+                Set(name, Vector4.Lerp(Shader.GetGlobalVector(name), blue, rain * (1f - night)));
+            cool = Vector4.Lerp(cool, new Vector4(deep.r, deep.g, deep.b, cool.w), rain * (1f - night));
             Set("_PcSkyCool", cool);
-            Set("_PcSkyWarm", Mix(new Color(.20f, .52f, .80f), new Color(.80f, .40f, .55f), new Color(.03f, .04f, .16f), low, night));
+            Set("_PcSkyWarm", Vector4.Lerp(warm, deep, rain * (1f - night)));
+            Set("_PcSkyGold", new Vector4(1f, .72f, .38f, low * (1f - rain) * .85f));
+            Set("_PcToLight", toLight);
+            // In a room by night the lamps are small warm islands in the blue.
+            Shader.SetGlobalFloat("_PcLampCap", Weather.Indoors && night > .5f ? 2.6f : 1000f);
             // Thickness among the far trunks, metres it falls off upwards, the sun's share.
             float thick = Mathf.Lerp(Mathf.Lerp(.034f, .026f, low), .018f, night);
             Set("_PcFog", new Vector4(air ? thick : 0f, 8f, Mathf.Lerp(.18f, .12f, low), 130f));
-            Set("_PcGrade", new Vector4(Mathf.Lerp(Mathf.Lerp(.95f, .88f, low), .82f, night), Mathf.Lerp(Mathf.Lerp(1.5f, 1.65f, low), 1.35f, night),
+            Set("_PcGrade", new Vector4(Mathf.Lerp(Mathf.Lerp(.95f, .88f, low), .82f, night) * Mathf.Lerp(1f, .72f, rain), Mathf.Lerp(Mathf.Lerp(1.5f, 1.65f, low), 1.35f, night),
                 Mathf.Lerp(Mathf.Lerp(1.38f, 1.6f, low), 1.18f, night), .7f));
             Set("_PcLift", new Vector4(.002f, .012f, .062f, .3f));
             Set("_PcInside", new Vector4(Mathf.Lerp(.9f, .62f, night), 1.35f, 1.15f, 0f));

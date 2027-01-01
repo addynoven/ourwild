@@ -6,6 +6,9 @@
 float4 _SpotLights[8]; // xyz, w = metres it reaches
 float4 _SpotColours[8];
 float _SpotCount;
+#ifdef WILDBRUSH_PC
+float _PcLampCap; // metres a lamp reaches at most: small in a room by night
+#endif
 float4 _SpotsAll; // xyz = the middle of all lights, w = the square of how far any of them reaches, 0 if not said
 
 // What the lights add at a point; n = 0 for something lit from every side.
@@ -21,7 +24,11 @@ float3 SpotGlow(float3 w, float3 n)
     {
         float3 l = _SpotLights[k].xyz - w;
         float d = length(l);
-        float fall = saturate(1. - d / max(_SpotLights[k].w, .1));
+        float reach = _SpotLights[k].w;
+#ifdef WILDBRUSH_PC
+        reach = min(reach, _PcLampCap);
+#endif
+        float fall = saturate(1. - d / max(reach, .1));
         float face = dot(n, n) > .5 ? .35 + .65 * saturate(dot(n, l / max(d, 1e-3))) : .7;
         sum += _SpotColours[k].rgb * (fall * fall * face);
     }

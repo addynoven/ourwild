@@ -62,6 +62,7 @@ float Shore(float2 world) { return _HasSea > .5 ? (CoastAt(world).r - .5) * 32. 
 #include "Light.hlsl"
 #ifdef WILDBRUSH_PC
 #include "Pc.hlsl"
+float4 _PcToLight;
 #endif
 // 0 as ever; the adventure spot sinks what is near into a deeper, blacker blue.
 float _DeepNear;
@@ -144,6 +145,11 @@ float3 RoomLight(float4 room, float3 n)
 {
     float3 day = _RoomDay.rgb * (1. - .85 * _Night);
     float3 warm = _RoomWarm.rgb * (room.y * (.6 + .4 * _Night));
+#ifdef WILDBRUSH_PC
+    day = lerp(day, float3(.16, .18, .50), _Night);
+    warm *= 1. - .93 * _Night;
+    return (day + warm) * room.z * (.88 + .12 * n.y);
+#endif
     return (day * (1. - .7 * room.y) + warm) * room.z * (.88 + .12 * n.y);
 }
 
@@ -512,6 +518,9 @@ float3 Firelight(float3 c, float3 w, float3 n)
         keep = lerp(keep, float3(1, 1, 1), RoomAt(w).x);
         glow *= UnderFloor(w);
     }
+#ifdef WILDBRUSH_PC
+    glow *= 1. + 1.1 * _Night;
+#endif
     return (c + .03 * saturate(_LookFire.x)) * glow * keep;
 }
 
@@ -551,7 +560,15 @@ float3 Fronted(float3 c, float3 w)
 
 // The light of a fire on something the sky lights already: the brighter it is, the less of the fire shows, so by
 // day pale stones round a fire turn warm and not white.
-float3 WithFire(float3 lit, float3 fire) { return lit + fire * saturate(1. - lit * _LandTint.rgb); }
+float3 WithFire(float3 lit, float3 fire)
+{
+#ifdef WILDBRUSH_PC
+    // The warm light takes the place of the blue one where it falls, or a fire by night is pink.
+    float warm = saturate(max(fire.r, fire.g) * 1.6) * _Night;
+    lit *= lerp(float3(1, 1, 1), float3(1., .62, .34), warm);
+#endif
+    return lit + fire * saturate(1. - lit * _LandTint.rgb);
+}
 
 float3 Foreground(float3 c, float3 w) { return WithFire(Fronted(c, w), Firelight(c, w, float3(0, 0, 0))); }
 

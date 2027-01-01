@@ -20,6 +20,7 @@ Shader "Hidden/Wildbrush/PcAir"
         TEXTURE2D_FLOAT(_CameraDepthTexture);
         float4 _PcTexel;  // xy = one texel of what is read
         float4 _PcFogCool, _PcFogMid, _PcFogWarm; // rgb = the fog away from the light, beside it and towards it
+        float4 _PcSkyGold; // rgb = the light round the low sun, a = how much
         float4 _PcSkyCool, _PcSkyWarm; // rgb = high up, away from the light and towards it; a = how much of the old sky gives way
         float4 _PcFog;    // x = thickness, y = metres it falls off upwards, z = what the light adds, w = how far it is marched
         float4 _PcGrade;  // x = exposure, y = contrast (a power), z = saturation, w = corners
@@ -65,7 +66,11 @@ Shader "Hidden/Wildbrush/PcAir"
             float3 SkyAt(float3 v, float towards)
             {
                 float3 high = lerp(_PcSkyCool.rgb, _PcSkyWarm.rgb, smoothstep(.2, 1., towards));
-                return lerp(AirColour(towards), high, smoothstep(.02, .45, v.y));
+                float3 c = lerp(AirColour(towards), high, smoothstep(.02, .45, v.y));
+                c = lerp(c, _PcSkyGold.rgb, _PcSkyGold.a * pow(saturate(towards), 5.) * exp(-v.y * v.y * 14.));
+                // Soft long clouds.
+                float cloud = smoothstep(.48, .74, fb(float2(v.x * 2.2 + v.z * .9 + _Now * .004, v.y * 11.))) * smoothstep(.03, .16, v.y);
+                return lerp(c, c * 1.16 + float3(.07, .02, .035), cloud * .7);
             }
 
             float4 Frag(Varyings i) : SV_Target
@@ -113,7 +118,10 @@ Shader "Hidden/Wildbrush/PcAir"
                         float near = saturate(1. - distance(p, _SpotLights[n].xyz) / max(_SpotLights[n].w * .8, .1));
                         glow += _SpotColours[n].rgb * (near * near * near);
                     }
-                    got += left * glow * (step_ * (.03 + .6 * thick) * (1. - .8 * room));
+                    glow /= 1. + max(glow.r, max(glow.g, glow.b));
+                    got += left * glow * (step_ * (.012 + .35 * thick) * (1. - .8 * room));
+                    // Dust in the moonlight of a room: seen only where the window lets the moon in.
+                    if (room > 0.) got += float3(.10, .14, .36) * (room * _Night * seen * min(step_, 1.) * .045);
                     left *= through;
                 }
                 if (sky)
@@ -133,6 +141,12 @@ Shader "Hidden/Wildbrush/PcAir"
                     f *= 1. - room;
                     got = got * (1. - f) + lerp(own, SkyAt(v, towards), smoothstep(.62, 1., f)) * f * left;
                     left *= 1. - f;
+                    // Far land stands in layers whatever its height: blue to violet, each paler, into the sky.
+                    float aerial = min(1. - exp(-max(d - 55., 0.) * .0055), .93) * (1. - room);
+                    float3 away = lerp(AirColour(min(towards, .55)), _PcSkyCool.rgb, .2);
+                    away = lerp(away, SkyAt(float3(v.x, max(v.y, 0.), v.z), towards), smoothstep(.5, .93, aerial));
+                    got = got * (1. - aerial) + away * aerial;
+                    left *= 1. - aerial;
                 }
                 return float4(got, left);
             }
