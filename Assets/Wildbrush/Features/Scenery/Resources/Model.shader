@@ -189,7 +189,7 @@ Shader "Wildbrush/Model"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
-            #pragma multi_compile _ WILDBRUSH_PHONE
+            #pragma multi_compile _ WILDBRUSH_PHONE WILDBRUSH_PC
 
             float4 Frag(V i) : SV_Target
             {
@@ -312,6 +312,39 @@ Shader "Wildbrush/Model"
                     if (_Tree > .5 && _Tree < 1.5) clip(Stays(i.uv, i.ground, LeafShare(i.color.rgb * tint)));
                 }
                 clip(2.5 - _Kind);
+                return 0;
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Tags { "LightMode" = "ShadowCaster" }
+            Cull Off
+            ColorMask 0
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Cast
+            #pragma fragment Depth
+            #pragma multi_compile_instancing
+            #define WILDBRUSH_PC
+
+            V Cast(A a)
+            {
+                V o = Place(a);
+                o.cs = PcCast(o.w, o.n);
+                // The player's own hands and the glass throw nothing.
+                if (_Hand > .5 || _Kind > 2.5) o.cs = 0;
+                return o;
+            }
+
+            float4 Depth(V i) : SV_Target
+            {
+                float3 tint;
+                if (_Kind > .5 && _Kind < 1.5)
+                {
+                    clip(LeafAlpha(i.uv, tint) - .4);
+                    if (_Tree > .5 && _Tree < 1.5) clip(Stays(i.uv, i.ground, LeafShare(i.color.rgb * tint)));
+                }
                 return 0;
             }
             ENDHLSL

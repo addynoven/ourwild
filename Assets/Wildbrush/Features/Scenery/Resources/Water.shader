@@ -11,7 +11,7 @@ Shader "Wildbrush/Water"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #pragma multi_compile _ WILDBRUSH_PHONE
+            #pragma multi_compile _ WILDBRUSH_PHONE WILDBRUSH_PC
             #include "Air.hlsl"
             #include "Cave.hlsl"
             // Depth, the bottom, the sky on it, foam and ripples.

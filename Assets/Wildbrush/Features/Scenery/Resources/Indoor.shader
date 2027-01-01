@@ -20,7 +20,7 @@ Shader "Wildbrush/Indoor"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #pragma multi_compile _ WILDBRUSH_PHONE
+            #pragma multi_compile _ WILDBRUSH_PHONE WILDBRUSH_PC
             #include "Air.hlsl"
 
             TEXTURE2D_ARRAY(_Pictures);
@@ -106,6 +106,96 @@ Shader "Wildbrush/Indoor"
                 c /= 1. + max(c - .62, 0.) * .55; // the bright side of the fire keeps its colour
                 return float4(c, 1);
             }
+            ENDHLSL
+        }
+        Pass
+        {
+            Tags { "LightMode" = "ShadowCaster" }
+            Cull Off
+            ColorMask 0
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Cast
+            #pragma fragment Depth
+            #pragma multi_compile_instancing
+            #define WILDBRUSH_PC
+            #include "Air.hlsl"
+
+            TEXTURE2D_ARRAY(_Pictures);
+            SAMPLER(sampler_Pictures);
+            float _Lamp0, _Lamp1, _Flare;
+            float4 _WindowLight;
+            float4 _Foot[16];   // x0, x1, z0, z1 of furniture
+            float4 _FootUp[16]; // x: the floor each stands on
+            float _FootCount;
+
+            struct A { float4 p : POSITION; float3 n : NORMAL; float4 color : COLOR; float3 uv : TEXCOORD0; };
+            struct V { float4 cs : SV_POSITION; float3 p : TEXCOORD0; float3 n : TEXCOORD1; float3 uv : TEXCOORD2; float4 color : COLOR; };
+
+            V Vert(A a)
+            {
+                V o;
+                o.p = a.p.xyz;
+                o.cs = TransformObjectToHClip(a.p.xyz);
+                o.n = a.n;
+                o.uv = a.uv;
+                o.color = a.color;
+                return o;
+            }
+
+            float3 Light(float3 p, float3 n, float3 from, float3 colour, float fall)
+            {
+                float3 l = from - p;
+                float d = length(l);
+                return colour * (.3 + .7 * saturate(dot(n, l / max(d, 1e-3)))) / (1. + d * d * fall);
+            }
+
+            V Cast(A a) { V o = Vert(a); o.cs = PcCast(o.w, normalize(o.n)); return o; }
+            float4 Depth(V i) : SV_Target { return 0; }
+            ENDHLSL
+        }
+        Pass
+        {
+            Tags { "LightMode" = "DepthOnly" }
+            Cull Off
+            ColorMask R
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment Depth
+            #pragma multi_compile_instancing
+            #include "Air.hlsl"
+
+            TEXTURE2D_ARRAY(_Pictures);
+            SAMPLER(sampler_Pictures);
+            float _Lamp0, _Lamp1, _Flare;
+            float4 _WindowLight;
+            float4 _Foot[16];   // x0, x1, z0, z1 of furniture
+            float4 _FootUp[16]; // x: the floor each stands on
+            float _FootCount;
+
+            struct A { float4 p : POSITION; float3 n : NORMAL; float4 color : COLOR; float3 uv : TEXCOORD0; };
+            struct V { float4 cs : SV_POSITION; float3 p : TEXCOORD0; float3 n : TEXCOORD1; float3 uv : TEXCOORD2; float4 color : COLOR; };
+
+            V Vert(A a)
+            {
+                V o;
+                o.p = a.p.xyz;
+                o.cs = TransformObjectToHClip(a.p.xyz);
+                o.n = a.n;
+                o.uv = a.uv;
+                o.color = a.color;
+                return o;
+            }
+
+            float3 Light(float3 p, float3 n, float3 from, float3 colour, float fall)
+            {
+                float3 l = from - p;
+                float d = length(l);
+                return colour * (.3 + .7 * saturate(dot(n, l / max(d, 1e-3)))) / (1. + d * d * fall);
+            }
+
+            float4 Depth(V i) : SV_Target { return 0; }
             ENDHLSL
         }
     }

@@ -14,7 +14,7 @@ Shader "Wildbrush/Plant"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #pragma multi_compile _ WILDBRUSH_PHONE
+            #pragma multi_compile _ WILDBRUSH_PHONE WILDBRUSH_PC
             #include "Card.hlsl"
             #include "Holes.hlsl"
 
@@ -98,6 +98,59 @@ Shader "Wildbrush/Plant"
                     near += (_GrassEdge.y > 0. ? .35 : 1.) * c * smoothstep(.45, 1., i.uv.y) * (_LookRim.rgb * (2. * smoothstep(.3, -.6, AirX(normalize(i.w - _WorldSpaceCameraPos)))) + _LookMoon.rgb);
                 return float4(Lit(near) * i.fog.a + i.fog.rgb, a);
 #endif
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Tags { "LightMode" = "DepthOnly" }
+            Cull Off
+            ColorMask R
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment Depth
+            #include "Card.hlsl"
+            #include "Holes.hlsl"
+            TEXTURE2D_ARRAY(_Pictures);
+            SAMPLER(sampler_Pictures);
+            float4 _Walker, _GrassEdge;
+
+            CardOut Vert(CardIn v)
+            {
+                CardOut o = Stand(v, .12, .45, v.data.w < .5 ? .10 : .04, v.data.w < .5 ? 1.3 : .9);
+                // Grass sinks into the winter's snow.
+                if (v.data.w < .5 && SeasonAny())
+                {
+                    o.w.y = lerp(o.w.y, o.foot.y, SeasonAt(o.foot.xz).y * .6);
+                    o.cs = TransformWorldToHClip(o.w);
+                }
+                if (v.data.w < .5)
+                {
+                    // Grass (Land/ForestCards): the trees' own slow gust, a lean away from the walker's feet, and
+                    // on foot the carpet thins out card by card into the painted ground, so that it has no edge.
+                    float2 away = o.foot.xz - _Walker.xz;
+                    float apart = distance(o.foot.xz, _WorldSpaceCameraPos.xz) + frac(abs(v.data.y) * 7.13) * _GrassEdge.z;
+                    o.w.xz += (float2(.8, .6) * (sin(_Now * .9 + o.foot.x * .21 + o.foot.z * .17) * .07)
+                               + normalize(away + 1e-4) * (smoothstep(1.1, .25, length(away)) * .2 * _Walker.w)) * (v.uv.y * v.uv.y);
+                    o.w = lerp(o.foot, o.w, _GrassEdge.y > 0. ? smoothstep(_GrassEdge.y, _GrassEdge.x, apart) : 1.);
+                    o.cs = TransformWorldToHClip(o.w);
+                }
+                // A card is small and many lie over each other: the ground's colour and the air are worked out at its corners.
+                if (v.data.w < .5)
+                    o.ground = float4(GroundColor(o.foot.xz), lerp(ShadeAt(o.foot.xz).g, smoothstep(8., -6., o.foot.x), _SunPatch));
+#ifndef WILDBRUSH_PHONE
+                o.fog = HazeOver(o.w);
+                o.fog.rgb += FireInFog(o.w);
+#endif
+                return o;
+            }
+
+            float4 Depth(CardOut i) : SV_Target
+            {
+                CutHoles(i.foot);
+                clip(SAMPLE_TEXTURE2D_ARRAY(_Pictures, sampler_Pictures, i.uv, i.data.x).a - .45);
+                return 0;
             }
             ENDHLSL
         }

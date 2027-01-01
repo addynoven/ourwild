@@ -36,6 +36,9 @@ namespace Wildbrush.Scenery
             public readonly Bounds[] Box = new Bounds[Instances.Levels];
             public readonly bool[] Has = new bool[Instances.Levels];
             public readonly List<Matrix4x4>[] Levels = { new List<Matrix4x4>(), new List<Matrix4x4>(), new List<Matrix4x4>(), new List<Matrix4x4>() };
+            /// <summary>The copies near enough to throw a shadow, in view or not (the PC look).</summary>
+            public readonly List<Matrix4x4> Casting = new List<Matrix4x4>();
+            public Bounds CastBox;
         }
 
         private sealed class Kind
@@ -231,6 +234,8 @@ namespace Wildbrush.Scenery
             Calls = 0;
             HashSet<Vector3> out_ = LeftOut != null && LeftOut.Count > 0 ? LeftOut : null;
             Order(eye);
+            bool casting = PcLook.On;
+            if (casting) Gather(eye, out_);
             for (int c = 0; c < order.Count; c++)
             {
                 Cell cell = order[c];
@@ -295,8 +300,41 @@ namespace Wildbrush.Scenery
                 all.Has[level] = false;
                 List<Matrix4x4> places = all.Levels[level];
                 Drawn += places.Count;
-                Send(all.Model.Lods[level], places, all.Box[level], camera, Props ?? (all.Grass ? GrassProps() : null));
+                Send(all.Model.Lods[level], places, all.Box[level], camera, Props ?? (all.Grass ? GrassProps() : null), ShadowCastingMode.Off);
                 places.Clear();
+            }
+            if (!casting) return;
+            foreach (Seen all in models)
+            {
+                if (all.Casting.Count == 0) continue;
+                // A coarser level throws the same shadow for a fraction of the work.
+                int level = Mathf.Min(1, all.Model.Lods.Count - 1);
+                Send(all.Model.Lods[level], all.Casting, all.CastBox, camera, Props, ShadowCastingMode.ShadowsOnly);
+                all.Casting.Clear();
+            }
+        }
+
+        /// <summary>What is tall enough and near enough to throw a shadow one would see.</summary>
+        private void Gather(Vector3 eye, HashSet<Vector3> out_)
+        {
+            const float Far = PcLook.ShadowFar * .75f, Low = .7f;
+            for (int c = 0; c < order.Count; c++)
+            {
+                Cell cell = order[c];
+                if (!cell.Filled || cell.Bounds.SqrDistance(eye) > Far * Far) continue;
+                foreach (Kind kind in cell.Kinds.Values)
+                {
+                    Seen all = kind.Seen;
+                    if (all.Grass) continue;
+                    float tall = all.Model.Bounds.size.y;
+                    foreach (One one in kind.Ones)
+                    {
+                        if (tall * one.Scale < Low || (one.At - eye).sqrMagnitude > Far * Far || out_ != null && out_.Contains(one.At)) continue;
+                        if (all.Casting.Count == 0) all.CastBox = cell.Bounds;
+                        else all.CastBox.Encapsulate(cell.Bounds);
+                        all.Casting.Add(one.Place);
+                    }
+                }
             }
         }
 
@@ -310,7 +348,7 @@ namespace Wildbrush.Scenery
             return grassProps;
         }
 
-        private void Send(List<ModelPart> parts, List<Matrix4x4> places, Bounds bounds, Camera camera, MaterialPropertyBlock props)
+        private void Send(List<ModelPart> parts, List<Matrix4x4> places, Bounds bounds, Camera camera, MaterialPropertyBlock props, ShadowCastingMode cast)
         {
             for (int p = 0; p < parts.Count; p++)
             {
@@ -331,7 +369,7 @@ namespace Wildbrush.Scenery
                         {
                             camera = camera,
                             worldBounds = bounds,
-                            shadowCastingMode = ShadowCastingMode.Off,
+                            shadowCastingMode = cast,
                             receiveShadows = false,
                             lightProbeUsage = LightProbeUsage.Off,
                             matProps = props
