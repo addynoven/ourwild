@@ -42,6 +42,15 @@ namespace Wildbrush.Adventure.Play
             studio.gameObject.AddComponent<AutoPlayer>().Begin(studio);
         }
 
+        /// <summary>The player stops where it stands: nothing more is walked, done or timed.</summary>
+        public static void Halt(StudioScreen studio)
+        {
+            var player = studio.GetComponent<AutoPlayer>();
+            if (player == null) return;
+            player.StopAllCoroutines();
+            player.enabled = false;
+        }
+
         /// <summary>The adventure never began: say why and leave.</summary>
         public static void Abort(Exception why)
         {

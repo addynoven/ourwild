@@ -183,6 +183,8 @@ namespace Wildbrush.App
             if (capturing || over) yield break;
             capturing = true;
             Time.timeScale = 0f;
+            // The day's player would walk on, by the real clock, under the pictures.
+            if (day != null) AutoRun.Halt(studio);
             // By hand, so that a fault in here is written down and ends the run.
             IEnumerator all = All(spec);
             while (true)

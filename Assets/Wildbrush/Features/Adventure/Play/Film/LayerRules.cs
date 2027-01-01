@@ -69,6 +69,8 @@ namespace Wildbrush.Adventure.Play
                 bins.Add(best);
                 cuts.Add(Mathf.Exp(low + (high - low) * best / Bins));
             }
+            // No gaps to speak of: at least four layers all the same, by thirds of the picture.
+            if (cuts.Count < 2) return new[] { seen[seen.Count / 3], seen[seen.Count * 2 / 3] };
             cuts.Sort();
             return cuts.ToArray();
         }

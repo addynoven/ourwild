@@ -80,12 +80,7 @@ namespace Wildbrush.App
             Directory.CreateDirectory(daily.clips);
             Application.logMessageReceived += daily.Log;
 
-            // All of the day comes from the number.
-            var dice = new System.Random(seed);
-            var season = (Season)dice.Next(4);
-            float hour = 8f + .5f * dice.Next(20);
-            int sky = dice.Next(20);
-            string weather = sky < 11 ? "clear" : sky < 13 ? "rain" : sky < 15 ? "after" : sky < 18 ? "mist" : "wind";
+            (Season season, float hour, string weather) = Sky(seed);
             WeatherPart.Forced = weather == "clear" ? null : weather;
             daily.day.season = season.ToString().ToLowerInvariant();
             daily.day.hour = hour;
@@ -93,21 +88,7 @@ namespace Wildbrush.App
             daily.day.kind = BigMaker.LandOf(AdventureMaker.Fold(seed)).ToString().ToLowerInvariant();
             daily.Save();
 
-            string path = Path.Combine(folder, "adventure.wild");
-            File.Delete(path);
-            AutoRun.Prepare("daily", folder, seed, path);
-            DailyRun.Crew = daily;
-            try
-            {
-                float began = Time.realtimeSinceStartup;
-                WorldData world = AdventureMaker.Whole(seed);
-                world.Season = season;
-                world.Hour = hour;
-                world.Stopped = true;
-                studio.Quiet = true;
-                AdventurePlay.New(studio, kit, world, AdventureMaker.Code(seed), 1, path);
-                AutoRun.Go(studio, Time.realtimeSinceStartup - began, kit);
-            }
+            try { Play(studio, kit, folder, seed, season, hour, daily); }
             catch (Exception e)
             {
                 AutoRun.Abort(e);
@@ -115,6 +96,33 @@ namespace Wildbrush.App
                 return;
             }
             daily.StartCoroutine(daily.Frames());
+        }
+
+        /// <summary>The day of a number: all of it comes from that.</summary>
+        internal static (Season season, float hour, string weather) Sky(int seed)
+        {
+            var dice = new System.Random(seed);
+            var season = (Season)dice.Next(4);
+            float hour = 8f + .5f * dice.Next(20);
+            int sky = dice.Next(20);
+            return (season, hour, sky < 11 ? "clear" : sky < 13 ? "rain" : sky < 15 ? "after" : sky < 18 ? "mist" : "wind");
+        }
+
+        /// <summary>The self-playing player sets out on that day, and <paramref name="crew"/> films it.</summary>
+        internal static void Play(StudioScreen studio, Kit kit, string folder, int seed, Season season, float hour, IDailyCrew crew)
+        {
+            string path = Path.Combine(folder, "adventure.wild");
+            File.Delete(path);
+            AutoRun.Prepare("daily", folder, seed, path);
+            DailyRun.Crew = crew;
+            float began = Time.realtimeSinceStartup;
+            WorldData world = AdventureMaker.Whole(seed);
+            world.Season = season;
+            world.Hour = hour;
+            world.Stopped = true;
+            studio.Quiet = true;
+            AdventurePlay.New(studio, kit, world, AdventureMaker.Code(seed), 1, path);
+            AutoRun.Go(studio, Time.realtimeSinceStartup - began, kit);
         }
 
         private void Log(string message, string stack, LogType type)

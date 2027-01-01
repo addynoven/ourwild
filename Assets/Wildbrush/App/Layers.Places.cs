@@ -29,6 +29,14 @@ namespace Wildbrush.App
         {
             ["forest"] = new Spec { Seed = 4821, Stage = (l, s, n) => l.Season(s, n, false, Wildbrush.World.Season.Summer) },
             ["lake"] = new Spec { Moment = 3.2f, Shift = .02f, Stage = (l, s, n) => l.Scene(s, n, AdRules.BoatRow) },
+            // The daily run's fourth part of the film, and its fourth picture.
+            ["cabin"] = new Spec { Seed = 4821, Moment = 2f, Shift = .08f, Stage = (l, s, n) => l.Day(s, n, false) },
+            ["hut"] = new Spec { Seed = 4821, Stage = (l, s, n) => l.Day(s, n, true) },
+            ["bay"] = new Spec { Shift = .06f, Stage = (l, s, n) => l.Season(s, n, true, Wildbrush.World.Season.Spring) },
+            ["walk"] = new Spec { Moment = 1.5f, Stage = (l, s, n) => l.Scene(s, n, AdRules.WalkHome) },
+            ["autumn"] = new Spec { Seed = 4821, Stage = (l, s, n) => l.Season(s, n, false, Wildbrush.World.Season.Autumn) },
+            ["fire"] = new Spec { Moment = .5f, Stage = (l, s, n) => l.Scene(s, n, AdRules.Campfire) },
+            ["lighthouse"] = new Spec { Moment = 1.2f, Stage = (l, s, n) => l.Scene(s, n, AdRules.Lanterns) },
         };
 
         // ---- the seasons' pictures ----
@@ -72,12 +80,19 @@ namespace Wildbrush.App
             director.Run();
         }
 
-        public bool Rolling { get; private set; }
+        private bool played;
+
+        public bool Rolling => day == null ? played : rolling;
         public float Clip => frames / 30f;
 
         public void Roll(string name)
         {
-            Rolling = true;
+            if (day != null)
+            {
+                RollPart(name);
+                return;
+            }
+            played = true;
             StartCoroutine(Count());
         }
 

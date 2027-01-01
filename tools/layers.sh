@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Still scenes from a Linux build, cut into layers by distance, by themselves. Silent, and off the screen.
 #   tools/layers.sh <build folder> <output folder> [seed|-] [place ...]
-# Places: forest lake (all when none is given); one run of the game each, 20 minutes at most.
+# Places: forest lake cabin hut bay walk autumn fire lighthouse (all when none is given); one run of the game
+# each, 20 minutes at most.
 # Out: <place>/<wide|upright>/layer-N.png (1 is the sky, the highest the nearest), full.png, stacked.png, the
 # pictures and distances (EXR, float metres) behind them, and layers.json. A seed of - keeps each place's own.
 # Exit 0 only when every place asked was made.
@@ -22,7 +23,7 @@ if [ $# -ge 1 ]; then
   shift
 fi
 places=("$@")
-[ ${#places[@]} -gt 0 ] || places=(forest lake)
+[ ${#places[@]} -gt 0 ] || places=(forest lake cabin hut bay walk autumn fire lighthouse)
 mkdir -p "$out"
 [ $# -gt 0 ] || rm -f "$out/layers.json"
 
