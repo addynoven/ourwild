@@ -1,3 +1,4 @@
+using Wildbrush.Explore;
 using UnityEngine;
 using Wildbrush.Land;
 using Wildbrush.Scenery;
@@ -26,12 +27,14 @@ namespace Wildbrush.Studio
 
         private void NextSeason()
         {
+            if (!May(Power.Season)) return;
             SetSeason((Season)(((int)World.Season + 1) % 4));
         }
 
         /// <summary>One step for undo, however far round the year it goes.</summary>
         private void SetSeason(Season to)
         {
+            if (!May(Power.Season)) return;
             if (Visiting || World.Season == to) return;
             brush.Change(to);
             said = World.Season.ToString().ToLowerInvariant();

@@ -26,7 +26,7 @@ namespace Wildbrush.World
         /// <summary>The thick, flowery grass of the dunes in front of the cabin: a recipe like any other.</summary>
         private static readonly BrushRecipe Dunes = new BrushRecipe
         {
-            Id = "bay-dunes", Name = "Dune flowers", Maker = "Wildbrush", Icon = "flower", Ground = GroundLook.Meadow,
+            Id = "bay-dunes", Name = "Dune flowers", Maker = "Ourwild", Icon = "flower", Ground = GroundLook.Meadow,
             Voice = NoteVoice.Chime, Step = 15, Volume = .12f,
             Attracts = Draws.Rabbit | Draws.Songbird | Draws.Butterfly,
             Grows = new[]
@@ -40,11 +40,11 @@ namespace Wildbrush.World
         {
             var world = new WorldData(4711) { Hour = Hour };
             byte[] sea = world.Maps[(int)Layer.Sea];
-            for (int cz = 0; cz < WorldData.Size; cz++)
-            for (int cx = 0; cx < WorldData.Size; cx++)
+            for (int cz = 0; cz < world.Size; cz++)
+            for (int cx = 0; cx < world.Size; cx++)
             {
-                float x = cx + .5f - WorldData.Half, z = cz + .5f - WorldData.Half;
-                int cell = WorldData.Cell(cx, cz);
+                float x = cx + .5f - world.Half, z = cz + .5f - world.Half;
+                int cell = world.Cell(cx, cz);
                 if (x > ShoreX(z) && x * x + z * z < 185f * 185f) sea[cell] = 255;
                 // A low dune to stand on, and rising ground behind the wood.
                 float dune = Math.Max(0f, 1f - ((x + 5f) * (x + 5f) + (z + 3f) * (z + 3f)) / 144f);

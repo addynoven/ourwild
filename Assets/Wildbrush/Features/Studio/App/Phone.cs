@@ -15,7 +15,7 @@ namespace Wildbrush.Studio
             {
                 using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
                 using var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
-                using var wild = new AndroidJavaClass("com.addynoven.wildbrush.Wild");
+                using var wild = new AndroidJavaClass("com.addynoven.ourwild.Wild");
                 var all = new object[args.Length + 1];
                 all[0] = activity;
                 Array.Copy(args, 0, all, 1, args.Length);

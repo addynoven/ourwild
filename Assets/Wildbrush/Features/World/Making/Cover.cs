@@ -98,12 +98,19 @@ namespace Wildbrush.World
             }
 
             /// <summary>Patches of wood too small to be a wood go, and in thick woods so do pinholes.</summary>
-            private void Crumbs(bool fill)
+            private IEnumerable<bool> Crumbs(bool fill)
             {
                 var seen = new bool[Cells];
                 var line = new int[Cells];
+                // Cells gone through since the last pause.
+                int done = 0;
                 for (int from = 0; from < Cells; from++)
                 {
+                    if (done >= 6000 || (from & 16383) == 16383)
+                    {
+                        done = 0;
+                        yield return true;
+                    }
                     bool tree = woods[from] >= 100;
                     if (seen[from] || !tree && !fill) continue;
                     seen[from] = true;
@@ -111,6 +118,11 @@ namespace Wildbrush.World
                     int end = 1;
                     for (int at = 0; at < end; at++)
                     {
+                        if (++done >= 6000)
+                        {
+                            done = 0;
+                            yield return true;
+                        }
                         int c = line[at];
                         foreach (int m in new[] { c - 1, c + 1, c - Field.N, c + Field.N })
                         {
@@ -158,7 +170,7 @@ namespace Wildbrush.World
                 }
             }
 
-            public void Cover()
+            public IEnumerable<bool> Cover()
             {
                 // How full of trees: the noise above this is wood.
                 int from = kind == WorldKind.DeepWoods ? 1250 : kind == WorldKind.Island || kind == WorldKind.Coast ? 2300 : 2200;
@@ -168,11 +180,14 @@ namespace Wildbrush.World
                 int stony = code.Rocks == Amount.Many ? 2500 : 3250;
 
                 if (code.Trees == Amount.Auto) from = Math.Min(from, Enough(treeLine, kind == WorldKind.DeepWoods ? 68 : 25));
+                yield return true;
                 Meadows(treeLine);
+                yield return true;
 
                 for (int z = 2; z < Field.N - 2; z++)
                 for (int x = 2; x < Field.N - 2; x++)
                 {
+                    if (x == 2 && (z & 7) == 7) yield return true;
                     int i = z * Field.N + x;
                     if (Wet(i) || Far(Mid, Mid, x, z) > 170) continue;
                     int slope = Slope(i), high = h[i], near = toWater[i];
@@ -230,10 +245,10 @@ namespace Wildbrush.World
                         if (Far(x, z, c.x, c.z) < 6) bloom = 0;
                     flowers[i] = (byte)(bloom * 225 / 1024);
                 }
-                Crumbs(kind == WorldKind.DeepWoods || kind == WorldKind.Lakes);
+                foreach (bool pause in Crumbs(kind == WorldKind.DeepWoods || kind == WorldKind.Lakes)) yield return pause;
             }
 
-            public void Finish(Made made)
+            public IEnumerable<bool> Finish(Made made)
             {
                 var world = new WorldData((int)(dice.Raw() % 99999) + 1);
                 world.Season = (Season)code.Season;
@@ -246,21 +261,31 @@ namespace Wildbrush.World
                     case CodeTime.Night: world.Hour = 22.5f; break;
                     default: world.Hour = new[] { 8f, 11f, 15f, 17f }[dice.Below(4)]; break;
                 }
+                yield return true;
                 byte[] toSeaMap = world.Maps[(int)Layer.Sea];
                 for (int i = 0; i < Cells; i++)
                 {
                     if (sea[i]) toSeaMap[i] = 255;
                     else world.Land[i] = (short)Shaping.Mark((h[i] + 8) / 16);
                 }
+                yield return true;
                 Array.Copy(water, world.Maps[(int)Layer.Water], Cells);
                 Array.Copy(cliff, world.Maps[(int)Layer.Cliff], Cells);
                 Array.Copy(ground, world.Maps[(int)Layer.Ground], Cells);
+                yield return true;
                 Paint(world, BrushRecipe.Forest, woods);
+                yield return true;
                 Paint(world, BrushRecipe.Meadow, flowers);
+                yield return true;
                 Paint(world, BrushRecipe.Rocks, stones);
+                yield return true;
                 world.Coast.Dirty();
                 world.CliffChanged();
 
+                yield return true;
+                // The shore, which the heights below ask for.
+                foreach (bool pause in world.Coast.Working()) yield return pause;
+                yield return true;
                 foreach (var c in cabins) world.Cabins.Add(new Cabin { X = At(c.x), Z = At(c.z), Yaw = c.yaw });
                 if (lighthouse)
                     world.Things.Add(new Thing
@@ -326,7 +351,7 @@ namespace Wildbrush.World
                 }
             }
 
-            private static float At(int cell) => cell + .5f - WorldData.Half;
+            private static float At(int cell) => cell + .5f - (N / 2f);
 
             private static void Paint(WorldData world, BrushRecipe recipe, byte[] strength)
             {

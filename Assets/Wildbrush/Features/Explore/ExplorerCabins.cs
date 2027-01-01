@@ -59,7 +59,8 @@ namespace Wildbrush.Explore
         /// <summary>The land, a pier's deck or the rocks under a lighthouse.</summary>
         private float Support(float x, float z, float height)
         {
-            float best = world.Height(x, z);
+            float best = LandHeight(x, z);
+            if (best < IceTop && IceAt(world, x, z) && !Hollowed(x, z)) best = IceTop;
             foreach (Thing t in world.Things)
             {
                 if (t.Kind == ThingKind.Pier)
@@ -123,19 +124,52 @@ namespace Wildbrush.Explore
             Vector3 part = flat / steps;
             var turn = Quaternion.identity;
             var near = Close(from);
-            if (near.Count > 0) turn = Quaternion.Euler(0, near[0].cabin.Yaw, 0);
+            if (near.Count > 0) turn = Turn(near[0].cabin.Yaw);
             else
+            {
+                // The house one is inside of has the say: a rock or a log outside its wall lies any way it likes.
+                bool inside = false;
                 foreach (Building b in Buildings)
-                    if (b.Covers(from))
-                        turn = Quaternion.Euler(0, b.Yaw, 0);
+                    if (b.Covers(from) && (!inside || b.Indoors(from)))
+                    {
+                        turn = Turn(b.Yaw);
+                        inside |= b.Indoors(from);
+                    }
+            }
             Vector3 along = turn * Vector3.right, across = turn * Vector3.forward;
             for (int i = 0; i < steps; i++)
             {
                 bool stuck = InCabin(p, false); // whatever one is inside of already can always be left
-                Try(ref p, along * Vector3.Dot(part, along), stuck);
-                if (!Try(ref p, across * Vector3.Dot(part, across), stuck)) Funnel(ref p, part.magnitude);
+                float right = Vector3.Dot(part, along), on = Vector3.Dot(part, across);
+                bool passed = Try(ref p, along * right, stuck), went = Try(ref p, across * on, stuck);
+                if (!went) Funnel(ref p, part.magnitude);
+                if (!passed && Mathf.Abs(right) > Mathf.Abs(on)) Lead(ref p, along * Mathf.Sign(right), across, part.magnitude);
+                else if (!went && Mathf.Abs(on) > Mathf.Abs(right)) Lead(ref p, across * Mathf.Sign(on), along, part.magnitude);
             }
             return p;
+        }
+
+        /// <summary>
+        /// In a house of rooms: walking at an opening, or at the corner of a table, a little off leads past it
+        /// instead of stopping one there. Nothing happens before a wall without an opening near.
+        /// </summary>
+        private void Lead(ref Vector3 p, Vector3 ahead, Vector3 aside, float by)
+        {
+            if (pilot.Flying) return;
+            bool house = false;
+            foreach (Building b in Buildings) house |= b.Covers(p);
+            if (!house) return;
+            for (int i = 1; i <= 6; i++)
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float far = i * .08f;
+                    Vector3 beside = p + aside * (far * side), through = beside + ahead * .35f;
+                    beside.y = Mathf.Max(p.y, Ground(beside.x, beside.z, p.y));
+                    through.y = Mathf.Max(p.y, Ground(through.x, through.z, p.y));
+                    if (InCabin(beside, false) || InCabin(through, false)) continue;
+                    Try(ref p, aside * (Mathf.Min(by, far) * side), false);
+                    return;
+                }
         }
 
         private bool Try(ref Vector3 p, Vector3 by, bool stuck)
@@ -144,16 +178,31 @@ namespace Wildbrush.Explore
             Vector3 next = p + by;
             next.y = Mathf.Max(p.y, Ground(next.x, next.z, p.y));
             if (!stuck && InCabin(next, false)) return false;
+            if (!stuck && !grounded && !pilot.Flying && InTheWayBelow(next, p.y)) return false;
             if (InTower(next.x, next.z, Girth) && !InTower(p.x, p.z, Girth)) return false;
             if (!pilot.Flying)
             {
                 // No walking up a cliff's face, nor out of one's depth.
                 if (next.y - p.y > .6f && world.CliffAt(next.x, next.z) > .25f) return false;
                 float to = Ground(next.x, next.z, p.y);
-                if (to < WorldData.WaterLevel - Deepest && to < Ground(p.x, p.z, p.y) - .005f && p.y < WorldData.WaterLevel + 1.5f) return false;
+                if (to < WorldData.WaterLevel - Deepest && to < Ground(p.x, p.z, p.y) - .005f && p.y < WorldData.WaterLevel + 1.5f && !Hollowed(next.x, next.z)) return false;
             }
             p = next;
             return true;
+        }
+
+        /// <summary>
+        /// In the air nothing is cleared that one could not walk past: not the rail of a loft, to fall over it, nor
+        /// a table, to come down inside it. Asked at the height one left and at the floor one would come down on.
+        /// </summary>
+        private bool InTheWayBelow(Vector3 next, float height)
+        {
+            float left = Mathf.Min(next.y, stoodAt);
+            float down = Ground(next.x, next.z, height);
+            foreach (Building b in Buildings)
+                if (b.Blocked(new Vector3(next.x, left, next.z), Girth, false) || b.Blocked(new Vector3(next.x, down, next.z), Girth, false))
+                    return true;
+            return false;
         }
 
         /// <summary>Walking at a doorway a little off its middle leads through it, not into the frame.</summary>

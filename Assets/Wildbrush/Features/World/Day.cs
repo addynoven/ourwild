@@ -13,6 +13,9 @@ namespace Wildbrush.World
         /// <summary>Dawn, day, evening, night: where T goes.</summary>
         public static readonly float[] Parts = { 6f, 12f, 17f, 23f };
 
+        /// <summary>Real seconds an hour takes now; a kind of game may let its days run faster.</summary>
+        public float Pace = SecondsPerHour;
+
         private float from, span, glided = -1f;
 
         public bool Gliding => glided >= 0f;
@@ -40,7 +43,7 @@ namespace Wildbrush.World
                 world.Hour = Wrap(from + span * t * t * (3f - 2f * t));
                 if (glided >= 1f) glided = -1f;
             }
-            else if (!world.Stopped) world.Hour = Wrap(world.Hour + dt / SecondsPerHour);
+            else if (!world.Stopped) world.Hour = Wrap(world.Hour + dt / Pace);
         }
 
         /// <summary>Move softly on to the next part of the day.</summary>

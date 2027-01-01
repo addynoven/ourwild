@@ -19,6 +19,8 @@ Shader "Wildbrush/Tree"
             TEXTURE2D_ARRAY(_Pictures);
             SAMPLER(sampler_Pictures);
             float _Top;
+            // How far the eye looks down from above, 0 on foot (Atmosphere).
+            float _Overhead;
             // The bare broad-leaved trees, painted when winter first comes (Scenery/Weather.cs).
             TEXTURE2D_ARRAY(_Bare);
             float _HasBare;
@@ -48,11 +50,13 @@ Shader "Wildbrush/Tree"
                 o.color = v.color;
                 o.data = v.data;
                 o.foot = foot;
+                o.fog = 0;
+                o.ground = 0;
 #ifdef WILDBRUSH_PHONE
                 o.fog = HazeOver(o.w);
-                o.ground = 0;
 #endif
-                if (above < .02 || distance(foot, _WorldSpaceCameraPos) > 170.) o.cs = float4(0, 0, 0, 0);
+                // Not by Above(): on foot that keeps the share by which the front is painted, and the rings lay before the feet.
+                if (_Overhead < .02 || distance(foot, _WorldSpaceCameraPos) > 170.) o.cs = float4(0, 0, 0, 0);
                 return o;
             }
 
@@ -103,6 +107,11 @@ Shader "Wildbrush/Tree"
                     float tips = smoothstep(.25, .95, i.uv.y) * above;
                     c += float3(.02, .07, .06) * tips;
                     c += float3(.36, .20, .07) * smoothstep(.55, .12, i.uv.x) * above * (.35 + .65 * tips);
+                    // The moon's edge down one side of the trunk and on the top of the crown.
+                    c += (c + .04) * _LookMoon.rgb * (smoothstep(.5, .1, i.uv.x) + smoothstep(.5, 1., i.uv.y)) * 1.5;
+                    // A fire near by warms the trunk.
+                    c = WetOver(c, i.w, float3(0, 0, 0));
+                    c += Firelight(c, i.w, float3(0, 0, 0));
                 }
                 else
                 {

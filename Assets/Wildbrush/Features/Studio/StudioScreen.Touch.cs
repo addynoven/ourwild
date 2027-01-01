@@ -8,6 +8,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using Wildbrush.Explore;
 using Wildbrush.World;
+using InputKey = UnityEngine.InputSystem.Key;
 
 namespace Wildbrush.Studio
 {
@@ -20,6 +21,32 @@ namespace Wildbrush.Studio
         /// <summary>Where the page draws the line, its middle as a share of the screen's height; 0 puts it up top.</summary>
         float FieldLine { get; }
         void Typed(string words);
+    }
+
+    /// <summary>What the adventure tells the buttons: filled by its touch part, read by the overlay.</summary>
+    internal static class AdventureThumbs
+    {
+        /// <summary>The tools one has, each with the digit that takes it.</summary>
+        public static readonly List<(InputKey key, Texture2D icon, string name, bool held)> Tools = new List<(InputKey, Texture2D, string, bool)>();
+        /// <summary>What is in the hand, or null.</summary>
+        public static Texture2D Held;
+        /// <summary>The fishing line is out; the rod is in the hand.</summary>
+        public static bool Line, Rod;
+        /// <summary>Sitting in a boat: what the rod's button says, or null. There E gets out, so the rod has its own.</summary>
+        public static string Boat;
+        /// <summary>Sits in the old car: the view can be switched.</summary>
+        public static bool Car;
+        /// <summary>The key that button holds down. No computer key does anything with it.</summary>
+        public const InputKey BoatKey = InputKey.F8;
+
+        public static void Clear()
+        {
+            Tools.Clear();
+            Held = null;
+            Line = Rod = false;
+            Boat = null;
+            Car = false;
+        }
     }
 
     public sealed partial class StudioScreen
@@ -58,6 +85,55 @@ namespace Wildbrush.Studio
             public int tool;
             public float size;
             public TouchTool[] tools;
+            /// <summary>In an adventure: what the use button does now, empty for nothing.</summary>
+            public string act;
+            public bool adventure, mayAdventure, standing, seeds;
+#if UNITY_WEBGL
+            /// <summary>The browser draws the adventure's buttons itself; the app reads <see cref="AdventureThumbs"/>.</summary>
+            public TouchThumb[] thumbs;
+            public bool fishing, rod;
+            public string boat;
+#endif
+        }
+
+#if UNITY_WEBGL
+        [Serializable]
+        internal sealed class TouchThumb
+        {
+            public string key, name;
+            public bool held;
+        }
+
+#endif
+        private readonly KeyTaps<InputKey> taps = new KeyTaps<InputKey>();
+        /// <summary>The keyboard the buttons type on: the adventure's parts read it like any other.</summary>
+        private Keyboard thumbs;
+        private bool scroll, scrolled;
+
+        internal bool IsThumbs(Keyboard keys) => keys != null && keys == thumbs;
+
+        internal void KeyDown(InputKey key) => taps.Press(key);
+        internal void KeyUp(InputKey key) => taps.Release(key);
+        internal void KeyTap(InputKey key) => taps.Tap(key);
+        /// <summary>One notch of the wheel: the next seed.</summary>
+        internal void WheelNotch() => scroll = true;
+
+        private void FingerKeys()
+        {
+            if (taps.Step())
+            {
+                if (thumbs == null) thumbs = InputSystem.AddDevice<Keyboard>("WildThumb");
+                var down = new List<InputKey>(taps.Down);
+                InputSystem.QueueStateEvent(thumbs, new KeyboardState(down.ToArray()));
+            }
+            // The wheel turns for one frame and lies still again.
+            if ((scroll || scrolled) && strokes.Count == 0)
+            {
+                if (pointer == null) pointer = InputSystem.AddDevice<Mouse>("WildFinger");
+                InputSystem.QueueStateEvent(pointer, new MouseState { position = new Vector2(Screen.width, Screen.height) / 2f, scroll = new Vector2(0f, scroll ? -1f : 0f) });
+                scrolled = scroll;
+                scroll = false;
+            }
         }
 
         private List<(Tool tool, TouchTool told)> shelf;
@@ -122,6 +198,9 @@ namespace Wildbrush.Studio
                 case "move":
                     finger.Stick = new Vector2(n[0], n[1]);
                     finger.Shift = n[2] > 0f;
+                    // A line that is out listens for W to walk off; the walking itself is the stick's.
+                    if (Adventure != null && finger.Stick.sqrMagnitude > .09f) KeyDown(InputKey.W);
+                    else KeyUp(InputKey.W);
                     break;
                 case "look": finger.Look += new Vector2(n[0], -n[1]) * LookPerPixel; break;
                 case "jump":
@@ -145,7 +224,7 @@ namespace Wildbrush.Studio
                 case "use": if (!busy) PressE(); break;
                 case "tap":
                     if (sky) SkyTap(n[0] * Screen.width, n[1] * Screen.height);
-                    else Tapped(n[0], n[1]);
+                    else if (!AdventureTap(n[0], n[1])) Tapped(n[0], n[1]);
                     break;
                 case "always":
                     Coach.Always = !Coach.Always;
@@ -162,21 +241,45 @@ namespace Wildbrush.Studio
                 case "undo": if (!busy) Undo(); break;
                 case "explore": if (!busy && Walker == null) StepIn(); break;
                 case "paint": if (!busy && Walker != null && !Visiting) StepOut(); break;
-                case "map": if (!busy && StudioPages.Map != null) OpenPage(StudioPages.Map); break;
-                case "brushes": if (!busy && Walker == null && !Visiting && StudioPages.BrushMaker != null) OpenPage(StudioPages.BrushMaker); break;
+                case "map": if (!busy && StudioPages.Map != null) OpenPage(StudioPages.Map, Key.M); break;
+                case "brushes": if (!busy && Walker == null && !Visiting && StudioPages.BrushMaker != null) OpenPage(StudioPages.BrushMaker, Key.B); break;
                 case "close":
                     if (sky) sky = false;
                     else ShutPage();
                     break;
                 case "sky": ToggleSky(); break;
+                case "adventure": if (!busy && Walker == null && !Visiting && StudioPages.Adventure != null) OpenPage(StudioPages.Adventure, Key.J); break;
                 case "newworld":
                     if (busy || Walker != null || Visiting || StudioPages.Map == null) break;
-                    OpenPage(StudioPages.Map);
+                    OpenPage(StudioPages.Map, Key.M);
                     (page as IWorldChooser)?.ChooseWorld();
                     break;
                 case "sound": sounds?.ToggleMute(); break;
+#if UNITY_WEBGL
+                // The adventure's buttons type the keys a computer has: "key E 1" holds, "press I" taps.
+                case "key":
+                    if (Enum.TryParse(rest.Split(' ')[0], out InputKey held))
+                        if (rest.EndsWith(" 1")) KeyDown(held);
+                        else KeyUp(held);
+                    break;
+                case "press": if (Enum.TryParse(rest, out InputKey pressed)) KeyTap(pressed); break;
+                case "wheel": WheelNotch(); break;
+#endif
             }
         }
+
+        /// <summary>A tap on the thing that is offered, named or dotted, is E.</summary>
+        private bool AdventureTap(float x, float y)
+        {
+            if (Adventure == null || busyNow || Walker == null || !offer.HasValue) return false;
+            Vector3 at = view.WorldToScreenPoint(offer.Value);
+            var tap = new Vector2(x * Screen.width, (1f - y) * Screen.height);
+            if (at.z <= 0f || Vector2.Distance(tap, at) >= TouchMath.Least * TouchRatio) return false;
+            KeyTap(InputKey.E);
+            return true;
+        }
+
+        private bool busyNow => PageOpen || Moving || sleeping >= 0f;
 
         private void SetTouching(bool on, float ratio, bool phone)
         {
@@ -185,6 +288,11 @@ namespace Wildbrush.Studio
             if (ratio > 0f) TouchRatio = ratio;
             finger = new Controls();
             strokes.Clear();
+            if (!on && thumbs != null)
+            {
+                InputSystem.RemoveDevice(thumbs);
+                thumbs = null;
+            }
             told = null;
             if (on)
             {
@@ -209,6 +317,7 @@ namespace Wildbrush.Studio
         /// <summary>One step of the finger's pointer a frame, so that a quick tap is still a press and a lift.</summary>
         private void FingerPointer()
         {
+            FingerKeys();
             if (strokes.Count == 0) return;
             if (pointer == null) pointer = InputSystem.AddDevice<Mouse>("WildFinger");
             (Vector2 at, bool down) = strokes.Dequeue();
@@ -243,12 +352,20 @@ namespace Wildbrush.Studio
         {
             Settle();
             var typing = page as ITouchTyping;
+            bool adventure = Adventure != null;
+            // What is in reach, named or only dotted: the adventure's button always says it.
+            string act = adventure && Walker != null && offer.HasValue && hint != null ? Words(hint) : "";
             return new TouchState
             {
                 mode = PageOpen ? "page" : Moving || sleeping >= 0f ? "wait" : sky ? "sky" : Walker != null ? "walk" : "paint",
-                use = Walker != null && use != null ? Deed() : "",
+                use = Walker != null && use != null ? Words(use) : "",
+                act = Plainly(act),
+                seeds = act.Contains("(wheel"),
+                adventure = adventure,
+                mayAdventure = !adventure && !Visiting && Walker == null && StudioPages.Adventure != null,
+                standing = page is IStandingPage,
                 say = Time.unscaledTime < sayUntil ? said : "",
-                page = !PageOpen ? "" : pageFrom == StudioPages.Map ? "map" : "brush",
+                page = !PageOpen ? "" : pageKey == Key.M ? "map" : "brush",
                 field = typing?.Field ?? "",
                 value = typing?.Field != null ? typing.FieldValue : "",
                 line = typing?.Field != null ? typing.FieldLine : 0f,
@@ -265,16 +382,29 @@ namespace Wildbrush.Studio
                 stopped = World.Stopped,
                 tool = Shelf().FindIndex(s => s.tool == Tool),
                 size = Mathf.Log(Radius / Painting.MinRadius) / Mathf.Log(Painting.MaxRadius / Painting.MinRadius),
-                tools = Shelf().ConvertAll(s => s.told).ToArray()
+                tools = Shelf().ConvertAll(s => s.told).ToArray(),
+#if UNITY_WEBGL
+                thumbs = AdventureThumbs.Tools.ConvertAll(t => new TouchThumb { key = t.key.ToString(), name = t.name, held = t.held }).ToArray(),
+                fishing = AdventureThumbs.Line,
+                rod = AdventureThumbs.Rod,
+                boat = AdventureThumbs.Boat ?? ""
+#endif
             };
         }
 
         /// <summary>The hint's words without its key: what the use button says.</summary>
-        private string Deed()
+        private string Words(string from)
         {
-            if (Walker.Rowing > 0) return "Get out";
-            string words = use.StartsWith("E  ") ? use.Substring(3) : use;
+            if (Walker.Rowing > 0 && (Adventure?.Hint == null || from != Adventure.Hint)) return "Get out";
+            string words = from.StartsWith("E  ") ? from.Substring(3) : from.StartsWith("hold E  ") ? from.Substring(8) : from;
             return words.Length == 0 ? words : char.ToUpperInvariant(words[0]) + words.Substring(1);
+        }
+
+        /// <summary>Without what is said about keys or the wheel.</summary>
+        private static string Plainly(string words)
+        {
+            int at = words.IndexOf(" (wheel", StringComparison.Ordinal);
+            return at < 0 ? words : words.Substring(0, at);
         }
     }
 }

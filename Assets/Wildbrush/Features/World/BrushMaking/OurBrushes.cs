@@ -61,7 +61,7 @@ namespace Wildbrush.World
         private static BrushRecipe Make(string id, string name, string icon, GroundLook ground, NoteVoice voice, int step,
             float volume, Draws animals, bool woods, params Growth[] grows) => new BrushRecipe
         {
-            Id = "wb-" + id, Name = name, Maker = "Wildbrush", Icon = icon, Ground = ground, Voice = voice, Step = step,
+            Id = "wb-" + id, Name = name, Maker = "Ourwild", Icon = icon, Ground = ground, Voice = voice, Step = step,
             Volume = volume, Attracts = animals, Woods = woods, Grows = grows
         };
 

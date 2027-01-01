@@ -124,7 +124,7 @@ namespace Wildbrush.Tests
             var row = new Controls { Stick = new Vector2(0f, 1f) };
             for (int i = 0; i < 30 * 200; i++) walker.Step(row, 1f / 30f);
             Thing boat = world.Things[0];
-            Assert.That(new Vector2(boat.X, boat.Z).magnitude, Is.LessThan(WorldData.WalkRadius));
+            Assert.That(new Vector2(boat.X, boat.Z).magnitude, Is.LessThan(Classic.WalkRadius));
             var round = new Controls { Stick = new Vector2(1f, .3f) };
             for (int i = 0; i < 30 * 8; i++) walker.Step(round, 1f / 30f);
             for (int i = 0; i < 30 * 200; i++)

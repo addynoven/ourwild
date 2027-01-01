@@ -182,6 +182,47 @@ test("a version 7 world with season, names and code is taken, and they are check
   assert.equal((await share(longest)).status, 201, `a code of ${long.length} characters`);
 });
 
+test("a big world, kept tile by tile, is taken, and version 8 is refused as newer", async () => {
+  // Written by BigWorldTests.WriteTheServersBigSample: maps, a brush, a cabin, a rock and a name far out.
+  const bytes = readFileSync(join(root, "test/worlds/big.wild"));
+  const unpacked = gunzipSync(bytes);
+  assert.deepEqual([unpacked.readInt32LE(4), unpacked.readInt32LE(8)], [9, 1536]);
+  const made = await share(bytes);
+  assert.equal(made.status, 201);
+  const { id } = await made.json();
+  assert.equal((await (await call("GET", `/api/worlds/${id}`)).json()).version, 9);
+  const other = Buffer.from(unpacked);
+  other.writeInt32LE(8, 4);
+  assert.deepEqual(await error(await share(gzipSync(other))), [422, "newer"]);
+  // The land's first tile: its number lies after the header and the count of tiles.
+  const badTile = Buffer.from(unpacked);
+  badTile.writeUInt16LE(48 * 48, 20);
+  assert.deepEqual(await error(await share(gzipSync(badTile))), [400, "broken"]);
+  assert.deepEqual(await error(await share(gzipSync(unpacked.subarray(0, unpacked.length - 1)))), [400, "broken"]);
+});
+
+test("a huge world is taken: its changed chunks and what goes with them", async () => {
+  // Written by the game's WorldStore: seed 77 of the adventures' plan, two changed chunks, a stroke of paint,
+  // one block and where the walker stood.
+  const bytes = readFileSync(join(root, "test/worlds/huge.wild"));
+  const unpacked = gunzipSync(bytes);
+  assert.deepEqual([unpacked.readInt32LE(4), unpacked.readInt32LE(8)], [10, 4096]);
+  const made = await share(bytes);
+  assert.equal(made.status, 201);
+  const { id } = await made.json();
+  assert.equal((await (await call("GET", `/api/worlds/${id}`)).json()).version, 10);
+  const changed = async (write, expected) => {
+    const other = Buffer.from(unpacked);
+    write(other);
+    assert.deepEqual(await error(await share(gzipSync(other))), expected);
+  };
+  await changed((b) => b.writeInt32LE(1536, 8), [400, "broken"]); // the size
+  await changed((b) => b.writeInt32LE(3, 16), [422, "newer"]); // the plan
+  await changed((b) => b.writeInt32LE(1025, 20), [400, "broken"]); // how many chunks
+  await changed((b) => b.writeUInt16LE(1024, 24), [400, "broken"]); // the first chunk's number
+  assert.deepEqual(await error(await share(gzipSync(unpacked.subarray(0, unpacked.length - 1)))), [400, "broken"]);
+});
+
 test("names are cleaned to short plain text", async () => {
   const name = encodeURIComponent("  <b>Fern</b>\u0007\u202e \n  hollow " + "x".repeat(60));
   const { id } = await (await share(undefined, `name=${name}`)).json();

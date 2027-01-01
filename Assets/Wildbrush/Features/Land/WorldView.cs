@@ -10,11 +10,15 @@ namespace Wildbrush.Land
     /// The painted world on stage, in square chunks, so that a dab of the brush rebuilds only what it
     /// touched. Plants that were not there before grow in softly.
     /// </summary>
-    public sealed class WorldView
+    public sealed partial class WorldView
     {
-        private const int Chunk = 32, Chunks = WorldData.Size / Chunk;
-        private const int GrassChunk = 16, GrassChunks = WorldData.Size / GrassChunk;
-        private const float Outer = 330f, AlreadyThere = -10f;
+        private const int Chunk = 32;
+        private const int GrassChunk = 16;
+        /// <summary>Patches and lawns each way of the world shown.</summary>
+        private int Chunks, GrassChunks;
+        private const float AlreadyThere = -10f;
+        /// <summary>How far out the land beyond the grid reaches.</summary>
+        private float Outer => world.Half + 138f;
         /// <summary>How far grass is shown; a slow machine draws it in closer.</summary>
         public float GrassFar { get; set; } = 62f;
         private const int Sectors = 8;
@@ -24,25 +28,35 @@ namespace Wildbrush.Land
         {
             public GameObject Root;
             public Mesh Ground, Trees, Tops, Plants, Rocks, Shade, Crags;
-            public Dictionary<long, float> Births = new Dictionary<long, float>();
+            // The painted cards, which give way to models on foot (ForestCards).
+            public GameObject TreeCards, TopCards, PlantCards, RockCards;
+            public Dictionary<long, float> Births = new Dictionary<long, float>(), Before = new Dictionary<long, float>();
             public bool Built, FarRock;
+            // A big world builds a patch in pieces, in full or simpler.
+            public bool Stale, Full;
+            public int Stage;
         }
 
         private sealed class Lawn
         {
             public GameObject Root;
             public Mesh Mesh;
-            public Dictionary<long, float> Births = new Dictionary<long, float>();
+            public Dictionary<long, float> Births = new Dictionary<long, float>(), Spare = new Dictionary<long, float>();
             public bool Stale = true, Built;
         }
 
         private readonly Kit kit;
         private readonly Transform root;
-        private readonly Patch[] patches = new Patch[Chunks * Chunks];
-        private readonly Lawn[] lawns = new Lawn[GrassChunks * GrassChunks];
+        private Patch[] patches = new Patch[0];
+        private Lawn[] lawns = new Lawn[0];
         private readonly HashSet<int> dirty = new HashSet<int>();
         // Cliff rock has its own list: it looks further than the ground and is rebuilt after it, a patch a frame.
         private readonly HashSet<int> craggy = new HashSet<int>();
+        /// <summary>The square of cliffs in the making, and the seconds of a frame it may take: on foot, and from above.</summary>
+        private readonly CragView.Work rockWork = new CragView.Work();
+        private int rockOf;
+        private Patch rockPatch;
+        private const double RockTime = .0015, RockTimeAbove = .008;
         private const float RockReach = 16f, RockNear = 56f, RockFar = 72f;
         private const int FlatChecks = 8;
         private float touched = -10f;
@@ -56,17 +70,22 @@ namespace Wildbrush.Land
         private readonly List<Rock> rocks = new List<Rock>();
         private readonly CardMesh cards = new CardMesh();
         private readonly ShadeMesh blobs = new ShadeMesh();
-        private readonly Texture2D shade;
-        private readonly Color32[] shadePixels = new Color32[WorldData.Size * WorldData.Size];
+        private Texture2D shade;
+        private Color32[] shadePixels;
+        // The shade and leaf pictures: their cells each way and where their corner lies, in cells of the world.
+        private int windowSize, windowX, windowZ;
         // What the brushes make of the ground, gathered from their tiles before the shade is worked out.
-        private readonly byte[] woods = new byte[WorldData.Size * WorldData.Size], golden = new byte[WorldData.Size * WorldData.Size],
-            stony = new byte[WorldData.Size * WorldData.Size];
+        private byte[] woods, golden, stony;
         private readonly GameObject specks, rays;
         // Where the birches stand, patch by patch, and the shade they alone cast: there the leaves lie in autumn.
         private readonly Dictionary<int, List<Vector2>> birches = new Dictionary<int, List<Vector2>>();
-        private readonly Texture2D leafShade;
-        private readonly byte[] leafPixels = new byte[WorldData.Size * WorldData.Size];
-        private bool leavesStale;
+        private Texture2D leafShade;
+        private byte[] leafPixels, leafNext;
+        private bool leavesStale, leafBusy;
+        private readonly Round<int> leafRound = new Round<int>();
+        private System.Action<int> leafOne;
+        /// <summary>Time a frame for gathering where the leaves lie, in milliseconds.</summary>
+        private const double LeafBudget = 1.0;
         private WorldData world;
         private bool cabinsStale;
         private readonly CoastView coast = new CoastView();
@@ -82,18 +101,7 @@ namespace Wildbrush.Land
         {
             this.kit = kit;
             root = new GameObject("World").transform;
-            shade = new Texture2D(WorldData.Size, WorldData.Size, TextureFormat.RGBA32, false, true)
-            {
-                wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
-            };
-            Shader.SetGlobalTexture("_ShadeMap", shade);
-            leafShade = new Texture2D(WorldData.Size, WorldData.Size, TextureFormat.R8, false, true)
-            {
-                wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
-            };
-            Shader.SetGlobalTexture("_LeafMap", leafShade);
             Shader.SetGlobalFloat("_HasLeafMap", 1f);
-            Shader.SetGlobalVector("_ShadeRect", new Vector4(-WorldData.Half, -WorldData.Half, 1f / WorldData.Size, 0));
             Shader.SetGlobalFloat("_SunPatch", 0f);
             // The sheet of water lies under all the land: drawn after the ground, a phone shades only what shows.
             if (PhoneLook.On) kit.Water.renderQueue = 2100;
@@ -108,15 +116,36 @@ namespace Wildbrush.Land
         /// <summary>Show a whole world, as it is, with nothing growing in.</summary>
         public void Load(WorldData next)
         {
+            foreach (float _ in Loading(next)) { }
+        }
+
+        /// <summary>
+        /// The same a piece at a time, for a screen with a bar; each value is the share done. The first step leaves
+        /// nothing of the world before. Until the last nothing else of this view may be asked.
+        /// <paramref name="focus"/>: where one will look from, asked when the shade is made.
+        /// </summary>
+        public IEnumerable<float> Loading(WorldData next, System.Func<Vector3> focus = null)
+        {
+            if (streaming != null || world != null && patches.Length != next.Size / Chunk * (next.Size / Chunk)) Drop();
             world = next;
+            distant = next.Afar();
+            Resize();
             birches.Clear();
             leavesStale = true;
+            leafBusy = false;
             foreach (GameObject go in frame) Discard(go);
             frame.Clear();
-            coast.Load(world);
-            finds.Load(world);
             horizonAt = -1f;
-            for (int i = 0; i < patches.Length; i++)
+            yield return 0f;
+            forest.Load(world);
+            yield return .02f;
+            coast.Load(world);
+            yield return .06f;
+            finds.Load(world);
+            yield return .08f;
+            if (world.Big)
+                foreach (float share in LoadingBig()) yield return .08f + .32f * share;
+            else for (int i = 0; i < patches.Length; i++)
             {
                 patches[i] ??= new Patch();
                 patches[i].Built = false;
@@ -124,16 +153,56 @@ namespace Wildbrush.Land
                 dirty.Add(i);
                 craggy.Add(i);
             }
-            for (int i = 0; i < lawns.Length; i++)
+            if (!world.Big) for (int i = 0; i < lawns.Length; i++)
             {
                 lawns[i] ??= new Lawn();
                 lawns[i].Stale = true;
                 lawns[i].Built = false;
                 if (lawns[i].Root != null) lawns[i].Root.SetActive(false);
             }
-            Frame();
-            Shade(new Area { MinX = -WorldData.Half, MinZ = -WorldData.Half, MaxX = WorldData.Half, MaxZ = WorldData.Half });
+            foreach (float share in Framing()) yield return .4f + .3f * share;
+            // 225 to 318 m in the small world, a little before its last land (Outer). Fixed at that, a large one was white from there on.
+            float haze = world.Huge ? WorldData.BigSize / 2f - WorldData.WalkMargin : world.WalkRadius;
+            Shader.SetGlobalVector("_LandEnd", new Vector4(haze + 60f, haze + 153f));
+            Shader.SetGlobalVector("_ShadeRect", new Vector4(-world.Half, -world.Half, 1f / world.Size, 0));
+            if (world.Huge) coast.Follow(Vector3.zero, true);
+            // The shade of a big world lies round the eye from the start, so that it is not made twice.
+            if (world.Big && focus != null)
+            {
+                windowX = Wanted(focus().x);
+                windowZ = Wanted(focus().z);
+            }
+            Aim(windowX, windowZ);
+            foreach (float share in Shading(new Area { MinX = -world.Half, MinZ = -world.Half, MaxX = world.Half, MaxZ = world.Half }))
+                yield return .7f + .3f * share;
             cabinsStale = true;
+        }
+
+        /// <summary>Arrays and pictures for a world of this size; kept while the size stays.</summary>
+        private void Resize()
+        {
+            Chunks = world.Size / Chunk;
+            GrassChunks = world.Size / GrassChunk;
+            if (patches.Length != Chunks * Chunks) patches = new Patch[Chunks * Chunks];
+            if (lawns.Length != GrassChunks * GrassChunks || world.Big) lawns = new Lawn[GrassChunks * GrassChunks];
+            int size = world.Big ? Window : world.Size;
+            windowX = windowZ = world.Big ? (world.Size - Window) / 2 : 0;
+            if (size == windowSize) return;
+            windowSize = size;
+            if (shade != null) Object.Destroy(shade);
+            if (leafShade != null) Object.Destroy(leafShade);
+            shade = new Texture2D(size, size, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            leafShade = new Texture2D(size, size, TextureFormat.R8, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            Shader.SetGlobalTexture("_ShadeMap", shade);
+            Shader.SetGlobalTexture("_LeafMap", leafShade);
+            Shader.SetGlobalVector("_ShadeRect", new Vector4(-world.Half, -world.Half, 1f / world.Size, 0));
+            shadePixels = new Color32[size * size];
+            leafPixels = new byte[size * size];
+            leafNext = new byte[size * size];
+            int wide = size + 2 * (Margin + 4);
+            woods = new byte[wide * wide];
+            golden = new byte[wide * wide];
+            stony = new byte[wide * wide];
         }
 
         /// <summary>Something in this area was painted.</summary>
@@ -144,17 +213,25 @@ namespace Wildbrush.Land
             if (coast.Touch(area, out Area moved)) horizonAt = Time.time + .4f;
             area.Add(moved);
             finds.Touch(area);
-            Mark(area, spill, Chunk, Chunks, i => dirty.Add(i));
-            Mark(area, RockReach, Chunk, Chunks, i => craggy.Add(i));
+            forest.Touch(area);
             touched = Time.time;
-            Mark(area, spill, GrassChunk, GrassChunks, i => lawns[i].Stale = true);
+            if (world.Big) TouchBig(area, spill);
+            else
+            {
+                Mark(area, spill, Chunk, Chunks, i => dirty.Add(i));
+                Mark(area, RockReach, Chunk, Chunks, i => craggy.Add(i));
+            }
+            Mark(area, spill, GrassChunk, GrassChunks, i =>
+            {
+                if (lawns[i] != null) lawns[i].Stale = true;
+            });
             Shade(area);
             cabinsStale = true;
         }
 
-        private static void Mark(Area area, float spill, int size, int count, System.Action<int> mark)
+        private void Mark(Area area, float spill, int size, int count, System.Action<int> mark)
         {
-            int Index(float v) => Mathf.Clamp(Mathf.FloorToInt((v + WorldData.Half) / size), 0, count - 1);
+            int Index(float v) => Mathf.Clamp(Mathf.FloorToInt((v + world.Half) / size), 0, count - 1);
             for (int z = Index(area.MinZ - spill); z <= Index(area.MaxZ + spill); z++)
             for (int x = Index(area.MinX - spill); x <= Index(area.MaxX + spill); x++)
                 mark(z * count + x);
@@ -166,6 +243,11 @@ namespace Wildbrush.Land
         /// </summary>
         public void Tick(Vector3 focus, Camera camera, bool onGround, int budget = 6, bool indoors = false)
         {
+            // Set down far from where one stood (a night out that ends in bed): what lies round the new place stands
+            // at once, or one would look at the coarse land from below.
+            if (world.Big && (focus - lastFocus).sqrMagnitude > 60f * 60f) budget = int.MaxValue;
+            if (world.Big) TickBig(focus, budget == int.MaxValue);
+            if (world.Huge) coast.Follow(focus, budget == int.MaxValue);
             for (int n = 0; n < budget && dirty.Count > 0; n++)
             {
                 int best = -1;
@@ -182,7 +264,7 @@ namespace Wildbrush.Land
                 dirty.Remove(best);
                 Build(best);
             }
-            if (leavesStale && dirty.Count == 0) Leaves();
+            if (dirty.Count == 0) Leaves(budget == int.MaxValue);
             if (cabinsStale)
             {
                 Cabins(focus);
@@ -194,12 +276,20 @@ namespace Wildbrush.Land
                 horizonAt = -1f;
                 foreach (GameObject go in frame) Discard(go);
                 frame.Clear();
-                Frame();
+                foreach (float _ in Framing()) { }
             }
-            int lawned = Grass(focus, budget);
+            Forest(focus, camera, onGround, budget == int.MaxValue);
+            // On foot one lawn a frame: the floor has 1.5 ms for all it makes.
+            long from = LandCost.Start();
+            int lawned = lastLawned = Grass(focus, walking && budget != int.MaxValue ? 1 : budget);
+            LandCost.Stop("land: lawns", from);
             // While a stroke runs the rock waits until nothing else does.
+            from = LandCost.Start();
             Rocks(focus, budget == int.MaxValue, Time.time - touched > .4f || (dirty.Count == 0 && lawned == 0));
+            LandCost.Stop("land: rocks", from);
+            from = LandCost.Start();
             finds.Tick(focus);
+            LandCost.Stop("land: beach finds", from);
             specks.transform.position = new Vector3(camera.transform.position.x, 0, camera.transform.position.z);
             rays.transform.position = specks.transform.position;
             specks.SetActive(onGround && !indoors);
@@ -213,19 +303,33 @@ namespace Wildbrush.Land
             rockQuality = Quality.Step;
             for (int i = 0; i < patches.Length; i++)
             {
-                if (!patches[i].Built) continue;
+                if (patches[i] == null || !patches[i].Built) continue;
                 float d = (Middle(i, Chunk, Chunks) - at).magnitude;
                 if (other || (patches[i].FarRock ? d < RockNear : d > RockFar)) craggy.Add(i);
             }
+            // A square of cliffs is 20 to 50 ms of work. On foot it gets a little of each frame.
+            long until = all ? long.MaxValue
+                : System.Diagnostics.Stopwatch.GetTimestamp() + (long)((walking ? RockTime : RockTimeAbove) * System.Diagnostics.Stopwatch.Frequency);
             int flat = 0;
-            while (free && craggy.Count > 0)
+            while (free && (craggy.Count > 0 || rockWork.Busy))
             {
+                if (rockWork.Busy)
+                {
+                    // Gone, or its land changed under it: whoever still needs it is in the list.
+                    if (patches[rockOf] != rockPatch || craggy.Contains(rockOf)) rockWork.Stop();
+                    else
+                    {
+                        rockWork.Go(until);
+                        if (!all) return;
+                    }
+                    continue;
+                }
                 int best = -1;
                 float near = float.MaxValue;
                 foreach (int i in craggy)
                 {
                     float d = (Middle(i, Chunk, Chunks) - at).sqrMagnitude;
-                    if (d < near && patches[i].Built && !dirty.Contains(i))
+                    if (d < near && patches[i] != null && patches[i].Built && !dirty.Contains(i))
                     {
                         near = d;
                         best = i;
@@ -235,12 +339,13 @@ namespace Wildbrush.Land
                 craggy.Remove(best);
                 Patch patch = patches[best];
                 patch.FarRock = near > RockNear * RockNear;
-                float x0 = best % Chunks * Chunk - WorldData.Half, z0 = best / Chunks * Chunk - WorldData.Half;
-                if (CragView.Build(patch.Crags, world, x0, z0, Chunk, patch.FarRock))
+                float x0 = best % Chunks * Chunk - world.Half, z0 = best / Chunks * Chunk - world.Half;
+                if (rockWork.Begin(patch.Crags, world, x0, z0, Chunk, patch.FarRock))
                 {
-                    if (!all) return;
+                    rockOf = best;
+                    rockPatch = patch;
                 }
-                else if (++flat >= FlatChecks && !all) return;
+                else if (!all && (++flat >= FlatChecks || System.Diagnostics.Stopwatch.GetTimestamp() >= until)) return;
             }
         }
 
@@ -286,8 +391,8 @@ namespace Wildbrush.Land
             Tick(focus, camera, onGround, int.MaxValue);
         }
 
-        private static Vector2 Middle(int i, int size, int count) =>
-            new Vector2((i % count + .5f) * size - WorldData.Half, (i / count + .5f) * size - WorldData.Half);
+        private Vector2 Middle(int i, int size, int count) =>
+            new Vector2((i % count + .5f) * size - world.Half, (i / count + .5f) * size - world.Half);
 
         private static float Birth(Dictionary<long, float> before, Dictionary<long, float> after, long id, bool built)
         {
@@ -301,36 +406,54 @@ namespace Wildbrush.Land
         {
             Patch patch = patches[index];
             if (patch.Root == null) Stage(patch, index);
-            float x0 = index % Chunks * Chunk - WorldData.Half, z0 = index / Chunks * Chunk - WorldData.Half;
+            float x0 = index % Chunks * Chunk - world.Half, z0 = index / Chunks * Chunk - world.Half;
             Meshes.Terrain(patch.Ground, world, x0, z0, Chunk, Chunk, 1f);
+            BuildTrees(patch, index, x0, z0, true);
+            BuildPlants(patch, x0, z0);
+            patch.Built = true;
+        }
 
-            var births = new Dictionary<long, float>(patch.Births.Count);
+        private void BuildTrees(Patch patch, int index, float x0, float z0, bool full)
+        {
+            // Two lists of births take turns, as the lawns' do: building makes no new ones.
+            Dictionary<long, float> births = patch.Before;
+            births.Clear();
             plants.Clear();
             Scatter.Trees(world, x0, z0, Chunk, plants);
             Birches(index);
             cards.Clear();
             foreach (Plant p in plants) cards.Tree(p, Birth(patch.Births, births, p.Id, patch.Built));
             cards.Apply(patch.Trees);
+            // The plants are built next and ask when they were born before.
+            patch.Before = patch.Births;
+            patch.Births = births;
+            if (!full) return;
             cards.Clear();
             foreach (Plant p in plants) cards.TreeTop(p, births[p.Id]);
             cards.Apply(patch.Tops);
             blobs.Clear();
             foreach (Plant p in plants) blobs.Add(world, p.X, p.Z, p.Width * .42f);
             blobs.Apply(patch.Shade);
+        }
 
+        private void BuildPlants(Patch patch, float x0, float z0)
+        {
+            Dictionary<long, float> births = patch.Births;
             plants.Clear();
             Scatter.Plants(world, x0, z0, Chunk, plants);
             cards.Clear();
-            foreach (Plant p in plants) cards.Plant(p, Birth(patch.Births, births, p.Id, patch.Built));
+            foreach (Plant p in plants) cards.Plant(p, Birth(patch.Before, births, p.Id, patch.Built));
             cards.Apply(patch.Plants);
-            patch.Births = births;
-            patch.Built = true;
 
             rocks.Clear();
             Scatter.Rocks(world, x0, z0, Chunk, rocks);
             var stones = new SolidMesh();
             foreach (Rock rock in rocks) stones.Boulder(rock, 2);
-            SwapMesh(patch.Rocks, stones);
+            // The mesh just built is taken as it is: copying it into the old one read every array back.
+            Mesh old = patch.Rocks;
+            patch.Rocks = stones.Build();
+            patch.RockCards.GetComponent<MeshFilter>().sharedMesh = patch.Rocks;
+            Object.Destroy(old);
         }
 
         private void Thin(float wider, float taller) => Thin(plants, wider, taller);
@@ -360,40 +483,50 @@ namespace Wildbrush.Land
             leavesStale |= had > 0 || here.Count > 0;
         }
 
-        private void Leaves()
+        /// <summary>
+        /// Where the leaves lie, under all the birches that stand. Gathered a patch at a time into a second
+        /// picture, which is shown when it is whole; what changes meanwhile is for the next round.
+        /// </summary>
+        private void Leaves(bool all)
         {
-            const float Reach = 5f, Full = 2.5f;
-            leavesStale = false;
-            System.Array.Clear(leafPixels, 0, leafPixels.Length);
-            foreach (List<Vector2> here in birches.Values)
-            foreach (Vector2 at in here)
+            if (!leavesStale && !leafBusy) return;
+            long from = LandCost.Start();
+            if (leavesStale && (!leafBusy || all))
             {
-                int x0 = Mathf.FloorToInt(at.x - Reach + WorldData.Half), z0 = Mathf.FloorToInt(at.y - Reach + WorldData.Half);
-                for (int z = Mathf.Max(z0, 0); z <= Mathf.Min(z0 + 2 * (int)Reach, WorldData.Size - 1); z++)
-                for (int x = Mathf.Max(x0, 0); x <= Mathf.Min(x0 + 2 * (int)Reach, WorldData.Size - 1); x++)
-                {
-                    float d = (new Vector2(x + .5f - WorldData.Half, z + .5f - WorldData.Half) - at).magnitude;
-                    byte v = (byte)(Mathf.Clamp01((Reach - d) / (Reach - Full)) * 255f);
-                    int c = WorldData.Cell(x, z);
-                    if (v > leafPixels[c]) leafPixels[c] = v;
-                }
+                leavesStale = false;
+                leafBusy = true;
+                System.Array.Clear(leafNext, 0, leafNext.Length);
+                leafRound.Begin(birches.Keys);
             }
-            leafShade.LoadRawTextureData(leafPixels);
-            leafShade.Apply(false);
+            leafOne ??= LeavesUnder;
+            elapsed ??= () => clock.Elapsed.TotalMilliseconds;
+            if (leafRound.Step(all ? double.MaxValue : LeafBudget, elapsed, leafOne))
+            {
+                leafBusy = false;
+                (leafPixels, leafNext) = (leafNext, leafPixels);
+                leafShade.LoadRawTextureData(leafPixels);
+                leafShade.Apply(false);
+            }
+            LandCost.Stop("land: leaves", from);
         }
 
-        private static void SwapMesh(Mesh into, SolidMesh from)
+        private void LeavesUnder(int patch)
         {
-            Mesh made = from.Build();
-            into.Clear();
-            into.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-            into.vertices = made.vertices;
-            into.normals = made.normals;
-            into.colors = made.colors;
-            into.uv = made.uv;
-            into.triangles = made.triangles;
-            into.RecalculateBounds();
-            Object.Destroy(made);
+            const float Reach = 5f, Full = 2.5f;
+            // Let go since the round began.
+            if (!birches.TryGetValue(patch, out List<Vector2> here)) return;
+            foreach (Vector2 at in here)
+            {
+                int x0 = Mathf.FloorToInt(at.x - Reach + world.Half), z0 = Mathf.FloorToInt(at.y - Reach + world.Half);
+                for (int z = Mathf.Max(z0, windowZ); z <= Mathf.Min(z0 + 2 * (int)Reach, windowZ + windowSize - 1); z++)
+                for (int x = Mathf.Max(x0, windowX); x <= Mathf.Min(x0 + 2 * (int)Reach, windowX + windowSize - 1); x++)
+                {
+                    float d = (new Vector2(x + .5f - world.Half, z + .5f - world.Half) - at).magnitude;
+                    byte v = (byte)(Mathf.Clamp01((Reach - d) / (Reach - Full)) * 255f);
+                    int c = (z - windowZ) * windowSize + x - windowX;
+                    if (v > leafNext[c]) leafNext[c] = v;
+                }
+            }
         }
 
         private void Stage(Patch patch, int index)
@@ -402,20 +535,24 @@ namespace Wildbrush.Land
             patch.Root.transform.SetParent(root, false);
             Transform at = patch.Root.transform;
             Kit.Show(at, "Ground", patch.Ground = new Mesh(), kit.Ground);
-            Kit.Show(at, "Trees", patch.Trees = new Mesh(), kit.Tree);
-            Kit.Show(at, "Tops", patch.Tops = new Mesh(), kit.TreeTop);
-            Kit.Show(at, "Plants", patch.Plants = new Mesh(), kit.Plant);
-            Kit.Show(at, "Rocks", patch.Rocks = new Mesh(), kit.Stone);
+            patch.TreeCards = Kit.Show(at, "Trees", patch.Trees = new Mesh(), kit.Tree);
+            patch.TopCards = Kit.Show(at, "Tops", patch.Tops = new Mesh(), kit.TreeTop);
+            patch.PlantCards = Kit.Show(at, "Plants", patch.Plants = new Mesh(), kit.Plant);
+            patch.RockCards = Kit.Show(at, "Rocks", patch.Rocks = new Mesh(), kit.Stone);
             Kit.Show(at, "Shade", patch.Shade = new Mesh(), kit.Shade);
             patch.Crags = CragView.Stage(at);
         }
+
+        private readonly List<int> nearLawns = new List<int>();
 
         private int Grass(Vector3 focus, int budget)
         {
             var at = new Vector2(focus.x, focus.z);
             int built = 0;
-            for (int i = 0; i < lawns.Length; i++)
+            if (world.Big) GrassBig(focus, nearLawns);
+            for (int k = 0; k < (world.Big ? nearLawns.Count : lawns.Length); k++)
             {
+                int i = world.Big ? nearLawns[k] : k;
                 Lawn lawn = lawns[i];
                 float d = (Middle(i, GrassChunk, GrassChunks) - at).magnitude;
                 bool near = d < GrassFar;
@@ -427,14 +564,18 @@ namespace Wildbrush.Land
                     lawn.Mesh = new Mesh();
                     lawn.Root = Kit.Show(root, "Lawn " + i, lawn.Mesh, kit.Plant);
                 }
-                float x0 = i % GrassChunks * GrassChunk - WorldData.Half, z0 = i / GrassChunks * GrassChunk - WorldData.Half;
+                float x0 = i % GrassChunks * GrassChunk - world.Half, z0 = i / GrassChunks * GrassChunk - world.Half;
                 plants.Clear();
                 Scatter.Grass(world, x0, z0, GrassChunk, plants);
                 if (PhoneLook.On) Thin(1.5f, 1.1f);
-                var births = new Dictionary<long, float>(plants.Count);
+                if (walking) forest.Carpet(plants);
+                // Two lists of births take turns: walking makes no new ones.
+                Dictionary<long, float> births = lawn.Spare;
+                births.Clear();
                 cards.Clear();
                 foreach (Plant p in plants) cards.Plant(p, Birth(lawn.Births, births, p.Id, lawn.Built));
                 cards.Apply(lawn.Mesh);
+                lawn.Spare = lawn.Births;
                 lawn.Births = births;
                 lawn.Built = true;
                 lawn.Stale = false;
@@ -444,9 +585,10 @@ namespace Wildbrush.Land
         }
 
         /// <summary>The land beyond the brush, its woods and the mist: built once for a world.</summary>
-        private void Frame()
+        private IEnumerable<float> Framing()
         {
-            float h = WorldData.Half;
+            float h = world.Half;
+            woodCards.Clear();
             var strips = new (float x, float z, float w, float d)[]
             {
                 (-Outer, -Outer, 2 * Outer, Outer - h), (-Outer, h, 2 * Outer, Outer - h),
@@ -455,15 +597,24 @@ namespace Wildbrush.Land
             foreach (var s in strips)
             {
                 var mesh = new Mesh();
-                Meshes.Terrain(mesh, world, s.x, s.z, s.w, s.d, 6f);
+                Meshes.Terrain(mesh, distant, s.x, s.z, s.w, s.d, world.Big ? 24f : 6f);
                 frame.Add(Kit.Show(root, "Beyond", mesh, kit.Ground));
+                yield return 0f;
             }
 
             var all = new List<Plant>();
             const int tile = 96;
-            for (int x = -288; x < 288; x += tile)
-            for (int z = -288; z < 288; z += tile)
+            // 288 in a small world.
+            int reach = Mathf.CeilToInt((world.Half + 96f) / tile) * tile;
+            // The rim of a huge world is kilometres off, far past the haze: no woods are made for it yet.
+            if (world.Huge) reach = -tile;
+            for (int x = -reach; x < reach; x += tile)
+            for (int z = -reach; z < reach; z += tile)
             {
+                // Far woods stand only past the walking ground.
+                float cx = Mathf.Max(Mathf.Abs(x), Mathf.Abs(x + tile)), cz = Mathf.Max(Mathf.Abs(z), Mathf.Abs(z + tile));
+                if (cx * cx + cz * cz < world.WalkRadius * world.WalkRadius) continue;
+                yield return (x + reach) / (2f * reach);
                 all.Clear();
                 Scatter.FarTrees(world, x, z, tile, all);
                 if (PhoneLook.On) Thin(all, 1.4f, 1.05f);
@@ -474,6 +625,7 @@ namespace Wildbrush.Land
                 foreach (Plant p in all) cards.Tree(p, AlreadyThere);
                 cards.Apply(trees);
                 frame.Add(Kit.Show(root, "Woods", trees, kit.Tree));
+                woodCards.Add((frame[frame.Count - 1], x, z));
                 // From above a phone does without the far woods' boughs.
                 if (PhoneLook.On)
                 {
@@ -484,15 +636,18 @@ namespace Wildbrush.Land
                 foreach (Plant p in all) cards.TreeTop(p, AlreadyThere);
                 cards.Apply(tops);
                 frame.Add(Kit.Show(root, "Wood tops", tops, kit.TreeTop));
+                woodCards.Add((frame[frame.Count - 1], x, z));
             }
 
             // The mist puffs are wide and see-through, one over another: too many pixels for a phone.
-            if (PhoneLook.On) return;
+            if (PhoneLook.On) yield break;
+            yield return 1f;
+            DreamyBeams.Seed = world.Seed;
             var mist = new List<Wisp>();
             var r = new Lcg(world.Seed + 77);
             for (int i = 0; i < 260; i++)
             {
-                float angle = r.Next() * Mathf.PI * 2, far = Mathf.Sqrt(r.Next()) * 250;
+                float angle = r.Next() * Mathf.PI * 2, far = Mathf.Sqrt(r.Next()) * (world.Half + 58f);
                 float x = Mathf.Sin(angle) * far, z = Mathf.Cos(angle) * far;
                 float w = r.Range(12, 26), tall = r.Range(2, 5.5f);
                 mist.Add(new Wisp
@@ -543,29 +698,54 @@ namespace Wildbrush.Land
         /// <summary>Darker ground under the woods, golden meadow, stony ground.</summary>
         private void Shade(Area area)
         {
-            int Index(float v) => Mathf.Clamp(Mathf.FloorToInt(v + WorldData.Half), 0, WorldData.Size - 1);
-            int x0 = Index(area.MinX - 5), x1 = Index(area.MaxX + 5), z0 = Index(area.MinZ - 5), z1 = Index(area.MaxZ + 5);
+            foreach (float _ in Shading(area)) { }
+        }
+
+        private IEnumerable<float> Shading(Area area)
+        {
+            int last = world.Size - 1;
+            int Index(float v, int from) => Mathf.Clamp(Mathf.FloorToInt(v + world.Half), from, from + windowSize - 1);
+            int x0 = Index(area.MinX - 5, windowX), x1 = Index(area.MaxX + 5, windowX);
+            int z0 = Index(area.MinZ - 5, windowZ), z1 = Index(area.MaxZ + 5, windowZ);
             // The woods are blurred, so they are gathered a little beyond the area.
             Ground(woods, GroundLook.Woods, x0 - 4, z0 - 4, x1 + 4, z1 + 4);
+            yield return 0f;
             Ground(golden, GroundLook.Meadow, x0, z0, x1, z1);
+            yield return .1f;
             Ground(stony, GroundLook.Stones, x0, z0, x1, z1);
+            yield return .2f;
+            // The shade reaches half a kilometre: of a huge world it asks from afar, so that nothing is laid for it.
             byte[] water = world.Maps[(int)Layer.Water];
+            WorldData seen = world.Huge ? distant : null;
             for (int z = z0; z <= z1; z++)
+            {
+            if ((z - z0) % 16 == 15) yield return .2f + .8f * (z - z0) / (z1 - z0 + 1f);
             for (int x = x0; x <= x1; x++)
             {
                 int sum = 0;
                 for (int j = -4; j <= 4; j += 2)
                 for (int i = -4; i <= 4; i += 2)
-                    sum += woods[WorldData.Cell(Mathf.Clamp(x + i, 0, WorldData.Size - 1), Mathf.Clamp(z + j, 0, WorldData.Size - 1))];
-                int c = WorldData.Cell(x, z);
+                    sum += woods[Scratch(Mathf.Clamp(x + i, 0, last), Mathf.Clamp(z + j, 0, last))];
+                int c = Scratch(x, z);
                 int wet = 0;
                 for (int j = -3; j <= 3; j += 3)
                 for (int i = -3; i <= 3; i += 3)
-                    wet += water[WorldData.Cell(Mathf.Clamp(x + i, 0, WorldData.Size - 1), Mathf.Clamp(z + j, 0, WorldData.Size - 1))];
-                shadePixels[c] = new Color32((byte)(sum / 25), golden[c], stony[c], (byte)(wet / 9));
+                {
+                    int wx = Mathf.Clamp(x + i, 0, last), wz = Mathf.Clamp(z + j, 0, last);
+                    wet += seen == null ? water[world.Cell(wx, wz)] : seen.MapCell(Layer.Water, wx, wz);
+                }
+                shadePixels[(z - windowZ) * windowSize + x - windowX] = new Color32((byte)(sum / 25), golden[c], stony[c], (byte)(wet / 9));
+            }
             }
             shade.SetPixels32(shadePixels);
             shade.Apply(false);
+        }
+
+        /// <summary>Where a cell of the world lies in the gathering arrays, which reach a little past the window.</summary>
+        private int Scratch(int x, int z)
+        {
+            const int past = Margin + 4;
+            return (z - windowZ + past) * (windowSize + 2 * past) + x - windowX + past;
         }
 
         /// <summary>The strongest of the brushes with this ground, for each cell of the rectangle.</summary>
@@ -573,24 +753,36 @@ namespace Wildbrush.Land
         {
             x0 = Mathf.Max(x0, 0);
             z0 = Mathf.Max(z0, 0);
-            x1 = Mathf.Min(x1, WorldData.Size - 1);
-            z1 = Mathf.Min(z1, WorldData.Size - 1);
-            for (int z = z0; z <= z1; z++) System.Array.Clear(into, WorldData.Cell(x0, z), x1 - x0 + 1);
-            foreach (PaintLayer layer in world.Painted)
+            x1 = Mathf.Min(x1, world.Size - 1);
+            z1 = Mathf.Min(z1, world.Size - 1);
+            for (int z = z0; z <= z1; z++) System.Array.Clear(into, Scratch(x0, z), x1 - x0 + 1);
+            // Of a huge world from afar: nothing is laid for the shade.
+            foreach (PaintLayer layer in distant.Painted)
             {
                 BrushRecipe recipe = layer.Recipe;
                 if (recipe == null || recipe.Underfoot != look) continue;
+                if (world.Huge)
+                {
+                    for (int z = z0; z <= z1; z++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        int value = (int)(layer.At(x, z) * recipe.Cover + .5f);
+                        int cell = Scratch(x, z);
+                        if (value > into[cell]) into[cell] = (byte)value;
+                    }
+                    continue;
+                }
                 for (int tz = z0 / PaintLayer.Tile; tz <= z1 / PaintLayer.Tile; tz++)
                 for (int tx = x0 / PaintLayer.Tile; tx <= x1 / PaintLayer.Tile; tx++)
                 {
-                    byte[] tile = layer.Tiles[tz * PaintLayer.Across + tx];
+                    byte[] tile = layer.Tiles[tz * layer.Across + tx];
                     if (tile == null) continue;
                     int left = tx * PaintLayer.Tile, top = tz * PaintLayer.Tile;
                     for (int z = Mathf.Max(z0, top); z <= Mathf.Min(z1, top + PaintLayer.Tile - 1); z++)
                     for (int x = Mathf.Max(x0, left); x <= Mathf.Min(x1, left + PaintLayer.Tile - 1); x++)
                     {
                         int value = (int)(tile[(z - top) * PaintLayer.Tile + x - left] * recipe.Cover + .5f);
-                        int cell = WorldData.Cell(x, z);
+                        int cell = Scratch(x, z);
                         if (value > into[cell]) into[cell] = (byte)value;
                     }
                 }

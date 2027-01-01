@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
+using InputKey = UnityEngine.InputSystem.Key;
 using Wildbrush.Scenery;
 using Wildbrush.World;
 using TouchPhase = UnityEngine.InputSystem.TouchPhase;
@@ -33,6 +34,9 @@ namespace Wildbrush.Studio
             /// <summary>Not to be seen or not yet: <see cref="Alpha"/> fades it; a Shut key lets the finger through.</summary>
             public bool Shut;
             public float Alpha = 1f;
+            /// <summary>The adventure's buttons: a ring (or words in a box) on a pool, maybe with a picture.</summary>
+            public bool Round, Box;
+            public Texture2D Picture;
             /// <summary>Held: down and up are told. Otherwise pressed when the finger lifts on it.</summary>
             public Action Down, Up, Tap;
         }
@@ -45,13 +49,11 @@ namespace Wildbrush.Studio
         private readonly Dictionary<int, Vector2> looks = new Dictionary<int, Vector2>();
         private PaintGesture brush;
         private int thumb = -1, sizing = -1, pointing = -1;
-        private bool menu, more, asking, settings, about;
+        private bool menu, more, asking, settings, about, uses;
         /// <summary>Set in a test build: the settings page then has "Speed test".</summary>
         public static Action SpeedTest;
         /// <summary>The speed test draws one stretch without the interface.</summary>
         public static bool Hidden;
-        private const string QualityKey = "rate";
-        private static readonly string[] Qualities = { "automatic", "smooth (60)", "save battery (30)" };
         /// <summary>The world behind a menu or a question, softened, and the picture of it beside the menu.</summary>
         private RenderTexture soft, still;
         private float opened;
@@ -68,7 +70,6 @@ namespace Wildbrush.Studio
             var overlay = new GameObject("Touch").AddComponent<TouchOverlay>();
             overlay.studio = studio;
             overlay.sharing = sharing;
-            Quality.Wanted = PlayerPrefs.GetInt(QualityKey, 0);
             sharing.Overlay = overlay;
             studio.Touch("on 1 " + (Screen.dpi > 0f ? Screen.dpi / 160f : 2f).ToString(System.Globalization.CultureInfo.InvariantCulture) + " 1");
             return overlay;
@@ -92,9 +93,7 @@ namespace Wildbrush.Studio
 
         private void Update()
         {
-            point = Screen.dpi > 0f ? Screen.dpi / 160f : 2f;
-            // A small screen still fits the whole layout, 640 by 340 points.
-            point = Mathf.Min(point, Screen.safeArea.width / 640f, Screen.safeArea.height / 340f);
+            point = TouchMath.Point(Screen.dpi, Screen.safeArea.width, Screen.safeArea.height);
             safe = new Rect(Screen.safeArea.x / point, (Screen.height - Screen.safeArea.yMax) / point,
                 Screen.safeArea.width / point, Screen.safeArea.height / point);
             brush.Slip = 9f * point;
@@ -103,9 +102,12 @@ namespace Wildbrush.Studio
             {
                 // What was held in one mode is let go in the next.
                 if (thumb >= 0) Rest();
+                // A key that was held down does not stay down behind a page or a night.
+                foreach (Key key in held.Values) key.Up?.Invoke();
                 held.Clear();
                 looks.Clear();
-                menu = more = asking = settings = about = false;
+                menu = more = asking = settings = about = uses = false;
+                Shut();
                 mode = state.mode;
             }
             if (typing != null) Typing();
@@ -115,18 +117,22 @@ namespace Wildbrush.Studio
             Fingers();
             Backdrop();
             brush.Tick(Time.unscaledTime);
-            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) Back();
+            // Our own buttons type on a keyboard of their own: that Esc is not Android's back.
+            Keyboard real = Keyboard.current;
+            if (real != null && !studio.IsThumbs(real) && real.escapeKey.wasPressedThisFrame) Back();
         }
 
         /// <summary>Android's back: close what is open, then leave walking, then ask before quitting.</summary>
         private void Back()
         {
             if (sharing.Back()) return;
-            if (menu && about) about = false;
+            if (menu && uses) uses = false;
+            else if (menu && about) about = false;
             else if (menu && settings) settings = false;
             else if (menu || more) menu = more = false;
             else if (asking) asking = false;
-            else if (state.mode == "page" || state.mode == "sky") studio.Touch("close");
+            else if (state.mode == "page" && !state.standing || state.mode == "sky") studio.Touch("close");
+            else if (state.mode == "walk" && state.adventure) studio.KeyTap(InputKey.Escape);
             else if (state.mode == "walk" && !state.visiting) studio.Touch("paint");
             else if (state.mode != "wait") asking = true;
         }
@@ -159,11 +165,29 @@ namespace Wildbrush.Studio
         }
 
         /// <summary>The fingers that are down, and those already seen to lift (their last state lingers).</summary>
-        private readonly HashSet<int> live = new HashSet<int>(), gone = new HashSet<int>();
+        private readonly HashSet<int> gone = new HashSet<int>();
+        /// <summary>The fingers that are down, and where each was last seen, in pixels from the top.</summary>
+        private readonly Dictionary<int, Vector2> live = new Dictionary<int, Vector2>();
+        private readonly HashSet<int> heard = new HashSet<int>();
+        private readonly List<int> lost = new List<int>();
 
         private void Fingers()
         {
             if (Touchscreen.current == null) return;
+            heard.Clear();
+            foreach (TouchControl touch in Touchscreen.current.touches)
+            {
+                TouchPhase phase = touch.phase.ReadValue();
+                if (phase == TouchPhase.None) continue;
+                int id = touch.touchId.ReadValue();
+                heard.Add(id);
+            }
+            // A finger lifted in the moment another came down leaves no last word: its place is the other's already.
+            // Without this the thumb went on walking for good.
+            lost.Clear();
+            foreach (int id in live.Keys)
+                if (!heard.Contains(id)) lost.Add(id);
+            foreach (int id in lost) LetGo(id);
             foreach (TouchControl touch in Touchscreen.current.touches)
             {
                 TouchPhase phase = touch.phase.ReadValue();
@@ -174,7 +198,9 @@ namespace Wildbrush.Studio
                 var pixel = new Vector2(raw.x, Screen.height - raw.y);
                 Vector2 at = pixel / point;
                 // A quick tap comes and goes between two frames: it is still a press and then a lift.
-                if (live.Add(id)) Down(id, at, pixel);
+                bool fresh = !live.ContainsKey(id);
+                live[id] = pixel;
+                if (fresh) Down(id, at, pixel);
                 if (phase != TouchPhase.Ended && phase != TouchPhase.Canceled) Moved(id, at, pixel);
                 else
                 {
@@ -183,6 +209,25 @@ namespace Wildbrush.Studio
                     gone.Add(id);
                 }
             }
+        }
+
+        /// <summary>A finger that is no longer there: as if it had been taken away, not tapped.</summary>
+        private void LetGo(int id)
+        {
+            Vector2 pixel = live[id];
+            live.Remove(id);
+            gone.Add(id);
+            Lifted(id, pixel / point, pixel, true);
+        }
+
+        /// <summary>A call or another app takes the screen: no finger is held over it.</summary>
+        private void OnApplicationFocus(bool front)
+        {
+            if (front || point <= 0f) return;
+            lost.Clear();
+            lost.AddRange(live.Keys);
+            foreach (int id in lost) LetGo(id);
+            if (thumb >= 0) Rest();
         }
 
         private void Down(int id, Vector2 at, Vector2 pixel)
@@ -213,7 +258,8 @@ namespace Wildbrush.Studio
             if (state.mode == "walk")
             {
                 Touched(id, at, pixel);
-                if (thumb < 0 && ForStick(at))
+                // A new thumb on the circle always takes it, whatever became of the last.
+                if (ForStick(at) && (thumb < 0 || Vector2.Distance(at, Stick.center) < Stick.width * .75f))
                 {
                     thumb = id;
                     stickAt = at;
@@ -325,7 +371,8 @@ namespace Wildbrush.Studio
                 jump.Down = () => studio.Touch("jump 1");
                 jump.Up = () => studio.Touch("jump 0");
                 // What is in reach: its name, and a tap on it does it.
-                if (state.use.Length > 0) Words(new Rect(safe.center.x - 120f, top + safe.height * .6f, 240f, 64f), state.use, () => studio.Touch("use"), 24f);
+                if (state.adventure) Thumbs();
+                if (state.use.Length > 0 && !state.adventure) Words(new Rect(safe.center.x - 120f, top + safe.height * .6f, 240f, 64f), state.use, () => studio.Touch("use"), 24f);
                 if (state.fly)
                 {
                     Key sink = Add(new Rect(right - 88f, bottom - 168f, 56f, 56f), "", null, "jump");
@@ -360,11 +407,14 @@ namespace Wildbrush.Studio
             }
             if (walk || state.mode == "paint")
             {
-                Key list = Add(new Rect(left + 14f, top + 8f, 56f, 56f), "", () => { menu = true; settings = about = more = false; }, "menu");
-                Key skies = Add(new Rect(right - 134f, top + 8f, 56f, 56f), "", () => { more = false; studio.Touch("sky"); }, state.night ? "moon" : "sky");
-                Key map = Add(new Rect(right - 70f, top + 8f, 56f, 56f), "", () => studio.Touch("map"), "map");
+                Key list = Add(new Rect(left + 14f, top + 8f, 56f, 56f), "", () => { menu = true; settings = about = uses = more = false; }, "menu");
+                // The time and the season are not one's to set in an adventure.
+                Key skies = state.adventure ? null : Add(new Rect(right - 134f, top + 8f, 56f, 56f), "", () => { more = false; studio.Touch("sky"); }, state.night ? "moon" : "sky");
+                // In an adventure the map is in the list with the bag and the book.
+                Key map = walk && state.adventure ? null : Add(new Rect(right - 70f, top + 8f, 56f, 56f), "", () => studio.Touch("map"), "map");
                 foreach (Key key in new[] { list, skies, map })
                 {
+                    if (key == null) continue;
                     key.Pool = walk;
                     if (!walk) continue;
                     // Unseen, they do not open: the first tap only shows them.
@@ -374,7 +424,7 @@ namespace Wildbrush.Studio
             }
             if (state.mode == "page")
             {
-                Add(new Rect(right - 70f, top + 8f, 56f, 56f), "", () => studio.Touch("close"), "close").Pool = true;
+                if (!state.standing) Add(new Rect(right - 70f, top + 8f, 56f, 56f), "", () => studio.Touch("close"), "close").Pool = true;
                 if (state.field.Length > 0 && state.line > 0f)
                 {
                     // On the page's own line, which shows the words once there are some.
@@ -407,6 +457,14 @@ namespace Wildbrush.Studio
         {
             var list = new List<(string words, Action run, bool? on)>();
             void Entry(string what, Action run) => list.Add((what, () => { menu = false; run(); }, null));
+            if (uses)
+            {
+                string[] said = PictureChoice.Uses();
+                for (int i = 0; i < said.Length; i++)
+                    Words(new Rect(safe.center.x - 260f, safe.center.y - 160f + i * 40f, 520f, 38f), said[i], () => { }, 20f, true);
+                Words(new Rect(safe.center.x - 60f, safe.yMax - 66f, 120f, 52f), "Back", () => uses = false, 22f, true);
+                return;
+            }
             if (about)
             {
                 Words(new Rect(safe.center.x - 60f, safe.yMax - 66f, 120f, 52f), "Back", () => about = false, 22f, true);
@@ -415,13 +473,11 @@ namespace Wildbrush.Studio
             if (settings)
             {
                 list.Add(("Sound", () => studio.Touch("sound"), !state.muted));
+                list.Add(("Soft fog", () => Atmosphere.SoftFog = !Atmosphere.SoftFog, Atmosphere.SoftFog));
                 list.Add(("Always show controls", () => studio.Touch("always"), state.always));
-                list.Add(("Frame rate: " + Qualities[Quality.Wanted], () =>
-                {
-                    Quality.Wanted = (Quality.Wanted + 1) % Qualities.Length;
-                    PlayerPrefs.SetInt(QualityKey, Quality.Wanted);
-                    PlayerPrefs.Save();
-                }, null));
+                list.Add((PictureChoice.Graphics, PictureChoice.NextPicture, null));
+                list.Add(("Frames: " + PictureChoice.Frames, PictureChoice.NextFrames, null));
+                list.Add(("What the game uses", () => uses = true, null));
                 list.Add(("About and privacy", () => about = true, null));
                 if (SpeedTest != null) list.Add(("Speed test", () => { menu = settings = false; SpeedTest(); }, null));
                 list.Add(("Back", () => settings = false, null));
@@ -429,7 +485,8 @@ namespace Wildbrush.Studio
             else
             {
                 Entry("Continue", () => { });
-                if (state.visiting) sharing.VisitEntries(Entry);
+                if (state.adventure) Entry("Adventure menu", () => studio.KeyTap(InputKey.Escape));
+                else if (state.visiting) sharing.VisitEntries(Entry);
                 else
                 {
                     Entry("Share this world", sharing.ShowShare);
@@ -439,6 +496,7 @@ namespace Wildbrush.Studio
                     {
                         Entry("New world", () => studio.Touch("newworld"));
                         Entry("Brush maker", () => studio.Touch("brushes"));
+                        if (state.mayAdventure) Entry("Adventure", () => studio.Touch("adventure"));
                     }
                 }
                 list.Add(("Settings", () => settings = true, null));
@@ -457,13 +515,14 @@ namespace Wildbrush.Studio
 
         private void Write()
         {
-            typing = TouchScreenKeyboard.Open(state.value, TouchScreenKeyboardType.Default, true, false, false, false, state.field);
+            typing = TouchScreenKeyboard.Open(state.value, TouchScreenKeyboardType.Default, false, false, false, false, state.field); // names and codes: nothing corrects them
         }
 
         private void Typing()
         {
             if (typing.status == TouchScreenKeyboard.Status.Visible) return;
-            if (typing.status == TouchScreenKeyboard.Status.Done) studio.Touch("text " + typing.text);
+            // However it was closed, also by Android's back or a tap beside it: what was typed stays.
+            studio.Touch("text " + typing.text);
             typing = null;
         }
 
@@ -492,7 +551,7 @@ namespace Wildbrush.Studio
                 Ui.Fill(screen, new Color(Ui.Night.r, Ui.Night.g, Ui.Night.b, sharing.Open ? .8f : asking ? .72f : .66f));
                 if (asking)
                 {
-                    Ui.Name(new Rect(0f, safe.center.y - 72f, screen.width, 52f), "Leave Wildbrush?", 40f, Ui.Cream);
+                    Ui.Name(new Rect(0f, safe.center.y - 72f, screen.width, 52f), "Leave Ourwild?", 40f, Ui.Cream);
                     Ui.Caps(screen.width / 2f, safe.center.y - 12f, "Your world is saved", 11f, Ui.Cream);
                 }
                 else if (menu && about) About();
@@ -531,7 +590,7 @@ namespace Wildbrush.Studio
         private void About()
         {
             float wide = Mathf.Min(520f, safe.width - 48f), x = safe.center.x - wide / 2f, top = safe.y + Mathf.Max(8f, (safe.height - 340f) / 2f);
-            Ui.Name(new Rect(safe.x, top, safe.width, 44f), "Wildbrush", 30f, Ui.Cream);
+            Ui.Name(new Rect(safe.x, top, safe.width, 44f), "Ourwild", 30f, Ui.Cream);
             Ui.Caps(safe.center.x, top + 48f, "Version " + Application.version, 11f, Ui.Cream);
             Ui.Label(new Rect(x, top + 74f, wide, 190f),
                 "Paint a world, then walk in it.\n\nNo ads and no tracking. Your world stays on this phone. It leaves it only when you " +
@@ -555,9 +614,13 @@ namespace Wildbrush.Studio
             float page = Ui.Alpha;
             Ui.Alpha *= key.Alpha;
             // A pressed thing dips a little.
-            float dip = held.ContainsValue(key) && !Ui.Still ? 2f : 0f;
+            bool pressedNow = false;
+            // The list is built anew each frame: the same place is the same key.
+            foreach (Key one in held.Values) pressedNow |= one.At == key.At;
+            float dip = pressedNow && !Ui.Still ? 2f : 0f;
             Color colour = key.Gold ? Ui.Gold : Ui.Cream;
-            if (key.Icon != null && key.Left)
+            if (key.Round) DrawRound(key, dip);
+            else if (key.Icon != null && key.Left)
             {
                 Ui.Icon(new Rect(key.At.x, key.At.center.y - 12f + dip, 24f, 24f), key.Icon, colour);
                 Ui.Caps(key.At.x + 34f, key.At.center.y - 7f + dip, key.Words, 11f, colour, false);

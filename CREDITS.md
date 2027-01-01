@@ -46,6 +46,24 @@ Unity; none of its code is copied.
 
 Shadeland's licence: permission is hereby granted, free of charge, to any person obtaining a copy of that software to deal in it without restriction, provided that the copyright notice above and this permission notice are included in all copies or substantial portions of it. It is provided "as is", without warranty of any kind.
 
+## Straight lines between friends
+
+The libraries in `Assets/Plugins/DataChannel` are not ours; `tools/native/datachannel.sh` makes them again.
+The Linux and Android files are built by us without any change to the sources; the Windows file is the
+release's own.
+
+| library | what | licence | exact source |
+|---|---|---|---|
+| libdatachannel 0.25.1, Copyright Paul-Louis Ageneau | WebRTC data channels | MPL-2.0 | https://github.com/paullouisageneau/libdatachannel/tree/a4baabcb729bad013abf4770aa0863d17a014f4e |
+| libjuice 1.7.7, Paul-Louis Ageneau | ICE and STUN | MPL-2.0 | https://github.com/paullouisageneau/libjuice/tree/637a61398cd6461f9870dfefd0c21a6c545292e9 |
+| usrsctp, Copyright Randall Stewart and Michael Tuexen | SCTP | BSD-3-Clause | https://github.com/sctplab/usrsctp/tree/b80710d09ae9e5921d32fa23d1f9db22fa851c83 |
+| plog, Copyright Sergey Podobry | logging | MIT | https://github.com/SergiusTheBest/plog/tree/94899e0b926ac1b0f4750bfbd495167b4a6ae9ef |
+| Mbed TLS 3.6.8, The Mbed TLS Contributors (Linux, Android) | DTLS | Apache-2.0 (of Apache-2.0 or GPL-2.0-or-later) | https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-3.6.8 |
+| OpenSSL 3.5.10, The OpenSSL Project (Windows) | DTLS | Apache-2.0 | https://github.com/openssl/openssl/tree/openssl-3.5.10 |
+| libSRTP, Copyright Cisco Systems (Windows; unused) | media encryption | BSD-3-Clause | https://github.com/cisco/libsrtp |
+
+The licence texts: https://mozilla.org/MPL/2.0/, https://www.apache.org/licenses/LICENSE-2.0, and in each source above.
+
 ## Fonts
 
 Small Latin subsets of two fonts, both under the SIL Open Font License 1.1 (the licence files lie beside them in

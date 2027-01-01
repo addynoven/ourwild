@@ -17,9 +17,9 @@ namespace Wildbrush.Studio
     public sealed class AppSharing : MonoBehaviour
     {
         private const string Server = "https://wildbrush-share.wildbrush-share.workers.dev";
-        private const string Web = "https://addynoven.github.io/wildbrush/play/";
+        private const string Web = "https://addynoven.github.io/ourwild/play/";
         private const string TermsKey = "share.terms", SharesKey = "share.mine", HiddenKey = "share.hidden", MakerKey = "share.maker";
-        private static readonly Regex Link = new Regex(@"(?:wildbrush://|[?&])(w|b)[=/]([0-9A-Za-z]{10})(?![0-9A-Za-z])");
+        private static readonly Regex Link = new Regex(@"(?:wildbrush://|ourwild://|[?&])(w|b)[=/]([0-9A-Za-z]{10})(?![0-9A-Za-z])");
 
         private enum Box { None, Terms, Share, Open, Report }
 
@@ -58,7 +58,7 @@ namespace Wildbrush.Studio
             Match found = Link.Match(address ?? "");
             if (!found.Success)
             {
-                Show(Box.Open, "That is not a Wildbrush link.");
+                Show(Box.Open, "That is not an Ourwild link.");
                 return;
             }
             if (found.Groups[1].Value == "w") StartCoroutine(Visit(found.Groups[2].Value));
@@ -143,7 +143,7 @@ namespace Wildbrush.Studio
             {
                 case "unknown": return "This isn't here. It may have been deleted, or the link is not whole.";
                 case "hidden": return "This is hidden while someone takes a look at it.";
-                case "newer": return "This was made with a newer Wildbrush. Update the app.";
+                case "newer": return "This was made with a newer Ourwild. Update the app.";
                 case "too-big": return "This world is too big to share.";
                 case "too-many": return "That is a lot of sharing. Please wait a while and try again.";
                 case "busy": return "The sharing server has had enough for today. Please try again tomorrow.";
@@ -241,7 +241,7 @@ namespace Wildbrush.Studio
             StartCoroutine(Ask("POST", "/api/brushes", System.Text.Encoding.UTF8.GetBytes(BrushFile.Write(recipe)), null, (bytes, error) =>
             {
                 if (bytes == null) studio.Say(Said(error), 4f);
-                else Phone.Share("A Wildbrush brush: " + Web + "?b=" + Parse(bytes).id + "\nIn the app: wildbrush://b/" + Parse(bytes).id);
+                else Phone.Share("An Ourwild brush: " + Web + "?b=" + Parse(bytes).id + "\nIn the app: wildbrush://b/" + Parse(bytes).id);
             }));
         }
 

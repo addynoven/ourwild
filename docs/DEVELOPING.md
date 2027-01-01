@@ -54,6 +54,49 @@ without sea or cliff is computed exactly as before. `Bay.cs` makes the ready-mad
 page opens with `?world=lighthouse-bay` as a visit, like a shared one (below): nothing is saved unless the
 player takes it with "Make it mine" or K.
 
+## Worlds of two sizes
+
+`WorldData.Size` is 384 (walking radius 165 m) or 1536 (741 m); everything that depended on the small circle asks
+the world. Small worlds are saved as version 7, big ones as version 9 with maps tile by tile. A big world is shown
+in pieces: `World/Streaming.cs` says which 128 m blocks are opened into 32 m patches around the walker or camera,
+the rest stays coarse with flat trees (`Land/WorldView.Big.cs`). Building stops starting new pieces after 2 ms a
+frame. Upper limits: 20 open blocks (320 patches, reused), 144 coarse tiles, shade and leaf pictures of 512x512
+that follow the walker, one 1536x1536 picture each for sea and painted ground, 48 MB of undo.
+
+### Huge worlds (not offered to players yet)
+
+`WorldData.HugeSize` is 4096. `Land` and `Maps` are then empty; read `LandCell` and `MapCell`, or `Height` and
+`Sample` as always. The cells live in chunks of 128 m (`World/Chunks.cs`), laid from an `IWorldPlan` when first
+asked for, ahead of the walker a few rows a frame, and let go again when far off and unchanged.
+`world.Afar()` reads the coarse plan and lays nothing: the far land, the shade and the sea pictures use it.
+
+- **Paint.** A chunk brings the plan's paint with it (`LandChunk.Paint`). The world's `PaintLayer`s read it through;
+  a tile that a player changes becomes the layer's own, whole, and only those go into the file.
+- **Shore.** `Coast` works it out a 128 m block at a time, from the far view, so it does not depend on where one
+  walks. `CoastView` shows 1 km round the walker at 2 m a texel.
+- **Writing.** Change cells with `Chunks.SetLand` and `SetMap`, paint with `PaintLayer.Set`. `Beside()` copies the
+  changed chunks, so a saving thread shares none with the game, which lays and lets go meanwhile.
+- **File** (version 10): seed, maker's number, changed chunks, changed paint tiles. A maker that lays differently
+  needs a new number.
+
+**The lands** (`WorldPlans.Lands`, `Features/World/Making/BigWide.cs`) are the adventures' five on this map. The
+middle 1.3 km is planned as `BigMaker.Steps` plans the 1536 m valley, on the same 4 m squares, but without the
+mountains that close it. Round it the country goes on in 16 m squares: meadow and woods, the coast line, more
+islands or the river. Mountains stand at the rim, unless there is sea. Places, boats and the path to the door are
+all in the middle. Out in the country (`BigOuter.cs`) every kilometre with land has a place or two, one of them a
+second cabin, and old tracks run to them from the yard. `BigMaker.SetOut(seed)` makes such a world. A change of what it lays, and so of `BigMaker`'s land,
+changes kept huge worlds: once players have them it needs a new number.
+
+Walk in one with `-huge [seed]` (never saved). `World/StandInPlan.cs` is the stand-in that the chunk tests use.
+Time them with `tools/check.sh --only Timing` and `--only TimingOfTheHugeLands`.
+
+Surf is listed 240 m round the eye on a huge world, anew every 80 m.
+
+The paper map has 4 m cells on a huge world and reads it from afar, so that it lays nothing.
+
+Still missing: a track on islands (water lies between), and the places and tracks out there have no
+huge-world tests yet. New adventure offers it as "Big country · 4 km", not on phones.
+
 ## Sharing
 
 `server/` is a small Cloudflare Worker (see its README: limits, checks, deploy steps).
@@ -62,6 +105,18 @@ does the rest: the Share box, a visit by `?w=<id>`, "Make it mine", the photo of
 world is put aside as `world.before.wild` when another one takes its place.
 The server's address is one constant in the template's `index.html`; a game served from localhost uses
 `http://127.0.0.1:8787`.
+
+## The shared valley
+
+`server/valley/` is the valley's server (docs/adventure-valley.md). Two real games against it on this computer,
+with a Linux build in `Builds/next`:
+
+    (cd server/valley && npm ci && npm run dev)          # 127.0.0.1:8788, leave it running
+    tools/pair.sh Builds/next /storage/tmp-wildbrush/pair
+    tools/pair.sh Builds/next /storage/tmp-wildbrush/pair lead    # the leader's game is killed
+
+`tools/valley-test.sh` needs no build: it starts the server itself, runs the games' code against it over real
+sockets and HTTP, and stops it.
 
 ## Made worlds
 
@@ -79,10 +134,13 @@ The player takes these arguments:
   frame rates to the folder.
 - `-world file`: use another save file.
 - `-bay`: visit Lighthouse Bay.
+- `-huge [seed]`: a walk on the shore of the 4096 m stand-in world; nothing is saved.
 - `-seastills folder`: scripted pictures, checks and frame rate of a painted coast (with `-bay`, of the bay).
 - `-pages folder`: scripted pictures of the brush maker page and of our twelve brushes on the same land; silent.
 - `-worlds folder`: scripted pictures of six made worlds, from above and from the start; silent.
 - `-time 21.5`: start with the clock standing at this hour.
+- `-titleviews folder -wordless`: the still pictures a browser and a phone show before their live world, two
+  for each of eight hours, silent; `tools/titlestills.sh folder <8 names>` puts the chosen ones in place.
 - `-stills folder`: scripted pictures of a sample world, and frame rates.
 - `-film out.mp4`: records the game film with its sound (needs `/usr/bin/ffmpeg`), in its own world.
 - `-bay -film out.mp4 [-filmsize 1080x1920]`: the short film of Lighthouse Bay at 30 frames a second; a tall size is framed for itself.

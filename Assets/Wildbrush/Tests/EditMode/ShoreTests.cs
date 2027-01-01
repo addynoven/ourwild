@@ -11,9 +11,9 @@ namespace Wildbrush.Tests
         private static WorldData Plateau(float metres)
         {
             var world = new WorldData(5);
-            for (int z = 0; z < WorldData.Size; z++)
-            for (int x = 0; x < WorldData.Size; x++)
-                world.Land[WorldData.Cell(x, z)] = (short)((int)Math.Round((metres - world.Base(x + .5f - WorldData.Half, z + .5f - WorldData.Half)) * 4f) * 4);
+            for (int z = 0; z < Classic.Size; z++)
+            for (int x = 0; x < Classic.Size; x++)
+                world.Land[Classic.Cell(x, z)] = (short)((int)Math.Round((metres - world.Base(x + .5f - Classic.Half, z + .5f - Classic.Half)) * 4f) * 4);
             return world;
         }
 

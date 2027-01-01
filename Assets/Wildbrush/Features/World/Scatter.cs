@@ -12,8 +12,8 @@ namespace Wildbrush.World
     public static class Scatter
     {
         private const float FarTreeGap = 5.2f;
-        private const float WoodsFrom = WorldData.WalkRadius + 8f;
-        public const float WoodsTo = WorldData.WalkRadius + 115f;
+        private static float WoodsFrom(WorldData world) => world.WalkRadius + 8f;
+        public static float WoodsTo(WorldData world) => world.WalkRadius + 115f;
 
         private const int RedBush = 0, GreenBush = 1, GoldBush = 2;
         /// <summary>Trees and flowers need more than a trace of paint.</summary>
@@ -217,16 +217,17 @@ namespace Wildbrush.World
         private static Plant Make(PlantKind kind, int look, in Spot s, float y, float width, float height) =>
             new Plant { Kind = kind, Look = look, X = s.X, Y = y, Z = s.Z, Width = width, Height = height, R = 1, G = 1, B = 1, Id = s.Id };
 
-        /// <summary>Painted pines.</summary>
-        public static void Trees(WorldData world, float x0, float z0, float size, List<Plant> into)
+        /// <summary>Painted pines. <paramref name="all"/>: felled ones too, for who counts them by their order.</summary>
+        public static void Trees(WorldData world, float x0, float z0, float size, List<Plant> into, bool all = false)
         {
+            int first = into.Count;
             foreach (Grid grid in Grids(world, GrowKind.Pine, x0, z0, size))
             {
                 if (grid.Parts.Count == 0) continue;
                 foreach (Spot spot in Spots(world.Seed, grid.Number, grid.Gap, x0, z0, size))
                 {
                     Spot s = spot;
-                    if (s.X * s.X + s.Z * s.Z >= WoodsFrom * WoodsFrom) continue;
+                    if (s.X * s.X + s.Z * s.Z >= WoodsFrom(world) * WoodsFrom(world)) continue;
                     Mix mix = Weigh(world, grid, s.X, s.Z, Trace, Drift(world, grid, s.X, s.Z));
                     Growth g = mix.Lead;
                     if (g == null || s.Next() > mix.Chance) continue;
@@ -237,6 +238,10 @@ namespace Wildbrush.World
                 }
             }
             Planting.Stand(world, true, x0, z0, size, into);
+            if (all || world.Felled.Count == 0) return;
+            for (int i = into.Count - 1; i >= first; i--)
+                if (world.Felled.Contains(into[i].Id))
+                    into.RemoveAt(i);
         }
 
         /// <summary>The woods around the walking ground, which frame the meadow and are never painted.</summary>
@@ -247,9 +252,9 @@ namespace Wildbrush.World
             {
                 Spot s = spot;
                 float r = (float)Math.Sqrt(s.X * s.X + s.Z * s.Z);
-                if (r < WoodsFrom || r > WoodsTo) continue;
+                if (r < WoodsFrom(world) || r > WoodsTo(world)) continue;
                 float patch = Noise.Value(s.X * .045f + world.Seed % 31, s.Z * .045f);
-                if (s.Next() > .15f + patch * 1.15f * Noise.Smooth(WoodsFrom, WoodsFrom + 25, r)) continue;
+                if (s.Next() > .15f + patch * 1.15f * Noise.Smooth(WoodsFrom(world), WoodsFrom(world) + 25, r)) continue;
                 if (world.Shore(s.X, s.Z) > -10f || !Dry(world, s.X, s.Z, usual.HeightMin, out float y)) continue;
                 into.Add(Pine(ref s, y, usual));
             }

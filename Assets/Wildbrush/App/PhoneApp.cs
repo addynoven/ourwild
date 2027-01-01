@@ -30,7 +30,7 @@ namespace Wildbrush.App
             if (words == null) words = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
             words.fontSize = Screen.height / 16;
             words.normal.textColor = new Color(1f, .95f, .9f);
-            GUI.Label(new Rect(0, 0, Screen.width, Screen.height), "Wildbrush\nPainting the trees... " + Mathf.RoundToInt(painted * 100f) + "%", words);
+            GUI.Label(new Rect(0, 0, Screen.width, Screen.height), "Ourwild\nPainting the trees... " + Mathf.RoundToInt(painted * 100f) + "%", words);
         }
     }
 }

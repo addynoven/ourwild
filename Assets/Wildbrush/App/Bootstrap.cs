@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.IO;
 using UnityEngine;
+using Wildbrush.Adventure.Play;
 using Wildbrush.Scenery;
 using Wildbrush.Studio;
 using Wildbrush.Scenery.Room;
@@ -9,9 +10,10 @@ using Wildbrush.Scenery.Room;
 namespace Wildbrush.App
 {
     /// <summary>
-    /// Starts the game. <c>-look [-shot file]</c> shows the fixed test scene of the approved picture;
+    /// Starts the game at its title (a shared link goes straight to what it names). <c>-title folder</c> takes pictures of that by itself. <c>-measure folder</c> writes down what each place asks of the computer. <c>-sights folder [1|2]</c> takes the picture tour of what is new. <c>-look [-shot file]</c> shows the fixed test scene of the approved picture;
     /// <c>-tour folder</c> plays the game by itself, with pictures and frame times; <c>-world file</c>
-    /// saves somewhere else; <c>-bay</c> visits Lighthouse Bay; <c>-film out.mp4</c> records the game film (with <c>-bay</c>, the film of the bay); <c>-time hour</c> starts with the clock standing at that hour.
+    /// saves somewhere else; <c>-adventure 77</c> with <c>-auto folder</c>, <c>-look folder</c> or <c>-walk folder</c>
+    /// plays it by itself, takes its fixed pictures or crosses its map; <c>-bay</c> visits Lighthouse Bay; <c>-huge</c> a 4096 m world; <c>-film out.mp4</c> records the game film (with <c>-bay</c>, the film of the bay); <c>-time hour</c> starts with the clock standing at that hour; <c>-daily folder -seed n</c> makes a day's pictures and film.
     /// </summary>
     internal sealed class Bootstrap : MonoBehaviour
     {
@@ -25,11 +27,17 @@ namespace Wildbrush.App
             return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
         }
 
+        /// <summary>Seconds since the program began, for the log: where a slow start goes.</summary>
+        private static void Mark(string what) => Debug.Log($"START: {what} at {Time.realtimeSinceStartup:F1} s");
+
         private IEnumerator Start()
         {
+            Mark("first scene up");
             // A calm game has no use for more, and a laptop stays cooler. Scripted runs lift it again.
             QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = 60;
+            int fps = int.TryParse(Argument("-fps"), out int asked) && asked > 0 ? asked : 60;
+            Application.targetFrameRate = fps;
+            Calm.Attach(gameObject, fps);
             bool phone = Application.platform == RuntimePlatform.Android;
             if (phone)
             {
@@ -43,7 +51,11 @@ namespace Wildbrush.App
                 camera.gameObject.AddComponent<AudioListener>();
             }
             Kit kit = null;
-            if (!WebPage.InBrowser && !phone) kit = Kit.Make();
+            if (!WebPage.InBrowser && !phone)
+            {
+                kit = Kit.Make();
+                Mark("kit made");
+            }
             else
             {
                 // No threads here: one picture per frame, while the page shows how far it is.
@@ -71,7 +83,18 @@ namespace Wildbrush.App
 #endif
             Atmosphere.Build(camera);
 
-            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-look") >= 0)
+            // The adventure's proof spot: its own place, no world file read or written.
+            if (!phone && Array.IndexOf(Environment.GetCommandLineArgs(), "-proof") >= 0)
+            {
+                ProofSpot.stage = Argument("-stage");
+                ProofSpot.Open(kit, camera, Argument("-shots"), Array.IndexOf(Environment.GetCommandLineArgs(), "-standins") >= 0,
+                    Argument("-time"), Argument("-plan"));
+                yield break;
+            }
+
+            // With -adventure, -look means its pictures (below), not the test scene.
+            bool adventure = Array.IndexOf(Environment.GetCommandLineArgs(), "-adventure") >= 0;
+            if (!adventure && Array.IndexOf(Environment.GetCommandLineArgs(), "-look") >= 0)
             {
                 Showcase.Showcase.Open(kit, camera);
                 string shot = Argument("-shot");
@@ -85,7 +108,8 @@ namespace Wildbrush.App
 #if UNITY_WEBGL && !UNITY_EDITOR
             gameObject.AddComponent<Pace>();
             // Opens the player's own world, or the one the link names, and tells the page.
-            ShareBridge.Open(kit, camera, Path.Combine(Application.persistentDataPath, "world.wild"));
+            ShareBridge.Open(kit, camera, Path.Combine(Application.persistentDataPath, "world.wild"),
+                (studio, ready) => TitleScreen.Open(studio).WhenUp = ready);
 #else
             if (phone)
             {
@@ -99,35 +123,83 @@ namespace Wildbrush.App
                 if (TestStart.Flag("shots")) PhoneShots.Start(app, camera, pace);
 #endif
                 GetComponent<PhoneApp>().Ready(app);
+                // Started by a link, the app goes straight to what it names.
+                bool straight = !string.IsNullOrEmpty(Application.absoluteURL);
+#if WILDBRUSH_SPEEDTEST
+                straight |= TestStart.Flag("shots") || TestStart.Flag("speedtest");
+#endif
+                if (!straight) TitleScreen.Open(app);
                 yield break;
             }
-            string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film"), coast = Argument("-seastills"), shots = Argument("-shots"), pages = Argument("-pages"), worlds = Argument("-worlds"), map = Argument("-map"), seasons = Argument("-seasons");
+            if (!Calm.Scripted() && !Application.isBatchMode) gameObject.AddComponent<Pace>();
+            string measure = Argument("-measure");
+            string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film"), coast = Argument("-seastills"), shots = Argument("-shots"), pages = Argument("-pages"), worlds = Argument("-worlds"), map = Argument("-map"), seasons = Argument("-seasons"), titles = Argument("-title"), views = Argument("-titleviews"), sights = Argument("-sights"), daily = Argument("-daily"), adfilm = Argument("-adfilm"), layers = Argument("-layers");
+            string auto = adventure ? Argument("-auto") : null, look = adventure ? Argument("-look") : null, walk = adventure ? Argument("-walk") : null, ways = adventure ? Argument("-ways") : null, pair = adventure ? Argument("-pair") : null, chop = adventure ? Argument("-chop") : null, story = adventure ? Argument("-storyrun") : null;
+            string mode = auto != null ? "auto" : look != null ? "look" : walk != null ? "walk" : ways != null ? "ways" : pair != null ? "pair" : chop != null ? "chop" : story != null ? "storyrun" : null, run = auto ?? look ?? walk ?? ways ?? pair ?? chop ?? story;
             // A scripted run has a world file of its own, never the player's.
-            string scripted = tour ?? stills ?? coast ?? shots ?? pages ?? worlds ?? map ?? seasons ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);
+            string scripted = tour ?? stills ?? coast ?? shots ?? pages ?? worlds ?? map ?? seasons ?? titles ?? views ?? sights ?? daily ?? adfilm ?? layers ?? measure ?? run ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);
             string save = Argument("-world") ?? (scripted != null
                 ? Path.Combine(scripted, "scripted.world")
                 : Path.Combine(Application.persistentDataPath, "world.wild"));
             // The scripted play starts from an empty meadow every time, not from what its last run left.
             if (scripted != null) File.Delete(save);
-            bool visit = Array.IndexOf(Environment.GetCommandLineArgs(), "-bay") >= 0;
+            bool bay = Array.IndexOf(Environment.GetCommandLineArgs(), "-bay") >= 0;
+            // -huge [seed]: a walk in a 4096 m world of the adventures' lands, never saved.
+            bool huge = Array.IndexOf(Environment.GetCommandLineArgs(), "-huge") >= 0;
+            bool visit = bay || huge;
             StudioScreen studio = StudioScreen.Open(kit, camera, Path.GetFullPath(save), scripted == null,
-                visit ? Wildbrush.World.Bay.Make() : null);
+                bay ? Wildbrush.World.Bay.Make()
+                : huge ? Wildbrush.World.BigMaker.Trial(int.TryParse(Argument("-huge"), out int seed) ? seed : 77) : null);
+            Mark("studio open");
             string hour = Argument("-time");
             if (hour != null && float.TryParse(hour, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float at))
             {
                 studio.World.Hour = Wildbrush.World.DayClock.Wrap(at);
                 studio.World.Stopped = true;
+                AdventureStart.Hour = studio.World.Hour;
             }
+            // -daily folder -seed n: the pictures and the film of one day, made by itself.
+            if (daily != null)
+            {
+                Daily.Begin(studio, kit, camera, Path.GetFullPath(daily), Argument("-seed"));
+                yield break;
+            }
+            // -adfilm folder [-only scene] [-seed n]: the scenes for the ad, a clip each.
+            if (adfilm != null)
+            {
+                AdFilm.Begin(studio, kit, camera, Path.GetFullPath(adfilm), Argument("-only"), Argument("-seed"));
+                yield break;
+            }
+            // -layers folder -only place [-seed n]: a still scene cut into layers by distance.
+            if (layers != null)
+            {
+                Layers.Begin(studio, kit, camera, Path.GetFullPath(layers), Argument("-only"), Argument("-seed"));
+                yield break;
+            }
+            // -adventure [seed]: straight into a new one; -players n; -without names of parts; -continue its file.
+            if (adventure) { AdventureStart.Begin(studio, kit, Path.GetDirectoryName(Path.GetFullPath(save)), Argument("-adventure"), Argument("-players"), Argument("-without"), Argument("-continue"), mode, run); if (scripted == null) yield break; }
+            if (mode != null) yield break;
             if (film != null && visit) BayFilm.Begin(studio, camera, film, Argument("-filmsize"));
             else if (film != null) Film.Begin(studio, camera, film);
             else if (tour != null) Tour.Start(studio, camera, Path.GetFullPath(tour));
             else if (stills != null) Stills.Start(studio, camera, Path.GetFullPath(stills));
             else if (coast != null) SeaStills.Start(studio, Path.GetFullPath(coast));
+            else if (shots != null && adventure) AdventureShots.Start(studio, Path.GetFullPath(shots));
             else if (shots != null) Shots.Start(studio, Path.GetFullPath(shots));
             else if (pages != null) PageStills.Start(studio, Path.GetFullPath(pages));
             else if (worlds != null) WorldStills.Start(studio, Path.GetFullPath(worlds));
             else if (map != null) MapStills.Start(studio, Path.GetFullPath(map));
             else if (seasons != null) SeasonStills.Start(studio, Path.GetFullPath(seasons));
+            else if (measure != null) Measure.Start(studio, kit, Path.GetFullPath(measure));
+            else if (titles != null) TitleShots.Start(studio, Path.GetFullPath(titles));
+            else if (views != null) TitleShots.Start(studio, Path.GetFullPath(views), true, Array.IndexOf(Environment.GetCommandLineArgs(), "-wordless") >= 0);
+            else if (sights != null) {
+                string[] args = Environment.GetCommandLineArgs();
+                int next = Array.IndexOf(args, "-sights") + 2;
+                Wildbrush.Adventure.Play.Sights.Begin(studio, kit, Path.GetFullPath(sights), next < args.Length && int.TryParse(args[next], out int part) ? part : 0);
+            }
+            // Started with nothing asked of it, the game begins at its title.
+            else if (!adventure && !visit && hour == null && Argument("-world") == null) TitleScreen.Open(studio);
 #endif
         }
 

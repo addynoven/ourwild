@@ -9,7 +9,7 @@ window.wildshare = function (stage, canvas, server) {
     network: 'No connection to the sharing server. Your world is safe here; try again in a little while.',
     unknown: 'This world isn\u2019t here. It may have been deleted, or the link is not whole.',
     hidden: 'This world is hidden while someone takes a look at it.',
-    newer: 'This world was made with a newer Wildbrush. Reload the page to get the newest one.',
+    newer: 'This world was made with a newer Ourwild. Reload the page to get the newest one.',
     'too-big': 'This world is too big to share.',
     'too-many': 'That is a lot of sharing. Please wait a while and try again.',
     busy: 'The sharing server has had enough for today. Please try again tomorrow.',
@@ -25,7 +25,7 @@ window.wildshare = function (stage, canvas, server) {
   var bay = id === null && query.get('world') === 'lighthouse-bay';
   var visiting = id !== null || bay;
   var home = location.origin + location.pathname;
-  var game = null, started = false, walking = false, stepped = false;
+  var game = null, started = false, walking = false, stepped = false, mayShare = true;
   var world = null, about = bay ? { name: 'Lighthouse Bay' } : null, file = null, waiting = false, ownWorld = false, keptWorld = false;
   var gathered = null, keeping = null, box = null, offering = null;
 
@@ -91,10 +91,10 @@ window.wildshare = function (stage, canvas, server) {
   function arrange() {
     corner.hidden = !started || document.pointerLockElement === canvas;
     corner.classList.toggle('walking', walking); // above the game's line of keys
-    shareButton.hidden = visiting;
+    shareButton.hidden = visiting || !mayShare;
     mineButton.hidden = !visiting;
     reportButton.hidden = !visiting || bay;
-    oldButton.hidden = visiting || !keptWorld;
+    oldButton.hidden = visiting || !keptWorld || !mayShare; // not over the title or an adventure
   }
   var fading = 0;
   document.addEventListener('pointerlockchange', function () {
@@ -143,7 +143,7 @@ window.wildshare = function (stage, canvas, server) {
   }
 
   function openShare() {
-    if (visiting) return;
+    if (visiting || !mayShare) return;
     var shares = stored('shares', []);
     var name = element('input', { maxLength: 40, placeholder: 'optional', id: 'world-name' });
     var maker = element('input', { maxLength: 40, placeholder: 'optional', id: 'maker-name', value: stored('maker', '') });
@@ -193,7 +193,7 @@ window.wildshare = function (stage, canvas, server) {
       result.replaceChildren(field, button('Copy', function () { copy(field.value, line); }));
       if (navigator.share)
         result.appendChild(button('Share\u2026', function () {
-          navigator.share({ title: 'Wildbrush', text: 'Walk through my world', url: field.value }).catch(function () {});
+          navigator.share({ title: 'Ourwild', text: 'Walk through my world', url: field.value }).catch(function () {});
         }));
       result.hidden = false;
       field.addEventListener('focus', function () { field.select(); });
@@ -237,7 +237,7 @@ window.wildshare = function (stage, canvas, server) {
       if (!bytes) { line.textContent = said(); return; }
       var base = name.value.trim().replace(/[^\p{L}\p{N} \-]+/gu, '').replace(/ +/g, '-').slice(0, 40);
       var url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
-      var link = element('a', { href: url, download: (base || 'wildbrush') + '.wild' });
+      var link = element('a', { href: url, download: (base || 'ourwild') + '.wild' });
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -361,7 +361,7 @@ window.wildshare = function (stage, canvas, server) {
         draw.shadowColor = 'rgba(20, 10, 25, .7)';
         draw.shadowBlur = size / 4;
         draw.fillStyle = 'rgba(255, 243, 230, .92)';
-        draw.fillText('Wildbrush', picture.width - size, picture.height - size);
+        draw.fillText('Ourwild', picture.width - size, picture.height - size);
         sheet.toBlob(preview, 'image/png');
       };
       document.fonts.load('500 ' + size + 'px Fraunces').then(write, write);
@@ -373,7 +373,7 @@ window.wildshare = function (stage, canvas, server) {
     var url = URL.createObjectURL(png);
     var two = function (n) { return (n < 10 ? '0' : '') + n; };
     var now = new Date();
-    var name = 'wildbrush-' + now.getFullYear() + two(now.getMonth() + 1) + two(now.getDate()) + '-' +
+    var name = 'ourwild-' + now.getFullYear() + two(now.getMonth() + 1) + two(now.getDate()) + '-' +
       two(now.getHours()) + two(now.getMinutes()) + two(now.getSeconds()) + '.png';
     var line = element('p', { className: 'said' });
     var copier = window.ClipboardItem && navigator.clipboard && navigator.clipboard.write
@@ -436,6 +436,10 @@ window.wildshare = function (stage, canvas, server) {
     own: function (painted, kept) {
       ownWorld = painted;
       keptWorld = kept;
+      arrange();
+    },
+    mayShare: function (may) {
+      mayShare = may;
       arrange();
     },
     kept: function (ok) {

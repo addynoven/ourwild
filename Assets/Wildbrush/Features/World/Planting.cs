@@ -83,7 +83,7 @@ namespace Wildbrush.World
         {
             made = default;
             Why = "needs dry land";
-            if (x * x + z * z > (WorldData.WalkRadius + 5f) * (WorldData.WalkRadius + 5f)) return false;
+            if (x * x + z * z > (world.WalkRadius + 5f) * (world.WalkRadius + 5f)) return false;
             if (world.Shore(x, z) > -1f || world.Height(x, z) < WorldData.WaterLevel + .25f || world.OnWall(x, z)) return false;
             Why = "no room here";
             float want = Range(kind, size[Row(kind)]) * (.85f + .3f * (float)Hash.Seeded(seed).Add("size").Unit);

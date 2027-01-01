@@ -12,10 +12,19 @@ namespace Wildbrush.World
         /// <summary>Where the world that was replaced is kept, beside the player's own.</summary>
         public static string Aside(string own) => Path.ChangeExtension(own, ".before.wild");
 
+        /// <summary>
+        /// Before another game takes this file: the one in it is kept beside it, until the next time. Not as ".old",
+        /// which every save uses for a moment and then deletes.
+        /// </summary>
+        public static void KeepAside(string own)
+        {
+            if (File.Exists(own)) File.Copy(own, Aside(own), true);
+        }
+
         /// <summary>Is anything painted or built?</summary>
         public static bool HasPainting(WorldData world)
         {
-            if (world.Cabins.Count > 0 || world.Things.Count > 0) return true;
+            if (world.Cabins.Count > 0 || world.Things.Count > 0 || world.Huge) return true;
             foreach (short v in world.Land)
                 if (v != 0)
                     return true;
@@ -74,11 +83,11 @@ namespace Wildbrush.World
         /// Where a visitor stands to see what was seen from above: flying at the camera, or as near to it
         /// as one can fly, looking at what the camera circled.
         /// </summary>
-        public static Departure FromAbove(float eyeX, float eyeY, float eyeZ, float yaw, float pitch,
+        public static Departure FromAbove(WorldData world, float eyeX, float eyeY, float eyeZ, float yaw, float pitch,
             float targetX, float targetY, float targetZ, float eyeHeight, float ceiling)
         {
             float x = eyeX, y = eyeY, z = eyeZ;
-            float far = (float)Math.Sqrt(x * x + z * z), most = WorldData.WalkRadius - 2f;
+            float far = (float)Math.Sqrt(x * x + z * z), most = world.WalkRadius - 2f;
             if (far > most)
             {
                 x *= most / far;

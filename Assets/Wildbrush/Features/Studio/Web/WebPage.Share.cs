@@ -13,6 +13,7 @@ namespace Wildbrush.Studio
         [DllImport("__Internal")] private static extern void WildWorld(byte[] file, int length);
         [DllImport("__Internal")] private static extern void WildPhoto(byte[] png, int length);
         [DllImport("__Internal")] private static extern void WildOwn(int painted, int kept);
+        [DllImport("__Internal")] private static extern void WildMayShare(int may);
         [DllImport("__Internal")] private static extern void WildKept();
         [DllImport("__Internal")] private static extern void WildKeep();
 
@@ -27,6 +28,8 @@ namespace Wildbrush.Studio
         public static void World(byte[] file) => WildWorld(file, file.Length);
         public static void Photo(byte[] png) => WildPhoto(png, png.Length);
         public static void Own(bool painted, bool kept) => WildOwn(painted ? 1 : 0, kept ? 1 : 0);
+        /// <summary>False while the world cannot be shared (an adventure runs); hides the page's Share button.</summary>
+        public static void MayShare(bool may) => WildMayShare(may ? 1 : 0);
         /// <summary>Tell the page once the files are really in the browser's storage.</summary>
         public static void Kept() => WildKept();
 #else
@@ -38,6 +41,7 @@ namespace Wildbrush.Studio
         public static void World(byte[] file) { }
         public static void Photo(byte[] png) { }
         public static void Own(bool painted, bool kept) { }
+        public static void MayShare(bool may) { }
         public static void Kept() { }
 #endif
     }

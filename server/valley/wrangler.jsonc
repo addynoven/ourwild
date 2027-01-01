@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wildbrush-valley",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // No request logs: they would hold addresses.
+  "observability": { "enabled": false },
+  "durable_objects": { "bindings": [{ "name": "VALLEY", "class_name": "ValleyObject" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ValleyObject"] }],
+  "ratelimits": [
+    { "name": "LIMIT_NEW", "namespace_id": "7401", "simple": { "limit": 5, "period": 60 } },
+    { "name": "LIMIT_GUESS", "namespace_id": "7402", "simple": { "limit": 10, "period": 60 } }
+  ]
+}

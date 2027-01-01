@@ -288,21 +288,29 @@ float4 SeasonPlant(float3 c, float a, float2 uv, float kind, float own, float3 w
     return float4(done, a);
 }
 
+// How much of this water is ice: all of it in winter but the open sea (Explore/ExplorerIce.cs walks on the same).
+float SeasonIceShare(float3 w, float sea)
+{
+    return SeasonAt(w.xz).y * (1. - smoothstep(.0, .5, sea));
+}
+
 // A river or lake under ice, with snow lying in from its banks. bank: 0 at the edge to 1 in the middle;
-// sea: 1 on the open sea, which stays water; sky: what the ice mirrors.
+// sea: 1 on the open sea, which stays water; sky: what the ice mirrors. Pale all over: a darker middle
+// looked like open water.
 float3 SeasonIce(float3 c, float3 w, float bank, float sea, float3 sky)
 {
-    float winter = SeasonAt(w.xz).y * (1. - smoothstep(.0, .5, sea));
+    float winter = SeasonIceShare(w, sea);
     if (winter <= 0.) return c;
     float2 p = w.xz;
-    float3 ice = lerp(float3(.30, .50, .66), float3(.60, .74, .84), smoothstep(.3, .7, fb(p * .5 + 9.)));
-    ice = lerp(ice, float3(.14, .30, .50), smoothstep(.55, .95, bank) * smoothstep(.62, .40, fb(p * .21)));
-    ice = lerp(ice, sky, .28);
+    float3 ice = lerp(float3(.56, .68, .78), float3(.74, .83, .89), smoothstep(.3, .7, fb(p * .5 + 9.)));
+    ice = lerp(ice, float3(.47, .60, .73), smoothstep(.55, .95, bank) * smoothstep(.62, .40, fb(p * .21)));
+    ice = lerp(ice, sky, .14);
     float2 bent = p + float2(ns(p * .8), ns(p * .8 + 31.)) * 1.3;
-    float crack = smoothstep(.028, .004, abs(ns(bent * .55) - .5)) * smoothstep(.45, .65, ns(p * .3 + 3.));
-    ice = lerp(ice, float3(.86, .92, .98), crack * .7);
-    float snow = smoothstep(.52, .20, bank + (fb(p * 1.3) - .5) * .5);
-    snow = max(snow, smoothstep(.60, .74, fb(p * float2(.45, .9) + 23.)) * .85);
+    float line_ = abs(ns(bent * .55) - .5), here = smoothstep(.38, .58, ns(p * .3 + 3.));
+    ice = lerp(ice, float3(.36, .48, .62), smoothstep(.075, .015, line_) * here * .5);
+    ice = lerp(ice, float3(.94, .97, 1.), smoothstep(.030, .006, line_) * here);
+    float snow = smoothstep(.66, .30, bank + (fb(p * 1.3) - .5) * .5);
+    snow = max(snow, smoothstep(.56, .70, fb(p * float2(.45, .9) + 23.)) * .9);
     ice = lerp(ice, SeasonSnowColour(w, float3(0., 1., 0.)), snow);
     return lerp(c, ice, winter);
 }

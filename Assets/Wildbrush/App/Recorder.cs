@@ -24,6 +24,10 @@ namespace Wildbrush.App
         private byte[] frame;
 
         public int Frames { get; private set; }
+        /// <summary>The game's sound is being written: then nothing of it is played.</summary>
+        public bool Sound { get; private set; }
+        /// <summary>The loudest sample so far: 0 is a silent film.</summary>
+        public float Peak { get; private set; }
 
         public Recorder(string path, Camera camera, int width = 1920, int height = 1080, int fps = 60)
         {
@@ -47,7 +51,8 @@ namespace Wildbrush.App
                            $"-c:v libx264 -preset medium -crf 20 -maxrate 8M -bufsize 16M -pix_fmt yuv420p \"{picture}\"", true);
             channels = AudioSettings.speakerMode == AudioSpeakerMode.Mono ? 1 : 2;
             audio = new BinaryWriter(File.Create(raw));
-            if (!AudioRenderer.Start()) UnityEngine.Debug.LogError("film: no sound recording");
+            Sound = AudioRenderer.Start();
+            if (!Sound) UnityEngine.Debug.LogWarning("film: no sound recording");
         }
 
         /// <summary>At the end of a frame. <paramref name="veil"/> from 0 to 1 darkens the picture.</summary>
@@ -63,13 +68,37 @@ namespace Wildbrush.App
             if (veil > 0f) Darken(veil);
             video.StandardInput.BaseStream.Write(frame, 0, frame.Length);
 
+            Hear(true);
+            Frames++;
+        }
+
+        /// <summary>A frame that does not go into the film: its sound is thrown away too.</summary>
+        public void Skip() => Hear(false);
+
+        private void Hear(bool keep)
+        {
+            if (!Sound) return;
             int samples = AudioRenderer.GetSampleCountForCaptureFrame();
             using (var buffer = new NativeArray<float>(samples * channels, Allocator.Temp))
             {
                 AudioRenderer.Render(buffer);
-                foreach (float v in buffer) audio.Write(v);
+                if (!keep) return;
+                foreach (float v in buffer)
+                {
+                    audio.Write(v);
+                    Peak = Mathf.Max(Peak, Mathf.Abs(v));
+                }
             }
-            Frames++;
+        }
+
+        /// <summary>Give the camera and the clock back.</summary>
+        public void Release(Camera camera)
+        {
+            camera.targetTexture = null;
+            Time.captureFramerate = 0;
+            target.Release();
+            UnityEngine.Object.Destroy(target);
+            UnityEngine.Object.Destroy(image);
         }
 
         private void Darken(float veil)
@@ -86,10 +115,19 @@ namespace Wildbrush.App
 
         public void Finish()
         {
-            AudioRenderer.Stop();
+            if (Sound) AudioRenderer.Stop();
             audio.Close();
             video.StandardInput.Close();
             video.WaitForExit();
+            if (!Sound)
+            {
+                if (video.ExitCode != 0) throw new Exception("film: ffmpeg failed");
+                File.Delete(path);
+                File.Move(picture, path);
+                File.Delete(raw);
+                return;
+            }
+            Sound = false;
             string sound = $"-f f32le -ar {AudioSettings.outputSampleRate} -ac {channels} -i \"{raw}\"";
             Process join = Ffmpeg($"-i \"{picture}\" {sound} -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k " +
                                   $"-movflags +faststart -shortest \"{path}\"", false);

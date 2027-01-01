@@ -12,7 +12,6 @@ namespace Wildbrush.Land
     public static class CragView
     {
         private static readonly RockGather gather = new RockGather();
-        private static readonly List<Crag> crags = new List<Crag>();
         private static Material material;
 
         private static Material Paint => material != null ? material : material = new Material(Resources.Load<Shader>("Crag"));
@@ -28,20 +27,65 @@ namespace Wildbrush.Land
             return mesh;
         }
 
-        /// <summary>The rock that dresses the steep ground of this square. False, cheaply, where nothing is steep.</summary>
-        public static bool Build(Mesh mesh, WorldData world, float x0, float z0, float size, bool far)
+        /// <summary>
+        /// The rock that dresses the steep ground of one square, made over as many frames as it takes: laid out
+        /// cell by cell, then shaped rock by rock. What the mesh showed before stays until all of it is ready.
+        /// </summary>
+        public sealed class Work
         {
-            if (!Cliffs.Rugged(world, x0, z0, size))
+            private readonly RockGather own = new RockGather();
+            private readonly List<Crag> crags = new List<Crag>();
+            private Cliffs.Dressing dressing;
+            private Mesh mesh;
+            private bool far;
+            private int quality, next;
+
+            public bool Busy { get; private set; }
+
+            /// <summary>False, cheaply, where nothing is steep: then there is nothing to go on with.</summary>
+            public bool Begin(Mesh into, WorldData world, float x0, float z0, float size, bool isFar)
             {
-                mesh.Clear();
-                return false;
+                Busy = false;
+                if (!Cliffs.Rugged(world, x0, z0, size))
+                {
+                    into.Clear();
+                    return false;
+                }
+                own.Clear();
+                crags.Clear();
+                next = 0;
+                mesh = into;
+                far = isFar;
+                quality = Quality.Step;
+                dressing = new Cliffs.Dressing(world, x0, z0, size);
+                return Busy = true;
             }
-            crags.Clear();
-            Cliffs.Dress(world, x0, z0, size, crags);
-            gather.Clear();
-            CragMeshes.Add(gather, crags, far, Quality.Step);
-            Fill(mesh);
-            return true;
+
+            /// <summary>Go on until <paramref name="until"/>, a time of <see cref="System.Diagnostics.Stopwatch"/>; always a bit at least.</summary>
+            public void Go(long until)
+            {
+                while (Busy)
+                {
+                    if (dressing != null)
+                    {
+                        if (!dressing.Next(crags)) dressing = null;
+                    }
+                    else if (next < crags.Count) CragMeshes.Add(own, crags[next++], far, quality);
+                    else
+                    {
+                        Fill(mesh, own);
+                        Stop();
+                    }
+                    if (System.Diagnostics.Stopwatch.GetTimestamp() >= until) return;
+                }
+            }
+
+            public void Stop()
+            {
+                Busy = false;
+                dressing = null;
+                mesh = null;
+            }
         }
 
         internal static void Single(Stage stage, Shown shown, in Thing thing)
@@ -49,12 +93,12 @@ namespace Wildbrush.Land
             gather.Clear();
             CragMeshes.Add(gather, Cliffs.Single(stage.World, thing), Coarse);
             var mesh = new Mesh();
-            Fill(mesh);
+            Fill(mesh, gather);
             stage.Own.Add(mesh);
             Kit.Show(shown.Root.transform, "Rock", mesh, Paint);
         }
 
-        private static void Fill(Mesh mesh)
+        private static void Fill(Mesh mesh, RockGather gather)
         {
             mesh.Clear();
             mesh.indexFormat = IndexFormat.UInt32;

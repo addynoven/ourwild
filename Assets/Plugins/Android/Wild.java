@@ -1,4 +1,4 @@
-package com.addynoven.wildbrush;
+package com.addynoven.ourwild;
 
 import android.app.Activity;
 import android.app.Fragment;
@@ -31,7 +31,7 @@ public final class Wild {
     }
 
     public static boolean savePicture(Activity activity, byte[] png, String name) {
-        return save(activity, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, Environment.DIRECTORY_PICTURES + "/Wildbrush", "image/png", png, name);
+        return save(activity, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, Environment.DIRECTORY_PICTURES + "/Ourwild", "image/png", png, name);
     }
 
     public static boolean saveDownload(Activity activity, byte[] file, String name) {

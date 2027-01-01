@@ -14,7 +14,9 @@ namespace Wildbrush.Sound
         private readonly Soundscape sound;
         private readonly Random random;
         private readonly Dictionary<int, AudioClip> piano = new Dictionary<int, AudioClip>();
-        private readonly AudioClip[] pads;
+        private readonly AudioClip[] pads = new AudioClip[4];
+        /// <summary>The notes while they are worked out; null once they are clips.</summary>
+        private System.Threading.Tasks.Task<Synth.Wave[]> coming;
         private float next, ends, nextPad;
         private bool playing;
         private int degree = 9;
@@ -23,14 +25,36 @@ namespace Wildbrush.Sound
         {
             this.sound = sound;
             random = new Random(seed);
-            for (int d = Low; d <= High; d++) piano[d] = Synth.Piano(d);
-            // Open chords inside the key.
-            pads = new[] { Synth.Pad(0, 3, 7), Synth.Pad(-1, 4, 6), Synth.Pad(1, 4, 8), Synth.Pad(-2, 3, 5) };
+            // Most of a second of sums: beside the game, which plays its first note two seconds in.
+            coming = Synth.Beside(Notes);
             next = Time.time + 2f;
+        }
+
+        /// <summary>The pianos from <see cref="Low"/> to <see cref="High"/>, then open chords inside the key.</summary>
+        private static Synth.Wave[] Notes()
+        {
+            var waves = new List<Synth.Wave>();
+            for (int d = Low; d <= High; d++) waves.Add(Synth.PianoWave(d));
+            foreach (int[] chord in new[] { new[] { 0, 3, 7 }, new[] { -1, 4, 6 }, new[] { 1, 4, 8 }, new[] { -2, 3, 5 } })
+                waves.Add(Synth.PadWave(chord));
+            return waves.ToArray();
+        }
+
+        private bool Come()
+        {
+            if (coming == null) return true;
+            // A recorded run goes by its own clock: it waits, so that it hears the same every time.
+            if (!coming.IsCompleted && Time.captureDeltaTime <= 0f) return false;
+            Synth.Wave[] waves = coming.GetAwaiter().GetResult();
+            coming = null;
+            for (int d = Low; d <= High; d++) piano[d] = waves[d - Low].Clip();
+            for (int i = 0; i < pads.Length; i++) pads[i] = waves[High - Low + 1 + i].Clip();
+            return true;
         }
 
         public void Tick()
         {
+            if (!Come()) return;
             float now = Time.time;
             if (!playing)
             {

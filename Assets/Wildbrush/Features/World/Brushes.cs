@@ -92,7 +92,7 @@ namespace Wildbrush.World
         {
             float d = dab.D;
             float ask = (1f - d * d) * (1f - d * d) * Math.Min(12f, dab.Radius * .55f) * 4f; // quarter metres
-            int cell = WorldData.Cell(x, z);
+            int cell = dab.World.Cell(x, z);
             dab.Kept.TryGetValue(cell, out float had);
             if (ask <= had) return;
             dab.Kept[cell] = ask;
@@ -155,7 +155,6 @@ namespace Wildbrush.World
         /// <summary>The land as it was around each cell, before this dab touches any.</summary>
         public override void Prepare(Dab dab)
         {
-            short[] land = dab.World.Land;
             int w = dab.X1 - dab.X0 + 1;
             dab.Scratch = new float[w * (dab.Z1 - dab.Z0 + 1)];
             for (int z = dab.Z0; z <= dab.Z1; z++)
@@ -166,8 +165,8 @@ namespace Wildbrush.World
                 for (int j = -2; j <= 2; j += 2)
                 for (int i = -2; i <= 2; i += 2)
                 {
-                    int a = Math.Max(0, Math.Min(WorldData.Size - 1, x + i)), b = Math.Max(0, Math.Min(WorldData.Size - 1, z + j));
-                    sum += land[WorldData.Cell(a, b)];
+                    int a = Math.Max(0, Math.Min(dab.World.Size - 1, x + i)), b = Math.Max(0, Math.Min(dab.World.Size - 1, z + j));
+                    sum += dab.World.LandCell(a, b);
                     n++;
                 }
                 dab.Scratch[(z - dab.Z0) * w + x - dab.X0] = sum / n;

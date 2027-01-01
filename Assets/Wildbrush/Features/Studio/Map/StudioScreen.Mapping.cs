@@ -4,15 +4,28 @@ using Wildbrush.World;
 
 namespace Wildbrush.Studio
 {
+    /// <summary>One place to show on the map held while walking: its drawing and its name.</summary>
+    public struct MapMark
+    {
+        public float X, Z;
+        public string Name;
+        public Texture Picture;
+        /// <summary>Only guessed at: drawn pale.</summary>
+        public bool Faint;
+    }
+
     /// <summary>The map page worked by a script, for pictures and timings: what the pointer would do.</summary>
     public sealed partial class StudioScreen
     {
         private MapPage Map => page as MapPage;
 
+        /// <summary>Asked each time the map is opened on foot; set by a game that has places to show, else null.</summary>
+        public System.Func<IReadOnlyList<MapMark>> MapMarks { get; set; }
+
         public bool PictureMap()
         {
             ShutPage();
-            OpenPage(StudioPages.Map);
+            OpenPage(StudioPages.Map, UnityEngine.InputSystem.Key.M);
             return Map != null;
         }
 

@@ -43,6 +43,8 @@ namespace Wildbrush.Studio
 
         public bool Muted => mix.Muted;
         public void ToggleMute() => mix.ToggleMute();
+        /// <summary>An adventure runs: its owls sit in trees and call for themselves.</summary>
+        public bool OwnOwls;
 
         public StudioSounds(WorldData world, bool remember)
         {
@@ -287,7 +289,7 @@ namespace Wildbrush.Studio
             if (nextOwl <= 0f)
             {
                 nextOwl = Between(14f, 28f);
-                if (night > .7f && trees.Count > 0)
+                if (!OwnOwls && night > .7f && trees.Count > 0)
                     mix.Play(owl, .22f, Between(.95f, 1.03f), Between(-.7f, .7f), Soundscape.Layer.Nature,
                         .35f + .5f * indoors);
             }

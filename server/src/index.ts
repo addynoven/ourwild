@@ -17,7 +17,10 @@ export interface Env {
   DAILY_SHARES: string;
 }
 
+/** A recipe's or a small world's file. */
 const MOST_BYTES = 256 * 1024;
+/** A big world's file: sixteen times the land. */
+const MOST_BIG_BYTES = 4 * 1024 * 1024;
 const REPORTS_TO_HIDE = 3;
 const REPORT_DAYS = 30;
 const COUNTED = ["opened", "stepped", "visited"];
@@ -76,7 +79,7 @@ async function count(env: Env, what: string): Promise<void> {
 }
 
 async function body(request: Request): Promise<Uint8Array> {
-  if (Number(request.headers.get("Content-Length") ?? 0) > MOST_BYTES) throw new Refusal(413, "too-big");
+  if (Number(request.headers.get("Content-Length") ?? 0) > MOST_BIG_BYTES) throw new Refusal(413, "too-big");
   const reader = request.body?.getReader();
   const parts: Uint8Array[] = [];
   let length = 0;
@@ -84,7 +87,7 @@ async function body(request: Request): Promise<Uint8Array> {
     const { done, value } = await reader.read();
     if (done) break;
     length += value.byteLength;
-    if (length > MOST_BYTES) throw new Refusal(413, "too-big");
+    if (length > MOST_BIG_BYTES) throw new Refusal(413, "too-big");
     parts.push(value);
   }
   const all = new Uint8Array(length);
@@ -99,9 +102,13 @@ async function body(request: Request): Promise<Uint8Array> {
 async function checkedWorld(request: Request): Promise<{ bytes: Uint8Array; version: number }> {
   const bytes = await body(request);
   try {
-    return { bytes, version: (await check(bytes)).version };
+    const read = await check(bytes);
+    // Only a big world may be a big file.
+    if (bytes.length > MOST_BYTES && !read.big) throw new Refusal(413, "too-big");
+    return { bytes, version: read.version };
   } catch (e) {
     if (!(e instanceof BadWorld)) throw e;
+    if (bytes.length > MOST_BYTES) throw new Refusal(413, "too-big");
     throw new Refusal(e.problem === "too-big" ? 413 : e.problem === "newer" ? 422 : 400, e.problem);
   }
 }

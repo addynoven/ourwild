@@ -33,11 +33,11 @@ namespace Wildbrush.Tests
         }
 
         private static int At(WorldData world, Layer layer, float x, float z) =>
-            world.Maps[(int)layer][WorldData.Cell((int)Math.Floor(x + WorldData.Half), (int)Math.Floor(z + WorldData.Half))];
+            world.Maps[(int)layer][Classic.Cell((int)Math.Floor(x + Classic.Half), (int)Math.Floor(z + Classic.Half))];
 
         private static int Woods(WorldData world, float x, float z) => world.Painted
             .Where(p => p.Recipe != null && p.Recipe.Woods)
-            .Select(p => (int)p.At((int)Math.Floor(x + WorldData.Half), (int)Math.Floor(z + WorldData.Half)))
+            .Select(p => (int)p.At((int)Math.Floor(x + Classic.Half), (int)Math.Floor(z + Classic.Half)))
             .DefaultIfEmpty(0).Max();
 
         [Test]
@@ -229,7 +229,7 @@ namespace Wildbrush.Tests
         {
             var desk = new MapDesk(new Host());
             Departure d = desk.GoThere(190f, 0f, 45f);
-            Assert.That(d.X, Is.LessThan(WorldData.WalkRadius));
+            Assert.That(d.X, Is.LessThan(Classic.WalkRadius));
             Assert.That(d.Yaw, Is.EqualTo(45f));
         }
 
@@ -272,7 +272,7 @@ namespace Wildbrush.Tests
         {
             var world = new WorldData(5);
             world.See(4f, 4f);
-            bool Seen(float x, float z) => world.WasSeen((int)((x + WorldData.Half) / WorldData.SeenCell), (int)((z + WorldData.Half) / WorldData.SeenCell));
+            bool Seen(float x, float z) => world.WasSeen((int)((x + Classic.Half) / WorldData.SeenCell), (int)((z + Classic.Half) / WorldData.SeenCell));
             Assert.That(Seen(24f, 4f), Is.True);
             Assert.That(Seen(4f, -20f), Is.True);
             Assert.That(Seen(44f, 4f), Is.False);

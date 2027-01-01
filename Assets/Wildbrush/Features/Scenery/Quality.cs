@@ -12,9 +12,6 @@ namespace Wildbrush.Scenery
         public static int Step { get; private set; } = Best;
         public static event System.Action Changed;
 
-        /// <summary>What the player has asked for: 0 let the game choose, 1 light on the battery, 2 the finer picture.</summary>
-        public static int Wanted { get; set; }
-
         public static void Set(int step)
         {
             step = Mathf.Clamp(step, 0, Best);

@@ -61,7 +61,7 @@ Everything else is shared and the builder's.
     tools/check.sh --only Name
 
 It cannot check shaders, and counts tests that need the engine as "need Unity"; the builder runs those.
-`FrozenWorldTests` must stay untouched and green. A change of the save format also changes
+`FrozenWorldTests` must stay untouched and green, here and in the editor. A change of the save format also changes
 `server/src/world.ts` (`cd server && npm test`).
 
 ## Look

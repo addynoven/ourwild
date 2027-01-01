@@ -77,12 +77,34 @@ namespace Wildbrush.Scenery
             return recipes;
         }
 
-        public static Textures Paint()
+        private static Task<Color32[][][]> ahead;
+
+        /// <summary>
+        /// Two seconds of painting begin beside the engine's own loading, so that the title waits for less of it.
+        /// A browser has no threads, and a phone paints in turn under its own bar.
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void PaintAhead()
+        {
+            ahead = null;
+            if (Application.isEditor || Application.platform == RuntimePlatform.Android || Application.platform == RuntimePlatform.WebGLPlayer) return;
+            ahead = Task.Run(Pixels);
+        }
+
+        private static Color32[][][] Pixels()
         {
             var recipes = Recipes();
             var done = new Color32[recipes.Count][][];
             Parallel.For(0, recipes.Count, i => done[i] = recipes[i].draw().Mips(recipes[i].w, recipes[i].h, recipes[i].cut));
-            return Assemble(done);
+            return done;
+        }
+
+        public static Textures Paint()
+        {
+            // Taken once: the pixels are not kept after the pictures are made.
+            Task<Color32[][][]> begun = ahead;
+            ahead = null;
+            return Assemble(begun != null ? begun.GetAwaiter().GetResult() : Pixels());
         }
 
         /// <summary>

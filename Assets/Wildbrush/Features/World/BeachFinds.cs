@@ -59,11 +59,11 @@ namespace Wildbrush.World
         public static List<Find> All(WorldData world)
         {
             var found = new List<Find>();
-            for (int gi = 0; gi < GroupSquares; gi++)
-            for (int gk = 0; gk < GroupSquares; gk++)
+            for (int gi = 0; gi < GroupSquares(world); gi++)
+            for (int gk = 0; gk < GroupSquares(world); gk++)
                 Group(world, gi, gk, found, -1f, 0f, 0f);
-            for (int i = 0; i < StrandSquares; i++)
-            for (int k = 0; k < StrandSquares; k++)
+            for (int i = 0; i < StrandSquares(world); i++)
+            for (int k = 0; k < StrandSquares(world); k++)
                 Washed(world, i, k, found, -1f, 0f, 0f);
             return found;
         }
@@ -74,13 +74,13 @@ namespace Wildbrush.World
         {
             var found = new List<Find>();
             float reach = radius + GroupReach + GroupSquare;
-            int i0 = Clamp(Math.Floor((x - reach + WorldData.WalkRadius) / GroupSquare), GroupSquares), i1 = Clamp(Math.Floor((x + reach + WorldData.WalkRadius) / GroupSquare), GroupSquares);
-            int k0 = Clamp(Math.Floor((z - reach + WorldData.WalkRadius) / GroupSquare), GroupSquares), k1 = Clamp(Math.Floor((z + reach + WorldData.WalkRadius) / GroupSquare), GroupSquares);
+            int i0 = Clamp(Math.Floor((x - reach + world.WalkRadius) / GroupSquare), GroupSquares(world)), i1 = Clamp(Math.Floor((x + reach + world.WalkRadius) / GroupSquare), GroupSquares(world));
+            int k0 = Clamp(Math.Floor((z - reach + world.WalkRadius) / GroupSquare), GroupSquares(world)), k1 = Clamp(Math.Floor((z + reach + world.WalkRadius) / GroupSquare), GroupSquares(world));
             for (int gi = i0; gi <= i1; gi++)
             for (int gk = k0; gk <= k1; gk++)
                 Group(world, gi, gk, found, radius, x, z);
-            int a0 = Clamp(Math.Floor((x - radius + WorldData.WalkRadius) / Strand), StrandSquares), a1 = Clamp(Math.Floor((x + radius + WorldData.WalkRadius) / Strand), StrandSquares);
-            int b0 = Clamp(Math.Floor((z - radius + WorldData.WalkRadius) / Strand), StrandSquares), b1 = Clamp(Math.Floor((z + radius + WorldData.WalkRadius) / Strand), StrandSquares);
+            int a0 = Clamp(Math.Floor((x - radius + world.WalkRadius) / Strand), StrandSquares(world)), a1 = Clamp(Math.Floor((x + radius + world.WalkRadius) / Strand), StrandSquares(world));
+            int b0 = Clamp(Math.Floor((z - radius + world.WalkRadius) / Strand), StrandSquares(world)), b1 = Clamp(Math.Floor((z + radius + world.WalkRadius) / Strand), StrandSquares(world));
             for (int i = a0; i <= a1; i++)
             for (int k = b0; k <= b1; k++)
                 Washed(world, i, k, found, radius, x, z);
@@ -99,7 +99,7 @@ namespace Wildbrush.World
             }
         }
 
-        private static int GroupSquares => (int)Math.Ceiling(2 * WorldData.WalkRadius / GroupSquare);
+        private static int GroupSquares(WorldData world) => (int)Math.Ceiling(2 * world.WalkRadius / GroupSquare);
 
         private static int Clamp(double at, int count) => (int)Math.Max(0, Math.Min(count - 1, at));
 
@@ -110,9 +110,9 @@ namespace Wildbrush.World
         /// </summary>
         private static void Group(WorldData world, int gi, int gk, List<Find> found, float radius, float x, float z)
         {
-            float cx = -WorldData.WalkRadius + (gi + .25f + .5f * Roll(world.Seed, gi, gk, 20)) * GroupSquare;
-            float cz = -WorldData.WalkRadius + (gk + .25f + .5f * Roll(world.Seed, gi, gk, 21)) * GroupSquare;
-            if (cx * cx + cz * cz >= WorldData.WalkRadius * WorldData.WalkRadius) return;
+            float cx = -world.WalkRadius + (gi + .25f + .5f * Roll(world.Seed, gi, gk, 20)) * GroupSquare;
+            float cz = -world.WalkRadius + (gk + .25f + .5f * Roll(world.Seed, gi, gk, 21)) * GroupSquare;
+            if (cx * cx + cz * cz >= world.WalkRadius * world.WalkRadius) return;
             Zone zone = GeometryZone(world, cx, cz);
             if (zone == Zone.None || Roll(world.Seed, gi, gk, 22) >= GroupChance(zone)) return;
             int count = 3 + (int)(5f * Roll(world.Seed, gi, gk, 23));
@@ -127,15 +127,15 @@ namespace Wildbrush.World
             }
         }
 
-        private static int StrandSquares => (int)Math.Ceiling(2 * WorldData.WalkRadius / Strand);
+        private static int StrandSquares(WorldData world) => (int)Math.Ceiling(2 * world.WalkRadius / Strand);
 
         /// <summary>What the last wave left in one small square of the high-water line.</summary>
         private static void Washed(WorldData world, int i, int k, List<Find> found, float radius, float x, float z)
         {
-            float fx = -WorldData.WalkRadius + (i + .1f + .8f * Roll(world.Seed, i, k, 40)) * Strand;
-            float fz = -WorldData.WalkRadius + (k + .1f + .8f * Roll(world.Seed, i, k, 41)) * Strand;
+            float fx = -world.WalkRadius + (i + .1f + .8f * Roll(world.Seed, i, k, 40)) * Strand;
+            float fz = -world.WalkRadius + (k + .1f + .8f * Roll(world.Seed, i, k, 41)) * Strand;
             if (radius >= 0f && (fx - x) * (fx - x) + (fz - z) * (fz - z) > radius * radius) return;
-            if (fx * fx + fz * fz >= WorldData.WalkRadius * WorldData.WalkRadius || Roll(world.Seed, i, k, 42) >= StrandChance) return;
+            if (fx * fx + fz * fz >= world.WalkRadius * world.WalkRadius || Roll(world.Seed, i, k, 42) >= StrandChance) return;
             float shore = world.Shore(fx, fz);
             if (shore < -13f || shore > 0f) return;
             if (ZoneAt(world, fx, fz, out float rise) != Zone.Wave || Math.Abs(rise - WaveLine) > StrandReach) return;

@@ -15,7 +15,7 @@ namespace Wildbrush.Land
     public sealed class BeachFindsView
     {
         public const float PatchSize = 24f, Keep = 40f, Drop = 52f;
-        private const int Side = (int)(WorldData.Size / PatchSize) + 1;
+        private int side;
         private const float Spill = 2f, GrowTime = 1.2f;
 
         private sealed class Patch
@@ -29,33 +29,31 @@ namespace Wildbrush.Land
 
         private readonly Kit kit;
         private readonly Transform parent;
-        private readonly Patch[] patches = new Patch[Side * Side];
+        private Patch[] patches = new Patch[0];
         private WorldData world;
+        // The patches built now: a few of thousands, so no frame goes over them all.
+        private readonly List<int> live = new List<int>();
 
         public BeachFindsView(Kit kit, Transform parent)
         {
             this.kit = kit;
             this.parent = parent;
-            for (int i = 0; i < patches.Length; i++) patches[i] = new Patch();
             Quality.Changed += OnQualityChanged;
         }
 
         /// <summary>How many patches are built now.</summary>
-        public int Built
-        {
-            get
-            {
-                int n = 0;
-                foreach (Patch patch in patches) if (patch.Built) n++;
-                return n;
-            }
-        }
+        public int Built => live.Count;
 
         /// <summary>Show a world: all patches are dropped and rebuilt as the walker comes near.</summary>
         public void Load(WorldData next)
         {
             world = next;
             for (int i = 0; i < patches.Length; i++) Release(i);
+            int across = (int)(next.Size / PatchSize) + 1;
+            if (across == side) return;
+            side = across;
+            patches = new Patch[side * side];
+            for (int i = 0; i < patches.Length; i++) patches[i] = new Patch();
         }
 
         /// <summary>Something in this area was painted: its patches, and the next ring of them, are rebuilt.</summary>
@@ -65,24 +63,26 @@ namespace Wildbrush.Land
             int x0 = Index(area.MinX - Spill), x1 = Index(area.MaxX + Spill), z0 = Index(area.MinZ - Spill), z1 = Index(area.MaxZ + Spill);
             for (int z = z0; z <= z1; z++)
             for (int x = x0; x <= x1; x++)
-                patches[z * Side + x].Stale = true;
+                patches[z * side + x].Stale = true;
         }
 
         /// <summary>Once a frame: build at most one stale patch near <paramref name="focus"/>, and drop those far away.</summary>
         public void Tick(Vector3 focus)
         {
             if (world == null) return;
+            for (int n = live.Count - 1; n >= 0; n--)
+                if (Distance(live[n], focus) > Drop) Release(live[n]);
             int best = -1;
             float near = float.MaxValue;
-            for (int i = 0; i < patches.Length; i++)
+            PatchWindow.Of(focus.x, Keep, PatchSize, world.Half, side, out int x0, out int x1);
+            PatchWindow.Of(focus.z, Keep, PatchSize, world.Half, side, out int z0, out int z1);
+            for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
             {
+                int i = z * side + x;
+                if (!patches[i].Stale && patches[i].Built) continue;
                 float d = Distance(i, focus);
-                if (d > Drop)
-                {
-                    if (patches[i].Built) Release(i);
-                    continue;
-                }
-                if (d <= Keep && (patches[i].Stale || !patches[i].Built) && d < near)
+                if (d <= Keep && d < near)
                 {
                     near = d;
                     best = i;
@@ -95,8 +95,9 @@ namespace Wildbrush.Land
                 Build(best);
                 if (fresh) patches[best].Grown = 0f;
             }
-            foreach (Patch patch in patches)
+            foreach (int i in live)
             {
+                Patch patch = patches[i];
                 if (patch.Root == null || patch.Grown >= 1f && patch.Root.transform.localScale.y >= 1f) continue;
                 patch.Grown = Mathf.Min(1f, patch.Grown + Time.deltaTime / GrowTime);
                 float s = Mathf.Max(.01f, Mathf.SmoothStep(0f, 1f, patch.Grown));
@@ -120,11 +121,11 @@ namespace Wildbrush.Land
             foreach (Patch patch in patches) patch.Stale = true;
         }
 
-        private static int Index(float v) => Mathf.Clamp(Mathf.FloorToInt((v + WorldData.Half) / PatchSize), 0, Side - 1);
+        private int Index(float v) => Mathf.Clamp(Mathf.FloorToInt((v + world.Half) / PatchSize), 0, side - 1);
 
-        private static Vector2 Centre(int i) => new Vector2((i % Side + .5f) * PatchSize - WorldData.Half, (i / Side + .5f) * PatchSize - WorldData.Half);
+        private Vector2 Centre(int i) => new Vector2((i % side + .5f) * PatchSize - world.Half, (i / side + .5f) * PatchSize - world.Half);
 
-        private static float Distance(int i, Vector3 focus)
+        private float Distance(int i, Vector3 focus)
         {
             Vector2 c = Centre(i);
             return new Vector2(c.x - focus.x, c.y - focus.z).magnitude;
@@ -169,6 +170,7 @@ namespace Wildbrush.Land
             }
             patch.Stale = false;
             patch.Built = true;
+            live.Add(index);
             patch.From = count > 0 ? ground / count : 0f;
             patch.Grown = 1f;
         }
@@ -209,6 +211,7 @@ namespace Wildbrush.Land
             foreach (Mesh mesh in patch.Meshes) Object.Destroy(mesh);
             patch.Meshes.Clear();
             patch.Root = null;
+            if (patch.Built) live.Remove(index);
             patch.Built = false;
             patch.Stale = true;
         }

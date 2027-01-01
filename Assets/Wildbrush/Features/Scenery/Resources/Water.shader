@@ -13,6 +13,7 @@ Shader "Wildbrush/Water"
             #pragma fragment Frag
             #pragma multi_compile _ WILDBRUSH_PHONE
             #include "Air.hlsl"
+            #include "Cave.hlsl"
             // Depth, the bottom, the sky on it, foam and ripples.
             #include "Sea/Foam.hlsl"
 
@@ -41,6 +42,21 @@ Shader "Wildbrush/Water"
                 return saturate(sum);
             }
 
+            // Rain on the water: a ring in every cell, each in its own time, two sizes of them.
+            float RainRings(float2 p, float d)
+            {
+                float sum = 0.;
+                for (int k = 0; k < 2; k++)
+                {
+                    float2 g = p * (k == 0 ? 1.3 : .8) + k * 17.3;
+                    float h = Hash21(int2(floor(g)) + int2(k * 31, 7));
+                    float t = frac(_Now * (.7 + .3 * h) + h * 11.);
+                    float2 mid = float2(.3 + .4 * h, .3 + .4 * frac(h * 7.3));
+                    sum += smoothstep(.035, .0, abs(distance(frac(g), mid) - (.04 + .24 * t))) * (1. - t);
+                }
+                return saturate(sum) * smoothstep(50., 12., d);
+            }
+
             V Vert(float4 p : POSITION, float2 grid : TEXCOORD0)
             {
                 V o;
@@ -56,7 +72,9 @@ Shader "Wildbrush/Water"
                     float2 middle = floor((eye.xz + ahead * cell * 26.) / cell + .5) * cell;
                     float2 a = abs(p.xz), over = max(a - SEA_CORE, 0.);
                     float2 xz = middle + sign(p.xz) * (min(a, SEA_CORE) + (pow(SEA_GROWTH, over) - 1.) * SEA_REACH) * cell;
-                    xz = clamp(xz, -330., 330.);
+                    // A little past where the land of this world dissolves: 330 m in a small one, and every lake of a large one.
+                    float reach = max(_LandEnd.y + 12., 330.);
+                    xz = clamp(xz, -reach, reach);
                     float local_ = cell * pow(SEA_GROWTH, max(over.x, over.y));
                     float far = smoothstep(150., 40., distance(xz, eye.xz));
                     float rise = _Quality > .5 ? SeaHeight(xz, _Now, far * smoothstep(3.2, 1.2, local_), smoothstep(1.4, .4, local_)) : 0.;
@@ -75,10 +93,15 @@ Shader "Wildbrush/Water"
                 float2 f1 = q - float2(0, _Now * .22), f2 = q - float2(0, _Now * .12);
                 float a = fb(f1 * float2(.35, 1.1) + fb(f2 * .5) * 1.6);
                 float x = AirX(v);
-                float3 c = lerp(float3(.05, .33, .48), AirAt(x, abs(v.y) + .05 + a * .18),
-                                .42 + .45 * pow(1. - abs(v.y), 3.));
+                // On foot a lake lies calmer (Look.cs): smaller, weaker pale patches, more of the sky and the far trees on it.
+                float calm = _LookWater.x * (_HasSea > .5 ? 1. - smoothstep(-3.5, -.8, Shore(i.w.xz)) : 1.);
+                float3 sky = AirAt(x, abs(v.y) + .05 + a * .18);
+                if (_LookWater.y > 0.)
+                    sky = lerp(sky, SkyColor(normalize(float3(v.x, abs(v.y) + .03 + a * .10, v.z))) * float3(.86, .90, .96), _LookWater.y);
+                float3 c = lerp(float3(.05, .33, .48), sky,
+                                saturate(.42 + .3 * _LookWater.y + .45 * pow(1. - abs(v.y), 3.)));
                 c = lerp(c, float3(.06, .26, .42), smoothstep(.45, .62, fb(float2(f2.x * .55, f2.y * .12) + 4.)) * .45);
-                float foam = smoothstep(.57, .63, a) * smoothstep(.75, .66, a);
+                float foam = smoothstep(.57 + .05 * calm, .63 + .04 * calm, a) * smoothstep(.75, .66 + .04 * calm, a) * (1. - .6 * calm);
                 float near = d - (_FogStart - 7.);
                 c = lerp(c, float3(.80, .97, .95), foam * .34 * smoothstep(60., 8., near));
                 c = lerp(c, float3(1., .86, .70), smoothstep(.6, .7, fb(f1 * float2(.7, 2.4) + 11.)) * .35 * smoothstep(.5, -.1, v.x));
@@ -86,7 +109,7 @@ Shader "Wildbrush/Water"
                 if (above > 0.)
                 {
                     // Pale at the banks, deep in the middle, with strokes of light drifting down it.
-                    float wet = SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, (i.w.xz - _ShadeRect.xy) * _ShadeRect.z, 0).a;
+                    float wet = SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, WindowUv(i.w.xz), 0).a * InWindow(WindowUv(i.w.xz));
                     float wob = fb(q * .25);
                     float3 top = lerp(float3(.30, .62, .66), float3(.07, .27, .52), smoothstep(.35, .95, wet + (wob - .5) * .35));
                     top = lerp(top, float3(.62, .76, .72), smoothstep(.55, .2, wet + (wob - .5) * .3) * .6);
@@ -98,13 +121,16 @@ Shader "Wildbrush/Water"
                     c = lerp(c, top, above);
                 }
                 // Soft banks: rivers run clear and thin over a pale bed at their edges, with the net of light on it.
-                float bank = SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, (i.w.xz - _ShadeRect.xy) * _ShadeRect.z, 0).a;
+                float bank = SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, WindowUv(i.w.xz), 0).a * InWindow(WindowUv(i.w.xz));
                 float shallow = smoothstep(.62, .22, bank + (fb(q * .8) - .5) * .3) * (1. - above);
                 if (shallow > 0.)
                 {
                     float3 bed = lerp(float3(.38, .34, .38), float3(.58, .48, .44), fb(i.w.xz * 1.3));
-                    c = lerp(c, bed, shallow * .45) + CausticsAt(i.w.xz, .35, d) * shallow * .6;
+                    c = lerp(c, bed, shallow * .45 * (1. - .6 * calm)) + CausticsAt(i.w.xz, .35, d) * shallow * .6 * (1. - .6 * calm);
                 }
+                // The bank's own shadow on the water under it.
+                if (_LookWater.z > 0.)
+                    c = lerp(c, c * float3(.30, .36, .50), smoothstep(.34, .10, bank + (fb(q * .8) - .5) * .12) * _LookWater.z * (1. - above));
                 float sea = 0.;
                 if (_HasSea > .5)
                 {
@@ -112,14 +138,29 @@ Shader "Wildbrush/Water"
                     sea = smoothstep(-3.5, -.8, shore);
                     if (sea > 0.) c = lerp(c, SeaColor(c, i.w, v, d, shore, above), sea);
                 }
+                float iced = SeasonIceShare(i.w, sea);
                 c = SeasonIce(c, i.w, bank, sea, AirAt(x, abs(v.y) + .12));
+                float3 ice = c;
                 // The slowest machines keep the plain rings; the others get the real ripples.
                 if (_RippleCount > .5 && _Quality < .5) c = lerp(c, float3(.90, .97, .98), Rings(i.w.xz) * .55);
                 if (_Quality > .5) c = RipplesOver(c, i.w);
+#ifndef WILDBRUSH_PHONE
+                if (_Weather.x > 0.) c = lerp(c, float3(.86, .93, .96), RainRings(i.w.xz, d) * _Weather.x * _RainLook.z);
+#endif
+                // From above at night the water holds a little of the moon, most where it mirrors it.
+                if (MoonHigh() > 0.)
+                {
+                    float glint = pow(saturate(dot(float3(v.x, -v.y, v.z), _MoonDisc.xyz)), 6.);
+                    c += float3(.35, .45, .70) * ((.10 + .30 * glint * (.4 + a)) * MoonHigh() * (1. - iced));
+                }
+                // No rings on ice, neither a step's nor the rain's.
+                c = lerp(c, ice, iced);
                 // The near shallows share the sand's foreground shade, so the waterline has no hard edge.
                 if (sea > 0.) c = lerp(c, Foreground(c, i.w), sea * smoothstep(7., 0., Shore(i.w.xz)));
                 float3 done = Fogged(c, i.w);
-                done = SeaShine(done, i.w, v, d, above, sea, Shore(i.w.xz));
+                // Nor the glints of open water.
+                done = lerp(SeaShine(done, i.w, v, d, above, sea, Shore(i.w.xz)), done, iced);
+                done = CavedWater(done, i.w);
                 return float4(done, 1);
             }
             ENDHLSL

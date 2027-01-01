@@ -11,6 +11,12 @@
 
 // How far above the water this is, metres.
 float RockHeight(float y) { return y + .78; }
+// The same for what grows only by the sea: rock at a lake or in a quarry has no weed and no barnacles.
+#ifndef ROCK_ALWAYS_SEA
+float RockTide(float y) { return RockHeight(y) + (_HasSea > .5 ? 0. : 9.); }
+#else
+float RockTide(float y) { return RockHeight(y); }
+#endif
 
 // The seven washes of a palette: 0 light, 1 warm light, 2 mid, 3 warm mid, 4 cool shade, 5 warm shade, 6 deep.
 // pal: 0 warm cliff, 1 slate, 2 sandstone.
@@ -286,7 +292,7 @@ float3 CragPaint(float3 w, float3 n, float3 f, float2 uv, float4 paint, float ki
     float far = distance(w, _WorldSpaceCameraPos), shade = RockClose(key, far);
     c = RockLift(c, n, shade);
     // The marks bite harder in shade, where no light and dark side shows them.
-    float3 marked = RockMarks(c, s, toSun, smoothstep(-.05, .35, key), top ? 0. : 1., RockHeight(w.y), px, face + tone);
+    float3 marked = RockMarks(c, s, toSun, smoothstep(-.05, .35, key), top ? 0. : 1., RockTide(w.y), px, face + tone);
     c = max(c + (marked - c) * (1. + .5 * shade), c * .55);
     return RockWeather(c, w, lerp(f.y, n.y, .5), saturate(key), dab);
 }
@@ -392,7 +398,7 @@ float3 RockFace(float3 w, float3 n)
     float2 toSun = abs(n.x) > abs(n.z) ? sun.zy : sun.xy;
     float shade = RockClose(key, distance(w, _WorldSpaceCameraPos));
     c = RockLift(c, n, shade);
-    float3 marked = RockMarks(c, plane, toSun, lit, 1., RockHeight(w.y), px, b.w);
+    float3 marked = RockMarks(c, plane, toSun, lit, 1., RockTide(w.y), px, b.w);
     c = max(c + (marked - c) * (1. + .5 * shade), c * .55);
     return RockWeather(c, w, n.y + lip * .25 - .08, saturate(key), dab);
 }

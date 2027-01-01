@@ -17,7 +17,14 @@ namespace Wildbrush.Studio
         public float Yaw => shownYaw;
         public float Pitch => shownPitch;
 
-        public OrbitCamera(Camera camera) => Camera = camera;
+        /// <summary>The world circled: how far the camera may go depends on its size.</summary>
+        private readonly WorldData world;
+
+        public OrbitCamera(Camera camera, WorldData world)
+        {
+            Camera = camera;
+            this.world = world;
+        }
 
         public void Turn(Vector2 pixels)
         {
@@ -25,13 +32,22 @@ namespace Wildbrush.Studio
             pitch = Mathf.Clamp(pitch - pixels.y * .2f, 12f, 86f);
         }
 
-        public void Zoom(float notches) => distance = Mathf.Clamp(distance * Mathf.Pow(.88f, notches), 16f, 260f);
+        public void Zoom(float notches) => distance = Mathf.Clamp(distance * Mathf.Pow(.88f, notches), 16f, Farthest);
+
+        private float Farthest => world.Big ? 1600f : 260f;
+
+        /// <summary>The world has become another, maybe a smaller one: come back over its land.</summary>
+        public void Fit()
+        {
+            distance = Mathf.Min(distance, Farthest);
+            Target = Vector3.ClampMagnitude(new Vector3(Target.x, 0, Target.z), world.WalkRadius);
+        }
 
         /// <summary>Slide over the land. <paramref name="by"/> is in screen directions.</summary>
         public void Pan(Vector2 by)
         {
             Target += Quaternion.Euler(0, yaw, 0) * new Vector3(by.x, 0, by.y) * (distance * .0015f);
-            Target = Vector3.ClampMagnitude(new Vector3(Target.x, 0, Target.z), WorldData.WalkRadius);
+            Target = Vector3.ClampMagnitude(new Vector3(Target.x, 0, Target.z), world.WalkRadius);
         }
 
         /// <summary>Jump there at once (used to set up pictures).</summary>

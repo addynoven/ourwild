@@ -36,7 +36,7 @@ namespace Wildbrush.World
     }
 
     /// <summary>
-    /// Rock that dresses steep ground: a few tall buttresses per wall, fallen blocks at their feet, half-buried
+    /// Rock that dresses steep ground: a few broad, flat-topped buttresses per wall, fallen blocks at their feet, half-buried
     /// boulders where the steep patch is too small for a wall, and grass over the brow. Only the shape of the
     /// final ground decides, and only the ground nearby: the same land gives the same rocks, and an edit
     /// changes nothing far from it.
@@ -46,8 +46,8 @@ namespace Wildbrush.World
         /// <summary>Metres; each cell offers at most one buttress.</summary>
         public const float Cell = 6f;
         private const int Tries = 16;
-        private const float Reach = 10f, Drop = 1.7f, Slim = 2f, Sunk = -2f, Turf = .15f;
-        private const int Across = (int)(WorldData.Size / Cell);
+        private const float Reach = 10f, Drop = 1.7f, Slim = 1.6f, Thinnest = 2.8f, Sunk = -2f, Turf = .15f;
+        private static int Across(WorldData world) => (int)(world.Size / Cell);
 
         private sealed class Offer
         {
@@ -122,14 +122,12 @@ namespace Wildbrush.World
             ulong h = 1469598103934665603UL ^ (ulong)(uint)world.Seed;
             unchecked
             {
-                int x0 = Math.Max(0, (int)(cx + WorldData.Half) - 15), x1 = Math.Min(WorldData.Size - 1, (int)(cx + WorldData.Half) + 15);
-                int z0 = Math.Max(0, (int)(cz + WorldData.Half) - 15), z1 = Math.Min(WorldData.Size - 1, (int)(cz + WorldData.Half) + 15);
-                byte[] water = world.Maps[(int)Layer.Water], cliff = world.Maps[(int)Layer.Cliff];
+                int x0 = Math.Max(0, (int)(cx + world.Half) - 15), x1 = Math.Min(world.Size - 1, (int)(cx + world.Half) + 15);
+                int z0 = Math.Max(0, (int)(cz + world.Half) - 15), z1 = Math.Min(world.Size - 1, (int)(cz + world.Half) + 15);
                 for (int z = z0; z <= z1; z++)
                 for (int x = x0; x <= x1; x++)
                 {
-                    int c = WorldData.Cell(x, z);
-                    ulong v = (ushort)world.Land[c] | (ulong)water[c] << 16 | (ulong)cliff[c] << 24;
+                    ulong v = (ushort)world.LandCell(x, z) | (ulong)world.MapCell(Layer.Water, x, z) << 16 | (ulong)world.MapCell(Layer.Cliff, x, z) << 24;
                     h = (h ^ v) * 1099511628211UL;
                 }
                 for (int z = -4; z <= 4; z++)
@@ -151,7 +149,13 @@ namespace Wildbrush.World
         }
 
         /// <summary>How far the front of a buttress of width 1 stands before its axis, across <paramref name="u"/> and up <paramref name="t"/>.</summary>
-        private static float Front(float u, float t) => .27f - .28f * Math.Abs(u) - .1f * t;
+        private static float Front(float u, float t) => .21f - .09f * Math.Abs(u) - .1f * t;
+
+        /// <summary>A wall is a few broad faces among middling ones, and some narrow ones: its width before the land has its say.</summary>
+        private static float Usual(float chance, float drop) =>
+            chance < .3f ? 10f + chance / .3f * 2f
+            : chance < .75f ? Math.Max(5.5f + (chance - .3f) / .45f * 2f, Math.Min(.6f * drop, 12f))
+            : 3.2f + (chance - .75f) / .25f * 1.2f;
 
         private static readonly float[] Lines = { -.42f, -.25f, -.08f, .08f, .25f, .42f }, Marks = { .15f, .3f, .45f, .6f, .7f, .8f, .88f, .95f };
 
@@ -221,8 +225,8 @@ namespace Wildbrush.World
         {
             var found = new Offer();
             int seed = world.Seed;
-            float x0 = i * Cell - WorldData.Half, z0 = j * Cell - WorldData.Half;
-            Tufts(ground, i, j, seed, found.Tufts);
+            float x0 = i * Cell - world.Half, z0 = j * Cell - world.Half;
+            Tufts(ground, world.Half, i, j, seed, found.Tufts);
             int grassy = 0;
             for (int q = 0; q < Tries; q++)
             {
@@ -256,9 +260,9 @@ namespace Wildbrush.World
                     continue;
                 }
                 // As wide as the wall allows: both shoulders need a crest of similar height with most of the drop below it.
-                float usual = 6.2f + 3.2f * Chance(i, j, 53, seed);
-                float widest = Math.Min(Math.Max(usual, Math.Min(.6f * drop, 12f)), 1.9f * drop);
-                for (float w = widest; w > 1f; w *= .84f)
+                float widest = Math.Min(Usual(Chance(i, j, 53, seed), drop), 1.9f * drop);
+                // Nothing thinner than this: it would stand as a post on its own. A small patch gets a boulder instead.
+                for (float w = widest; w > Thinnest; w *= .84f)
                 {
                     float a = wall.At(-.4f * w, -back), b = wall.At(.4f * w, -back), low = crest - .3f * drop, least = .5f * drop;
                     if (a < low || b < low || a - wall.At(-.4f * w, run * .8f) < least || b - wall.At(.4f * w, run * .8f) < least) continue;
@@ -297,11 +301,11 @@ namespace Wildbrush.World
         }
 
         /// <summary>Grass along every brow: flat behind, falling away in front.</summary>
-        private static void Tufts(Ground ground, int i, int j, int seed, List<Crag> into)
+        private static void Tufts(Ground ground, float half, int i, int j, int seed, List<Crag> into)
         {
             const float gap = .75f;
             const int across = (int)(Cell / gap);
-            float x0 = i * Cell - WorldData.Half, z0 = j * Cell - WorldData.Half;
+            float x0 = i * Cell - half, z0 = j * Cell - half;
             for (int b = 0; b < across; b++)
             for (int a = 0; a < across; a++)
             {
@@ -328,10 +332,12 @@ namespace Wildbrush.World
 
             public Offer Of(int i, int j)
             {
-                if (i < 0 || j < 0 || i >= Across || j >= Across) return Nothing;
-                int id = j * Across + i;
+                WorldData world = World;
+                int across = Across(world);
+                if (i < 0 || j < 0 || i >= across || j >= across) return Nothing;
+                int id = j * across + i;
                 if (now.TryGetValue(id, out Offer offer)) return offer;
-                float x0 = i * Cell - WorldData.Half, z0 = j * Cell - WorldData.Half;
+                float x0 = i * Cell - world.Half, z0 = j * Cell - world.Half;
                 if (!Rises(Ground, x0, z0)) return now[id] = Nothing;
                 ulong sign = Sign(World, x0 + Cell / 2, z0 + Cell / 2);
                 if (!Known.TryGetValue(id, out offer) || offer.Sign != sign)
@@ -347,12 +353,13 @@ namespace Wildbrush.World
             public bool Stands(int i, int j, int depth)
             {
                 Offer a = Of(i, j);
-                float rank = a.Rank + (j * Across + i) * 1e-6f;
+                int across = Across(World);
+                float rank = a.Rank + (j * across + i) * 1e-6f;
                 for (int v = j - 2; v <= j + 2; v++)
                 for (int u = i - 2; u <= i + 2; u++)
                 {
                     Offer b = Of(u, v);
-                    if (!b.Has || (u == i && v == j) || b.Rank + (v * Across + u) * 1e-6f <= rank) continue;
+                    if (!b.Has || (u == i && v == j) || b.Rank + (v * across + u) * 1e-6f <= rank) continue;
                     float dx = b.X - a.X, dz = b.Z - a.Z, near = .32f * (a.Wide + b.Wide);
                     if (dx * dx + dz * dz <= near * near && (depth <= 0 || Stands(u, v, depth - 1))) return false;
                 }
@@ -388,12 +395,39 @@ namespace Wildbrush.World
         /// <summary>The rocks of every cell whose corner lies in this square.</summary>
         public static void Dress(WorldData world, float x0, float z0, float size, List<Crag> into)
         {
-            Site site = Begin(world);
-            int from = (int)Math.Ceiling((x0 + WorldData.Half) / Cell), to = (int)Math.Ceiling((x0 + size + WorldData.Half) / Cell);
-            int back = (int)Math.Ceiling((z0 + WorldData.Half) / Cell), front = (int)Math.Ceiling((z0 + size + WorldData.Half) / Cell);
-            for (int j = Math.Max(0, back); j < Math.Min(Across, front); j++)
-            for (int i = Math.Max(0, from); i < Math.Min(Across, to); i++)
+            var dressing = new Dressing(world, x0, z0, size);
+            while (dressing.Next(into)) { }
+        }
+
+        /// <summary>
+        /// <see cref="Dress"/> cell by cell, for whoever may only spend a little of each frame on it. The land must
+        /// not change between the first cell and the last; begin anew if it did.
+        /// </summary>
+        public sealed class Dressing
+        {
+            private readonly Site site;
+            private readonly int from, to, front;
+            private int i, j;
+
+            public Dressing(WorldData world, float x0, float z0, float size)
+            {
+                site = Begin(world);
+                from = Math.Max(0, (int)Math.Ceiling((x0 + world.Half) / Cell));
+                to = Math.Min(Across(world), (int)Math.Ceiling((x0 + size + world.Half) / Cell));
+                front = Math.Min(Across(world), (int)Math.Ceiling((z0 + size + world.Half) / Cell));
+                i = from;
+                j = Math.Max(0, (int)Math.Ceiling((z0 + world.Half) / Cell));
+            }
+
+            /// <summary>The rocks of one more cell. False once there is none left.</summary>
+            public bool Next(List<Crag> into)
+            {
+                if (from >= to || j >= front) return false;
                 RocksOf(site, i, j, into);
+                if (++i < to) return true;
+                i = from;
+                return ++j < front;
+            }
         }
 
         private static bool Free(WorldData world, float x, float z, float radius)
@@ -512,8 +546,9 @@ namespace Wildbrush.World
                 if (t > .92f || t < -.6f) return;
                 float sin = (float)Math.Sin(c.Yaw), cos = (float)Math.Cos(c.Yaw);
                 float u = dx * cos - dz * sin, v = dx * sin + dz * cos;
-                if (Math.Abs(u) > .46f * c.Wide + radius) return;
                 t = Math.Max(0f, t);
+                // As wide as the shape: the foot wider than the head (RockShapes.HalfWide).
+                if (Math.Abs(u) > (.52f - .09f * t) * c.Wide + radius) return;
                 float face = Front(Math.Max(-.5f, Math.Min(.5f, u / c.Wide)), t) * c.Wide - c.Run * t + radius;
                 if (v >= face || v < face - .5f * c.Wide - radius) return;
                 x += (face - v) * sin;
@@ -576,7 +611,7 @@ namespace Wildbrush.World
             };
             float r = Cliffs.Radius(made);
             float far = (float)Math.Sqrt(x * x + z * z);
-            if (far > WorldData.WalkRadius || WorldData.WaterLevel - world.Height(x, z) > Deepest) return false;
+            if (far > world.WalkRadius || WorldData.WaterLevel - world.Height(x, z) > Deepest) return false;
             foreach (Cabin c in world.Cabins)
                 if ((c.X - x) * (c.X - x) + (c.Z - z) * (c.Z - z) < (r + 4.5f) * (r + 4.5f))
                     return false;

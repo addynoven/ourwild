@@ -37,7 +37,11 @@ namespace Wildbrush.World
     {
         public const float MinRadius = 3f, MaxRadius = 30f;
         public const int HistoryLimit = 64;
-        private const int Tile = PaintLayer.Tile, Tiles = PaintLayer.Across;
+        /// <summary>In a big world the steps kept for undo and redo hold at most this many bytes of map, and the newest stays.</summary>
+        public const long BigHistoryBytes = 48L * 1024 * 1024;
+        private const int Tile = PaintLayer.Tile;
+        /// <summary>Tiles each way in this world.</summary>
+        private int Tiles => World.Size / Tile;
         private const float CabinClear = 6f;
 
         private sealed class Step
@@ -72,6 +76,43 @@ namespace Wildbrush.World
         /// <summary>Did the last undo, redo or <see cref="Replace"/> change the whole world? Then all is to be shown anew.</summary>
         public bool WasWhole { get; private set; }
 
+        private void Trim()
+        {
+            if (done.Count > HistoryLimit) done.RemoveFirst();
+            if (!World.Big) return;
+            long held = HistoryBytes;
+            while (held > BigHistoryBytes && done.Count > 1)
+            {
+                held -= Bytes(done.First.Value);
+                done.RemoveFirst();
+            }
+        }
+
+        /// <summary>Bytes of map held for undo.</summary>
+        public long HistoryBytes
+        {
+            get
+            {
+                long sum = 0;
+                foreach (Step step in done) sum += Bytes(step);
+                return sum;
+            }
+        }
+
+        private static long Bytes(Step step)
+        {
+            long sum = 0;
+            foreach (byte[] tile in step.Before.Values) sum += tile?.Length ?? 0;
+            WorldData whole = step.Whole;
+            if (whole == null) return sum;
+            sum += whole.Huge ? (long)whole.Chunks.Changed().Count * LandChunk.Cells * (2 + WorldData.Layers)
+                : (long)whole.Size * whole.Size * (2 + WorldData.Layers);
+            foreach (PaintLayer layer in whole.Painted)
+                foreach (byte[] tile in layer.Tiles)
+                    sum += tile?.Length ?? 0;
+            return sum;
+        }
+
         /// <summary>Make the world into that one (the generator), as one step that undo takes back.</summary>
         public Area Replace(WorldData next)
         {
@@ -79,7 +120,7 @@ namespace Wildbrush.World
             var step = new Step { Whole = World.Clone() };
             World.CopyFrom(next);
             done.AddLast(step);
-            if (done.Count > HistoryLimit) done.RemoveFirst();
+            Trim();
             undone.Clear();
             WasWhole = true;
             return Everywhere;
@@ -91,11 +132,11 @@ namespace Wildbrush.World
             End();
             done.AddLast(new Step { Season = World.Season });
             World.Season = season;
-            if (done.Count > HistoryLimit) done.RemoveFirst();
+            Trim();
             undone.Clear();
         }
 
-        private static Area Everywhere => new Area { MinX = -WorldData.Half, MinZ = -WorldData.Half, MaxX = WorldData.Half, MaxZ = WorldData.Half };
+        private Area Everywhere => new Area { MinX = -World.Half, MinZ = -World.Half, MaxX = World.Half, MaxZ = World.Half };
 
         /// <summary>The turn the player has given the next thing placed, in degrees.</summary>
         public float Turn;
@@ -146,7 +187,7 @@ namespace Wildbrush.World
                     World.MadeFrom += WorldData.DrawnMark;
                 }
                 done.AddLast(open);
-                if (done.Count > HistoryLimit) done.RemoveFirst();
+                Trim();
                 undone.Clear();
             }
             open = null;
@@ -205,8 +246,8 @@ namespace Wildbrush.World
                 step.Before[key] = now;
                 area.Add(new Area
                 {
-                    MinX = tx * Tile - WorldData.Half, MinZ = tz * Tile - WorldData.Half,
-                    MaxX = (tx + 1) * Tile - WorldData.Half, MaxZ = (tz + 1) * Tile - WorldData.Half
+                    MinX = tx * Tile - World.Half, MinZ = tz * Tile - World.Half,
+                    MaxX = (tx + 1) * Tile - World.Half, MaxZ = (tz + 1) * Tile - World.Half
                 });
             }
             if (step.Things != null)
@@ -234,7 +275,7 @@ namespace Wildbrush.World
         /// <summary>One click, one cabin; not in water and not on top of another.</summary>
         internal Area PlaceCabin(float x, float z)
         {
-            if (x * x + z * z > WorldData.WalkRadius * WorldData.WalkRadius) return new Area();
+            if (x * x + z * z > World.WalkRadius * World.WalkRadius) return new Area();
             for (int i = -1; i <= 1; i++)
             for (int j = -1; j <= 1; j++)
                 if (World.Height(x + i * 3.5f, z + j * 3.5f) < WorldData.WaterLevel + .25f)
@@ -275,15 +316,15 @@ namespace Wildbrush.World
         {
             dab.X = x;
             dab.Z = z;
-            dab.X0 = Math.Max(0, (int)Math.Floor(x - radius + WorldData.Half));
-            dab.X1 = Math.Min(WorldData.Size - 1, (int)Math.Ceiling(x + radius + WorldData.Half));
-            dab.Z0 = Math.Max(0, (int)Math.Floor(z - radius + WorldData.Half));
-            dab.Z1 = Math.Min(WorldData.Size - 1, (int)Math.Ceiling(z + radius + WorldData.Half));
+            dab.X0 = Math.Max(0, (int)Math.Floor(x - radius + World.Half));
+            dab.X1 = Math.Min(World.Size - 1, (int)Math.Ceiling(x + radius + World.Half));
+            dab.Z0 = Math.Max(0, (int)Math.Floor(z - radius + World.Half));
+            dab.Z1 = Math.Min(World.Size - 1, (int)Math.Ceiling(z + radius + World.Half));
             brush.Prepare(dab);
             for (int cz = dab.Z0; cz <= dab.Z1; cz++)
             for (int cx = dab.X0; cx <= dab.X1; cx++)
             {
-                float dx = cx + .5f - WorldData.Half - x, dz = cz + .5f - WorldData.Half - z;
+                float dx = cx + .5f - World.Half - x, dz = cz + .5f - World.Half - z;
                 float d = (float)Math.Sqrt(dx * dx + dz * dz) / radius;
                 if (d >= 1f) continue;
                 dab.D = d;
@@ -359,7 +400,7 @@ namespace Wildbrush.World
             if (at < 0)
             {
                 at = World.Painted.Count;
-                World.Painted.Add(new PaintLayer(recipe));
+                World.Painted.Add(new PaintLayer(recipe, World.Size));
             }
             return FirstPainted + at;
         }
@@ -370,16 +411,21 @@ namespace Wildbrush.World
         internal static int Map(Layer layer) => 1 + (int)layer;
 
         internal int Get(int map, int x, int z) =>
-            map == LandMap ? World.Land[WorldData.Cell(x, z)]
-            : map < FirstPainted ? World.Maps[map - 1][WorldData.Cell(x, z)]
+            map == LandMap ? World.LandCell(x, z)
+            : map < FirstPainted ? World.MapCell((Layer)(map - 1), x, z)
             : World.Painted[map - FirstPainted].At(x, z);
 
         private void Set(int map, int x, int z, int v)
         {
-            if (map == LandMap) World.Land[WorldData.Cell(x, z)] = (short)v;
+            if (map == LandMap)
+            {
+                if (World.Huge) World.Chunks.SetLand(x, z, (short)v);
+                else World.Land[World.Cell(x, z)] = (short)v;
+            }
             else if (map < FirstPainted)
             {
-                World.Maps[map - 1][WorldData.Cell(x, z)] = (byte)v;
+                if (World.Huge) World.Chunks.SetMap((Layer)(map - 1), x, z, (byte)v);
+                else World.Maps[map - 1][World.Cell(x, z)] = (byte)v;
                 Changed(map);
             }
             else World.Painted[map - FirstPainted].Set(x, z, (byte)v);
@@ -407,7 +453,7 @@ namespace Wildbrush.World
             Set(map, x, z, v);
         }
 
-        private static void Split(int key, out int map, out int tx, out int tz)
+        private void Split(int key, out int map, out int tx, out int tz)
         {
             tx = key % Tiles;
             tz = key / Tiles % Tiles;
@@ -420,10 +466,21 @@ namespace Wildbrush.World
             if (map >= FirstPainted)
                 return (byte[])World.Painted[map - FirstPainted].Tiles[tz * Tiles + tx]?.Clone();
             int wide = map == LandMap ? 2 : 1;
+            if (World.Huge)
+            {
+                var cells = new byte[Tile * Tile * wide];
+                for (int i = 0; i < Tile * Tile; i++)
+                {
+                    int v = Get(map, tx * Tile + i % Tile, tz * Tile + i / Tile);
+                    cells[i * wide] = (byte)v;
+                    if (wide == 2) cells[i * 2 + 1] = (byte)(v >> 8);
+                }
+                return cells;
+            }
             Array from = map == LandMap ? (Array)World.Land : World.Maps[map - 1];
             var tile = new byte[Tile * Tile * wide];
             for (int row = 0; row < Tile; row++)
-                Buffer.BlockCopy(from, WorldData.Cell(tx * Tile, tz * Tile + row) * wide, tile, row * Tile * wide, Tile * wide);
+                Buffer.BlockCopy(from, World.Cell(tx * Tile, tz * Tile + row) * wide, tile, row * Tile * wide, Tile * wide);
             return tile;
         }
 
@@ -436,9 +493,15 @@ namespace Wildbrush.World
             }
             if (map != LandMap) Changed(map);
             int wide = map == LandMap ? 2 : 1;
+            if (World.Huge)
+            {
+                for (int i = 0; i < Tile * Tile; i++)
+                    Set(map, tx * Tile + i % Tile, tz * Tile + i / Tile, wide == 2 ? (short)(tile[i * 2] | tile[i * 2 + 1] << 8) : tile[i]);
+                return;
+            }
             Array to = map == LandMap ? (Array)World.Land : World.Maps[map - 1];
             for (int row = 0; row < Tile; row++)
-                Buffer.BlockCopy(tile, row * Tile * wide, to, WorldData.Cell(tx * Tile, tz * Tile + row) * wide, Tile * wide);
+                Buffer.BlockCopy(tile, row * Tile * wide, to, World.Cell(tx * Tile, tz * Tile + row) * wide, Tile * wide);
         }
     }
 }

@@ -22,10 +22,8 @@ struct CardOut
     float4 color : COLOR;
     nointerpolation float4 data : TEXCOORD2;
     nointerpolation float3 foot : TEXCOORD3; // where it stands: one season for the whole card
-#ifdef WILDBRUSH_PHONE
-    float4 fog : TEXCOORD4;                    // HazeOver
+    float4 fog : TEXCOORD4;                    // HazeOver: trees on a phone, small plants everywhere
     nointerpolation float4 ground : TEXCOORD5; // grass: the ground's colour under it, a = how golden
-#endif
 };
 
 float Grown(float birth)
@@ -49,7 +47,7 @@ CardOut Stand(CardIn v, float tilt, float lean, float swayBy, float swayRate)
     float elevation = asin(saturate(to.y / max(length(to), 1e-4)));
     float back = tilt + max(elevation - .12, 0.) * lean;
     float3 up = float3(-flat.x * sin(back), cos(back), -flat.y * sin(back));
-    float sway = sin(_Now * swayRate + foot.x * .73 + foot.z * .51) * swayBy * v.uv.y * v.uv.y;
+    float sway = sin(_Now * swayRate + foot.x * .73 + foot.z * .51) * swayBy * v.uv.y * v.uv.y * (1. + 1.5 * _Weather2.x);
     o.w = foot + right * ((v.offset.x + sway * v.offset.y) * grow) + up * (v.offset.y * grow);
     o.cs = TransformWorldToHClip(o.w);
     o.uv = v.uv;
@@ -58,8 +56,10 @@ CardOut Stand(CardIn v, float tilt, float lean, float swayBy, float swayRate)
     o.foot = foot;
 #ifdef WILDBRUSH_PHONE
     o.fog = HazeOver(o.w);
-    o.ground = 0;
+#else
+    o.fog = 0;
 #endif
+    o.ground = 0;
     return o;
 }
 

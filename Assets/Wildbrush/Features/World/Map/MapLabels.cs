@@ -174,7 +174,7 @@ namespace Wildbrush.World
             {
                 float a = (i / (float)(columns - 1) - .5f) * width, b = row * label.Size * .5f;
                 ToWorld(label.X + cos * a - sin * b, label.Y + sin * a + cos * b, out float x, out float z);
-                if (MapField.At(Field.Wet, x, z) > 0f) wet++;
+                if (Field.Of(Field.Wet, x, z) > 0f) wet++;
             }
             return wet / (columns * 3f);
         }
@@ -234,7 +234,7 @@ namespace Wildbrush.World
             {
                 foreach (int c in place.Cells)
                 {
-                    PlaceNames.Middle(c, out float wx, out float wz);
+                    place.Grid.Middle(c, out float wx, out float wz);
                     ToPixel(wx, wz, out float sx, out float sy);
                     left = Math.Min(left, sx);
                     right = Math.Max(right, sx);
@@ -299,8 +299,8 @@ namespace Wildbrush.World
             {
                 float a = (i / (float)(columns - 1) - .5f) * width, b = row * label.Size * .4f;
                 ToWorld(label.X + cos * a - sin * b, label.Y + sin * a + cos * b, out float x, out float z);
-                int ground = MapField.At(Field.Wet, x, z) > 0f ? WaterGround
-                    : MapField.At(Field.Woods, x, z) > .22f ? WoodGround : OpenGround;
+                int ground = Field.Of(Field.Wet, x, z) > 0f ? WaterGround
+                    : Field.Of(Field.Woods, x, z) > .22f ? WoodGround : OpenGround;
                 if (ground == OpenGround) open++;
                 else if (ground == WoodGround) woods++;
                 else water++;
@@ -335,7 +335,7 @@ namespace Wildbrush.World
                 var inView = new List<(float x, float y)>();
                 foreach (int c in cells)
                 {
-                    PlaceNames.Middle(c, out float wx, out float wz);
+                    place.Grid.Middle(c, out float wx, out float wz);
                     ToPixel(wx, wz, out float sx, out float sy);
                     if (sx < MapX || sy < MapY || sx > MapX + MapSide || sy > MapY + MapSide) continue;
                     inView.Add((sx, sy));

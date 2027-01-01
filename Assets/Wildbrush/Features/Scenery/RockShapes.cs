@@ -89,15 +89,18 @@ namespace Wildbrush.Scenery
         /// </summary>
         public static void Add(RockGather into, System.Collections.Generic.List<World.Crag> crags, bool far, int quality)
         {
+            foreach (World.Crag c in crags) Add(into, c, far, quality);
+        }
+
+        /// <summary>One of such a patch, or nothing when it is left out there.</summary>
+        public static void Add(RockGather into, in World.Crag c, bool far, int quality)
+        {
             // Of every six pebbles, how many are kept at this step.
             int kept = far ? 0 : quality >= 3 ? 6 : quality == 2 ? 3 : quality == 1 ? 2 : 0;
-            foreach (World.Crag c in crags)
-            {
-                int pick = (int)(c.Tone * 997f);
-                if (c.Kind == World.CragKind.Pebble && pick % 6 >= kept) continue;
-                if (c.Kind == World.CragKind.Tuft && (quality == 0 || (far && pick % 2 == 0))) continue;
-                Add(into, c, far || quality < 3);
-            }
+            int pick = (int)(c.Tone * 997f);
+            if (c.Kind == World.CragKind.Pebble && pick % 6 >= kept) return;
+            if (c.Kind == World.CragKind.Tuft && (quality == 0 || (far && pick % 2 == 0))) return;
+            Add(into, c, far || quality < 3);
         }
 
         public static void Add(RockGather into, in World.Crag c, bool coarse)
@@ -110,10 +113,13 @@ namespace Wildbrush.Scenery
                 into.Add(RockShapes.Tuft(c.Variant), at, c.Yaw, Vector3.one * c.Wide, 0, 0, c.Tone, foot, family);
                 return;
             }
-            RockMesh mesh = RockShapes.Get((RockFamily)(int)c.Kind, c.Variant, coarse);
+            float skew = c.Kind == World.CragKind.Buttress ? c.Skew * c.Wide / c.High : 0f;
+            RockMesh mesh = c.Kind == World.CragKind.Buttress
+                ? RockShapes.Bedded(c.Variant, RockShapes.Beds(foot, c.High), skew, coarse)
+                : RockShapes.Get((RockFamily)(int)c.Kind, c.Variant, coarse);
             if (c.Kind == World.CragKind.Buttress)
                 into.Add(mesh, at, c.Yaw, new Vector3(c.Wide, c.High / RockShapes.ButtressHigh, c.Wide), c.Run / (RockShapes.ButtressHigh * c.Wide),
-                    c.Skew * c.Wide / c.High, c.Tone, foot, family);
+                    skew, c.Tone, foot, family);
             else into.Add(mesh, at, c.Yaw, Vector3.one * (c.Kind == World.CragKind.Stack ? c.High : c.Wide), 0, 0, c.Tone, foot, family);
         }
     }
@@ -864,55 +870,106 @@ namespace Wildbrush.Scenery
             return beds;
         }
 
-        private struct Prow
+        /// <summary>The bands of rock every cliff of a map shares: this many metres apart, a little more or less.</summary>
+        public const float Band = 1.8f;
+
+        /// <summary>The height of band <paramref name="k"/>, metres above the water: the same for every cliff.</summary>
+        public static float BandAt(int k) => k * Band + ((float)Hash.Seeded(0).Add("band").Add(k).Unit - .5f) * 1.1f;
+
+        /// <summary>Where the shared bands cross a buttress with this foot and height, in the units of its shape.</summary>
+        public static List<float> Beds(float foot, float high)
         {
-            public int Seed;
-            public float M, Ridge, Open, Left, Right, Toe, Lean;
+            var beds = new List<float>();
+            float last = 0f, unit = ButtressHigh / Mathf.Max(high, .1f);
+            for (int k = Mathf.FloorToInt(foot / Band); BandAt(k) < foot + high; k++)
+            {
+                float y = Mathf.Round((BandAt(k) - foot) * unit * 50f) / 50f;
+                if (y < last + .13f || y > ButtressHigh - .14f) continue;
+                beds.Add(last = y);
+            }
+            return beds;
         }
 
-        private static Prow P(int seed, float m, float ridge = 0, float open = .55f, float left = .86f, float right = .7f, float toe = .36f, float lean = 0) =>
-            new Prow { Seed = seed, M = m, Ridge = ridge, Open = open, Left = left, Right = right, Toe = toe, Lean = lean };
+        private static readonly Dictionary<string, RockMesh> walls = new Dictionary<string, RockMesh>();
 
         /// <summary>
-        /// Cliff buttress facing +z with the rim of the wall along x: a prow with one broad plane each side of
-        /// its ridge, lower shoulders beside it, a block leaning on its side and a broken one at its foot. Its
-        /// back leans into the slope.
+        /// A buttress cut at these beds. <paramref name="skew"/> is how fast its top will be sheared up per unit
+        /// across: the beds are cut against it, so that they lie level in the world.
         /// </summary>
-        private static Builder Buttress(Prow o)
+        public static RockMesh Bedded(int variant, IReadOnlyList<float> beds, float skew, bool coarse)
         {
-            var b = new Builder(o.Seed);
-            float m = o.M, lean = o.Lean;
-            float Vary(float v, float by) => v + (R(ref b.Rand) - .5f) * by;
-            var tilt = new Vector2(m * Vary(.1f + lean * .5f, .1f), Vary(.06f, .06f));
-            var back = new Side(Mathf.PI, .4f, .2f);
-            void Put(int group, float x, float z, Side[] sides, float top, float cap, int beds, int steps = 2, float rise = .07f)
+            variant = ((variant % counts[(int)RockFamily.Buttress]) + counts[(int)RockFamily.Buttress]) % counts[(int)RockFamily.Buttress];
+            int tilt = Mathf.RoundToInt(Mathf.Clamp(skew, -.6f, .6f) * 20f);
+            var key = new System.Text.StringBuilder().Append(variant).Append(coarse ? 'c' : 'f').Append(tilt);
+            foreach (float y in beds) key.Append(',').Append(Mathf.RoundToInt(y * 50f));
+            string name = key.ToString();
+            if (walls.TryGetValue(name, out RockMesh mesh)) return mesh;
+            if (walls.Count > 600) walls.Clear();
+            Builder b = Buttress(variant, beds, tilt / 20f);
+            var skin = new Skin(b.Seed + 1, coarse);
+            foreach (Action<Skin> part in b.Parts) part(skin);
+            return walls[name] = skin.Pack(false, new Fit { S = 1, Height = ButtressHigh }, out _);
+        }
+
+        /// <summary>Half the width of a buttress of width 1, <paramref name="t"/> of the way up: the foot is the wider.</summary>
+        private static float HalfWide(float t) => .52f - .09f * t;
+
+        /// <summary>Where the upright cracks of each variant run: one or two, so the faces stay broad.</summary>
+        private static readonly float[][] Cracks =
+        {
+            new[] { .08f }, new[] { -.18f }, new[] { -.16f, .22f }, new[] { .24f }, new[] { -.26f, .1f }, new float[0], new[] { -.06f }, new[] { .16f, .34f }
+        };
+
+        /// <summary>
+        /// Cliff buttress facing +z with the rim of the wall along x: a flat-topped piece of one grown wall.
+        /// Broad faces parted by cracks, each band of each face standing a little out or back, the whole
+        /// stepping back as it rises (<c>World.Cliffs</c> counts on that front). Its back leans into the slope.
+        /// </summary>
+        private static Builder Buttress(int variant, IReadOnlyList<float> beds, float skew)
+        {
+            var b = new Builder(701 + variant * 17);
+            var cracks = Cracks[variant];
+            var levels = new List<float> { -.5f };
+            foreach (float y in beds) levels.Add(y);
+            levels.Add(ButtressHigh);
+            var leans = new float[cracks.Length];
+            for (int i = 0; i < leans.Length; i++) leans[i] = (R(ref b.Rand) - .5f) * .16f;
+            for (int p = 0; p <= cracks.Length; p++)
             {
-                var walls = new Side[sides.Length + 1];
-                for (int i = 0; i < sides.Length; i++) walls[i] = new Side(m * sides[i].W, sides[i].D, sides[i].Up);
-                walls[sides.Length] = back;
-                var capped = new Vector2(m * cap, Vary(.06f, .1f));
-                Pillar(b, new Column
+                float from = p == 0 ? -HalfWide(0) : cracks[p - 1], to = p == cracks.Length ? HalfWide(0) : cracks[p];
+                float mid = (from + to) / 2, back = (R(ref b.Rand) - .5f) * .05f;
+                float slope = from < 0 && to > 0 ? 0 : mid > 0 ? -.09f : .09f;
+                // A face may be whole across a band: the others still break there, at the same height.
+                var mine = new List<float> { levels[0] };
+                for (int k = 1; k + 1 < levels.Count; k++)
+                    if (R(ref b.Rand) > .35f)
+                        mine.Add(levels[k]);
+                mine.Add(ButtressHigh);
+                for (int k = 0; k + 1 < mine.Count; k++)
                 {
-                    At = new Vector2(m * x, z), Sides = walls, Top = top, Cap = capped, Beds = Bedding(ref b.Rand, top, beds),
-                    Tilt = tilt, Group = group, Lean = new Vector2(m * lean, 0), Base = .5f, Scar = .09f, Ledge = .012f, Nicks = 1,
-                    Steps = steps, Rise = rise, Bevel = .016f
-                });
+                    float low = mine[k], high = mine[k + 1], t = Mathf.Clamp01((low + high) / 2 / ButtressHigh);
+                    bool last = k + 2 == mine.Count;
+                    float z = .21f - .09f * Mathf.Abs(mid) - .1f * t - back + (R(ref b.Rand) - .5f) * .05f;
+                    float turn = slope + (R(ref b.Rand) - .5f) * .08f;
+                    var planes = new List<Plane3>
+                    {
+                        HalfSpace(new Vector3(-turn, .04f, 1), z - turn * mid + .04f * (low + high) / 2),
+                        HalfSpace(new Vector3(0, .1f, -1), .36f),
+                        // The bed below and the one above, level once the shape is sheared along the wall.
+                        HalfSpace(new Vector3(-skew * Mathf.Max(0, low), -1, 0), -low),
+                        last ? HalfSpace(Vector3.up, high) : HalfSpace(new Vector3(skew * high, 1, 0), high - .004f)
+                    };
+                    float taper = .09f / ButtressHigh;
+                    planes.Add(p == 0 ? HalfSpace(new Vector3(-1, taper, 0), HalfWide(0))
+                        : HalfSpace(new Vector3(-1, leans[p - 1], 0), -from + leans[p - 1] * .6f - .003f));
+                    planes.Add(p == cracks.Length ? HalfSpace(new Vector3(1, taper, 0), HalfWide(0))
+                        : HalfSpace(new Vector3(1, -leans[p], 0), to - leans[p] * .6f - .003f));
+                    // A shallow scar, so that a face is more than a box.
+                    var m = new Vector3((R(ref b.Rand) - .5f) * 1.6f, R(ref b.Rand) * .7f - .1f, 1).normalized;
+                    planes.Add(Plane(m, Reach(planes, m) - .02f - .05f * R(ref b.Rand)));
+                    b.Hard(planes.ToArray(), .016f, .008f, 6, .34f, Wall, p);
+                }
             }
-            float up0 = Vary(.13f, .08f), d1 = Vary(.28f, .03f), u1 = Vary(.07f, .04f), d2 = Vary(.29f, .03f), u2 = Vary(.06f, .04f), up3 = Vary(.12f, .08f);
-            Put(0, o.Ridge - lean * .5f, 0, new[] { new Side(-1.38f, .38f, up0), new Side(-o.Open, d1, u1), new Side(o.Open + .12f, d2, u2), new Side(1.42f, .36f, up3) },
-                ButtressHigh, Vary(0, .24f), 3, 3, .06f);
-            float a0 = Vary(.15f, .08f), a1 = Vary(-.35f, .3f), a2 = Vary(.05f, .03f);
-            Put(1, o.Ridge - .33f - lean * .4f, -.05f, new[] { new Side(-1.3f, .28f, a0), new Side(a1, .23f, a2), new Side(.95f, .25f, .03f) },
-                ButtressHigh * o.Left, Vary(-.1f, .2f), 2);
-            float b0 = Vary(.3f, .3f), b1 = Vary(.05f, .03f), b2 = Vary(.15f, .08f);
-            Put(2, o.Ridge + .34f - lean * .4f, -.07f, new[] { new Side(-.8f, .26f, .03f), new Side(b0, .24f, b1), new Side(1.3f, .28f, b2) },
-                ButtressHigh * o.Right, Vary(.1f, .2f), 2);
-            float x3 = o.Ridge + Vary(-.2f, .1f), c0 = Vary(-.4f, .2f);
-            Put(3, x3, .1f, new[] { new Side(-1.2f, .16f, .08f), new Side(c0, .19f, .08f), new Side(.7f, .18f, .08f), new Side(1.5f, .15f, .08f) },
-                ButtressHigh * Vary(.58f, .12f), Vary(0, .24f), 2);
-            float x4 = o.Ridge + Vary(.16f, .3f), e0 = Vary(-.3f, .2f);
-            Put(4, x4, .16f, new[] { new Side(-1.2f, .17f, .12f), new Side(e0, .2f, .14f), new Side(.8f, .2f, .12f), new Side(1.5f, .18f, .1f) },
-                ButtressHigh * o.Toe, Vary(0, .3f), 1);
             return b;
         }
 
@@ -1092,17 +1149,7 @@ namespace Wildbrush.Scenery
                     }
                 default:
                     frame = new Fit { S = 1, Height = ButtressHigh };
-                    switch (i)
-                    {
-                        case 0: return Buttress(P(701, 1, lean: .22f));
-                        case 1: return Buttress(P(719, -1, .05f, .62f, .74f, .92f, .3f));
-                        case 2: return Buttress(P(733, 1, -.06f, .46f, .94f, .58f, .46f, .3f));
-                        case 3: return Buttress(P(751, -1, open: .7f, left: .82f, right: .8f, toe: .24f));
-                        case 4: return Buttress(P(769, 1, .08f, .5f, .62f, .88f, .4f, -.18f));
-                        case 5: return Buttress(P(787, -1, -.04f, .58f, .9f, .66f, .5f));
-                        case 6: return Buttress(P(809, 1, open: .66f, left: .7f, right: .96f, toe: .32f, lean: .26f));
-                        default: return Buttress(P(823, -1, .03f, .52f, .96f, .74f, .42f));
-                    }
+                    return Buttress(i, new[] { .42f, .83f }, 0);
             }
         }
     }

@@ -22,11 +22,16 @@ namespace Wildbrush.Studio
         /// <summary>A painted sheet, kept while the page is shut so that it opens at once.</summary>
         private sealed class Kept
         {
+            /// <summary>The same object may become a world of another size: see <see cref="Fits"/>.</summary>
             public WorldData World;
+            public bool Fits => Painter.Field.N * Painter.Field.Cell == World.Size;
             public MapPainter Painter;
             public readonly MapMemory Memory = new MapMemory();
             public Texture2D Texture;
             public bool Stale;
+            /// <summary>An adventure's land never changes under its map: only where one has walked is looked at
+            /// again. This is that, as last drawn; null for maps one draws on.</summary>
+            public byte[] Walked;
         }
 
         private static Kept drawn, walked;
@@ -57,9 +62,9 @@ namespace Wildbrush.Studio
 
         public bool Typing => typing || renaming >= 0;
 
-        string ITouchTyping.Field => renaming >= 0 ? "Name" : choosing && building == null ? "Say a world" : null;
+        string ITouchTyping.Field => renaming >= 0 ? "Name" : choosing && !large && building == null ? "Say a world" : null;
         string ITouchTyping.FieldValue => words;
-        float ITouchTyping.FieldLine => renaming < 0 && choosing ? WordsLine.center.y / Screen.height : 0f;
+        float ITouchTyping.FieldLine => renaming < 0 && choosing && !large ? WordsLine.center.y / Screen.height : 0f;
 
         void ITouchTyping.Typed(string line)
         {
@@ -102,6 +107,7 @@ namespace Wildbrush.Studio
             me = Keep(Upload(MapIcons.Walker(), MapIcons.Side, MapIcons.Side));
             if (held) walked = sheet = Ready(walked, true);
             else drawn = sheet = Ready(drawn, false);
+            marks = held ? studio.MapMarks?.Invoke() : null;
         }
 
         /// <summary>The kept sheet with what has changed since marked to be drawn, or a new one.</summary>
@@ -109,7 +115,7 @@ namespace Wildbrush.Studio
         {
             WorldData world = studio.World;
             int width = Mathf.Clamp(Mathf.RoundToInt(page.Sheet.W), 480, 1280);
-            if (kept != null && kept.World == world && kept.Painter.Width == width && kept.Painter.Options.Handheld == StudioScreen.Touching)
+            if (kept != null && kept.World == world && kept.Fits && kept.Painter.Width == width && kept.Painter.Options.Handheld == StudioScreen.Touching)
             {
                 sheet = kept;
                 See();
@@ -117,10 +123,20 @@ namespace Wildbrush.Studio
             }
             if (kept?.Texture != null) UnityEngine.Object.Destroy(kept.Texture);
             var next = new Kept { World = world };
+            // A large world is all on its sheet, looked at every two metres: a metre is less than a pixel there.
+            // An adventure's valley has its own way of being looked at again, as its land stands still.
+            bool valley = studio.Adventure != null && world.Big;
             var options = new MapOptions { Width = width, Names = world.Names, Lettering = MapLayout.Lettering, Handheld = StudioScreen.Touching };
             if (onlySeen) options.Seen = world.WasSeen;
+            if (world.Big)
+            {
+                options.Half = world.Half - 16f;
+                options.FieldStep = 2;
+            }
+            if (valley) next.Walked = (byte[])world.Seen.Clone();
             next.Painter = new MapPainter(world, options);
-            next.Memory.Changed(world);
+            // Remembering a big world means copying all of it, at every opening and shutting.
+            if (!valley) next.Memory.Changed(world);
             next.Texture = new Texture2D(next.Painter.Width, next.Painter.Height, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
             // Paper until the first strips are painted.
             var blank = new Color32[next.Painter.Width * next.Painter.Height];
@@ -134,18 +150,54 @@ namespace Wildbrush.Studio
         /// <summary>Find what the world has that the sheet has not, and have it drawn.</summary>
         private void See()
         {
+            // A new world or an undo may have changed the size: then the sheet is painted anew.
+            if (!sheet.Fits)
+            {
+                pencil.Clear();
+                if (held) walked = sheet = Ready(sheet, true);
+                else drawn = sheet = Ready(sheet, false);
+                return;
+            }
+            if (sheet.Walked != null)
+            {
+                Area walkedSince = NewlyWalked();
+                if (!walkedSince.Empty) sheet.Painter.Reveal(walkedSince);
+                return;
+            }
             Area area = sheet.Memory.Changed(studio.World);
             if (area.Empty) return;
-            if (area.MaxX - area.MinX >= WorldData.Size - 1) sheet.Painter.DirtyAll();
+            if (area.MaxX - area.MinX >= sheet.Painter.Field.World.Size - 1) sheet.Painter.DirtyAll();
             else sheet.Painter.Dirty(area);
             sheet.Painter.NamesDue();
+        }
+
+        /// <summary>The squares walked since the sheet was last drawn, and remember them.</summary>
+        private Area NewlyWalked()
+        {
+            var area = new Area();
+            WorldData world = studio.World;
+            for (int i = 0; i < sheet.Walked.Length; i++)
+            {
+                int fresh = world.Seen[i] ^ sheet.Walked[i];
+                if (fresh == 0) continue;
+                sheet.Walked[i] = world.Seen[i];
+                for (int b = 0; b < 8; b++)
+                {
+                    if ((fresh & 1 << b) == 0) continue;
+                    int bit = i * 8 + b;
+                    float x = (bit % world.SeenSize + .5f) * WorldData.SeenCell - world.Half;
+                    float z = (bit / world.SeenSize + .5f) * WorldData.SeenCell - world.Half;
+                    area.Add(Area.Around(x, z, WorldData.SeenCell));
+                }
+            }
+            return area;
         }
 
         public void Close()
         {
             Lift();
             // What was drawn here is already marked for the painter.
-            sheet.Memory.Changed(studio.World);
+            if (sheet.Walked == null) sheet.Memory.Changed(studio.World);
             foreach (Texture2D texture in made) UnityEngine.Object.Destroy(texture);
             made.Clear();
             icons.Clear();
@@ -173,7 +225,8 @@ namespace Wildbrush.Studio
 
         public bool Tick(Keyboard keys, Mouse mouse)
         {
-            bool stale = sheet.Painter.Work(WorkPerFrame);
+            // The world holds still behind a page, so a big sheet may take more of each frame.
+            bool stale = sheet.Painter.Work(sheet.World.Big ? WorkPerFrame * 2f : WorkPerFrame);
             sheet.Stale |= stale;
             if (sheet.Stale && Time.unscaledTime >= uploadAt)
             {
@@ -274,7 +327,7 @@ namespace Wildbrush.Studio
                     close = true;
                 }
             }
-            if (CopyRect().Contains(at) && studio.World.Code.Length > 0)
+            if (CopyRect().Contains(at) && Coded)
             {
                 BrushShare.Copy(studio.World.Code);
                 Say("code copied");
@@ -335,7 +388,7 @@ namespace Wildbrush.Studio
                 return;
             }
             // A click on open ground with nothing in hand: would one like to go there?
-            if (!moved && (desk.Tool == MapTool.Hand || !desk.CanDraw))
+            if (!moved && studio.May(Wildbrush.Explore.Power.MapTravel) && (desk.Tool == MapTool.Hand || !desk.CanDraw))
             {
                 goShown = true;
                 going = at;
@@ -427,6 +480,7 @@ namespace Wildbrush.Studio
                     if (label.Name != renaming || renaming < 0)
                         Letter(label);
                 PencilLine();
+                Places();
                 Me();
             }
             if (desk.CanDraw) Tools();
@@ -479,10 +533,13 @@ namespace Wildbrush.Studio
             Choice(At(page.Explore), "Explore", true);
         }
 
+        /// <summary>A world with a code to share it by; an adventure's is not for sharing.</summary>
+        private bool Coded => studio.World.Code.Length > 0 && studio.May(Wildbrush.Explore.Power.ShareWorld);
+
         private void Code()
         {
             string code = studio.World.Code;
-            if (code.Length > 0) Words(CopyRect(), code + "   copy", sans, 13f * page.Unit, Rust, false);
+            if (Coded) Words(CopyRect(), code + "   copy", sans, 13f * page.Unit, Rust, false);
         }
 
         private Rect renameAt;
@@ -650,6 +707,27 @@ namespace Wildbrush.Studio
                 }
             }
             GUI.color = Color.white;
+        }
+
+        private IReadOnlyList<MapMark> marks;
+
+        /// <summary>The places the adventure has to show (<see cref="StudioScreen.MapMarks"/>).</summary>
+        private void Places()
+        {
+            if (marks == null) return;
+            float u = page.Unit, side = 26f * u;
+            foreach (MapMark mark in marks)
+            {
+                sheet.Painter.ToPixel(mark.X, mark.Z, out float x, out float y);
+                if (x < sheet.Painter.MapX || y < sheet.Painter.MapY || x > sheet.Painter.MapX + sheet.Painter.MapSide ||
+                    y > sheet.Painter.MapY + sheet.Painter.MapSide) continue;
+                Vector2 at = OnScreen(x, y);
+                GUI.color = new Color(1f, 1f, 1f, mark.Faint ? .45f : 1f);
+                if (mark.Picture != null) GUI.DrawTexture(new Rect(at.x - side * .5f, at.y - side * .5f, side, side), mark.Picture);
+                GUI.color = Color.white;
+                Words(new Rect(at.x - 80f * u, at.y + side * .34f, 160f * u, 18f * u), mark.Name, sans, 12f * u,
+                    mark.Faint ? PencilColor : InkColor, true);
+            }
         }
 
         /// <summary>You are here: a dot of the brush, pointing the way you face.</summary>

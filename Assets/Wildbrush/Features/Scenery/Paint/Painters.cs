@@ -498,29 +498,38 @@ namespace Wildbrush.Scenery.Paint
             var x = new Canvas(2048, 512);
             var r = new Lcg(seed * 97 + 5);
             Color white = Color.white;
-            for (int i = 0; i < 1050; i++)
+            for (int i = 0; i < 760; i++)
             {
-                float at = r.Next() * 2048;
-                float b = 300 - 70 * Mathf.Sin(at / 2048 * 6.283f + seed) - 34 * Mathf.Sin(at / 2048 * 12.566f + 1);
-                float h = r.Range(40, 125) * (r.Next() < .12f ? 1.3f : 1);
-                var tiers = new float[13 * 2];
-                for (int k = 0; k < 13; k++)
+                float at = r.Next() * 2048, turn = at / 2048 * 6.283f;
+                float b = 300 - 70 * Mathf.Sin(turn + seed) - 34 * Mathf.Sin(turn * 2 + 1);
+                // Stands of higher and lower wood, and a few single firs above them.
+                float stand = .5f + .5f * Mathf.Sin(turn * 5 + seed) * Mathf.Sin(turn * 3 + seed * 2.3f + 1);
+                float h = (50 + 44 * stand) * r.Range(.58f, 1.2f) * (r.Next() < .1f ? 1.34f : 1);
+                // On the sky a pixel of this picture is half as wide again as it is high: firs are painted slim.
+                float wide = h * r.Range(.075f, .108f), lean = r.Range(-.8f, .8f), top = b - h;
+                int n = 6 + (int)(h / 10);
+                // Of every tier how far it reaches left and right, and how much of that the next one starts with.
+                var tiers = new float[n * 4];
+                for (int k = 0; k < n * 2; k++)
                 {
-                    tiers[k * 2] = .5f + k * .62f * r.Range(.55f, 1.35f);
-                    tiers[k * 2 + 1] = r.Range(9, 16);
+                    float reach = wide * Mathf.Pow((k / 2 + 1f) / n, 1.08f) * r.Range(.74f, 1.22f) + .5f;
+                    tiers[k * 2] = reach;
+                    tiers[k * 2 + 1] = reach * r.Range(.46f, .64f);
                 }
                 for (int wrap = -1; wrap <= 1; wrap++)
                 {
-                    float px = at + wrap * 2048, y = b - h;
+                    float px = at + wrap * 2048;
                     if (px < -20 || px > 2068) continue;
-                    x.Polygon(new[] { V(px, y - 16), V(px + .9f, y + h), V(px - .9f, y + h) }, white);
-                    for (int k = 0; k < 13; k++)
+                    x.Polygon(new[] { V(px + lean, top - 5), V(px + .9f, top + 4), V(px - .9f, top + 4) }, white);
+                    float left = .5f, right = .5f;
+                    for (int k = 0; k < n; k++)
                     {
-                        float w = tiers[k * 2] * .6f, drop = tiers[k * 2 + 1];
-                        x.Polygon(new[] { V(px, y), V(px + w, y + drop), V(px - w, y + drop) }, white);
-                        y += h / 13;
+                        float from = top + h * k / n - 1, to = top + h * (k + 1) / n + 1;
+                        x.Polygon(new[] { V(px - left, from), V(px + right, from), V(px + tiers[k * 4 + 2], to), V(px - tiers[k * 4], to) }, white);
+                        left = tiers[k * 4 + 1];
+                        right = tiers[k * 4 + 3];
                     }
-                    x.Rect(px - 4, b - 10, 8, 260, white);
+                    x.Rect(px - wide * .5f, b - 4, wide, 14, white);
                 }
             }
             // Solid from the foot of the trees down: a gap between trunks shows the sky through as a pale

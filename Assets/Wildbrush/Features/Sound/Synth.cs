@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using UnityEngine;
 using Random = System.Random;
 
@@ -23,17 +24,51 @@ namespace Wildbrush.Sound
             return 146.832f * Mathf.Pow(2f, octave + Steps[degree - octave * 5] / 12f);
         }
 
+        /// <summary>A sound worked out but not yet a clip: clips are made on the main thread.</summary>
+        public readonly struct Wave
+        {
+            private readonly string name;
+            private readonly float[] data;
+            private readonly int channels;
+
+            internal Wave(string name, float[] data, int channels)
+            {
+                this.name = name;
+                this.data = data;
+                this.channels = channels;
+            }
+
+            public AudioClip Clip()
+            {
+                var clip = AudioClip.Create(name, data.Length / channels, channels, Rate, false);
+                clip.SetData(data, 0);
+                return clip;
+            }
+        }
+
+        /// <summary>On a thread of its own. A browser has none, and there it is done at once.</summary>
+        public static Task<T> Beside<T>(Func<T> work)
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            return Task.FromResult(work());
+#else
+            return Task.Run(work);
+#endif
+        }
+
         /// <summary>A felt piano: a few partials that die away, the high ones first.</summary>
-        public static AudioClip Piano(int degree) => Tone("piano " + degree, Note(degree), 5f, 0.012f, 1.1f,
+        public static AudioClip Piano(int degree) => PianoWave(degree).Clip();
+
+        public static Wave PianoWave(int degree) => Tone("piano " + degree, Note(degree), 5f, 0.012f, 1.1f,
             new[] { 1f, 2f, 3f, 4f }, new[] { 1f, 0.32f, 0.1f, 0.04f }, 0.8f);
 
         /// <summary>A wind chime: thin, with partials a little off, short.</summary>
         public static AudioClip Chime(int degree) => Tone("chime " + degree, Note(degree), 2.2f, 0.006f, 2.2f,
-            new[] { 1f, 2.76f, 5.4f }, new[] { 1f, 0.18f, 0.05f }, 1.6f);
+            new[] { 1f, 2.76f, 5.4f }, new[] { 1f, 0.18f, 0.05f }, 1.6f).Clip();
 
         /// <summary>A far bell: low hum, soft strike, long tail.</summary>
         public static AudioClip Bell(int degree) => Tone("bell " + degree, Note(degree), 7f, 0.03f, 0.65f,
-            new[] { 0.5f, 1f, 1.19f, 2f, 3f }, new[] { 0.45f, 1f, 0.25f, 0.2f, 0.05f }, 0.5f);
+            new[] { 0.5f, 1f, 1.19f, 2f, 3f }, new[] { 0.45f, 1f, 0.25f, 0.2f, 0.05f }, 0.5f).Clip();
 
         /// <summary>A soft plop: a round tone that drops a little as it dies.</summary>
         public static AudioClip Plop(float frequency)
@@ -46,11 +81,13 @@ namespace Wildbrush.Sound
                 phase += 2 * Math.PI * frequency * (1f + 0.6f * Mathf.Exp(-t * 45f)) / Rate;
                 data[i] = (float)Math.Sin(phase) * Mathf.Min(1f, t / 0.008f) * Mathf.Exp(-t * 16f);
             }
-            return Clip("plop " + frequency, data, 1, 0.5f);
+            return Made("plop " + frequency, data, 1, 0.5f).Clip();
         }
 
         /// <summary>Three soft voices of a chord, swelling in and out over ten seconds.</summary>
-        public static AudioClip Pad(params int[] degrees)
+        public static AudioClip Pad(params int[] degrees) => PadWave(degrees).Clip();
+
+        public static Wave PadWave(params int[] degrees)
         {
             var data = new float[Rate * 10];
             foreach (int degree in degrees)
@@ -65,14 +102,16 @@ namespace Wildbrush.Sound
                 float swell = Mathf.Sin(Mathf.PI * i / data.Length);
                 data[i] *= swell * swell;
             }
-            return Clip("pad", data, 1, 0.5f);
+            return Made("pad", data, 1, 0.5f);
         }
 
         /// <summary>
         /// Wind: low rumble and a band of air, breathing slowly, in two channels. The last second is
         /// folded into the first so the loop has no seam.
         /// </summary>
-        public static AudioClip Wind(int seed)
+        public static AudioClip Wind(int seed) => WindWave(seed).Clip();
+
+        public static Wave WindWave(int seed)
         {
             const float Seconds = 12f;
             int length = (int)(Rate * Seconds), fold = Rate, total = length + fold;
@@ -103,10 +142,10 @@ namespace Wildbrush.Sound
                     data[i * 2 + channel] = v;
                 }
             }
-            return Clip("wind", data, 2, 0.5f);
+            return Made("wind", data, 2, 0.5f);
         }
 
-        private static AudioClip Tone(string name, float frequency, float seconds, float attack, float decay,
+        private static Wave Tone(string name, float frequency, float seconds, float attack, float decay,
             float[] partials, float[] levels, float upperDecay)
         {
             var data = new float[(int)(Rate * seconds)];
@@ -120,19 +159,17 @@ namespace Wildbrush.Sound
             int rise = Mathf.Max(1, (int)(attack * Rate)), release = Rate / 3;
             for (int i = 0; i < data.Length; i++)
                 data[i] *= Mathf.Min(1f, i / (float)rise) * Mathf.Min(1f, (data.Length - 1 - i) / (float)release);
-            return Clip(name, data, 1, 0.5f);
+            return Made(name, data, 1, 0.5f);
         }
 
-        private static AudioClip Clip(string name, float[] data, int channels, float peak)
+        private static Wave Made(string name, float[] data, int channels, float peak)
         {
             float top = 0f;
             foreach (float v in data) top = Mathf.Max(top, Mathf.Abs(v));
             if (top > 0f)
                 for (int i = 0; i < data.Length; i++)
                     data[i] *= peak / top;
-            var clip = AudioClip.Create(name, data.Length / channels, channels, Rate, false);
-            clip.SetData(data, 0);
-            return clip;
+            return new Wave(name, data, channels);
         }
     }
 }

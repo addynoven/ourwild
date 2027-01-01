@@ -97,25 +97,41 @@ namespace Wildbrush.World
     /// </summary>
     public sealed class WorldData : ILand
     {
-        public const int Size = 384;           // cells each way
-        public const float Half = Size / 2f;   // the grid runs from -Half to +Half
-        public const float WalkRadius = 165f;  // about two minutes on foot across
+        /// <summary>The two sizes a world comes in, in one metre cells each way.</summary>
+        public const int SmallSize = 384, BigSize = 1536;
+        /// <summary>Kept in chunks (<see cref="Chunks"/>), not in the arrays. A huge world is big in all else.</summary>
+        public const int HugeSize = 4096;
+        /// <summary>The chunks of a huge world; null for the other sizes, whose <see cref="Land"/> and <see cref="Maps"/> are whole.</summary>
+        public ChunkMap Chunks { get; private set; }
+        public bool Huge => Chunks != null;
+        /// <summary>A huge world as it is seen from afar: cells come from the plan and nothing is laid.</summary>
+        private bool afar;
+        /// <summary>Between the walking ground and the edge of the grid, in metres.</summary>
+        public const float WalkMargin = 27f;
+        /// <summary>Cells each way.</summary>
+        public int Size { get; private set; }
+        /// <summary>The grid runs from -Half to +Half.</summary>
+        public float Half { get; private set; }
+        /// <summary>165 m in a small world, about two minutes on foot across; 741 m in a big one.</summary>
+        public float WalkRadius { get; private set; }
+        public bool Big => Size > SmallSize;
         public const float WaterLevel = -.78f, Bed = -1.7f;
         public const int Layers = 4;
         public const float CliffHeight = 6f;
         public const int MostPainted = 16;
         public const int MostNames = 64, LongestName = 32, LongestMadeFrom = 80;
         public const int PlaceKinds = (int)PlaceKind.Cape + 1;
-        /// <summary><see cref="Seen"/> has this many squares each way, each <see cref="SeenCell"/> metres.</summary>
-        public const int SeenSize = 48, SeenCell = Size / SeenSize;
+        /// <summary><see cref="Seen"/> has <see cref="SeenSize"/> squares each way, each this many metres.</summary>
+        public const int SeenCell = 8;
+        public int SeenSize => Size / SeenCell;
 
         /// <summary>Land raised or lowered, in sixteenths of a metre. The hills brush stops at
         /// <see cref="HillsTop"/>; the other brushes may go as far down as up.</summary>
-        public readonly short[] Land = new short[Size * Size];
+        public short[] Land { get; private set; }
         public const float LandStep = 1f / 16f;
         public const int HillsTop = 255 * 4;
         /// <summary>Water, sea and cliff 0 to 255; ground as <see cref="GroundPaint"/> packs it.</summary>
-        public readonly byte[][] Maps = new byte[Layers][];
+        public byte[][] Maps { get; } = new byte[Layers][];
         /// <summary>Where the brushes that grow things were, in the order they were first used.</summary>
         public readonly List<PaintLayer> Painted = new List<PaintLayer>();
         public readonly List<Cabin> Cabins = new List<Cabin>();
@@ -125,11 +141,24 @@ namespace Wildbrush.World
         public int Seed;
         /// <summary>Not part of the painting: undo leaves it alone and <see cref="SameAs"/> ignores it.</summary>
         public Departure? Left;
+        /// <summary>Trees cut down, by <see cref="Plant.Id"/>: the game that fells them keeps them, not the world's file.</summary>
+        public readonly HashSet<long> Felled = new HashSet<long>();
+        /// <summary>Counts the changes of <see cref="Felled"/>, and where the last one was: what keeps trees looks again.</summary>
+        public int FelledTurn;
+        /// <summary>Where something lies flat on the ground that grass must not hide: the adventure's paw prints.</summary>
+        public readonly System.Collections.Generic.List<(float X, float Z)> Trodden = new System.Collections.Generic.List<(float, float)>();
+        public Area FelledArea;
         /// <summary>The time of day, 0 to 24, and whether the clock stands.</summary>
         public float Hour = DayClock.Start;
         public bool Stopped;
         public Season Season;
         public readonly List<PlaceName> Names = new List<PlaceName>();
+        /// <summary>The places a map maker has put down (Spots.cs). Only a big world keeps them.</summary>
+        public readonly List<MapPlace> Spots = new List<MapPlace>();
+        /// <summary>What a kind of game keeps in the world file, by name. Only a big world keeps them, and
+        /// names this game does not know stay as they are.</summary>
+        public readonly SortedDictionary<string, byte[]> Blocks = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+        public const int MostBlocks = 64, LongestBlockName = 32, LargestBlock = 1 << 20;
         /// <summary>The generator's code this world was made from; empty when it was not.</summary>
         public string MadeFrom = "";
         /// <summary>Ends <see cref="MadeFrom"/> once somebody has drawn in a made world; it needs no room of its own in the file.</summary>
@@ -142,16 +171,105 @@ namespace Wildbrush.World
         /// Where the walker has been, one bit a square, row by row from -Half (bit i: byte i / 8, bit i % 8).
         /// Like <see cref="Left"/> it is not part of the painting.
         /// </summary>
-        public readonly byte[] Seen = new byte[SeenSize * SeenSize / 8];
+        public byte[] Seen { get; private set; }
 
-        public WorldData(int seed)
+        /// <param name="maker">Which maker lays a huge world, see <see cref="WorldPlans"/>.</param>
+        public WorldData(int seed, int size = SmallSize, int maker = WorldPlans.Blank)
         {
             Seed = seed;
             Coast = new Coast(this);
-            for (int i = 0; i < Layers; i++) Maps[i] = new byte[Size * Size];
+            Shape(size, maker);
         }
 
-        public static int Cell(int x, int z) => z * Size + x;
+        /// <summary>
+        /// For the far land and the paper map of a huge world: the same world, read from the plan and from the
+        /// changed chunks only. Things built or felled later are not in it, so ask again. Other sizes: this.
+        /// </summary>
+        public WorldData Afar()
+        {
+            if (!Huge) return this;
+            var far = new WorldData(this) { afar = true };
+            for (int i = 0; i < far.Painted.Count; i++)
+                if (far.Painted[i].Under != null)
+                    far.Painted[i] = far.Painted[i].Over(far.Painted[i].Under.Afar());
+            far.Felled.UnionWith(Felled);
+            return far;
+        }
+
+        /// <summary>One cell of the land, counted from the corner, inside the world.</summary>
+        public short LandCell(int x, int z) => Chunks == null ? Land[Cell(x, z)] : afar ? Chunks.FarLand(x, z) : Chunks.Land(x, z);
+
+        public byte MapCell(Layer layer, int x, int z) =>
+            Chunks == null ? Maps[(int)layer][Cell(x, z)] : afar ? Chunks.FarMap(layer, x, z) : Chunks.Map(layer, x, z);
+
+        /// <summary>
+        /// For writing the world down while the game goes on: the same land, maps and paint, which stay as they are
+        /// for as long as nobody draws, and copies of all that changes while one walks.
+        /// </summary>
+        public WorldData Beside()
+        {
+            var copy = new WorldData(this);
+            // A saving thread walks through this: it gets the changed chunks as they are now, not the ones the game
+            // lays and lets go meanwhile.
+            if (Huge) copy.Chunks = Chunks.Snapshot(() => copy.Seed);
+            return copy;
+        }
+
+        private WorldData(WorldData walked)
+        {
+            Seed = walked.Seed;
+            Size = walked.Size;
+            Half = walked.Half;
+            WalkRadius = walked.WalkRadius;
+            Coast = walked.Coast;
+            Land = walked.Land;
+            Chunks = walked.Chunks;
+            for (int i = 0; i < Layers; i++) Maps[i] = walked.Maps[i];
+            Painted.AddRange(walked.Painted);
+            Cabins.AddRange(walked.Cabins);
+            Things.AddRange(walked.Things);
+            Names.AddRange(walked.Names);
+            Spots.AddRange(walked.Spots);
+            foreach (KeyValuePair<string, byte[]> block in walked.Blocks) Blocks[block.Key] = block.Value;
+            MadeFrom = walked.MadeFrom;
+            Season = walked.Season;
+            Seen = (byte[])walked.Seen.Clone();
+            Left = walked.Left;
+            Hour = walked.Hour;
+            Stopped = walked.Stopped;
+        }
+
+        /// <summary>Empty maps of this size.</summary>
+        private void Shape(int size, int maker)
+        {
+            if (size != SmallSize && size != BigSize && size != HugeSize) throw new ArgumentOutOfRangeException(nameof(size));
+            Size = size;
+            Half = size / 2f;
+            WalkRadius = Half - WalkMargin;
+            Chunks = size == HugeSize ? new ChunkMap(size, maker, () => Seed) : null;
+            // Empty for a huge world: whoever indexes them then fails at once, and reads LandCell and MapCell.
+            int cells = Chunks == null ? size * size : 0;
+            Land = new short[cells];
+            for (int i = 0; i < Layers; i++) Maps[i] = new byte[cells];
+            Seen = new byte[SeenSize * SeenSize / 8];
+            BindPaint();
+        }
+
+        /// <summary>A huge world has a layer for each brush its plan paints with, over the chunks as they now are.</summary>
+        private void BindPaint()
+        {
+            BrushRecipe[] planned = Huge ? WorldPlans.Brushes(Chunks.Maker) : Array.Empty<BrushRecipe>();
+            foreach (BrushRecipe recipe in planned)
+                if (Find(recipe.Id) == null)
+                    Painted.Add(new PaintLayer(recipe, Size));
+            foreach (PaintLayer layer in Painted)
+            {
+                int at = Array.FindIndex(planned, r => r.Id == layer.Id);
+                layer.Under = at < 0 ? null : new ChunkPaint(Chunks, at, false);
+            }
+        }
+
+        public int Cell(int x, int z) => z * Size + x;
 
         /// <summary>How far round the walker the land counts as seen, in metres.</summary>
         public const float SeenReach = 24f;
@@ -186,7 +304,7 @@ namespace Wildbrush.World
             int ix = (int)Math.Floor(gx), iz = (int)Math.Floor(gz);
             float fx = gx - ix, fz = gz - iz;
             byte[] map = Maps[(int)layer];
-            float At(int a, int b) => a < 0 || b < 0 || a >= Size || b >= Size ? 0f : map[Cell(a, b)];
+            float At(int a, int b) => a < 0 || b < 0 || a >= Size || b >= Size ? 0f : Chunks == null ? map[Cell(a, b)] : MapCell(layer, a, b);
             float near = At(ix, iz) + (At(ix + 1, iz) - At(ix, iz)) * fx;
             float far = At(ix, iz + 1) + (At(ix + 1, iz + 1) - At(ix, iz + 1)) * fx;
             return near + (far - near) * fz;
@@ -198,7 +316,7 @@ namespace Wildbrush.World
             float gx = x + Half - .5f, gz = z + Half - .5f;
             int ix = (int)Math.Floor(gx), iz = (int)Math.Floor(gz);
             float fx = gx - ix, fz = gz - iz;
-            float At(int a, int b) => a < 0 || b < 0 || a >= Size || b >= Size ? 0f : Land[Cell(a, b)];
+            float At(int a, int b) => a < 0 || b < 0 || a >= Size || b >= Size ? 0f : Chunks == null ? Land[Cell(a, b)] : LandCell(a, b);
             float near = At(ix, iz) + (At(ix + 1, iz) - At(ix, iz)) * fx;
             float far = At(ix, iz + 1) + (At(ix + 1, iz + 1) - At(ix, iz + 1)) * fx;
             return (near + (far - near) * fz) * LandStep;
@@ -210,7 +328,12 @@ namespace Wildbrush.World
             float gx = x + Half - .5f, gz = z + Half - .5f;
             int ix = (int)Math.Floor(gx), iz = (int)Math.Floor(gz);
             float fx = gx - ix, fz = gz - iz;
-            float At(int a, int b) => a < 0 || b < 0 || a >= Size || b >= Size || (Land[Cell(a, b)] & 3) == 0 ? 0f : Land[Cell(a, b)];
+            float At(int a, int b)
+            {
+                if (a < 0 || b < 0 || a >= Size || b >= Size) return 0f;
+                short v = Chunks == null ? Land[Cell(a, b)] : LandCell(a, b);
+                return (v & 3) == 0 ? 0f : v;
+            }
             float near = At(ix, iz) + (At(ix + 1, iz) - At(ix, iz)) * fx;
             float far = At(ix, iz + 1) + (At(ix + 1, iz + 1) - At(ix, iz + 1)) * fx;
             return (near + (far - near) * fz) * LandStep;
@@ -220,7 +343,7 @@ namespace Wildbrush.World
         public byte GroundCell(float x, float z)
         {
             int ix = (int)Math.Floor(x + Half), iz = (int)Math.Floor(z + Half);
-            return ix < 0 || iz < 0 || ix >= Size || iz >= Size ? (byte)0 : Maps[(int)Layer.Ground][Cell(ix, iz)];
+            return ix < 0 || iz < 0 || ix >= Size || iz >= Size ? (byte)0 : MapCell(Layer.Ground, ix, iz);
         }
 
         public PaintLayer Find(string id)
@@ -273,7 +396,11 @@ namespace Wildbrush.World
             Cabins.Clear();
             Things.Clear();
             Names.Clear();
+            Spots.Clear();
+            Blocks.Clear();
             MadeFrom = "";
+            if (Huge) Chunks = new ChunkMap(Size, WorldPlans.Blank, () => Seed);
+            BindPaint();
             Coast.Dirty();
             CliffChanged();
         }
@@ -307,6 +434,7 @@ namespace Wildbrush.World
                 if (!cliffStale) return anyCliff;
                 cliffStale = false;
                 anyCliff = false;
+                if (Huge) return anyCliff = Chunks.Plan.Cliffs || Chunks.AnyCliff();
                 foreach (byte v in Maps[(int)Layer.Cliff])
                     if (v > 0)
                         return anyCliff = true;
@@ -373,7 +501,7 @@ namespace Wildbrush.World
 
         public WorldData Clone()
         {
-            var copy = new WorldData(Seed) { Hour = Hour, Stopped = Stopped };
+            var copy = new WorldData(Seed, Size, Chunks?.Maker ?? WorldPlans.Blank) { Hour = Hour, Stopped = Stopped };
             copy.CopyFrom(this);
             return copy;
         }
@@ -383,16 +511,27 @@ namespace Wildbrush.World
         {
             if (other == this) return;
             Seed = other.Seed;
+            if (other.Huge)
+            {
+                Shape(other.Size, other.Chunks.Maker);
+                Chunks.TakeChanged(other.Chunks);
+            }
+            else if (Size != other.Size) Shape(other.Size, WorldPlans.Blank);
             for (int i = 0; i < Layers; i++) Array.Copy(other.Maps[i], Maps[i], Maps[i].Length);
             Array.Copy(other.Land, Land, Land.Length);
             Painted.Clear();
             foreach (PaintLayer layer in other.Painted) Painted.Add(layer.Clone());
+            BindPaint();
             Cabins.Clear();
             Cabins.AddRange(other.Cabins);
             Things.Clear();
             Things.AddRange(other.Things);
             Names.Clear();
             Names.AddRange(other.Names);
+            Spots.Clear();
+            Spots.AddRange(other.Spots);
+            Blocks.Clear();
+            foreach (KeyValuePair<string, byte[]> block in other.Blocks) Blocks[block.Key] = block.Value;
             MadeFrom = other.MadeFrom;
             Season = other.Season;
             Array.Copy(other.Seen, Seen, Seen.Length);
@@ -403,7 +542,7 @@ namespace Wildbrush.World
 
         public bool SameAs(WorldData other)
         {
-            if (Seed != other.Seed || Cabins.Count != other.Cabins.Count) return false;
+            if (Seed != other.Seed || Size != other.Size || Cabins.Count != other.Cabins.Count) return false;
             if (Season != other.Season || MadeFrom != other.MadeFrom || Names.Count != other.Names.Count) return false;
             for (int i = 0; i < Names.Count; i++)
                 if (!Names[i].Equals(other.Names[i]))
@@ -415,6 +554,7 @@ namespace Wildbrush.World
             for (int i = 0; i < Things.Count; i++)
                 if (!Things[i].Equals(other.Things[i]))
                     return false;
+            if (Huge && !Chunks.Same(other.Chunks)) return false;
             if (!((ReadOnlySpan<short>)Land).SequenceEqual(other.Land)) return false;
             for (int i = 0; i < Layers; i++)
                 if (!((ReadOnlySpan<byte>)Maps[i]).SequenceEqual(other.Maps[i]))

@@ -53,6 +53,19 @@ namespace Wildbrush.Land
         private float due = -1f;
         private int step = -1, hearing;
 
+        /// <summary>Of a huge world only the shores this near the eye are listed, and listed anew after this far.</summary>
+        private const float Near = 240f, Moved = 80f;
+        /// <summary>The rectangle that is listed: the whole map, or about <see cref="centre"/>.</summary>
+        private Vector2 centre, low, high;
+
+        private bool Listed(float x, float z) => x >= low.x && x < high.x && z >= low.y && z < high.y;
+
+        private static Vector2 Eye()
+        {
+            Camera eye = Camera.main;
+            return eye == null ? Vector2.zero : new Vector2(eye.transform.position.x, eye.transform.position.z);
+        }
+
         public static Spray Make()
         {
             if (only != null) return only;
@@ -104,6 +117,7 @@ namespace Wildbrush.Land
                 draws.enabled = false;
                 return;
             }
+            if (world.Huge && work == null && due < 0f && (Eye() - centre).sqrMagnitude > Moved * Moved) due = 0f;
             if (work == null && due >= 0f && Time.unscaledTime >= due)
             {
                 due = -1f;
@@ -111,6 +125,7 @@ namespace Wildbrush.Land
             }
             if (work != null)
             {
+                long from = LandCost.Start();
                 watch.Restart();
                 while (watch.Elapsed.TotalSeconds < Slice)
                     if (!work.MoveNext())
@@ -118,6 +133,7 @@ namespace Wildbrush.Land
                         work = null;
                         break;
                     }
+                LandCost.Stop("land: spray list", from);
             }
             Lamp();
             Listen();
@@ -227,6 +243,14 @@ namespace Wildbrush.Land
             found.Clear();
             var beaches = new List<Roll>();
             Coast coast = world.Coast;
+            centre = Eye();
+            low = new Vector2(-world.Half, -world.Half);
+            high = new Vector2(world.Half, world.Half);
+            if (world.Huge)
+            {
+                low = Vector2.Max(low, centre - new Vector2(Near, Near));
+                high = Vector2.Min(high, centre + new Vector2(Near, Near));
+            }
             if (!coast.Any)
             {
                 bursts.Clear();
@@ -236,8 +260,10 @@ namespace Wildbrush.Land
             // The cliffs' rocks near the sea, a cell at a time.
             var loose = new List<Crag>();
             const float cell = Cliffs.Cell;
-            for (float z = -WorldData.Half; z < WorldData.Half; z += cell)
-            for (float x = -WorldData.Half; x < WorldData.Half; x += cell)
+            // On the same squares whatever the rectangle, so that a splash keeps its place as one walks on.
+            float From(float at, float start, float every) => start + Mathf.Ceil((at - start) / every) * every;
+            for (float z = From(low.y, -world.Half, cell); z < high.y; z += cell)
+            for (float x = From(low.x, -world.Half, cell); x < high.x; x += cell)
             {
                 float shore = coast.At(x + cell * .5f, z + cell * .5f);
                 if (shore < -9f || shore > 14f) continue;
@@ -248,7 +274,7 @@ namespace Wildbrush.Land
             }
             var placed = new List<Crag>();
             foreach (Thing t in world.Things)
-                if (Cliffs.IsRock(t.Kind))
+                if (Cliffs.IsRock(t.Kind) && Listed(t.X, t.Z))
                 {
                     Crag c = Cliffs.Single(world, t);
                     Keep(c);
@@ -256,9 +282,9 @@ namespace Wildbrush.Land
                 }
             // Along the waterline: walls take bursts, flat beaches take rolls.
             const float step = 2.4f;
-            for (float z = -WorldData.Half + 1f; z < WorldData.Half - 1f; z += step)
+            for (float z = From(low.y, -world.Half + 1f, step); z < Mathf.Min(high.y, world.Half - 1f); z += step)
             {
-                for (float x = -WorldData.Half + 1f; x < WorldData.Half - 1f; x += step)
+                for (float x = From(low.x, -world.Half + 1f, step); x < Mathf.Min(high.x, world.Half - 1f); x += step)
                 {
                     float shore = coast.At(x, z);
                     if (Mathf.Abs(shore) > step * .5f || !coast.Seaward(x, z, out float dx, out float dz)) continue;
@@ -287,6 +313,7 @@ namespace Wildbrush.Land
             }
             foreach (Thing t in world.Things)
             {
+                if (!Listed(t.X, t.Z)) continue;
                 if (t.Kind == ThingKind.Lighthouse && coast.At(t.X, t.Z) > -5f)
                 {
                     Around(new Vector2(t.X, t.Z), 5f, Key(t.X, t.Z, 1f));
@@ -502,7 +529,7 @@ namespace Wildbrush.Land
             back.SetUVs(2, rests);
             yield return true;
             back.SetTriangles(triangles, 0, false);
-            back.bounds = new Bounds(Vector3.zero, new Vector3(WorldData.Size * 2f, 40f, WorldData.Size * 2f));
+            back.bounds = new Bounds(Vector3.zero, new Vector3(world.Size * 2f, 40f, world.Size * 2f));
             (mesh, back) = (back, mesh);
             filter.sharedMesh = mesh;
             draws.enabled = true;

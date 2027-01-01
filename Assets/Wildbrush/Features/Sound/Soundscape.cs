@@ -46,6 +46,7 @@ namespace Wildbrush.Sound
 
         private Music music;
         private AudioSource wind;
+        private System.Threading.Tasks.Task<Synth.Wave> blowing;
         private AudioLowPassFilter windTone;
         private AudioClip[] steps, birds;
         private float gust, lift, walked, master, shownHelp;
@@ -75,12 +76,11 @@ namespace Wildbrush.Sound
             music = new Music(this, seed);
 
             wind = gameObject.AddComponent<AudioSource>();
-            wind.clip = Synth.Wind(5);
+            blowing = Synth.Beside(() => Synth.WindWave(5));
             wind.loop = true;
             wind.volume = 0f;
             windTone = gameObject.AddComponent<AudioLowPassFilter>();
             windTone.cutoffFrequency = 600f;
-            wind.Play();
 
             var sounds = Resources.LoadAll<AudioClip>("Sound");
             steps = System.Array.FindAll(sounds, c => c.name.StartsWith("stone0") || c.name.StartsWith("wood"));
@@ -168,6 +168,12 @@ namespace Wildbrush.Sound
                 if (voice.Source.isPlaying)
                     voice.Source.volume = voice.Level * layer[(int)voice.Layer];
 
+            if (blowing != null && blowing.IsCompleted)
+            {
+                wind.clip = blowing.GetAwaiter().GetResult().Clip();
+                wind.Play();
+                blowing = null;
+            }
             music.Tick();
 
             float air = 0.3f + 0.12f * lift + 0.55f * gust;

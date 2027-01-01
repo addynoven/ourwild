@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Wildbrush: Paint a forest. Then walk into it.</title>
+<title>Ourwild: Paint a forest. Then walk into it.</title>
 <meta name="description" content="Paint a world, then walk into it. A calm game that plays in your browser.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Wildbrush: walk into a painted world">
+<meta property="og:title" content="Ourwild: walk into a painted world">
 <meta property="og:description" content="Paint a world, then walk into it. Plays in your browser, nothing to install.">
-<meta property="og:image" content="https://addynoven.github.io/wildbrush/media/bay.jpg">
+<meta property="og:image" content="https://addynoven.github.io/ourwild/media/bay.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,300..600,100&family=Figtree:wght@500&display=swap">
 <style>
@@ -31,6 +32,10 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
 .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #d99a86, #ffd9a8) }
 .small { font-size: 16px; opacity: .78 }
 #resume { background: rgba(43, 26, 38, .45); cursor: pointer; text-shadow: 0 1px 6px #000 }
+/* The game's title stands on the same picture, with the same soft dark on the left: nothing jumps. */
+#loading { background: linear-gradient(90deg, rgba(11, 16, 41, .67), rgba(11, 16, 41, .33) 27.5%, rgba(11, 16, 41, 0) 55%),
+  var(--title, none) center / cover no-repeat #2b1a26; text-shadow: 0 1px 8px #000 }
+#step { background: rgba(43, 26, 38, .4); text-shadow: 0 1px 6px #000 }
 </style>
 <link rel="stylesheet" href="share.css">
 <link rel="stylesheet" href="touch.css">
@@ -40,7 +45,7 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   <canvas id="game" tabindex="0"></canvas>
   <div id="resume" class="cover" hidden><p>Click to go on</p><p class="small">Esc frees the mouse. Tab goes back to painting.</p></div>
   <div id="loading" class="cover">
-    <h1>Wildbrush</h1>
+    <h1>Ourwild</h1>
     <p>Paint a forest. Then walk into it.</p>
     <div class="bar"><i id="fill"></i></div>
     <p id="status" class="small">Fetching the forest…</p>
@@ -51,6 +56,7 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   <div id="turn" class="cover" hidden><p>Turn your phone on its side</p></div>
   <button id="full" type="button">Full screen</button>
 </div>
+<script src="clip.js"></script>
 <script src="share.js"></script>
 <script src="touch.js"></script>
 <script>
@@ -59,9 +65,36 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   var SHARE_SERVER = 'https://wildbrush-share.wildbrush-share.workers.dev';
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) SHARE_SERVER = 'http://127.0.0.1:8787';
 
+  // A refused full screen or pointer is no fault of the game's: without this, Unity shows it as a crash.
+  window.addEventListener('unhandledrejection', function (e) {
+    var why = String(e.reason && (e.reason.name + ' ' + e.reason.message) || e.reason);
+    if (!/not granted|fullscreen|pointer ?lock|user gesture/i.test(why)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  });
+
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $('game'), stage = $('stage'), status = $('status'), fill = $('fill');
   function stop(message) { status.textContent = message; fill.parentNode.style.display = 'none'; }
+
+  // The picture behind the loading and then the title: title-1.jpg on, with the hour each one shows (the game keeps
+  // the same list); only that one is fetched.
+  (function () {
+    var hours = [6, 8, 12, 15.5, 17.5, 19, 20.5, 23], now = new Date(), hour = now.getHours() + now.getMinutes() / 60, last = 0;
+    try { last = Number(localStorage.getItem('wildbrush.title')) || 0; } catch (e) {}
+    // One near the clock, midnight being no edge; not the last one while another is about as near.
+    var off = hours.map(function (at) {
+      var apart = Math.abs(at - hour);
+      return Math.min(apart, 24 - apart);
+    });
+    var least = Math.min.apply(null, off), near = [];
+    off.forEach(function (o, i) { if (o <= least + 1.5) near.push(i + 1); });
+    if (near.length > 1) near = near.filter(function (n) { return n !== last; });
+    var chosen = near[Math.floor(Math.random() * near.length)];
+    try { localStorage.setItem('wildbrush.title', chosen); } catch (e) {}
+    window.wildtitle = chosen;
+    $('loading').style.setProperty('--title', 'url(title-' + chosen + '.jpg)');
+  })();
 
   var phone = /Mobi|Android|iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
@@ -114,7 +147,8 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   canvas.addEventListener('pointerdown', function () { canvas.focus(); });
   $('full').addEventListener('click', function () {
-    if (document.fullscreenElement) document.exitFullscreen(); else stage.requestFullscreen();
+    var asked = document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen && stage.requestFullscreen();
+    if (asked && asked.catch) asked.catch(function () {});
     canvas.focus();
   });
 
@@ -125,6 +159,12 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
     painting: function (done) {
       painting = true;
       status.textContent = 'Painting the trees… ' + Math.round(done * 100) + '%';
+      fill.style.width = (done * 100) + '%';
+    },
+    preparing: function (done) {
+      if (started) return;
+      painting = true;
+      status.textContent = 'Mixing the colours… ' + Math.round(done * 100) + '%. The first time takes longest.';
       fill.style.width = (done * 100) + '%';
     },
     ready: function () {
@@ -152,7 +192,11 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
       devicePixelRatio: sharp,
       autoSyncPersistentDataPath: true,
       // The file names carry their own hash, so what was fetched once never needs asking again.
-      cacheControl: function () { return 'immutable'; }
+      // Only the game's own files never change under their name. What the friends' server says changes all the time.
+      cacheControl: function (url) {
+        var at = new URL(url, location.href);
+        return at.origin !== location.origin ? 'no-store' : at.pathname.indexOf('/Build/') >= 0 ? 'immutable' : 'must-revalidate';
+      }
     }, function (progress) {
       if (painting) return;
       fill.style.width = (progress * 100) + '%';

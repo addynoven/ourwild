@@ -16,16 +16,16 @@ namespace Wildbrush.Editor
     /// </summary>
     public static class BuildAndroid
     {
-        public const string Id = "com.addynoven.wildbrush";
-        /// <summary>The folder of tools/icon the owner chose.</summary>
-        public const string IconChoice = "pine";
+        public const string Id = "com.addynoven.ourwild";
+        /// <summary>The folder of tools/icon the app wears (the logo; the others are drawn by make.py).</summary>
+        public const string IconChoice = "ourwild";
 
         public static void Export()
         {
             BuildTools.SetUp();
             var android = NamedBuildTarget.Android;
             PlayerSettings.SetApplicationIdentifier(android, Id);
-            PlayerSettings.productName = "Wildbrush";
+            PlayerSettings.productName = "Ourwild";
             PlayerSettings.bundleVersion = "1.0.0";
             PlayerSettings.Android.bundleVersionCode = 1;
             PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
@@ -96,6 +96,7 @@ namespace Wildbrush.Editor
                 Add("category", "name", "android.intent.category.DEFAULT");
                 Add("category", "name", "android.intent.category.BROWSABLE");
                 Add("data", "scheme", "wildbrush");
+                Add("data", "scheme", "ourwild");
                 activity.AppendChild(filter);
             }
             manifest.Save(file);
