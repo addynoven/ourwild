@@ -27,12 +27,12 @@ def count(ob):
     return sum(len(p.vertices) - 2 for p in ob.data.polygons)
 
 
-def torn(tri, value, edge, emit, depth=7):
+def torn(tri, value, edge, emit, depth=7, inner=3.0):
     """Cuts a patch out of a triangle along value = 0, so its rim is a torn line and not a row of teeth.
 
     A corner is a tuple of Vectors (the first its position), all split and cut alike. `edge` is the longest a side
     may stay where the rim runs through. emit(corners, values) gets each kept polygon; values fall to 0 at the rim,
-    so the caller can let the skin lie down onto what is under it.
+    so the caller can let the skin lie down onto what is under it. Away from the rim sides stay under edge * inner.
     """
     def mid(a, b, t):
         return tuple(x.lerp(y, t) for x, y in zip(a, b))
@@ -42,11 +42,11 @@ def torn(tri, value, edge, emit, depth=7):
     i = max(range(3), key=lambda j: sides[j])
     probe = values + [value(mid(tri[j], tri[(j + 1) % 3], 0.5)) for j in range(3)] + [value(mid(mid(tri[0], tri[1], 0.5), tri[2], 0.333))]
     mixed = min(probe) <= 0 < max(probe)
-    if depth and (sides[i] > edge and mixed or sides[i] > edge * 3 and max(probe) > 0):
+    if depth and (sides[i] > edge and mixed or sides[i] > edge * inner and max(probe) > 0):
         a, b, c = tri[i], tri[(i + 1) % 3], tri[(i + 2) % 3]
         m = mid(a, b, 0.5)
-        torn((a, m, c), value, edge, emit, depth - 1)
-        torn((m, b, c), value, edge, emit, depth - 1)
+        torn((a, m, c), value, edge, emit, depth - 1, inner)
+        torn((m, b, c), value, edge, emit, depth - 1, inner)
         return
     poly, kept = [], []
     for j in range(3):

@@ -142,20 +142,39 @@ def piece(m, lod, poly, size, ground, seed, amount=0.5, crack=None, tall=1.0, to
         moss(m, lod, faces, corner_normals, size, ground, seed, amount, crack)
 
 
+# deeper than today's three greens (rocks.MOSS_*), which from close by read as one yellow sheet
+DEEP, MID, LIGHT = (0.010, 0.032, 0.010), (0.026, 0.072, 0.015), (0.064, 0.128, 0.022)
+
+
+def moss_colour(p, off, v):
+    """Broad patches with small dark and light cushions in them; darker where the skin thins out at the rim."""
+    t = 0.5 + 0.75 * noise.noise(p * 1.7 + off) + 0.5 * noise.noise(p * 5.5 - off) + 0.25 * noise.noise(p * 15.0 + off)
+    t = max(0.0, min(1.0, t - max(0.0, 0.25 - v) * 1.2))
+    return rocks._mix(DEEP, MID, t * 2) if t < 0.5 else rocks._mix(MID, LIGHT, t * 2 - 1)
+
+
 def moss(m, lod, faces, around, size, ground, seed, amount, crack):
     """Moss as a skin cut along a wandering line: it thickens from nothing at its torn rim, so it lies on the stone."""
     s = max(size, 0.25)
     ns_ = min(s, 1.0)
     off = Vector((seed * 2.7, seed * 5.1, seed * 3.3))
-    edge = max(0.05, min(s * (0.3 if size < 0.7 else 0.17), 0.36)) * (1, 2.1, 5)[lod]
-    thick = max(0.008, min(s * 0.022, 0.04))
+    # a boulder's rim is cut fine: one stands beside it, and a hand's width already reads as a tooth there. The
+    # small stones are drawn in hundreds and the cliff blocks are huge: they keep the coarser cut
+    if BOULDER:
+        edge = 0.085 * (1, 2.6, 6)[lod]
+    else:
+        edge = max(0.05, min(s * (0.3 if size < 0.7 else 0.17), 0.36)) * (1, 2.1, 5)[lod]
+    thick = max(0.008, min(s * 0.026, 0.05))
 
     def value(c):
         p, n = c
         if p.z < ground + s * 0.2:
             return -1.0
         q = p / ns_ + off
-        v = 0.55 * noise.noise(q * 1.3) + 0.38 * noise.noise(q * 3.6) + (0.2 * noise.noise(q * 9.0) if lod == 0 else 0.0)
+        v = 0.55 * noise.noise(q * 1.3) + 0.38 * noise.noise(q * 3.6)
+        if lod < 2:
+            # tufts and bites along the rim, in metres whatever the rock's size
+            v += 0.24 * noise.noise(p * 6.5 + off) + (0.2 * noise.noise(p * 14.0 - off) if lod == 0 else 0.0)
         v += (n.normalized().z - 0.74) * 2.4 + (amount - 0.55) * 1.6
         if crack is not None and abs(crack[0].dot(p - crack[1])) < crack[2] * 1.3:
             v += 0.5
@@ -164,20 +183,32 @@ def moss(m, lod, faces, around, size, ground, seed, amount, crack):
     def emit(corners, values):
         pts, cols = [], []
         for (p, n), v in zip(corners, values):
-            pts.append(p + n.normalized() * (0.004 + thick * min(1.0, v * 2.5)))
-            t = min(1.0, v * 1.4) * 0.75 + 0.5 * noise.noise(p / ns_ * 4.0 + off)
-            c = rocks._mix(rocks.MOSS_D, rocks.MOSS_M, t * 2) if t < 0.5 else rocks._mix(rocks.MOSS_M, rocks.MOSS_L, t * 2 - 1)
-            cols.append(rocks._rgba(c))
+            lump = 0.75 + 0.55 * noise.noise(p * 7.0 + off)
+            pts.append(p + n.normalized() * (0.004 + thick * min(1.0, v * 2.5) * lump))
+            cols.append(rocks._rgba(moss_colour(p, off, v)))
         for i in range(1, len(pts) - 1):
             m.face([pts[0], pts[i], pts[i + 1]], [cols[0], cols[i], cols[i + 1]], corners[0][1])
 
     m.group()
     for (pts, normal, _), vn in zip(faces, around):
-        if max(n.z for n in vn) > 0.15:
-            soft.torn(tuple(zip(pts, vn)), value, edge, emit, (5, 3, 1)[lod])
+        # steep faces too, so the rim is where value() says and never a face's straight side
+        if max(n.z for n in vn) > -0.15:
+            soft.torn(tuple(zip(pts, vn)), value, edge, emit, ((7, 4, 1) if BOULDER else (5, 3, 1))[lod])
 
 
 rocks.piece = piece
+BOULDER = False
+build_rock = ns["build"]
+
+
+def build(fn, name, lod):
+    global BOULDER
+    BOULDER = name.startswith("Boulder")
+    return build_rock(fn, name, lod)
+
+
+build.fit = build_rock.fit  # plants/build.py keeps its fit on the name
+ns["build"] = build
 plain_face = ns["M"].face
 MOSSES = {tuple(round(x, 4) for x in c) for c in (rocks.MOSS_D, rocks.MOSS_M, rocks.MOSS_L)}
 
@@ -189,7 +220,7 @@ def face(self, pts, cols, want=None, smooth=False):
         cols = []
         for p in pts:
             t = 0.5 + 0.32 * math.sin(p[0] * 7.0 + p[2] * 3.0) * math.sin(p[1] * 6.0) + 0.2 * math.sin((p[0] + p[1] + p[2]) * 19.0)
-            c = rocks._mix(rocks.MOSS_D, rocks.MOSS_M, t * 2) if t < 0.5 else rocks._mix(rocks.MOSS_M, rocks.MOSS_L, t * 2 - 1)
+            c = rocks._mix(DEEP, MID, t * 2) if t < 0.5 else rocks._mix(MID, LIGHT, t * 2 - 1)
             cols.append(rocks._rgba(c))
     plain_face(self, pts, cols, want, True)
 
