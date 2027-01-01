@@ -130,6 +130,7 @@ namespace Wildbrush.App
             Time.captureFramerate = 30;
             AdDirector director = AdDirector.Make(studio.gameObject, this, view, name);
             friends = AdFriends.Add(director, studio, kit, work, seed);
+            if (job != null && Enum.TryParse(job.season, true, out Wildbrush.World.Season season)) friends.Season = season;
             director.Run();
         }
 

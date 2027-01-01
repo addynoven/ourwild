@@ -15,7 +15,7 @@ namespace Wildbrush.Adventure.Play
     /// Crystals and iron for the pick, glowing caps, one find, a place to sit, still water and falling drops.
     /// The rules are in CavePlan, CaveBuilding and CaveRules; this is what one sees and does.
     /// </summary>
-    public sealed class Caves : Part, ICaves
+    public sealed partial class Caves : Part, ICaves
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Join() => Parts.Add("caves", 25, () => new Caves());

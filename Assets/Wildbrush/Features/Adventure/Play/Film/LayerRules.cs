@@ -26,6 +26,9 @@ namespace Wildbrush.Adventure.Play
         private const int Clear = 30;
         private const int Bins = 120;
 
+        /// <summary>Metres: what is nearer than this stands before the eye.</summary>
+        public const float Near = 1.2f;
+
         /// <summary>Of what is near, this share may be burnt out.</summary>
         public const float MostBurnt = .04f;
         /// <summary>Metres: farther than this a white is the sky's own, or the far water's.</summary>

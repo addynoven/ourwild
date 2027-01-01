@@ -14,7 +14,7 @@ namespace Wildbrush.Adventure.Play
     /// built, and is lived in: the door, the lamps, the stove, the seats and the beds. The rules are in
     /// CabinRules.cs; this file is what one sees and does.
     /// </summary>
-    public sealed class CabinHome : Part, ICabin
+    public sealed partial class CabinHome : Part, ICabin
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Join() => Parts.Add("cabin", 20, () => new CabinHome());

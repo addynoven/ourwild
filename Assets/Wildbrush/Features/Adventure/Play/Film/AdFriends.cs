@@ -53,6 +53,9 @@ namespace Wildbrush.Adventure.Play
             return friends;
         }
 
+        /// <summary>The season the scenes are played in.</summary>
+        public Season Season = Season.Summer;
+
         /// <summary>The feet of the friends who are in the scene now.</summary>
         public void Stood(List<Vector3> feet)
         {
@@ -78,7 +81,7 @@ namespace Wildbrush.Adventure.Play
             if (play == null)
             {
                 WorldData world = AdventureMaker.Whole(seed);
-                world.Season = Season.Summer;
+                world.Season = Season;
                 world.Hour = 7f;
                 world.Stopped = true;
                 studio.Quiet = true;

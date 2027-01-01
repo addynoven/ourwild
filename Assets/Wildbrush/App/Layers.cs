@@ -55,6 +55,9 @@ namespace Wildbrush.App
             public float holeShare;
             /// <summary>Of what is near, the share that is burnt out.</summary>
             public float burnt;
+            /// <summary>Share of the picture that shows what it is of, -1 when it is of the whole view; and the
+            /// share that stands right before the eye.</summary>
+            public float subject = -1f, near;
             public List<Layer> layers = new List<Layer>(); // back to front
         }
 
@@ -76,7 +79,7 @@ namespace Wildbrush.App
             public List<Place> places = new List<Place>();
         }
 
-        private readonly Place place = new Place();
+        private Place place = new Place();
         private StudioScreen studio;
         private Kit kit;
         private Camera view;
@@ -109,6 +112,11 @@ namespace Wildbrush.App
 
         private void Run(string only, string number)
         {
+            if (Said("-jobs") != null)
+            {
+                StartCoroutine(Jobs(Said("-jobs")));
+                return;
+            }
             place.place = only ?? "";
             if (!Places.TryGetValue(place.place, out Spec spec))
             {
@@ -139,15 +147,16 @@ namespace Wildbrush.App
             }
         }
 
+        private static string Said(string name)
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            int at = Array.IndexOf(args, name);
+            return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+        }
+
         /// <summary>The switches for tuning without a build, over what the place has.</summary>
         private void Switches(Spec spec)
         {
-            string[] args = Environment.GetCommandLineArgs();
-            string Said(string name)
-            {
-                int at = Array.IndexOf(args, name);
-                return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
-            }
             float? Number(string name)
             {
                 string said = Said(name);
@@ -193,16 +202,26 @@ namespace Wildbrush.App
             }
             AudioListener.volume = 0f;
             AudioListener.pause = true;
-            if (!over && !capturing && Time.realtimeSinceStartup - began > Longest) Fail("the moment was never reached");
+            stage?.Tick();
+            if (!over && !capturing && Time.realtimeSinceStartup - began > (job == null ? Longest : LongestJob)) Fail("the moment was never reached");
         }
 
         private void LateUpdate()
         {
             // After the game and the director have placed the camera.
             // A world without an adventure has no weather of its own: only the mist is laid over it.
-            if (own != null && own.Weather != null && studio.Walker != null && day == null && friends == null)
+            if (own != null && own.Weather != null && studio.Walker != null && day == null && friends == null && job == null)
                 Atmosphere.Thick(own.Weather == "mist" ? 1f : 0f);
-            if (framed == null) return;
+            if (framed == null)
+            {
+                // A staged scene has its own eye, which the walker's is not.
+                if (stage != null && !over)
+                {
+                    view.transform.SetPositionAndRotation(stage.Eye, Quaternion.LookRotation(stage.At - stage.Eye));
+                    view.fieldOfView = stage.Fov;
+                }
+                return;
+            }
             view.transform.SetPositionAndRotation(eye, aimed);
             view.fieldOfView = framed.fov;
         }
@@ -219,7 +238,8 @@ namespace Wildbrush.App
             over = true;
             Save();
             Time.timeScale = 1f;
-            Application.Quit();
+            // With a list of jobs the next one follows.
+            if (job == null) Application.Quit();
         }
 
         private void Log(string message, string stack, LogType type)
@@ -458,6 +478,7 @@ namespace Wildbrush.App
             bool[] level = Level(ground, sight, smallDistance, shape.width, shape.height);
             shape.holes = LayerRules.Holes(made_, froms, small, smallDistance, level, shape.width, shape.height, out int looked);
             shape.holeShare = looked == 0 ? 0f : shape.holes / (float)looked;
+            Seen(shape, sight.Sized(shape.width, shape.height), smallDistance);
             yield return Shoot(near);
             LayerRules.Differ(LayerRules.Half(picture, w, h), small, out _, out shape.moved);
             Png(Path.Combine(where, "stacked.png"), stacked, shape.width, shape.height, false);
@@ -477,12 +498,14 @@ namespace Wildbrush.App
         /// </summary>
         private void Hold(Spec spec, ref float turn, ref float inner)
         {
-            if (friends == null || spec.Holds <= 0f) return;
-            var feet = new List<Vector3>();
-            friends.Stood(feet);
-            if (feet.Count == 0) return;
             var points = new List<Vector3>();
             Vector3 side = look * Vector3.right;
+            var feet = new List<Vector3>();
+            if (friends != null && spec.Holds > 0f) friends.Stood(feet);
+            if (stage != null && stage.SubjectSize > 0f)
+                foreach (float to in new[] { -stage.SubjectSize, stage.SubjectSize })
+                    points.Add(stage.Subject + side * to);
+            else if (feet.Count == 0) return;
             foreach (Vector3 at in feet)
             foreach (float to in new[] { -spec.Holds, spec.Holds })
             {

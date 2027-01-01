@@ -1,0 +1,39 @@
+{
+ "about": "The scenes tools/maker.sh makes and what may go with each. sort: one of each sort is taken before a second. stage and arg: SceneStage.cs. subject: least share of the picture that must show it. near: most share that may stand right before the eye. light: darkest mean allowed, of 255. allow: faults of daily_pick.py that are this scene's own look. Seasons say what makes sense: no flowers in snow, no bear in winter; caves have no weather.",
+ "defaults": {
+  "lands": ["Valley", "Coast", "Islands", "Mountains", "River"],
+  "seasons": ["Spring", "Summer", "Autumn", "Winter"],
+  "weathers": ["clear", "mist", "after", "rain", "wind"],
+  "hours": [7, 10, 13, 16, 19],
+  "subject": 0, "near": 0.3, "light": 38, "allow": []
+ },
+ "scenes": [
+  {"id": "hearth", "sort": "hearth", "stage": "hearth", "weathers": ["clear"], "hours": [19, 21, 23], "subject": 0.01, "near": 0.2, "light": 22, "allow": ["something stands before the lens", "only fog", "nothing to see"]},
+  {"id": "cave-small-mouth", "sort": "cave-mouth", "stage": "cave-mouth", "arg": "CaveSmall", "lands": ["Valley", "Mountains"], "weathers": ["clear"], "hours": [10, 13, 16], "subject": 0.03},
+  {"id": "cave-water-mouth", "sort": "cave-mouth", "stage": "cave-mouth", "arg": "CaveWater", "lands": ["Valley", "Mountains"], "weathers": ["clear"], "hours": [10, 13, 16], "subject": 0.03},
+  {"id": "cave-deep-mouth", "sort": "cave-mouth", "stage": "cave-mouth", "arg": "CaveDeep", "lands": ["Valley", "Mountains"], "weathers": ["clear"], "hours": [10, 13, 16], "subject": 0.03},
+  {"id": "cave-small-inside", "sort": "cave-inside", "stage": "cave-inside", "arg": "CaveSmall", "lands": ["Valley", "Mountains"], "weathers": ["clear"], "hours": [12], "near": 0.4, "light": 14, "allow": ["large black part", "only fog", "something stands before the lens", "nothing to see"]},
+  {"id": "cave-water-inside", "sort": "cave-inside", "stage": "cave-inside", "arg": "CaveWater", "lands": ["Valley", "Mountains"], "weathers": ["clear"], "hours": [12], "near": 0.4, "light": 14, "allow": ["large black part", "only fog", "something stands before the lens", "nothing to see"]},
+  {"id": "cave-deep-inside", "sort": "cave-inside", "stage": "cave-inside", "arg": "CaveDeep", "lands": ["Valley", "Mountains"], "weathers": ["clear"], "hours": [12], "near": 0.4, "light": 14, "allow": ["large black part", "only fog", "something stands before the lens", "nothing to see"]},
+  {"id": "chop", "sort": "chop", "stage": "ad", "arg": "chop", "moment": 1.5, "lands": ["Valley"], "seasons": ["Summer", "Autumn"], "weathers": ["clear"], "hours": [10], "subject": 0.01},
+
+  {"id": "deer", "sort": "animal", "stage": "animal", "arg": "Deer", "weathers": ["clear", "mist", "after"], "subject": 0.015},
+  {"id": "stag", "sort": "animal", "stage": "animal", "arg": "Stag", "weathers": ["clear", "mist", "after"], "subject": 0.015},
+  {"id": "fox", "sort": "animal", "stage": "animal", "arg": "Fox", "weathers": ["clear", "mist", "after"], "subject": 0.012},
+  {"id": "rabbit", "sort": "animal", "stage": "animal", "arg": "Rabbit", "seasons": ["Spring", "Summer", "Autumn"], "weathers": ["clear", "after"], "subject": 0.008},
+  {"id": "bear", "sort": "animal", "stage": "animal", "arg": "Bear", "lands": ["Valley", "Mountains", "River"], "seasons": ["Spring", "Summer", "Autumn"], "weathers": ["clear", "mist", "after"], "subject": 0.02},
+
+  {"id": "flower-blue", "sort": "forage", "stage": "forage", "arg": "FlowerBlue", "seasons": ["Spring", "Summer"], "weathers": ["clear", "after", "wind"], "subject": 0.006, "near": 0.35},
+  {"id": "flower-white", "sort": "forage", "stage": "forage", "arg": "FlowerWhite", "seasons": ["Spring", "Summer"], "weathers": ["clear", "after", "wind"], "subject": 0.006, "near": 0.35},
+  {"id": "herb-mint", "sort": "forage", "stage": "forage", "arg": "HerbMint", "seasons": ["Spring", "Summer", "Autumn"], "weathers": ["clear", "after"], "subject": 0.006, "near": 0.35},
+  {"id": "herb-yarrow", "sort": "forage", "stage": "forage", "arg": "HerbYarrow", "seasons": ["Summer", "Autumn"], "weathers": ["clear", "after"], "subject": 0.006, "near": 0.35},
+  {"id": "mush-bolete", "sort": "forage", "stage": "forage", "arg": "MushroomBolete", "seasons": ["Summer", "Autumn"], "weathers": ["clear", "mist", "after"], "subject": 0.006, "near": 0.35},
+  {"id": "mush-chanterelle", "sort": "forage", "stage": "forage", "arg": "MushroomChanterelle", "seasons": ["Summer", "Autumn"], "weathers": ["clear", "mist", "after"], "subject": 0.006, "near": 0.35},
+  {"id": "mush-fly", "sort": "forage", "stage": "forage", "arg": "MushroomFly", "seasons": ["Autumn"], "weathers": ["clear", "mist", "after"], "subject": 0.006, "near": 0.35},
+  {"id": "mush-morel", "sort": "forage", "stage": "forage", "arg": "MushroomMorel", "seasons": ["Spring"], "weathers": ["clear", "after"], "subject": 0.006, "near": 0.35},
+  {"id": "mush-ink", "sort": "forage", "stage": "forage", "arg": "MushroomInk", "seasons": ["Autumn"], "weathers": ["mist", "after"], "subject": 0.006, "near": 0.35},
+
+  {"id": "deep-woods", "sort": "woods", "stage": "woods", "lands": ["Valley", "Mountains", "River"], "allow": ["something stands before the lens"]},
+  {"id": "ruin", "sort": "ruin", "stage": "ruin", "subject": 0.03}
+ ]
+}
