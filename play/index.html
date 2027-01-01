@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Wildbrush: Paint a forest. Then walk into it.</title>
+<title>Ourwild: Paint a forest. Then walk into it.</title>
 <meta name="description" content="Paint a world, then walk into it. A calm game that plays in your browser.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Wildbrush: walk into a painted world">
+<meta property="og:title" content="Ourwild: walk into a painted world">
 <meta property="og:description" content="Paint a world, then walk into it. Plays in your browser, nothing to install.">
-<meta property="og:image" content="https://addynoven.github.io/wildbrush/media/bay.jpg">
+<meta property="og:image" content="https://addynoven.github.io/ourwild/media/bay.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,300..600,100&family=Figtree:wght@500&display=swap">
 <style>
@@ -44,7 +45,7 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   <canvas id="game" tabindex="0"></canvas>
   <div id="resume" class="cover" hidden><p>Click to go on</p><p class="small">Esc frees the mouse. Tab goes back to painting.</p></div>
   <div id="loading" class="cover">
-    <h1>Wildbrush</h1>
+    <h1>Ourwild</h1>
     <p>Paint a forest. Then walk into it.</p>
     <div class="bar"><i id="fill"></i></div>
     <p id="status" class="small">Fetching the forest…</p>
@@ -55,6 +56,7 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   <div id="turn" class="cover" hidden><p>Turn your phone on its side</p></div>
   <button id="full" type="button">Full screen</button>
 </div>
+<script src="clip.js"></script>
 <script src="share.js"></script>
 <script src="touch.js"></script>
 <script>
@@ -151,7 +153,7 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   });
 
   var sharing = share.walking;
-  var total = Number('39.7') || 0, painting = false;
+  var total = Number('40.5') || 0, painting = false;
   // The game speaks to one object: this page's part, and sharing's.
   window.wildbrush = Object.assign(share, {
     painting: function (done) {
@@ -177,15 +179,15 @@ p { margin: 0; max-width: 40em; text-wrap: balance }
   });
 
   var script = document.createElement('script');
-  script.src = 'Build/913fdbe6fdbc82d545774d25880c3459.loader.js';
+  script.src = 'Build/abde2b84f66bbbd05a6341371674ae1c.loader.js';
   script.onload = function () {
     createUnityInstance(canvas, {
-      dataUrl: 'Build/666d046736ef3b03f4c1fa7f41d5b828.data.unityweb',
-      frameworkUrl: 'Build/091a4e1d32786791d48e418824d85a6a.framework.js.unityweb',
-      codeUrl: 'Build/20df14e5a4a5c935c2c6ef92da3867df.wasm.unityweb',
+      dataUrl: 'Build/773d9f8b4be5d161f7c74365d31f6daa.data.unityweb',
+      frameworkUrl: 'Build/1c985abbb04c8a4bb88bf8f8d9d472b9.framework.js.unityweb',
+      codeUrl: 'Build/a53da12017b546e49403aa82c6d388dc.wasm.unityweb',
       streamingAssetsUrl: 'StreamingAssets',
-      companyName: 'Wildbrush Studio',
-      productName: 'Wildbrush',
+      companyName: 'Ourwild',
+      productName: 'Ourwild',
       productVersion: '1.0.0',
       devicePixelRatio: sharp,
       autoSyncPersistentDataPath: true,
