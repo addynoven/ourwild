@@ -442,7 +442,7 @@ namespace Wildbrush.Adventure.Play
                             for (int who = 0; who < ValleyPageRules.People.Length; who++)
                                 if (Face(boxes[i], who).Contains(point))
                                     Pick(who);
-                        if (rows[i].Kind == ValleyRowKind.Entry) GoIn(Valley.All[rows[i].Index].Code);
+                        if (rows[i].Kind == ValleyRowKind.Entry && rows[i].Index < Valley.All.Count) GoIn(Valley.All[rows[i].Index].Code);
                         if (rows[i].Kind == ValleyRowKind.CodeLine || rows[i].Kind == ValleyRowKind.NameLine) writing = rows[i].Kind;
                     }
                     if (!writing.HasValue && !choice.Typing) GUI.FocusControl(null);
@@ -485,7 +485,7 @@ namespace Wildbrush.Adventure.Play
             if (!enter || pressable.Count == 0) return true;
             ValleyRow row = rows[pressable[at]];
             if (row.Kind == ValleyRowKind.Button) return Press(row.Button);
-            GoIn(Valley.All[row.Index].Code);
+            if (row.Index < Valley.All.Count) GoIn(Valley.All[row.Index].Code);
             return true;
         }
 

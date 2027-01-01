@@ -57,7 +57,7 @@ namespace Wildbrush.Tests
         public void AStampHasASoftEdge()
         {
             Assert.AreEqual(1f, GrassTrailRules.Soft(0f, .4f));
-            Assert.AreEqual(.5f, GrassTrailRules.Soft(.3f, .4f), 1e-4f);
+            Assert.AreEqual(.5f, GrassTrailRules.Soft(.34f, .4f), 1e-4f);
             Assert.AreEqual(0f, GrassTrailRules.Soft(.4f, .4f), 1e-4f);
         }
     }

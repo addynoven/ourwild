@@ -316,7 +316,7 @@ namespace Wildbrush.Land
                 if (rockWork.Busy)
                 {
                     // Gone, or its land changed under it: whoever still needs it is in the list.
-                    if (patches[rockOf] != rockPatch || craggy.Contains(rockOf)) rockWork.Stop();
+                    if (!RockKept.Same(patches, rockOf, rockPatch) || craggy.Contains(rockOf)) rockWork.Stop();
                     else
                     {
                         rockWork.Go(until);
