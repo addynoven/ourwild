@@ -4,11 +4,13 @@
 The ruins part draws the same random numbers here, so each stone lies where it lies today. The plans (collision) are
 the ruins part's own and are not copied.
 """
+import math
 import os
 import sys
 
 import bmesh
 import bpy
+from mathutils import Vector, noise
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUINS = os.path.join(HERE, "..", "ruins")
@@ -85,6 +87,36 @@ def rock(m, c, r, col=None, squash=0.7, lod=0):
     emit(m, bm, colour, "Solid", centre, 0.0)
 
 
+def moss(self, m, u0, u1, y):
+    """The cushion on a stone, its hem torn: it lies on the top, runs down both faces and tucks back into them."""
+    col = kit.shade(kit.MOSS, 0.3)
+    t = self.t / 2 + 0.07
+    mid = (u0 + u1) / 2
+    # the same numbers as today's, drawn in the same order, so the stones after it lie where they lie
+    peak_u, peak_y = mid + kit.ru(-0.1, 0.1), kit.ru(0.09, 0.17)
+    drops = [(mid + kit.ru(-0.15, 0.15), kit.ru(0.06, 0.24)) for _ in (1, -1)]
+    n = (8, 4, 2)[LOD[0]]
+    rows = []
+    for i in range(n + 1):
+        s = i / n
+        u = u0 + (u1 - u0) * s
+        swell = math.sin(math.pi * s) ** 0.6
+        top = y - 0.005 + swell * peak_y * (1 - 0.35 * abs(u - peak_u) / max(u1 - u0, 0.1))
+        row = []
+        for side, (_, drop) in zip((1, -1), drops):
+            ragged = 0.55 + 0.75 * noise.noise(Vector((u * 17.0, y * 11.0, side * 3.0)))
+            low = y + 0.02 - swell * drop * max(0.15, ragged)
+            part = [self.at(u, top - 0.015, side * t * 0.55), self.at(u, y + 0.012 * swell, side * (t - 0.015)),
+                    self.at(u, (y + low) / 2, side * (t - 0.012)), self.at(u, low, side * (t - 0.075))]
+            row.append(part)
+        rows.append(row[0][::-1] + [self.at(u, top)] + row[1])
+    centre = self.at(mid, y - 0.4)
+    for a, b in zip(rows, rows[1:]):
+        for j in range(len(a) - 1):
+            m.face([a[j], b[j], b[j + 1], a[j + 1]], col, inside=centre)
+
+
+kit.Wall.moss = moss
 geo.Model.hexa = hexa
 kit.rock = rock
 places.rock = rock
