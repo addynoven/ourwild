@@ -24,6 +24,7 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SHADERS = ROOT / 'Assets' / 'Wildbrush'
+DEFINES = []  # keywords that are on (-D)
 
 
 def find_shader(arg):
@@ -56,7 +57,7 @@ def compile_stage(glslang, source, entry, stage, define, includes, out_dir, labe
     if instancing:
         cmd += ['-DINSTANCING_ON=1', '-DUNITY_INSTANCING_ENABLED=1']
     file = out_dir / f'{label}.{stage}.hlsl'
-    file.write_text(source)
+    file.write_text(''.join(f'#define {d}\n' for d in DEFINES) + source)
     result = subprocess.run(cmd + ['-o', os.devnull, str(file)], capture_output=True, text=True, stdin=subprocess.DEVNULL)
     lines = [l for l in (result.stdout + result.stderr).split('\n') if 'ERROR' in l]
     return result.returncode == 0, lines
@@ -92,7 +93,9 @@ def main():
     ap.add_argument('shaders', nargs='*', help='shader files or names; default: every .shader under Assets/Wildbrush')
     ap.add_argument('-I', dest='includes', action='append', default=[],
                     help='an include folder (repeat); its Packages/ holds the URP and Core libraries')
+    ap.add_argument('-D', dest='defines', action='append', default=[], help='a keyword that is on, such as WILDBRUSH_PC (repeat)')
     args = ap.parse_args()
+    DEFINES.extend(args.defines)
 
     glslang = shutil.which('glslangValidator')
     if glslang is None:

@@ -452,6 +452,23 @@ Shader "Hidden/Wildbrush/PcAir"
                 // By night what fire, lamps and windows light stays warm.
                 float fire = smoothstep(.14, .34, col.r - col.b) * smoothstep(.18, .38, own) * _PcNightRow;
                 T = lerp(T, col, fire);
+                // Round a fire or a lamp its light fades out softly: gold, dull orange, brown, then the night's own blue.
+                // Where it falls is read from the picture (its hue, however dim), so no wall lets it through.
+                float pool = 0.;
+                for (int n = 0; n < (int)_SpotCount; n++)
+                {
+                    float q = saturate(1. - distance(w, _SpotLights[n].xyz) / max(_SpotLights[n].w * .85, .1));
+                    q *= q * saturate(dot(_SpotColours[n].rgb, float3(.5, .4, .1)) * 1.6);
+                    pool += q - pool * q;
+                }
+                float hued = smoothstep(.02, .30, (col.r - col.b) / max(max(col.r, max(col.g, col.b)), .03));
+                pool *= hued * max(_PcNightRow, .5 * (1. - _PcDayRow));
+                float3 amber = lerp(float3(.20, .09, .07), float3(.52, .24, .10), smoothstep(.05, .30, pool));
+                amber = lerp(amber, float3(.92, .56, .22), smoothstep(.28, .75, pool));
+                amber *= lerp(.45, 1.1, smoothstep(.02, .32, own));
+                float glowing = smoothstep(0., .22, pool);
+                T = lerp(T, amber, glowing * (1. - .6 * fire));
+                fire = max(fire, .8 * glowing);
 
                 // Mist by distance and height: blue low down, rose and violet where the sky shines into the crowns.
                 float h = max(w.y - _PcFloor, 0.);
@@ -467,8 +484,8 @@ Shader "Hidden/Wildbrush/PcAir"
                 up = max(up, .9 * _PcRiseRow * smoothstep(50., 110., d) * smoothstep(0., 9., low));
                 float3 F = lerp(mist, crown, up);
                 F = lerp(F, lerp(crown, glow, .45), smoothstep(90., 420., d));
-                float pool = exp(-abs(low + 2.) / 5.5) * smoothstep(24., 45., d) * (1. - smoothstep(65., 150., d));
-                F = saturate(F * (1. + .22 * pool));
+                float pooled = exp(-abs(low + 2.) / 5.5) * smoothstep(24., 45., d) * (1. - smoothstep(65., 150., d));
+                F = saturate(F * (1. + .22 * pooled));
                 // The far woods stay to be seen: what is dark in them is a shade deeper than the mist, less far off.
                 F *= lerp(1., lerp(lerp(.72, .92, smoothstep(60., 600., d)), 1., smoothstep(.04, .22, own)), smoothstep(55., 130., d));
                 // By night a teal glow low behind the trees, strongest here and there round the eye.

@@ -191,27 +191,29 @@ namespace Wildbrush.Scenery
         private static readonly FrameTiming[] timing = new FrameTiming[1];
         private static int part, frames;
         private static double sum;
-        private static double wall;
+        private static readonly float[] walls = new float[121];
         private static int count;
 
         private static void Weigh()
         {
-            const int Settle = 20, Measure = 40;
+            const int Settle = 90, Measure = 121;
             FrameTimingManager.CaptureFrameTimings();
             // Nothing may hold the frames back while they are weighed.
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
-            if (frames > Settle) wall += Time.unscaledDeltaTime * 1000.0;
+            if (frames >= Settle && frames < Settle + Measure) walls[frames - Settle] = Time.unscaledDeltaTime * 1000f;
             if (++frames > Settle && FrameTimingManager.GetLatestTimings(1, timing) > 0 && timing[0].gpuFrameTime > 0)
             {
                 sum += timing[0].gpuFrameTime;
                 count++;
             }
             if (frames < Settle + Measure) return;
-            Debug.Log($"pc cost: {Parts[part]}: card {(count > 0 ? sum / count : -1):F2} ms frame {wall / Measure:F2} ms ({Screen.width}x{Screen.height}, {SystemInfo.graphicsDeviceName})");
+            // The middle one of all: a hitch of the scripted run is not the picture's cost.
+            Array.Sort(walls);
+            Debug.Log($"pc cost: {Parts[part]}: card {(count > 0 ? sum / count : -1):F2} ms frame {walls[Measure / 2]:F2} ms, slowest of twenty {walls[Measure * 19 / 20]:F2} ms ({Screen.width}x{Screen.height}, {SystemInfo.graphicsDeviceName})");
             part = (part + 1) % Parts.Length;
             frames = count = 0;
-            sum = wall = 0;
+            sum = 0;
             shadows = part != 1;
             air = part != 2;
             weighOld = part == 3;

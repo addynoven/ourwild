@@ -205,9 +205,9 @@ float4 PcWaterFrag(V i) : SV_Target
     c = lerp(c, lerp(_PcWaterDash.rgb, float3(1., 1., 1.), .3), edge * broken * smoothstep(110., 40., d) * .92);
 
     // The same dark corners as the painted picture round it.
-    float3 look = i.w - _WorldSpaceCameraPos;
-    float depth = max(dot(look, -UNITY_MATRIX_V[2].xyz), 1e-4);
-    float2 corner = float2(dot(look, UNITY_MATRIX_V[0].xyz) * abs(UNITY_MATRIX_P._m00), dot(look, UNITY_MATRIX_V[1].xyz) * abs(UNITY_MATRIX_P._m11)) / depth;
+    float3 ray = i.w - _WorldSpaceCameraPos;
+    float depth = max(dot(ray, -UNITY_MATRIX_V[2].xyz), 1e-4);
+    float2 corner = float2(dot(ray, UNITY_MATRIX_V[0].xyz) * abs(UNITY_MATRIX_P._m00), dot(ray, UNITY_MATRIX_V[1].xyz) * abs(UNITY_MATRIX_P._m11)) / depth;
     c = lerp(c, c * float3(.34, .42, .68), smoothstep(.6, 1.3, length(float2(corner.x, (corner.y + .05) * .9))) * .75);
 
     c = CavedWater(c, i.w);
