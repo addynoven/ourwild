@@ -307,5 +307,145 @@ Shader "Hidden/Wildbrush/PcAir"
             }
             ENDHLSL
         }
+
+        Pass // 6: the painted evening (PcRow.cs). Sky, mist and the things by their brightness, over the game's parts
+        {
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+
+            float4 _PcSkyLow[8], _PcSkyHighRow[8], _PcMist[8], _PcCrown[8], _PcShadeRow[8], _PcWarmRow[8]; // rgb, a = place
+            float4 _PcRowAir;  // mist: metres thick, metres clear, metres high, fill at the ground
+            float4 _PcRowRest; // crowns' colour, sun's patches, clouds, bloom
+            float4 _PcCloud, _PcStrip;
+            float _PcFloor;
+
+            #define RAMP(name, at, out_) float3 out_ = name[0].rgb; { for (int k = 1; k < 8; k++) out_ = lerp(out_, name[k].rgb, saturate(((at) - name[k - 1].a) / max(name[k].a - name[k - 1].a, 1e-4))); }
+            #define ORDER(a, b) { float t = min(a, b); b = max(a, b); a = t; }
+
+            float Lum(float3 c) { return dot(c, float3(.299, .587, .114)); }
+
+            // Smooth noise in cells that close round the whole circle (around of them).
+            float Lattice(float2 p, float around)
+            {
+                float2 i = floor(p), f = p - i;
+                f = f * f * (3. - 2. * f);
+                float4 x = fmod(fmod(float4(i.x, i.x + 1., i.x, i.x + 1.), around) + around, around);
+                float4 y = i.y + float4(0, 0, 1, 1);
+                float4 h = frac(sin(x * 127.1 + y * 311.7) * 43758.5453);
+                return lerp(lerp(h.x, h.y, f.x), lerp(h.z, h.w, f.x), f.y);
+            }
+
+            float4 Frag(Varyings i) : SV_Target
+            {
+                float2 uv = i.texcoord;
+                float raw = RawDepth(uv);
+                float3 w = WorldAt(uv, raw), v = w - _WorldSpaceCameraPos;
+                float d = length(v);
+                v /= max(d, 1e-4);
+                bool sky = IsSky(raw);
+                d = sky ? 900. : min(d, 900.);
+                float2 s = normalize(_PcToLight.xz + float2(1e-5, 0)), flat_ = v.xz / max(length(v.xz), 1e-4);
+                float ang = degrees(acos(clamp(dot(flat_, s), -1., 1.)));
+                float e = degrees(asin(clamp(v.y, -1., 1.)));
+
+                if (sky)
+                {
+                    // Bright peach low and near the sun, pink, then a dusty blue away from it and overhead.
+                    RAMP(_PcSkyLow, ang, low)
+                    RAMP(_PcSkyHighRow, ang, high)
+                    float3 S = lerp(low, high, smoothstep(.10, .62, v.y));
+                    // Few long flat clouds with hard edges.
+                    float az = degrees(atan2(v.x, v.z)) + _Now * .15;
+                    float n = .62 * Lattice(float2(az + e * .6, e * 4.2) / 22.5, 16.) + .38 * Lattice(float2(az + 40., e * 4.2 + 9.) / 8., 45.);
+                    float cloud = smoothstep(.60, .625, n) * smoothstep(3., 8., e);
+                    float3 lit = lerp(S * 1.03, _PcCloud.rgb, saturate(.75 - smoothstep(20., 90., ang) * .45));
+                    return float4(lerp(S, lit, cloud * _PcRowRest.z), 1);
+                }
+
+                // The things: simple and navy; the sun's patches a violet warm.
+                float3 col = Tap(uv);
+                float p[9];
+                for (int y = 0; y < 3; y++)
+                for (int x = 0; x < 3; x++)
+                    p[y * 3 + x] = Lum(Tap(uv + float2(x - 1, y - 1) * 3. / _ScreenParams.xy));
+                ORDER(p[1], p[2]) ORDER(p[4], p[5]) ORDER(p[7], p[8]) ORDER(p[0], p[1]) ORDER(p[3], p[4]) ORDER(p[6], p[7])
+                ORDER(p[1], p[2]) ORDER(p[4], p[5]) ORDER(p[7], p[8]) ORDER(p[0], p[3]) ORDER(p[5], p[8]) ORDER(p[4], p[7])
+                ORDER(p[3], p[6]) ORDER(p[1], p[4]) ORDER(p[2], p[5]) ORDER(p[4], p[7]) ORDER(p[4], p[2]) ORDER(p[6], p[4])
+                ORDER(p[4], p[2])
+                float own = Lum(col);
+                // Flat further off; close to the eye the blades of grass keep their shapes.
+                float near = 1. - smoothstep(5., 18., d);
+                float l = lerp(lerp(own, p[4], .65), saturate(p[4] + (own - p[4]) * 1.9), near);
+                float seen = PcSunSeen(w);
+                RAMP(_PcShadeRow, l, shade)
+                RAMP(_PcWarmRow, l, warm)
+                float3 T = lerp(shade, warm, seen * _PcRowRest.y * smoothstep(0., .25, l));
+                float3 mine = col / max(own, .02) * Lum(T);
+                T = .88 * T + .12 * saturate(mine);
+                // Long thin strips of low warm light over the ground, running with the light.
+                float2 run = float2(dot(w.xz, float2(-s.y, s.x)) / 1.1, dot(w.xz, s) / 17.);
+                float strip = smoothstep(.66, .80, Lattice(run, 4096.)) * (1. - smoothstep(.5, 1.6, w.y - _PcFloor))
+                    * smoothstep(4., 9., d) * (1. - smoothstep(45., 80., d));
+                T = lerp(T, _PcStrip.rgb * saturate(.45 + l * 1.8), strip * (.2 + .55 * seen) * saturate(l * 7. + .25));
+                T *= 1. - .45 * exp(-d / 9.) * (1. - seen * .6);
+
+                // Mist by distance and height: blue low down, rose and violet where the sky shines into the crowns.
+                float h = max(w.y - _PcFloor, 0.);
+                RAMP(_PcMist, ang, mist)
+                RAMP(_PcCrown, ang, crown)
+                RAMP(_PcSkyLow, ang, glow)
+                float3 F = lerp(mist, crown, smoothstep(2.5, 15., h) * _PcRowRest.x);
+                F = lerp(F, lerp(crown, glow, .45), smoothstep(90., 420., d));
+                float k = 1. - exp(-max(d - _PcRowAir.y, 0.) / _PcRowAir.x);
+                k = saturate(k + (1. - k) * _PcRowAir.w * exp(-h / _PcRowAir.z) * smoothstep(10., 34., d));
+                // It pools in drifts about the feet of the trees.
+                k = saturate(k + (1. - k) * .45 * exp(-h / 1.6) * smoothstep(10., 26., d) * smoothstep(.4, .75, Lattice(w.xz / 9. + _Now * .02, 4096.)));
+                return float4(lerp(T, F, k), 1);
+            }
+            ENDHLSL
+        }
+
+        Pass // 7: shrink to a quarter, keeping only what is over the bloom's threshold
+        {
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            float4 Frag(Varyings i) : SV_Target
+            {
+                float3 c = 0;
+                for (int y = -1; y <= 1; y += 2)
+                for (int x = -1; x <= 1; x += 2)
+                    c += max(Tap(i.texcoord + float2(x, y) * _PcTexel.xy) - .55, 0.);
+                return float4(c * .25, 1);
+            }
+            ENDHLSL
+        }
+
+        Pass // 8: the painted picture's bloom and blue-black corners, laid over the graded one by its weight
+        {
+            Blend SrcAlpha OneMinusSrcAlpha
+
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            TEXTURE2D(_PcBloom);
+            float4 _PcRowRest;
+            float _PcWeight;
+            float4 Frag(Varyings i) : SV_Target
+            {
+                float2 uv = i.texcoord;
+                float3 c = Tap(uv);
+                c += SAMPLE_TEXTURE2D_LOD(_PcBloom, sampler_LinearClamp, uv, 0).rgb * _PcRowRest.w * (1. - c);
+                float3 v = WorldAt(uv, RawDepth(uv)) - _WorldSpaceCameraPos;
+                float ahead = max(dot(v, -UNITY_MATRIX_V[2].xyz), 1e-4);
+                float2 at = float2(dot(v, UNITY_MATRIX_V[0].xyz) * abs(UNITY_MATRIX_P._m00), dot(v, UNITY_MATRIX_V[1].xyz) * abs(UNITY_MATRIX_P._m11)) / ahead;
+                float r = length(float2(at.x, (at.y + .05) * .9));
+                c = lerp(c, c * float3(.16, .18, .45), smoothstep(.55, 1.25, r) * .85);
+                float2 px = floor(uv * _ScreenParams.xy);
+                return float4(c + (frac(sin(dot(px, float2(12.9898, 78.233))) * 43758.5453) - .5) / 255., _PcWeight);
+            }
+            ENDHLSL
+        }
     }
 }

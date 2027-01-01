@@ -160,6 +160,7 @@ namespace Wildbrush.App
                 yield return null;
             }
             yield return Dump(one.id);
+            yield return Walk(one.id);
             yield return Take(own);
         }
 
@@ -174,6 +175,28 @@ namespace Wildbrush.App
             if (at < 0 || at + 1 >= args.Length) yield break;
             PcDump.Wanted = System.IO.Path.Combine(args[at + 1], id);
             for (int i = 0; i < 6; i++) yield return null;
+        }
+
+        /// <summary><c>-pcwalk &lt;folder&gt;</c>: ten seconds of turning and walking, a frame every half second.</summary>
+        private IEnumerator Walk(string id)
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            int at = Array.IndexOf(args, "-pcwalk");
+            if (at < 0 || at + 1 >= args.Length) yield break;
+            string folder = Path.Combine(args[at + 1], id);
+            Directory.CreateDirectory(folder);
+            float next = 0f;
+            int shot = 0;
+            for (float t = 0f; t < 10f; t += Time.deltaTime)
+            {
+                stage.Stroll(t);
+                if (t >= next)
+                {
+                    next += .5f;
+                    ScreenCapture.CaptureScreenshot(Path.Combine(folder, $"{shot++:00}.png"));
+                }
+                yield return null;
+            }
         }
 
         /// <summary>

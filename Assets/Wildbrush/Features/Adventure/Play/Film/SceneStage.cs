@@ -133,6 +133,17 @@ namespace Wildbrush.Adventure.Play
             made.Clear();
         }
 
+        /// <summary>A step on and a little round, for who watches whether the picture stays calm on the way.</summary>
+        public void Stroll(float seconds)
+        {
+            Vector3 way = At - Eye;
+            way = Quaternion.Euler(0f, Mathf.Cos(seconds * .9f) * 18f * Time.deltaTime, 0f) * way;
+            var on = new Vector3(way.x, 0f, way.z).normalized * (1.4f * Time.deltaTime);
+            Vector3 eye = Eye + on;
+            eye.y = Floor(eye.x, eye.z) + 1.9f;
+            Look(eye, eye + way);
+        }
+
         /// <summary>The eye here, and the walker under it, so that land, light and sound are of this place.</summary>
         private void Look(Vector3 eye, Vector3 at, Vector3? feet = null, bool flying = false)
         {

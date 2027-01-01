@@ -15,6 +15,10 @@ namespace Wildbrush.Scenery
     {
         public static bool On { get; private set; }
 
+        /// <summary>The height of the land (or water) at a place, told by who has the world.</summary>
+        public static Func<float, float, float> Land;
+        private static float ground;
+
         /// <summary>Metres from the eye that still cast and show shadows.</summary>
         public const float ShadowFar = 80f;
         private const int ShadowSize = 2048;
@@ -126,7 +130,17 @@ namespace Wildbrush.Scenery
             Set("_PcInside", new Vector4(Mathf.Lerp(.9f, .38f, night), 1.35f, 1.15f, 0f));
             PcTone.Blend(low, night, rain);
 
+            // The painted evening: a low afternoon sun, out of doors and dry.
+            float row = hour > 12f && !Weather.Indoors ? low * (1f - night) * (1f - rain) : 0f;
+            if (row > 0f) PcRow.Evening.Apply();
+            // The mist lies on the land under the eye; it follows slowly, so that it does not jump on the way.
+            Vector3 eye = camera.transform.position;
+            float land = Land != null ? Land(eye.x, eye.z) : eye.y - 1.8f;
+            ground = Mathf.Abs(land - ground) > 12f ? land : Mathf.Lerp(ground, land, 1f - Mathf.Exp(-Time.deltaTime * .8f));
+            Shader.SetGlobalFloat("_PcFloor", ground);
+
             if (pass == null) pass = new PcAirPass();
+            pass.Row = row;
             pass.ConfigureInput(ScriptableRenderPassInput.Depth);
             camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(pass);
         }

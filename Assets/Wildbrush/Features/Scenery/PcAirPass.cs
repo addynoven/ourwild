@@ -13,9 +13,13 @@ namespace Wildbrush.Scenery
         private sealed class Data
         {
             public Material Material;
-            public TextureHandle Source, Fog, Mixed, Quarter, QuarterB, Eighth, EighthB, Soft, SoftB, Result;
+            public TextureHandle Source, Fog, Mixed, Quarter, QuarterB, Eighth, EighthB, Soft, SoftB, Result, Painted;
             public int Width, Height;
+            public float Row;
         }
+
+        /// <summary>How much of the picture is the painted row of this hour; the rest is the graded look.</summary>
+        public float Row;
 
         public PcAirPass()
         {
@@ -62,10 +66,13 @@ namespace Wildbrush.Scenery
                 data.Soft = Texture("_PcSoftA", 4);
                 data.SoftB = Texture("_PcSoftB", 4);
                 data.Result = Texture("_PcResult", 1);
+                data.Painted = Texture("_PcPainted", 1);
+                data.Row = Row;
+                builder.UseTexture(data.Painted, AccessFlags.ReadWrite);
                 builder.UseTexture(source);
                 foreach (TextureHandle t in new[] { data.Fog, data.Mixed, data.Quarter, data.QuarterB, data.Eighth, data.EighthB, data.Soft, data.SoftB })
                     builder.UseTexture(t, AccessFlags.ReadWrite);
-                builder.UseTexture(data.Result, AccessFlags.Write);
+                builder.UseTexture(data.Result, AccessFlags.ReadWrite);
                 builder.UseAllGlobalTextures(true);
                 builder.AllowPassCulling(false);
                 builder.AllowGlobalStateModification(true);
@@ -91,6 +98,39 @@ namespace Wildbrush.Scenery
             }
 
             if (PcDump.Wanted != null) PcDump.Take(cmd, d.Material, d.Source, w, h);
+            if (d.Row < 1f) Graded(d, cmd);
+            if (d.Row <= 0f) return;
+
+            // The painted row takes the whole picture over; between two hours it is laid over the graded one.
+            Blit(d.Source, d.Painted, 6);
+            cmd.SetGlobalVector("_PcTexel", new Vector4(1f / w, 1f / h));
+            Blit(d.Painted, d.Quarter, 7);
+            cmd.SetGlobalVector("_PcTexel", new Vector4(4f / w, 4f / h));
+            cmd.SetGlobalFloat("_PcCut", 0f);
+            Blit(d.Quarter, d.Eighth, 2);
+            Blur(d.Eighth, d.EighthB, w / 8, h / 8);
+            Blur(d.Eighth, d.EighthB, w / 24, h / 24);
+            cmd.SetGlobalTexture("_PcBloom", d.Eighth);
+            cmd.SetGlobalFloat("_PcWeight", d.Row);
+            Blit(d.Painted, d.Result, 8);
+        }
+
+        private static void Graded(Data d, CommandBuffer cmd)
+        {
+            int w = d.Width, h = d.Height;
+            void Blit(TextureHandle from, TextureHandle to, int pass)
+            {
+                CoreUtils.SetRenderTarget(cmd, to);
+                Blitter.BlitTexture(cmd, from, new Vector4(1, 1, 0, 0), d.Material, pass);
+            }
+            void Blur(TextureHandle a, TextureHandle b, int width, int height)
+            {
+                cmd.SetGlobalVector("_PcAlong", new Vector4(1f / width, 0));
+                Blit(a, b, 3);
+                cmd.SetGlobalVector("_PcAlong", new Vector4(0, 1f / height));
+                Blit(b, a, 3);
+            }
+
             Blit(d.Source, d.Fog, 0);
             cmd.SetGlobalVector("_PcTexel", new Vector4(1f / (w / 2), 1f / (h / 2)));
             cmd.SetGlobalTexture("_PcFogMap", d.Fog);
