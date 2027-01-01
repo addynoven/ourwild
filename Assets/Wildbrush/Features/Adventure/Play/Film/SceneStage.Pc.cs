@@ -94,7 +94,7 @@ namespace Wildbrush.Adventure.Play
                 Vector3 p = best + Way(yaw + pine.y) * pine.x;
                 // A grown pine of the usual shapes: none broken, fallen or thin.
                 do id++;
-                while (ForestRules.Unit(id, 1) < .05f || ForestRules.Unit(id, 3) < .12f);
+                while (ForestRules.Unit(id, 1) < .05f || ForestRules.Unit(id, 3) < .75f);
                 var tree = Plant.At(PlantKind.Pine, 0, p.x, World.Height(p.x, p.z) - .3f, p.z, 6f, pine.x < 30f ? 19f : 15f);
                 tree.Id = id;
                 mine.Add(tree);
@@ -110,7 +110,7 @@ namespace Wildbrush.Adventure.Play
                     if (tree.X >= x0 && tree.X < x0 + size && tree.Z >= z0 && tree.Z < z0 + size) plants.Add(tree);
             };
             play.Land?.Touch(Area.Around(best.x, best.z, 270f));
-            Look(best, best + ahead * 12f + Vector3.up * 1.5f);
+            Look(best, best + ahead * 12f + Vector3.up * 2.9f);
             Fov = 60f;
         }
 

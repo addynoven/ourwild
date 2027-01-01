@@ -157,7 +157,7 @@ namespace Wildbrush.Adventure.Play
                 var at = new Vector2(x, z);
                 bool lies = model.StartsWith("Branches", StringComparison.Ordinal) || model == "RootArch" || model == "Stump";
                 if (lies && (at - from).sqrMagnitude < 14f * 14f) return true;
-                bool high = model.StartsWith("Bush", StringComparison.Ordinal) || model.StartsWith("Fern", StringComparison.Ordinal);
+                bool high = model.StartsWith("Bush", StringComparison.Ordinal) || model.StartsWith("Fern", StringComparison.Ordinal) || model.StartsWith("Flower", StringComparison.Ordinal);
                 if (stage == Sunward && high && (at - from).sqrMagnitude < 9f * 9f) return true;
                 return SubjectSize > 0f && AdRules.Off(at, from, to) < wide;
             };
