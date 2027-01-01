@@ -13,9 +13,9 @@ import soft
 SHAPES = {
     "Larch": dict(step=0.92, per=3, wide=0.46, droop=0.80, lift=1.20, sag=0.40),
 }
-# a pine is a stack of closed skirts. low: where the lowest hem hangs (share of the height: bare below). step: metres
+# a pine is a stack of tiers of boughs round the trunk. low: where the lowest hem hangs (share of the height: bare below). step: metres
 # between tiers. drop: how far a skirt hangs, in steps, so each covers the top of the next. wide: share of today's
-# reach. tongues: round the hem of the broadest tier (about half are seen from any side)
+# reach, before SLIM. tongues: round the hem of the far cone of the broadest tier (about half are seen from any side)
 PINES = {
     "PineTallA": dict(low=0.33, step=1.85, drop=1.85, wide=0.78, tongues=15),   # slim and tall
     "PineTallB": dict(low=0.34, step=1.65, drop=1.90, wide=0.80, tongues=14),
@@ -24,6 +24,7 @@ PINES = {
     "PineYoungA": dict(low=0.07, step=0.48, drop=1.90, wide=0.90, tongues=11),  # small and young
     "PineYoungB": dict(low=0.07, step=0.33, drop=1.90, wide=0.95, tongues=10),
 }
+SLIM = 0.8
 # a spot of the leaf picture that is all needle, in a cell's own measure: the skirts are drawn with it
 OPAQUE = (0.2, 0.54)
 
@@ -105,18 +106,135 @@ def install(S):
     assert texel[3] > 0.99, texel
     light = 0.72 / float(texel[0])  # as light on the whole as the leaf picture was
 
-    def skirt(m, tr, t, lod):
-        """One tier: closed from inside the trunk to a hem of long uneven tongues. Every part is one piece."""
+    def boughs(m, tr, t, lod):
+        """One tier: a short closed core round the trunk and 6 to 10 long boughs that hang from its hem, each torn into
+        narrow side teeth like a feather. Every part shares its corners with the next: all one piece."""
         rng = random.Random(t["seed"])
         z, R, D = t["base"].z, t["len"], t["drop"]
-        hub = tr.at(z)
         inner = tr.radius(z) * 0.5
+        n = t["boughs"]
+        turn = t["az"]
+
+        def vert(a, r, down, wind, across=0.0):
+            out = S.radial(a)
+            side = Vector((-out.y, out.x, 0))
+            down = min(down, z - 0.05)
+            centre = tr.at(max(0.0, z - down))
+            return m.v(Vector((centre.x, centre.y, z - down)) + out * r + side * across, t["wind"] + wind)
+
+        def face(ids, tones):
+            m.face(ids, [S.shade(t["colour"], light * k) for k in tones], S.LEAF, [UV] * len(ids))
+
+        # where a tier has a gap, one or two boughs next to each other are missing and the trunk shows
+        gone = set()
+        if t["gap"]:
+            first = rng.randrange(n)
+            gone = {first, (first + 1) % n} if rng.random() < 0.5 else {first}
+        longer = set(rng.sample([i for i in range(n) if i not in gone], rng.choice((1, 2))))
+        plan = []
+        for i in range(n):
+            a = turn + math.tau * (i + rng.uniform(-0.25, 0.25)) / n
+            reach = R * (rng.uniform(1.18, 1.34) if i in longer else rng.uniform(0.72, 1.08))
+            hang = D * rng.uniform(0.78, 1.12) * (1.08 if i in longer else 1.0)
+            plan.append((a, reach, hang, i in gone))
+
+        def curve(reach, hang, u):
+            """Out first, then ever steeper down: the end points at the ground."""
+            return reach * (1 - (1 - u) ** 1.8), hang * (0.22 * u + 0.94 * u ** 2.3)
+
+        top, mid, hem = [], [], []
+        for i, (a, reach, hang, bare) in enumerate(plan):
+            top.append(vert(a, inner, 0.0, 0.0))
+            r, d = curve(reach, hang, 0.20)
+            mid.append(vert(a, r * 0.8, d * 0.7, 0.10))
+            u0 = 0.20 if bare else 0.52
+            r, d = curve(reach, hang, u0)
+            length = math.hypot(reach - r, hang * 1.16 - d)
+            half = length / 9.5  # with its teeth no tongue is much broader than a quarter of its length
+            root = min(half, math.pi * r / n * 1.1)  # narrow where it leaves the core, full a little further out
+            lifted = root * 0.35
+            hem.append((vert(a, r, d + lifted, 0.18, -root), vert(a, r, d - lifted, 0.18), vert(a, r, d + lifted, 0.18, root), u0, half))
+        for i in range(n):
+            j = (i + 1) % n
+            a, reach, hang, _ = plan[i]
+            b = plan[j][0] + (math.tau if j == 0 else 0)
+            left, ridge, right = hem[i][:3]
+            # the notch between two boughs, drawn well up
+            r, d = curve(min(reach, plan[j][1]), min(hang, plan[j][2]), 0.16 if plan[i][3] or plan[j][3] else 0.47)
+            valley = vert((a + b) / 2, r, d, 0.14)
+            if lod == 0:
+                face([top[i], mid[i], mid[j], top[j]], (0.60, 0.80, 0.80, 0.60))
+                face([mid[i], left, ridge], (0.80, 0.92, 1.0))
+                face([mid[i], ridge, right], (0.80, 1.0, 0.92))
+                face([mid[i], right, valley], (0.80, 0.92, 0.70))
+                face([mid[i], valley, mid[j]], (0.80, 0.70, 0.80))
+                face([mid[j], valley, hem[j][0]], (0.80, 0.70, 0.92))
+            else:
+                face([top[i], left, right], (0.62, 0.92, 0.92))
+                face([top[i], right, valley], (0.62, 0.92, 0.70))
+                face([top[i], valley, top[j]], (0.62, 0.70, 0.62))
+                face([top[j], valley, hem[j][0]], (0.62, 0.70, 0.92))
+
+        for i, (a, reach, hang, bare) in enumerate(plan):
+            if bare:
+                continue
+            left, ridge, right, u0, half = hem[i]
+            wander = rng.uniform(-0.35, 0.35) * half
+            stops = (0.52, 0.77, 1.0) if lod else (0.52, 0.65, 0.78, 0.89, 1.0)
+            widths = (1.0, 1.0, 0) if lod else (1.0, 0.82, 0.66, 0.46, 0)
+            rows = [(left, ridge, right)]
+            for u, w in zip(stops[1:-1], widths[1:-1]):
+                r, d = curve(reach, hang, u)
+                wind = 0.18 + 0.30 * u
+                h = half * w
+                shift = wander * math.sin(math.pi * u)
+                rows.append((vert(a, r, d + h * 0.80, wind, shift - h), vert(a, r, d - h * 0.40, wind, shift),
+                             vert(a, r, d + h * 0.80, wind, shift + h)))
+            r, d = curve(reach, hang, 1.0)
+            tip = vert(a, r, d, 0.50)
+            # 3 to 6 side teeth, near the eye only; far from it one to a side
+            spots = [] if lod else [(k, s) for k in range(3) for s in (0, 2)]
+            teeth = set(rng.sample(spots, min(len(spots), rng.randint(4, 6))))
+            for k, row in enumerate(rows):
+                u, nxt = stops[k], stops[k + 1]
+                last = k == len(rows) - 1
+                tone, far = 0.86 + 0.30 * u, 0.86 + 0.30 * nxt
+                if last:
+                    face([row[0], tip, row[1]], (tone, far, tone * 1.06))
+                    face([row[1], tip, row[2]], (tone * 1.06, far, tone))
+                else:
+                    after = rows[k + 1]
+                    if lod:
+                        face([row[0], after[0], after[2], row[2]], (tone, far, far, tone))
+                    else:
+                        face([row[0], after[0], after[1], row[1]], (tone, far, far * 1.06, tone * 1.06))
+                        face([row[1], after[1], after[2], row[2]], (tone * 1.06, far * 1.06, far, tone))
+                for s in (0, 2):
+                    if (k, s) not in teeth:
+                        continue
+                    sign = -1 if s == 0 else 1
+                    end = tip if last else rows[k + 1][s]
+                    # swept towards the tip and out, thin, hanging a little below the bough
+                    v = min(1.04, nxt + rng.uniform(0.0, 0.07))
+                    r, d = curve(reach, hang, min(1.0, v))
+                    grow = rng.uniform(1.6, 2.1) * (1 - 0.40 * u)
+                    barb = vert(a, r, d + half * rng.uniform(1.4, 2.6), 0.20 + 0.32 * v,
+                                wander * math.sin(math.pi * min(1.0, v)) + sign * half * grow)
+                    ids = [row[s], barb, end]
+                    face(ids if s == 0 else ids[::-1], (tone, far * 1.08, far))
+
+    def skirt(m, tr, t, lod):
+        """One tier. Near and middle: boughs. Far off: one cone with a jagged outline."""
+        if lod < 2:
+            return boughs(m, tr, t, lod)
+        rng = random.Random(t["seed"])
+        z, R, D = t["base"].z, t["len"], t["drop"]
         n = max(5, round(t["tongues"] * (1, 0.65, 0.4)[lod]))
-        boughs = rng.choice((3, 4, 4, 5))  # broad lobes, so that a tier is boughs and not a lampshade
+        lobes = rng.choice((3, 4, 4, 5))  # broad lobes, so that a tier is boughs and not a lampshade
         phase, turn = rng.uniform(0, math.tau), t["az"]
 
         def lobe(a):
-            return 1 + 0.17 * math.cos(boughs * a + phase) + 0.07 * math.sin(2 * a + phase * 1.7)
+            return 1 + 0.17 * math.cos(lobes * a + phase) + 0.07 * math.sin(2 * a + phase * 1.7)
 
         def vert(a, r, down, wind):
             out = S.radial(a)
@@ -126,7 +244,7 @@ def install(S):
         def face(ids, tones):
             m.face(ids, [S.shade(t["colour"], light * k) for k in tones], S.LEAF, [UV] * len(ids))
 
-        valleys, tips, mids = [], [], []
+        valleys, tips = [], []
         for i in range(n):
             a = turn + math.tau * i / n
             w = lobe(a)
@@ -135,43 +253,16 @@ def install(S):
             b = turn + math.tau * (i + 0.5) / n
             w = lobe(b)
             long = rng.uniform(0.0, 1.0) ** 0.8
-            mids.append((b, R * w * rng.uniform(0.84, 0.92), D * w * rng.uniform(0.72, 0.84)))
             tips.append((b + rng.uniform(-0.25, 0.25) * math.tau / n,
                          R * w * (0.93 + 0.17 * long), D * w * (0.92 + 0.42 * long)))
         low = [vert(a, r, d, 0.30) for a, r, d in valleys]
         tip = [vert(a, r, d, 0.45) for a, r, d in tips]
-        if lod == 2:
-            # one point at the top, the hem and its points: a cone with a jagged outline
-            apex = m.v(tr.at(min(z + D * 0.12, tr.height)), t["wind"])
-            for i in range(n):
-                j = (i + 1) % n
-                face([apex, low[i], tip[i]], (0.65, 1.0, 1.15))
-                face([apex, tip[i], low[j]], (0.65, 1.15, 1.0))
-            return
-        top = [vert(turn + math.tau * i / n, inner, 0.0, 0.0) for i in range(n)]
-        mid = [vert(a, r * 0.56, d * 0.42 * rng.uniform(0.85, 1.1), 0.14) for a, r, d in valleys]
-        bulge = [vert(a, r, d, 0.34) for a, r, d in mids] if lod == 0 else None
+        # one point at the top, the hem and its points
+        apex = m.v(tr.at(min(z + D * 0.12, tr.height)), t["wind"])
         for i in range(n):
             j = (i + 1) % n
-            face([top[i], mid[i], mid[j], top[j]], (0.60, 0.82, 0.82, 0.60))
-            if lod == 0:
-                face([mid[i], low[i], bulge[i]], (0.82, 1.0, 1.05))
-                face([mid[i], bulge[i], mid[j]], (0.82, 1.05, 0.82))
-                face([mid[j], bulge[i], low[j]], (0.82, 1.05, 1.0))
-                # each edge of a tongue has one side point and a notch behind it: torn, and still all one piece
-                for end, flip in ((i, 1), (j, -1)):
-                    foot, point = m.verts[low[end]], m.verts[tip[i]]
-                    out = (foot - m.verts[bulge[i]]) * rng.uniform(0.2, 0.34)
-                    barb = m.v(foot.lerp(point, rng.uniform(0.38, 0.5)) + out - Vector((0, 0, out.length * 0.4)),
-                               m.wind[tip[i]])
-                    notch = m.v(foot.lerp(point, rng.uniform(0.52, 0.64)) - out * 0.25, m.wind[tip[i]])
-                    ring = [(low[end], 1.0), (barb, 1.2), (notch, 1.05), (tip[i], 1.2)]
-                    for (u, k), (v, l) in zip(ring, ring[1:]):
-                        face([bulge[i], u, v][::flip], (1.05, k, l)[::flip])
-            else:
-                face([mid[i], low[i], mid[j]], (0.82, 1.0, 0.82))
-                face([low[i], tip[i], low[j]], (1.0, 1.2, 1.0))
-                face([mid[j], low[i], low[j]], (0.82, 1.0, 1.0))
+            face([apex, low[i], tip[i]], (0.65, 1.0, 1.15))
+            face([apex, tip[i], low[j]], (0.65, 1.15, 1.0))
 
     def pine(name, cut, budget):
         p, q = S.PINES[name], PINES[name]
@@ -191,15 +282,20 @@ def install(S):
             s = max(0.0, min(1.0, (z - z0) / (top - z0)))
             # a narrow cone: widest a little above its foot
             profile = (1 - s) ** 0.98 * (0.74 + 0.26 * min(1.0, s * 5))
-            R = max(p["reach"] * 0.07, p["reach"] * q["wide"] * profile * rng.uniform(0.86, 1.1))
+            # the crown is a fifth slimmer than its first shape, and no two tiers alike
+            wide = p["reach"] * q["wide"] * SLIM
+            R = max(p["reach"] * 0.07, wide * profile * rng.uniform(0.74, 1.18))
             size = 1.0 - 0.55 * s  # smaller and closer upwards
-            az += 2.4
-            tiers.append(dict(base=tr.at(min(top - 0.05, z + rng.uniform(-0.1, 0.1) * step)), az=az, len=R,
-                              drop=step * deep * size * rng.uniform(0.9, 1.1),
-                              tongues=max(6, round(q["tongues"] * (0.5 + 0.5 * R / (p["reach"] * q["wide"])))),
+            az += 2.4 + rng.uniform(-0.7, 0.7)
+            # here and there a gap: never twice running, nor at the foot or the tip of the crown
+            gap = 0.08 < s < 0.7 and rng.random() < 0.4 and not (tiers and tiers[-1]["gap"])
+            tiers.append(dict(base=tr.at(min(top - 0.05, z + rng.uniform(-0.15, 0.15) * step)), az=az, len=R,
+                              drop=step * deep * size * rng.uniform(0.74, 1.1), gap=gap,
+                              boughs=max(6, min(10, round(5.5 + 3.5 * R / wide + rng.uniform(-1, 1)))),
+                              tongues=max(6, round(q["tongues"] * (0.5 + 0.5 * R / wide))),
                               colour=S.shade(p["col"], rng.uniform(0.86, 1.12)), wind=tr.wind(z) + 0.05,
                               seed=rng.randrange(1 << 30)))
-            z += step * size * rng.uniform(0.9, 1.1)
+            z += step * size * rng.uniform(0.50, 1.00)
 
         def colour_at(z):
             return S.mix(S.mix(S.BARK, S.GROOVE, 0.25), S.BARK_HIGH, max(0.0, min(1.0, (z / H - 0.3) * 1.8)))
@@ -218,7 +314,7 @@ def install(S):
         lods = []
         for lod in range(3):
             m = S.Mesh()
-            levels, sides = ((10, 16) if young else (28, 20), (9, 9), (8, 5))[lod]
+            levels, sides = ((10, 16) if young else (28, 20), (8, 9), (8, 5))[lod]
             trunk_mesh(m, tr, top, levels, sides, colour_at)
             if cut is not None:
                 m = S.end_cut(m, tr, cut, levels, sides, S.shade(S.BARK, 1.6), name if lod == 0 else None)
@@ -228,7 +324,7 @@ def install(S):
             for i, t in enumerate(twigs):
                 if lod == 2 or cut is not None and (t["base"].z < cut or i % 2):
                     continue
-                if i % (1, 3)[lod] == 0:
+                if i % (1, 6)[lod] == 0:
                     S.dead_twig(m, random.Random(t["seed"]), t["base"], t["az"], t["len"], t["r"] * (1, 1.4)[lod],
                                 t["wind"], lod == 0)
             live = tiers if cut is None else [t for t in tiers if t["base"].z - t["drop"] >= cut]
