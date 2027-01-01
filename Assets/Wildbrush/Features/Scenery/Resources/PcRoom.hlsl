@@ -47,13 +47,14 @@ float3 PcToneOf(float l)
 float3 FromScreen(float3 want, float3 w)
 {
     float3 c = want;
-    for (int k = 0; k < 8; k++)
+    // Three rounds come within a few hundredths; by full night there is nothing to undo.
+    for (int k = 0; k < 3 && _Night < .99; k++)
     {
         float l = dot(c, float3(.299, .587, .114));
         float warm = smoothstep(.14, .34, c.r - c.b) * smoothstep(.18, .38, l);
         float grass = saturate((c.g - c.r) * 5.) * smoothstep(.14, .32, l);
         float take = .65 * (1. - warm) * (1. - .45 * grass) * (1. - .7 * (1. - _Night)) * (1. - _Night);
-        c = max(c + (want - lerp(c, PcToneOf(l), take)) * .7, 0.);
+        c = max(c + want - lerp(c, PcToneOf(l), take), 0.);
     }
     // By night most of the dark corners of the picture is taken back.
     float4 h = mul(UNITY_MATRIX_VP, float4(w, 1.));
