@@ -21,7 +21,7 @@ ssh "$mac" "cd $far && rm -rf out && mkdir out && nice -n 10 perl -e 'alarm 900;
 models="$root/Assets/Wildbrush/Features/Scenery/Models/Resources/Models"; previews="/storage/tmp-wildbrush/previews/$part${WB_SUFFIX:+-$WB_SUFFIX}"
 mkdir -p "$models" "$previews"
 rsync -a --include='preview-*.png' --exclude='*' "$mac:$far/out/" "$previews/"
-rsync -a --exclude='preview-*' --include='*.fbx' --include='*.png' --exclude='*' "$mac:$far/out/" "$models/"
+rsync -a --exclude='preview-*' --include='Fine/' --include='*.fbx' --include='*.png' --exclude='*' "$mac:$far/out/" "$models/"
 # what a part's tests read stays beside its scripts
 rsync -a --include='*.bin.gz' --exclude='*' "$mac:$far/out/" "$root/tools/models/$part/"
 rsync -a --include='*.json' --exclude='*' "$mac:$far/out/" "$previews/"

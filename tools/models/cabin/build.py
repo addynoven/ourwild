@@ -12,6 +12,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import geo
 from room import build_room, plan as make_plan, PLACES, STOOLS, F
 from shell import build_shell, build_deck, build_door, build_plug, PLUG_NAMES, DOOR_HINGE
 from places import build_place, build_stool, PLACES as PLACE_MODELS
@@ -21,6 +22,7 @@ import unstack
 
 OUT = sys.argv[sys.argv.index("--") + 1]
 ONLY_CHECK = os.environ.get("CABIN_NO_RENDER")
+SHOW_FINE = False  # which cabin the pictures and the mesh check show
 
 
 def bl(p):
@@ -64,6 +66,18 @@ def material(name):
     return m
 
 
+def soften(ob):
+    """Smooth over rounded edges, sharp at corners; the big faces keep their own normal."""
+    me = ob.data
+    me.shade_smooth()
+    me.set_sharp_from_angle(angle=math.radians(50))
+    mod = ob.modifiers.new("weighted", "WEIGHTED_NORMAL")
+    mod.keep_sharp = True
+    mod.weight = 60
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+
+
 def to_object(model, name):
     verts, index, faces, mats, cols = [], {}, [], [], []
     order = ["Solid", "Glow", "Glass"]
@@ -96,12 +110,15 @@ def to_object(model, name):
     attr = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
     data = []
     for poly, col in zip(me.polygons, cols):
-        data.extend((col[0], col[1], col[2], 0.0) * poly.loop_total)
+        for c in col if isinstance(col, list) else [col] * poly.loop_total:
+            data.extend((c[0], c[1], c[2], 0.0))
     attr.data.foreach_set("color", data)
     me.update()
     unstack.mesh(me)
     ob = bpy.data.objects.new(name, me)
     bpy.context.collection.objects.link(ob)
+    if model.fine:
+        soften(ob)
     return ob
 
 
@@ -117,14 +134,23 @@ BUILDERS.update({n: (lambda lod, room=room: build_plug(room, lod)) for room, n i
 BUILDERS.update({n: (lambda lod, n=n: build_place(n, lod)) for n in PLACE_MODELS})
 
 
-def export():
+def built(build, lod, fine):
+    geo.FINE = fine and lod == 0  # the far level is the same for both
+    model = build(lod)
+    geo.FINE = False
+    return model
+
+
+def export(fine=False):
+    folder = os.path.join(OUT, "Fine") if fine else OUT
+    os.makedirs(folder, exist_ok=True)
     for name, build in BUILDERS.items():
         clear()
-        obs = [to_object(build(lod), "%s_LOD%d" % (name, lod)) for lod in (0, 1)]
+        obs = [to_object(built(build, lod, fine), "%s_LOD%d" % (name, lod)) for lod in (0, 1)]
         for o in obs:
             o.select_set(True)
         tris = [sum(len(p.vertices) - 2 for p in o.data.polygons) for o in obs]
-        path = os.path.join(OUT, name + ".fbx")
+        path = os.path.join(folder, name + ".fbx")
         bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={"MESH"}, apply_scale_options="FBX_SCALE_ALL",
                                  axis_forward="-Z", axis_up="Y", bake_space_transform=True, mesh_smooth_type="FACE",
                                  colors_type="LINEAR", add_leaf_bones=False, bake_anim=False)
@@ -142,13 +168,13 @@ def export():
         pts = [back[0].matrix_world @ v.co for v in back[0].data.vertices]
         lo = [round(min(p[i] for p in pts), 2) for i in range(3)]
         hi = [round(max(p[i] for p in pts), 2) for i in range(3)]
-        print("MODEL %-18s LOD0 %6d LOD1 %6d  %6.0f kB  blender bounds %s %s" % (name, tris[0], tris[1], os.path.getsize(path) / 1024, lo, hi))
+        print("MODEL" + ("-FINE" if fine else "") + " %-18s LOD0 %6d LOD1 %6d  %6.0f kB  blender bounds %s %s" % (name, tris[0], tris[1], os.path.getsize(path) / 1024, lo, hi))
         for m in list(bpy.data.materials):
             bpy.data.materials.remove(m)
 
 
 def place(build, name, pos=(0, 0, 0), yaw=0):
-    o = to_object(build(0), name)
+    o = to_object(built(build, 0, SHOW_FINE), name)
     o.location = bl(pos)
     o.rotation_euler = (0, 0, -math.radians(yaw))
     return o
@@ -323,7 +349,7 @@ def shot(name, eye, look, lens):
     o.rotation_euler = (Vector(bl(look)) - Vector(bl(eye))).to_track_quat("-Z", "Y").to_euler()
     sc = bpy.context.scene
     sc.camera = o
-    sc.render.filepath = os.path.join(OUT, "preview-%s.png" % name)
+    sc.render.filepath = os.path.join(OUT, "preview-%s%s.png" % ("fine-" if SHOW_FINE else "", name))
     bpy.ops.render.render(write_still=True)
 
 
@@ -341,6 +367,8 @@ def render(plan):
     sky((0.012, 0.030, 0.095), (0.30, 0.22, 0.26))
     shot("lake-evening", (-6.5, 1.5, 15.0), (0.3, 2.1, 1.0), 40)
     shot("near", (9.0, 2.3, 7.5), (0.8, 1.8, 0.8), 34)
+    shot("roof", (10.5, 8.2, 10.0), (0.0, 3.4, 0.3), 42)
+    shot("door-close", (6.9, 1.9, 3.3), (4.0, 1.55, 1.75), 32)
     shot("outside-right", (9.5, 1.8, -1.0), (4.0, 1.4, -0.2), 30)
     shot("outside-corner", (-8.5, 1.9, 7.5), (-3.6, 1.5, 2.2), 36)
     shot("side-front", (1.5, 2.2, 15.0), (0.3, 2.0, 0.0), 38)
@@ -383,8 +411,10 @@ def render(plan):
 build_room(0)
 plan = make_plan()
 assert not missed(plan, walk(plan)), "the plan cannot be walked"
-export()
-obs = compose(["CabinBed"] * 4)
-check_meshes(obs, plan)
-if not ONLY_CHECK:
-    render(plan)
+for fine in (False, True):
+    SHOW_FINE = fine
+    export(fine)
+    obs = compose(["CabinBed"] * 4)
+    check_meshes(obs, plan)
+    if not ONLY_CHECK:
+        render(plan)
