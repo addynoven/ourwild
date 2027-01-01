@@ -47,7 +47,8 @@ namespace Wildbrush.Scenery
             var filter = new PaintedFilter();
             RenderPipelineManager.beginCameraRendering += (context, rendering) =>
             {
-                if (rendering == camera && !Off)
+                // The PC look has its own pass over the picture (PcAirPass).
+                if (rendering == camera && !Off && !PcLook.On)
                 {
                     LookFile.Tick();
                     // A phone's one pass does not read the depth, and the web pays too much for it: not asked for there.

@@ -13,7 +13,7 @@ Shader "Wildbrush/Tree"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #pragma multi_compile _ WILDBRUSH_PHONE
+            #pragma multi_compile _ WILDBRUSH_PHONE WILDBRUSH_PC
             #include "Card.hlsl"
 
             TEXTURE2D_ARRAY(_Pictures);

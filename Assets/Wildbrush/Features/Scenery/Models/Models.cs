@@ -25,6 +25,8 @@ namespace Wildbrush.Scenery
         /// <summary>Round all of the finest level.</summary>
         public Bounds Bounds;
         public bool Skinned;
+        /// <summary>The Resources folder it was read from; its pictures are looked for there first.</summary>
+        public string Folder = "Models";
 
         public void Add(int lod, ModelPart part)
         {
@@ -69,7 +71,7 @@ namespace Wildbrush.Scenery
     public static class Models
     {
         private const string Folder = "Models";
-        private static readonly Dictionary<string, Model> got = new Dictionary<string, Model>();
+        private static readonly Dictionary<(string, bool), Model> got = new Dictionary<(string, bool), Model>();
         private static readonly Dictionary<(string, Texture, bool, int), Material> materials = new Dictionary<(string, Texture, bool, int), Material>();
         private static Material made;
 
@@ -84,25 +86,29 @@ namespace Wildbrush.Scenery
 
         public static Model Get(string name)
         {
-            if (got.TryGetValue(name, out Model model)) return model;
-            var source = Resources.Load<GameObject>(Folder + "/" + name);
+            var key = (name, FineModels.On);
+            if (got.TryGetValue(key, out Model model)) return model;
+            string folder = Folder;
+            GameObject source = FineModels.On ? Resources.Load<GameObject>(FineModels.Folder + "/" + name) : null;
+            if (source != null) folder = FineModels.Folder;
+            else source = Resources.Load<GameObject>(Folder + "/" + name);
             if (source == null) Debug.LogWarning($"model missing: {name} (left out)");
             else
             {
-                model = Read(name, source);
+                model = Read(name, source, folder);
                 if (model.Lods.Count == 0)
                 {
                     Debug.LogWarning($"model without a mesh: {name} (left out)");
                     model = null;
                 }
             }
-            got[name] = model;
+            got[key] = model;
             return model;
         }
 
-        private static Model Read(string name, GameObject source)
+        private static Model Read(string name, GameObject source, string folder)
         {
-            var model = new Model { Name = name, Source = source };
+            var model = new Model { Name = name, Source = source, Folder = folder };
             foreach (Renderer renderer in source.GetComponentsInChildren<Renderer>(true))
             {
                 var skin = renderer as SkinnedMeshRenderer;
@@ -114,20 +120,20 @@ namespace Wildbrush.Scenery
                 {
                     Mesh = mesh,
                     Local = renderer.transform.localToWorldMatrix,
-                    Materials = MaterialsOf(mesh, false)
+                    Materials = MaterialsOf(mesh, false, folder)
                 });
             }
-            foreach (AnimationClip clip in Resources.LoadAll<AnimationClip>(Folder + "/" + name))
+            foreach (AnimationClip clip in Resources.LoadAll<AnimationClip>(folder + "/" + name))
                 if (!clip.name.StartsWith("__preview", StringComparison.Ordinal))
                     model.Actions[ModelNames.Action(clip.name)] = clip;
             return model.Done();
         }
 
-        private static Material[] MaterialsOf(Mesh mesh, bool near)
+        private static Material[] MaterialsOf(Mesh mesh, bool near, string folder)
         {
             var said = ModelNames.Materials(mesh.name, mesh.subMeshCount);
             var found = new Material[said.Count];
-            for (int i = 0; i < found.Length; i++) found[i] = Material(said[i].material, Picture(said[i].material, said[i].picture, ModelNames.Lod(mesh.name)), near, Yearly(said[i].material, mesh.name));
+            for (int i = 0; i < found.Length; i++) found[i] = Material(said[i].material, Picture(said[i].material, said[i].picture, ModelNames.Lod(mesh.name), folder), near, Yearly(said[i].material, mesh.name));
             return found;
         }
 
@@ -138,14 +144,17 @@ namespace Wildbrush.Scenery
             : mesh.StartsWith("Pine", StringComparison.Ordinal) || mesh.StartsWith("Bush", StringComparison.Ordinal) ? 2 : 0;
 
         /// <summary>The leaf picture the file names; else the parts' own: "...Leaves", and "...Far" for the flat far levels.</summary>
-        private static Texture Picture(string material, string name, int lod)
+        private static Texture Picture(string material, string name, int lod, string folder)
         {
             if (material != "Leaf") return null;
+            if (name != null && Resources.Load<Texture2D>(folder + "/" + name) is Texture2D own) return own;
             if (name != null && Resources.Load<Texture2D>(Folder + "/" + name) is Texture2D named) return named;
             string ending = lod >= 3 ? "Far" : "Leaves";
             // Looked for once: this loads every picture of the folder, all icons too.
-            if (others.TryGetValue(ending, out Texture2D known) && known != null) return known;
-            Texture2D[] all = Resources.LoadAll<Texture2D>(Folder);
+            if (others.TryGetValue(folder + ending, out Texture2D known) && known != null) return known;
+            Texture2D[] all = Resources.LoadAll<Texture2D>(folder);
+            // a finer part without a picture of that kind wears today's
+            if (!Array.Exists(all, one => one.name.EndsWith(ending, StringComparison.Ordinal))) all = Resources.LoadAll<Texture2D>(Folder);
             Texture2D found = all.Length > 0 ? all[0] : null;
             foreach (Texture2D one in all)
                 if (one.name.EndsWith(ending, StringComparison.Ordinal))
@@ -153,7 +162,7 @@ namespace Wildbrush.Scenery
                     found = one;
                     break;
                 }
-            return others[ending] = found;
+            return others[folder + ending] = found;
         }
 
         private static readonly Dictionary<string, Texture2D> others = new Dictionary<string, Texture2D>();
@@ -212,7 +221,7 @@ namespace Wildbrush.Scenery
                         renderer.enabled = false;
                         continue;
                     }
-                    renderer.sharedMaterials = MaterialsOf(mesh, near);
+                    renderer.sharedMaterials = MaterialsOf(mesh, near, model.Folder);
                     Plain(renderer);
                     if (skin != null) skin.updateWhenOffscreen = near;
                 }

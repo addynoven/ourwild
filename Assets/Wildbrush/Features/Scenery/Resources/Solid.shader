@@ -13,7 +13,7 @@ Shader "Wildbrush/Solid"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #pragma multi_compile _ WILDBRUSH_PHONE
+            #pragma multi_compile _ WILDBRUSH_PHONE WILDBRUSH_PC
             #include "Air.hlsl"
             #include "Rock.hlsl"
 
@@ -92,8 +92,87 @@ Shader "Wildbrush/Solid"
                     done = SeasonSnow(done, i.w, n, max(n.y, lip));
                 }
                 if (_Near > .5) done = Foreground(done, i.w);
+                else done = Sunned(done, i.w);
                 return float4(Hazed(Lit(done) + c * lamp * (1. + .5 * _Lamplight), i.w), 1);
             }
+            ENDHLSL
+        }
+        Pass
+        {
+            Tags { "LightMode" = "ShadowCaster" }
+            Cull Off
+            ColorMask 0
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Cast
+            #pragma fragment Depth
+            #pragma multi_compile_instancing
+            #define WILDBRUSH_PC
+            #include "Air.hlsl"
+            #include "Rock.hlsl"
+
+            TEXTURE2D(_Wood);
+            SAMPLER(sampler_Wood);
+            float _Stone, _Door, _House, _Near;
+            float4 _Lamps[16];
+            float _LampCount;
+
+            struct A { float4 p : POSITION; float3 n : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; };
+            struct V { float4 cs : SV_POSITION; float3 w : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float4 color : COLOR; float3 p : TEXCOORD3; float3 np : TEXCOORD4; };
+
+            V Vert(A a)
+            {
+                V o;
+                o.w = TransformObjectToWorld(a.p.xyz);
+                o.cs = TransformWorldToHClip(o.w);
+                o.n = TransformObjectToWorldNormal(a.n);
+                o.uv = a.uv;
+                o.color = a.color;
+                o.p = a.p.xyz;
+                o.np = a.n;
+                return o;
+            }
+
+            V Cast(A a) { V o = Vert(a); o.cs = PcCast(o.w, normalize(o.n)); return o; }
+            float4 Depth(V i) : SV_Target { return 0; }
+            ENDHLSL
+        }
+        Pass
+        {
+            Tags { "LightMode" = "DepthOnly" }
+            Cull Off
+            ColorMask R
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment Depth
+            #pragma multi_compile_instancing
+            #include "Air.hlsl"
+            #include "Rock.hlsl"
+
+            TEXTURE2D(_Wood);
+            SAMPLER(sampler_Wood);
+            float _Stone, _Door, _House, _Near;
+            float4 _Lamps[16];
+            float _LampCount;
+
+            struct A { float4 p : POSITION; float3 n : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; };
+            struct V { float4 cs : SV_POSITION; float3 w : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float4 color : COLOR; float3 p : TEXCOORD3; float3 np : TEXCOORD4; };
+
+            V Vert(A a)
+            {
+                V o;
+                o.w = TransformObjectToWorld(a.p.xyz);
+                o.cs = TransformWorldToHClip(o.w);
+                o.n = TransformObjectToWorldNormal(a.n);
+                o.uv = a.uv;
+                o.color = a.color;
+                o.p = a.p.xyz;
+                o.np = a.n;
+                return o;
+            }
+
+            float4 Depth(V i) : SV_Target { return 0; }
             ENDHLSL
         }
     }

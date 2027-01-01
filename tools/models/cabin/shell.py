@@ -1,5 +1,7 @@
 """CabinShell, CabinDeck and CabinDoor. lod=1 builds the same shapes with whole slabs instead of boards."""
 import math
+import sys
+import fine as finer
 from geo import Model, rng, shade
 
 # Colours, linear. Deep blue-black outside, warm wood inside.
@@ -58,15 +60,24 @@ def slab(m, P, u0, u1, va, vta, vtb, w0, w1, col, bevel, skip=()):
     m.hexa(c, col, bevel, skip=skip)
 
 
+def uneven(pts, keep):
+    """Boards of differing width: every joint moves a little, but not one an opening stands on."""
+    fixed = {round(e, 4) for e in keep} | {pts[0], pts[-1]}
+    return [p if p in fixed else p + finer.noise(p, 7.0) * 0.035 for p in pts]
+
+
 def vertical_boards(m, P, a, b, top, openings, col, step, bevel, proud=True):
     """Outside skin: upright boards, every other one standing a little proud."""
     edges = [e for o in openings for e in o[:2]] + [0.0]
     pts = cuts(a, b, edges, step)
+    if m.fine:
+        pts = uneven(pts, edges)
     for n, (u0, u1) in enumerate(zip(pts, pts[1:])):
-        spans = [(F - 0.18, None)]
+        foot = F - 0.18 + (finer.noise(u0, 3.0) * 0.035 if m.fine else 0.0)
+        spans = [(foot, None)]
         for o0, o1, v0, v1 in openings:
             if o0 - 1e-3 <= u0 and u1 <= o1 + 1e-3:
-                spans = [(F - 0.18, v0), (v1, None)]
+                spans = [(foot, v0), (v1, None)]
         out = (-0.032, -0.004, -0.018)[n % 3] if proud else 0.0
         c = shade(col, 0.32 if proud else 0.0)
         for va, vb in spans:
@@ -106,7 +117,7 @@ def strip(m, P, along, a, b, lo, hi, w_back, w_face, col, d, ends=None, soft=(Tr
     shows no joint. along="v": upright, from height a to b, lo..hi across; along="u": level, from u=a to b,
     lo..hi in height, `ends` giving the top at each end."""
     s = 1 if w_face > w_back else -1
-    d = min(d, (hi - lo) * 0.3)
+    d = min(d * (2.2 if m.fine else 1), (hi - lo) * 0.3)
     rings = []
     for i, t in enumerate((a, b)):
         top = ends[i] if ends else hi
@@ -133,7 +144,10 @@ ROW = 0.22
 def jointless_wall(m, P, a, b, top, holes, fine, only=None):
     """The back and left walls. `holes` are left open; with `only` (one hole) just that part is built: a plug."""
     edges = [e for o in holes for e in o[:2]] + [0.0]
-    for n, (u0, u1) in enumerate(zip(*[iter_ for iter_ in (cuts(a, b, edges, 0.21 if fine else 0.95)[:-1], cuts(a, b, edges, 0.21 if fine else 0.95)[1:])])):
+    boards = cuts(a, b, edges, 0.21 if fine else 0.95)
+    if m.fine:
+        boards = uneven(boards, edges)
+    for n, (u0, u1) in enumerate(zip(boards, boards[1:])):
         if only and not (only[0] - 1e-3 <= u0 and u1 <= only[1] + 1e-3):
             continue
         spans = [(F - 0.18, None)]
@@ -206,7 +220,7 @@ def behind_the_house(m, fine):
     for row in range(rows):
         for i in range(cols - (row % 2) - (2 if row == rows - 1 else 0)):
             x = x0 + 0.07 + step / 2 + i * step + (row % 2) * step / 2
-            log(m, x, 0.07 + step / 2 + row * step * 0.87, z0 + 0.03 + rng.uniform(-0.01, 0.05), step / 2 * rng.uniform(0.92, 1.06), wall, 5 if fine else 4)
+            log(m, x, 0.07 + step / 2 + row * step * 0.87, z0 + 0.03 + rng.uniform(-0.01, 0.05), step / 2 * rng.uniform(0.92, 1.06), wall, 12 if m.fine else 5 if fine else 4)
     m.box(x0 - 0.04, x1 + 0.04, top - 0.04, top, z0 - 0.04, wall, BEAM, 0)
     # a rain barrel at the corner, fed from the downpipe
     n = 8 if fine else 6
@@ -352,10 +366,11 @@ def build_shell(lod=0):
             m.hexa(c, col, bev * 0.5, skip=((1, 1),))
         c = {(i, j, k): at(x, ceil_y(x) + 0.06 + j * 0.17, z) for i, x in enumerate(xs) for j in (0, 1) for k, z in enumerate((Z0, Z1))}
         m.hexa(c, ROOF, bev * 2)
-        if fine:  # standing seams
+        if fine:  # standing seams (the fine roof has shingles: drawn aside there, for the same random numbers)
             z = Z0 + 0.25
+            seams = Model("seams") if m.fine else m
             while z < Z1 - 0.1:
-                m.beam(at(0.02, ceil_y(0) + 0.25, z), at(4.63, ceil_y(4.63) + 0.25, z), 0.045, 0.05, METAL, 0.0)
+                seams.beam(at(0.02, ceil_y(0) + 0.25, z), at(4.63, ceil_y(4.63) + 0.25, z), 0.045, 0.05, METAL, 0.0)
                 z += 0.52 + rng.uniform(-0.01, 0.01)
         # barge boards at both gable ends
         for z in (Z0 - 0.02, Z1 + 0.02):
@@ -407,6 +422,9 @@ def build_shell(lod=0):
         m.box(4.10, 4.16, F + 1.79, F + 1.95, 1.235, 1.325, (1.0, 0.55, 0.18), 0.01, "Glow")
         m.box(4.02, 4.20, F + 1.98, F + 2.01, 1.21, 1.35, METAL, 0.006)
     outside(m, fine)
+    if m.fine:
+        finer.outside(m, sys.modules[__name__])
+        finer.sag(m, ceil_y)
     return m
 
 
@@ -473,7 +491,7 @@ def outside(m, fine):
         m.box(x0 + 0.03, x1 - 0.03, -0.35, 0.02, z - 0.12, z + 0.12, PLINTH, bev)
     for z in (z0 + 0.03, z1 - 0.03):
         m.box(x1 - 0.09, x1 - 0.03, 0.08, 0.92, z - 0.03, z + 0.03, FRAME, bev)
-    sides = 6 if fine else 4
+    sides = 12 if m.fine else 6 if fine else 4
     for row, count in enumerate((12, 11, 12, 11, 9, 6) if fine else (4, 4)):
         step = 0.148 if fine else 0.44
         for i in range(count):
@@ -533,6 +551,8 @@ def build_deck(lod=0):
         m.box(x0, x1, y - t, y, z0, z1 - 0.012, shade(DECK, 0.15), bev)
     for x in (4.10, 5.30):  # step stringers
         m.beam((x, 0.0, 0.05), (x, 0.44, 0.66), 0.07, 0.16, FRAME, bev)
+    if m.fine:
+        finer.steps(m, sys.modules[__name__])
     # frame and posts, down into the water
     for z in (3.12, 4.9, 6.68):
         m.box(-4.14, 5.34, DECK_Y - 0.21, DECK_Y - t, z - 0.07, z + 0.07, FRAME, bev)
@@ -596,6 +616,8 @@ def build_door(lod=0):
         m.box(*sorted((x + s * 0.002, x + s * 0.02)), 0.93, 1.15, hz - 0.035, hz + 0.035, METAL, bev * 0.5)
         m.box(*sorted((x + s * 0.02, x + s * 0.07)), 1.045, 1.07, hz - 0.012, hz + 0.012, METAL, 0)
         m.box(*sorted((x + s * 0.05, x + s * 0.075)), 1.04, 1.075, hz - 0.012, hz + 0.13, METAL, bev * 0.5)
+    if m.fine:
+        finer.door_iron(m, w)
     return m
 
 

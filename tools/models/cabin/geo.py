@@ -3,6 +3,9 @@ All points are Unity space: x right, y up, z forward (towards the lake), metres.
 import math
 import random
 
+import fine as finer
+
+FINE = False  # the PC's finer build (fine.py); walk.py and plan.json always use the plain one
 rng = random.Random(7)
 
 
@@ -26,7 +29,8 @@ def shade(col, spread=0.1):
 class Model:
     def __init__(self, name):
         self.name = name
-        self.faces = []  # (points, colour, material)
+        self.faces = []  # (points, colour or a colour per point, material)
+        self.fine = FINE
         self._open = []
 
     def face(self, pts, col, mat="Solid", inside=None):
@@ -48,6 +52,8 @@ class Model:
             c = mul(tuple(map(sum, zip(*clean))), 1.0 / len(clean))
             if dot(n, sub(c, inside)) < 0:
                 clean.reverse()
+        if callable(col):
+            col = [col(p) for p in clean]
         self.faces.append((clean, col, mat))
 
     def tris(self):
@@ -67,6 +73,8 @@ class Model:
     # ---- solids
     def hexa(self, c, col, bevel=0.012, mat="Solid", skip=()):
         """A six-sided solid. c[(i,j,k)] is its corner, i/j/k being 0 or 1. `skip` drops faces (axis, side)."""
+        if self.fine and finer.solid(self, c, col, bevel, mat):
+            return
         centre = mul(tuple(map(sum, zip(*c.values()))), 1.0 / 8)
         sizes = []
         for key, p in c.items():
@@ -157,6 +165,8 @@ class Model:
         self.hexa(c, col, bevel, mat)
 
     def tube(self, path, r, col, mat="Solid", n=4):
+        if self.fine:
+            return finer.tube(self, path, r, col, mat)
         for a, b in zip(path, path[1:]):
             self.beam(a, b, r * 2, r * 2, col, 0.0, mat)
 
@@ -164,6 +174,8 @@ class Model:
         """Rings of (radius, height) around the upright axis at `centre`, closed at both ends."""
         rings = []
         ph = rng.uniform(0, 6)
+        if self.fine and n > 4:
+            profile, n = finer.lathe_rings(profile), min(24, max(12, n * 2))
         for r, h in profile:
             rings.append([(centre[0] + r * (1 + wob * math.sin(3 * a + ph)) * math.cos(a), centre[1] + h,
                            centre[2] + r * (1 + wob * math.sin(3 * a + ph)) * math.sin(a))
@@ -180,6 +192,8 @@ class Model:
 
     def pillow(self, centre, size, col, yaw=0.0, tilt=0.0, n=4, puff=0.55, lump=0.012):
         """A soft cushion, thin at the seams and full in the middle; `size` is (width, thickness, depth)."""
+        if self.fine:
+            return finer.pillow(self, rng, centre, size, col, yaw, tilt, n, puff, lump)
         cy, sy = math.cos(yaw), math.sin(yaw)
         ct, st = math.cos(tilt), math.sin(tilt)
 
@@ -218,6 +232,16 @@ class Model:
     def leaf(self, base, tip, width, col):
         """A pointed, folded leaf seen from both sides."""
         d = sub(tip, base)
+        if self.fine:  # a rounded blade, not a diamond
+            s = norm(cross(d, (0, 1, 0)) if abs(norm(d)[1]) < 0.95 else (1, 0, 0))
+            spine = [add(add(base, mul(d, t)), (0, width * 0.35 * math.sin(math.pi * t), 0)) for t in (0, .18, .4, .65, .85, 1)]
+            for side in (1, -1):
+                edge = [add(p, mul(s, side * width / 2 * w)) for p, w in zip(spine, (0, .72, 1, .86, .5, 0))]
+                for i in range(5):
+                    q = [spine[i], edge[i], edge[i + 1], spine[i + 1]]
+                    self.face(q, col, "Solid", add(spine[i], (0, -1, 0)))
+                    self.face([add(p, (0, -0.002, 0)) for p in q], col, "Solid", add(spine[i], (0, 1, 0)))
+            return
         s = norm(cross(d, (0, 1, 0)) if abs(norm(d)[1]) < 0.95 else (1, 0, 0))
         mid = add(add(base, mul(d, 0.45)), (0, width * 0.35, 0))
         l, r = add(mid, mul(s, width / 2)), add(mid, mul(s, -width / 2))

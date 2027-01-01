@@ -1,5 +1,9 @@
 fileFormatVersion: 2
+<<<<<<< HEAD
 guid: ecf22cb880e36e6779c70a0d259f2f4c
+=======
+guid: ed177fb357384d5e09fb1b70bc8244a2
+>>>>>>> pc-look
 ShaderIncludeImporter:
   externalObjects: {}
   userData: 

@@ -1,0 +1,227 @@
+// The PC look over the finished picture (Scenery/PcLook.cs, PcAirPass.cs): fog that light can be seen in, marched
+// at half size against the sun's shadow map, then bloom and the grade.
+// The march, the jitter and the depth-aware upsample follow Cristian Qiu's Unity-URP-Volumetric-Light (MIT,
+// https://github.com/CristianQiu/Unity-URP-Volumetric-Light), rewritten for this game's own haze (CREDITS.md).
+Shader "Hidden/Wildbrush/PcAir"
+{
+    SubShader
+    {
+        Tags { "RenderPipeline" = "UniversalPipeline" }
+        ZTest Always
+        ZWrite Off
+        Cull Off
+
+        HLSLINCLUDE
+        #pragma target 3.5
+        #define WILDBRUSH_PC
+        #include "Air.hlsl"
+        #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
+
+        TEXTURE2D_FLOAT(_CameraDepthTexture);
+        float4 _PcTexel;  // xy = one texel of what is read
+        float4 _PcFogCool, _PcFogWarm; // rgb = the fog away from the light and towards it
+        float4 _PcFog;    // x = thickness, y = metres it falls off upwards, z = what the light adds, w = how far it is marched
+        float4 _PcGrade;  // x = exposure, y = contrast (a power), z = saturation, w = corners
+        float4 _PcLift;   // rgb = the navy that nothing is darker than, a = bloom
+        float4 _PcInside; // x = exposure in a room, y = contrast there, z = saturation, w unused
+
+        float3 Tap(float2 uv) { return SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, uv, 0).rgb; }
+
+        float RawDepth(float2 uv) { return SAMPLE_TEXTURE2D_LOD(_CameraDepthTexture, sampler_PointClamp, uv, 0).r; }
+
+        bool IsSky(float raw)
+        {
+#if UNITY_REVERSED_Z
+            return raw < 1e-6;
+#else
+            return raw > .999999;
+#endif
+        }
+
+        float3 WorldAt(float2 uv, float raw)
+        {
+#if !UNITY_REVERSED_Z
+            raw = lerp(UNITY_NEAR_CLIP_VALUE, 1., raw);
+#endif
+            return ComputeWorldSpacePosition(uv, raw, UNITY_MATRIX_I_VP);
+        }
+        ENDHLSL
+
+        Pass // 0: the march, at half size. rgb = light the air adds, a = what is left of the thing behind
+        {
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            float4 Frag(Varyings i) : SV_Target
+            {
+                float raw = RawDepth(i.texcoord);
+                float3 w = WorldAt(i.texcoord, raw), eye = _WorldSpaceCameraPos;
+                float3 v = w - eye;
+                float d = length(v);
+                v /= max(d, 1e-4);
+                bool sky = IsSky(raw);
+                float room = _RoomCount > .5 ? RoomAt(eye).x : 0.;
+
+                float x = AirX(v);
+                float toward = smoothstep(.5, -.9, x);
+                float3 own = lerp(_PcFogCool.rgb, _PcFogWarm.rgb, toward);
+                float most = min(sky ? _PcFog.w * .6 : d, _PcFog.w);
+                const int Steps = 24;
+                float jitter = frac(52.9829189 * frac(dot(i.positionCS.xy, float2(.06711056, .00583715))));
+                float3 got = 0;
+                float left = 1., before = 0.;
+                // The eye's own feet: the fog lies on the ground it stands on.
+                float floorAt = eye.y - 2.2;
+                float wet = 1. + _Weather.x * _SkyLook.y;
+                for (int k = 0; k < Steps; k++)
+                {
+                    // Short steps near by, long ones far off.
+                    float t = (k + 1.) / Steps;
+                    float next = most * t * t;
+                    float step_ = next - before;
+                    float3 p = eye + v * (before + step_ * jitter);
+                    before = next;
+                    float h = max(p.y - floorAt, 0.);
+                    float bank = .55 + .9 * ns(p.xz * .045 + _Now * .01);
+                    float thick = _PcFog.x * wet * (exp(-h / _PcFog.y) * bank + .10 * exp(-h / 30.)) * smoothstep(4., 30., distance(p, eye)) * (1. - room);
+                    float through = exp(-thick * step_);
+                    float seen = PcSunSeen(p);
+                    float3 lit = own * (.55 + _PcFog.z * seen * (.35 + toward * toward));
+                    got += left * (1. - through) * lit;
+                    // Fires, windows and lanterns glow in the air round them.
+                    float3 glow = 0;
+                    for (int n = 0; n < (int)_SpotCount; n++)
+                    {
+                        float near = saturate(1. - distance(p, _SpotLights[n].xyz) / max(_SpotLights[n].w * .8, .1));
+                        glow += _SpotColours[n].rgb * (near * near * near);
+                    }
+                    got += left * glow * (step_ * (.035 + 1.5 * thick) * (1. - .8 * room));
+                    left *= through;
+                }
+                // The far air, as the game's haze has it: it hides where the land and the trees end.
+                if (!sky)
+                {
+                    float f = 1. - exp(-pow(max(d - _FogStart, 0.) * _FogDensity * wet, 1.15));
+                    if (_DreamAir.z > 0.) f = min(f, lerp(1., lerp(.55, 1., smoothstep(60., 86., d)), _DreamAir.z));
+                    if (_DreamHigh > 0.) f = min(f, lerp(1., lerp(.2, 1., HighFar(d)), _DreamHigh));
+                    if (_LandEnd.y > 0.) f = max(f, smoothstep(_LandEnd.x, _LandEnd.y, length(w.xz)));
+                    f *= 1. - room;
+                    float3 far = f > .62 ? lerp(own * 1.15, SkyColor(v) * lerp(1., _PcGrade.x, .5), smoothstep(.62, 1., f)) : own * 1.15;
+                    got = got * (1. - f) + far * f * left;
+                    left *= 1. - f;
+                }
+                return float4(got, left);
+            }
+            ENDHLSL
+        }
+
+        Pass // 1: the air laid over the picture, by the four half-size pixels that are about as far off
+        {
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            TEXTURE2D(_PcFogMap);
+            float4 Frag(Varyings i) : SV_Target
+            {
+                float2 uv = i.texcoord;
+                float here = LinearEyeDepth(RawDepth(uv), _ZBufferParams);
+                float2 base = (floor(uv / _PcTexel.xy - .5) + .5) * _PcTexel.xy;
+                float4 sum = 0;
+                float total = 0;
+                for (int y = 0; y < 2; y++)
+                for (int x = 0; x < 2; x++)
+                {
+                    float2 at = base + float2(x, y) * _PcTexel.xy;
+                    float2 off = 1. - abs(uv - at) / _PcTexel.xy;
+                    float there = LinearEyeDepth(RawDepth(at), _ZBufferParams);
+                    float weight = max(off.x * off.y, .01) / (.05 + abs(there - here) / max(here, 1.) * 20.);
+                    sum += SAMPLE_TEXTURE2D_LOD(_PcFogMap, sampler_LinearClamp, at, 0) * weight;
+                    total += weight;
+                }
+                sum /= total;
+                return float4(Tap(uv) * sum.a + sum.rgb, 1);
+            }
+            ENDHLSL
+        }
+
+        Pass // 2: shrink, keeping what is brighter than _PcCut
+        {
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            float _PcCut;
+            float4 Frag(Varyings i) : SV_Target
+            {
+                float3 c = 0;
+                for (int y = -1; y <= 1; y += 2)
+                for (int x = -1; x <= 1; x += 2)
+                    c += Tap(i.texcoord + float2(x, y) * _PcTexel.xy);
+                c *= .25;
+                float most = max(c.r, max(c.g, c.b));
+                return float4(c * saturate((most - _PcCut) / max(most, 1e-3) * 2.), 1);
+            }
+            ENDHLSL
+        }
+
+        Pass // 3: blur one way
+        {
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            float4 _PcAlong;
+            float4 Frag(Varyings i) : SV_Target
+            {
+                float3 c = 0;
+                float total = 0;
+                for (int k = -6; k <= 6; k++)
+                {
+                    float w = exp(-k * k / 18.);
+                    c += Tap(i.texcoord + _PcAlong.xy * k) * w;
+                    total += w;
+                }
+                return float4(c / total, 1);
+            }
+            ENDHLSL
+        }
+
+        Pass // 4: bloom, soft far distance, contrast, colour, navy shade and dark corners
+        {
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            TEXTURE2D(_PcBloom);
+            TEXTURE2D(_PcSoft);
+            float4 Frag(Varyings i) : SV_Target
+            {
+                float2 uv = i.texcoord;
+                float3 c = Tap(uv);
+                float far = LinearEyeDepth(RawDepth(uv), _ZBufferParams);
+                c = lerp(c, SAMPLE_TEXTURE2D_LOD(_PcSoft, sampler_LinearClamp, uv, 0).rgb, .45 * smoothstep(45., 160., far));
+                c += SAMPLE_TEXTURE2D_LOD(_PcBloom, sampler_LinearClamp, uv, 0).rgb * _PcLift.a;
+                float room = _RoomCount > .5 ? RoomAt(_WorldSpaceCameraPos).x : 0.;
+                float3 grade = lerp(_PcGrade.xyz, _PcInside.xyz, room);
+                // Contrast round a low middle: the near dark, the glow between the trunks bright.
+                float lum = dot(c, float3(.3, .55, .15));
+                float want = pow(max(lum, 0.) / .5, grade.y) * .5 * grade.x;
+                c *= want / max(lum, 1e-4);
+                lum = want;
+                c = max(lum + (c - lum) * grade.z, 0.);
+                // By night in a room everything is indigo but what the fire and the lamps light.
+                if (room > 0.)
+                {
+                    float warm = saturate((c.r - c.b) * 4.);
+                    c = lerp(c, dot(c, float3(.3, .55, .15)) * float3(.75, .72, 2.1), room * (1. - warm) * .75 * _Night);
+                }
+                // Never burnt out, never black: the shade is navy.
+                c = c < .7 ? c : .7 + .3 * (1. - exp(-(c - .7) / .3));
+                c += _PcLift.rgb * (1. - saturate(c * 3.));
+                float2 off = float2(uv.x - .5, (uv.y - .55) * 1.1);
+                float g = smoothstep(.28, .75, length(off)) * _PcGrade.w;
+                c = lerp(c, c * float3(.25, .28, .5), g);
+                float2 px = floor(uv * _ScreenParams.xy);
+                return float4(c + (frac(sin(dot(px, float2(12.9898, 78.233))) * 43758.5453) - .5) / 255., 1);
+            }
+            ENDHLSL
+        }
+    }
+}

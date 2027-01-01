@@ -60,6 +60,9 @@ float Shore(float2 world) { return _HasSea > .5 ? (CoastAt(world).r - .5) * 32. 
 #include "Sea/Shore.hlsl"
 #include "Sand.hlsl"
 #include "Light.hlsl"
+#ifdef WILDBRUSH_PC
+#include "Pc.hlsl"
+#endif
 // 0 as ever; the adventure spot sinks what is near into a deeper, blacker blue.
 float _DeepNear;
 // The look on foot (Scenery/Look.cs, set by Atmosphere). All 0 seen from above and until it is set: nothing changes then.
@@ -397,6 +400,9 @@ void HazeParts(float3 w, out float3 k, out float f, out float3 mist, out float t
 float3 FireInFog(float3 w)
 {
     float3 sum = 0;
+#ifdef WILDBRUSH_PC
+    return sum; // the marched fog has the fires in it (PcAir.shader)
+#endif
     if (_LookFire.y <= 0.) return sum;
     float3 v = w - _WorldSpaceCameraPos;
     float d = length(v);
@@ -415,6 +421,9 @@ float3 FireInFog(float3 w)
 
 float3 Hazed(float3 c, float3 w)
 {
+#ifdef WILDBRUSH_PC
+    return c; // one fog: PcAir.shader lays it over the finished picture
+#endif
     float3 k, mist;
     float f, thick;
     HazeParts(w, k, f, mist, thick);
@@ -424,6 +433,9 @@ float3 Hazed(float3 c, float3 w)
 // The same as two parts to apply later: colour * a + rgb.
 float4 HazeOver(float3 w)
 {
+#ifdef WILDBRUSH_PC
+    return float4(0, 0, 0, 1);
+#endif
     float3 k, mist;
     float f, thick;
     _RidgeLod = 5.;
@@ -453,6 +465,9 @@ Haze HazeAt(float3 w)
 
 float3 HazedBy(float3 c, float3 w, Haze h)
 {
+#ifdef WILDBRUSH_PC
+    return c;
+#endif
     float f = saturate(h.distant.a);
     return lerp(lerp(c, h.distant.rgb, f), h.mist.rgb, HazeThick(w, f, h.mist.a, h.more.x)) + h.more.yzw;
 }
@@ -500,6 +515,17 @@ float3 Firelight(float3 c, float3 w, float3 n)
     return (c + .03 * saturate(_LookFire.x)) * glow * keep;
 }
 
+// On the PC the sun and the moon cast real shadows: what they do not reach turns navy, what they do turns warm.
+float3 Sunned(float3 c, float3 w)
+{
+#ifdef WILDBRUSH_PC
+    float out_ = _RoomCount > .5 ? 1. - RoomAt(w).x : 1.;
+    return c * lerp(float3(1, 1, 1), lerp(_PcShade.rgb, _PcSunned.rgb, PcSunSeen(w)), out_);
+#else
+    return c;
+#endif
+}
+
 // The foreground sinks into blue shade: the darkest thing in the picture is what is nearest.
 // Only the shade of it; Foreground adds the light of fires and lamps.
 float3 Fronted(float3 c, float3 w)
@@ -520,7 +546,7 @@ float3 Fronted(float3 c, float3 w)
         float snow = 1. - .4 * SeasonWeights().y * _DreamAir.z;
         done = lerp(done, done * deep + float3(0., .004, .016), smoothstep(24., 3., far) * _DeepNear * down * snow);
     }
-    return done;
+    return Sunned(done, w);
 }
 
 // The light of a fire on something the sky lights already: the brighter it is, the less of the fire shows, so by

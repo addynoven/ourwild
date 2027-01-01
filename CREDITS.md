@@ -41,6 +41,10 @@ Unity; none of its code is copied.
 
 Shadeland's licence: permission is hereby granted, free of charge, to any person obtaining a copy of that software to deal in it without restriction, provided that the copyright notice above and this permission notice are included in all copies or substantial portions of it. It is provided "as is", without warranty of any kind.
 
+The fog on the PC (Scenery/Resources/PcAir.shader) follows the march, the jitter and the depth-aware upsample of
+Unity-URP-Volumetric-Light (MIT, Copyright (c) 2024-2026 Cristian Qiu),
+https://github.com/CristianQiu/Unity-URP-Volumetric-Light, rewritten for the game's own haze.
+
 ## Straight lines between friends
 
 The libraries in `Assets/Plugins/DataChannel` are not ours; `tools/native/datachannel.sh` makes them again.

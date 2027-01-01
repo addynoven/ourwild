@@ -16,12 +16,16 @@ done
 ssh "$mac" "mkdir -p $far/src $far/out"
 rsync -a --delete "$root/tools/models/$part/" "$mac:$far/src/"
 [ -d "$root/tools/models/common" ] && rsync -a --delete "$root/tools/models/common/" "$mac:wb-models/common/"
+# a part may list other parts whose scripts it imports (one name a line in "uses"); they go beside its src/
+if [ -f "$root/tools/models/$part/uses" ]; then for u in $(cat "$root/tools/models/$part/uses"); do rsync -a --delete "$root/tools/models/$u/" "$mac:$far/$u/"; done; fi
 rsync -a "$root/tools/models/doubles.py" "$mac:wb-models/common/"   # unstack.py looks for the same pairs
 ssh "$mac" "cd $far && rm -rf out && mkdir out && nice -n 10 perl -e 'alarm 900; exec @ARGV' /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python src/build.py -- \"\$PWD/out\"" </dev/null
-models="$root/Assets/Wildbrush/Features/Scenery/Models/Resources/Models"; previews="/storage/tmp-wildbrush/previews/$part${WB_SUFFIX:+-$WB_SUFFIX}"
+# fine* parts make the PC's finer models of the same names: a folder of their own
+case "$part" in fine*) sub=ModelsFine ;; *) sub=Models ;; esac
+models="$root/Assets/Wildbrush/Features/Scenery/Models/Resources/$sub"; previews="/storage/tmp-wildbrush/previews/$part${WB_SUFFIX:+-$WB_SUFFIX}"
 mkdir -p "$models" "$previews"
 rsync -a --include='preview-*.png' --exclude='*' "$mac:$far/out/" "$previews/"
-rsync -a --exclude='preview-*' --include='*.fbx' --include='*.png' --exclude='*' "$mac:$far/out/" "$models/"
+rsync -a --exclude='preview-*' --include='Fine/' --include='*.fbx' --include='*.png' --exclude='*' "$mac:$far/out/" "$models/"
 # what a part's tests read stays beside its scripts
 rsync -a --include='*.bin.gz' --exclude='*' "$mac:$far/out/" "$root/tools/models/$part/"
 rsync -a --include='*.json' --exclude='*' "$mac:$far/out/" "$previews/"
