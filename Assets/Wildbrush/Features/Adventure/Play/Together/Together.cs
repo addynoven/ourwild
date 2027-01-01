@@ -103,6 +103,13 @@ namespace Wildbrush.Adventure.Play
             SharedParts.Join(session, Play);
         }
 
+        /// <summary>Into a room in memory for the film. Nothing moves the walker aside: it is the camera.</summary>
+        internal void Stage(TogetherSession session)
+        {
+            Bind(session);
+            aside = null;
+        }
+
         public override void Begin()
         {
             TogetherSession loading = Valley.Loading;
