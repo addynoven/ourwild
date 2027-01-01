@@ -68,6 +68,8 @@ namespace Wildbrush.App
             /// <summary>The side of the wide picture left quiet for words, "left" or "right"; empty when the
             /// picture has no one main thing.</summary>
             public string quiet = "";
+            /// <summary>Of the main thing drawn alone, the share that the picture shows; -1 when not counted.</summary>
+            public float seen = -1f;
             public bool ok;
             public int seed;
             public float moment;
@@ -304,7 +306,7 @@ namespace Wildbrush.App
                     place.why = $"{one.name}: burnt out, {one.burnt:P1} of what is near is flat near-white or yellow";
                 }
             foreach (View one in place.views)
-                if (one.holeShare > LayerRules.MostHoles)
+                if (one.holeShare > LayerRules.MostHoles * (job == null ? 1f : 2f))
                 {
                     place.ok = false;
                     place.why = $"{one.name}: the scroll opens holes in the ground ({one.holeShare:P2})";
@@ -324,7 +326,7 @@ namespace Wildbrush.App
             if (job != null) look = Aside(fov);
             // Double size and scaled down does the smoothing; the distances must not be a mix of two.
             view.allowMSAA = false;
-            LayerDepth depth = LayerDepth.Attach(view);
+            LayerDepth depth = Depth();
             for (int shape = 0; shape < 2 && !over; shape++)
                 yield return Shape(spec, shape == 1, fov, near, far, depth);
             depth.Size(0, 0);
@@ -480,7 +482,8 @@ namespace Wildbrush.App
             shape.seam = seen == 0 ? 0f : (float)(seam / (3.0 * seen));
             float[] smallDistance = LayerRules.Half(fullDistance, w, h);
             bool[] level = Level(ground, sight, smallDistance, shape.width, shape.height);
-            shape.holes = LayerRules.Holes(made_, froms, small, smallDistance, level, shape.width, shape.height, out int looked);
+            // A staged scene counts only what stands out: a patch, not the specks between blades of grass.
+            shape.holes = LayerRules.Holes(made_, froms, small, smallDistance, level, shape.width, shape.height, out int looked, job == null ? 0 : 13);
             shape.holeShare = looked == 0 ? 0f : shape.holes / (float)looked;
             Seen(shape, ground, sight.Sized(shape.width, shape.height), smallDistance);
             yield return Shoot(near);

@@ -560,6 +560,11 @@ namespace Wildbrush.Adventure.Play
         /// Says where the nearest cave's rock is and how deep the eye stands: Cave.hlsl takes the day from each point
         /// under the hill by that. The hour's light, sky and mist stay as they are, so the wood is day in the mouth.
         /// </summary>
+        /// <summary>For staged pictures: over how many metres the day goes out, when not the usual.</summary>
+        private float? fall;
+
+        internal void StageDark(float metres) => fall = metres;
+
         private void Dim()
         {
             Play.Lamps.Under = Off ? 0f : CaveLight.Shade(Depth);
@@ -573,7 +578,7 @@ namespace Wildbrush.Adventure.Play
             float turn = cave.Yaw * Mathf.Deg2Rad;
             cave.Plan.Box(out float middle, out float half, out float ends, out float top);
             Shader.SetGlobalVector(CaveAt, new Vector4(cave.At.x, cave.At.y, cave.At.z, 1f));
-            Shader.SetGlobalVector(CaveTurn, new Vector4(Mathf.Cos(turn), Mathf.Sin(turn), CaveLight.Fall, CaveLight.Shade(Depth)));
+            Shader.SetGlobalVector(CaveTurn, new Vector4(Mathf.Cos(turn), Mathf.Sin(turn), fall ?? CaveLight.Fall, CaveLight.Shade(Depth)));
             Shader.SetGlobalVector(CaveBox, new Vector4(middle, half, ends, top));
             Shader.SetGlobalVectorArray(CaveHollow, near.Hollow);
             Shader.SetGlobalFloat(CaveDay, 1f - Atmosphere.Night);

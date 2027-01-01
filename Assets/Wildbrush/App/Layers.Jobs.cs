@@ -36,6 +36,12 @@ namespace Wildbrush.App
 
         private Job job;
         private SceneStage stage;
+        private LayerDepth distances;
+
+        private LayerDepth Depth() => distances ?? (distances = LayerDepth.Attach(view));
+
+        /// <summary>Of the subject drawn by itself, at least this share must be seen with all the rest there.</summary>
+        private const float Enough = .65f;
 
         private IEnumerator Jobs(string file)
         {
@@ -46,6 +52,7 @@ namespace Wildbrush.App
             {
                 job = one;
                 place = new Place { place = one.id, seed = one.seed, moment = one.moment };
+                view.cullingMask = ~0;
                 over = capturing = false;
                 framed = null;
                 began = Time.realtimeSinceStartup;
@@ -118,10 +125,11 @@ namespace Wildbrush.App
                     yield break;
                 }
                 stage = new SceneStage(play, seed);
+                bool set = false;
                 try
                 {
                     stage.Set(one.stage, one.arg).MoveNext();
-                    break;
+                    set = true;
                 }
                 // "No such thing on this map": another map may have it. Any other fault ends the job.
                 catch (InvalidOperationException e) when (map < Maps)
@@ -134,16 +142,65 @@ namespace Wildbrush.App
                     Fail(e.Message);
                     yield break;
                 }
+                if (set)
+                {
+                    // Land, lamps and levels of detail come up round the new spot.
+                    yield return Seconds(8f);
+                    while (studio.View.Waiting > 0) yield return null;
+                    if (!stage.Solo) break;
+                    yield return CountSeen();
+                    if (over || place.seen >= Enough) break;
+                    if (map >= Maps) break; // Taken as it is: the sorting says why it fails.
+                    Debug.Log($"maker: {one.id}: only {place.seen:P0} of the subject is seen, another place is tried");
+                }
                 stage.Dispose();
                 stage = null;
                 studio.EndAdventure();
                 seed++;
                 yield return null;
             }
-            // Land, lamps and levels of detail come up round the new spot.
-            yield return Seconds(8f);
-            while (studio.View.Waiting > 0) yield return null;
             yield return Take(own);
+        }
+
+        /// <summary>
+        /// The subject drawn by itself against the whole picture: where the whole one is nearer, something hides it.
+        /// </summary>
+        private IEnumerator CountSeen()
+        {
+            const int w = 960, h = 540;
+            LayerDepth depth = Depth();
+            var target = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
+            var metres = new Texture2D(w, h, TextureFormat.RFloat, false, true);
+            view.targetTexture = target;
+            depth.Size(w, h);
+            float[] all = null, alone = null;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                view.cullingMask = pass == 0 ? ~0 : 1 << SceneStage.Alone;
+                for (int i = 0; i < 4; i++) yield return null;
+                yield return new WaitForEndOfFrame();
+                RenderTexture.active = depth.Target;
+                metres.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                metres.Apply();
+                RenderTexture.active = null;
+                float[] got = metres.GetRawTextureData<float>().ToArray();
+                if (pass == 0) all = got;
+                else alone = got;
+            }
+            view.cullingMask = ~0;
+            view.targetTexture = null;
+            depth.Size(0, 0);
+            target.Release();
+            Destroy(target);
+            Destroy(metres);
+            int own_ = 0, seen = 0;
+            for (int i = 0; i < alone.Length; i++)
+            {
+                if (alone[i] >= LayerRules.Sky * .5f) continue;
+                own_++;
+                if (all[i] >= alone[i] - Mathf.Max(.06f, alone[i] * .01f)) seen++;
+            }
+            place.seen = own_ == 0 ? 0f : seen / (float)own_;
         }
 
         /// <summary>The main thing of the scene, if it has one.</summary>

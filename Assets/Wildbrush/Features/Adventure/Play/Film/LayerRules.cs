@@ -111,10 +111,10 @@ namespace Wildbrush.Adventure.Play
         /// <paramref name="picture"/> has of the ground right there.
         /// </summary>
         public static int Holes(IReadOnlyList<Color32[]> layers, IReadOnlyList<float> from, Color32[] picture, float[] distance, bool[] ground,
-            int width, int height, out int looked)
+            int width, int height, out int looked, int patch = 0)
         {
             float[] scale = { 1f, 1.01f, 1.05f, 1.10f, 1.18f, 1.26f };
-            int holes = 0;
+            var open = new bool[picture.Length];
             looked = 0;
             int left = (int)(width * Margin / (1f + 2f * Margin)), low = (int)(height * Margin / (1f + 2f * Margin));
             for (int y = low; y < height - low; y++)
@@ -131,11 +131,27 @@ namespace Wildbrush.Adventure.Play
                     if (layers[k][sy * width + sx].a < 128) continue;
                     shown = true;
                     if (from[k] <= distance[i] * 1.8f) continue;
-                    if (Odd(Scrolled(layers, scale, x, y, width, height), picture, ground, i, width, height)) holes++;
+                    if (Odd(Scrolled(layers, scale, x, y, width, height), picture, ground, i, width, height)) open[i] = true;
                 }
-                if (!shown && Odd(Scrolled(layers, scale, x, y, width, height), picture, ground, i, width, height)) holes++;
+                if (!shown && Odd(Scrolled(layers, scale, x, y, width, height), picture, ground, i, width, height)) open[i] = true;
             }
+            int holes = 0;
+            for (int i = 0; i < open.Length; i++)
+                if (open[i] && (patch <= 0 || Among(open, i, width) >= patch)) holes++;
             return holes;
+        }
+
+        /// <summary>How many of the 5 by 5 pixels round this one are open: a speck or a hair's line has few.</summary>
+        private static int Among(bool[] open, int i, int width)
+        {
+            int count = 0;
+            for (int dy = -2; dy <= 2; dy++)
+            for (int dx = -2; dx <= 2; dx++)
+            {
+                int at = i + dy * width + dx;
+                if (at >= 0 && at < open.Length && open[at]) count++;
+            }
+            return count;
         }
 
         /// <summary>

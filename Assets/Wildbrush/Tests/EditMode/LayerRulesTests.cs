@@ -112,6 +112,8 @@ namespace Wildbrush.Tests
             Assert.AreEqual(0, LayerRules.Holes(new[] { pale, grass }, from, grass, distance, ground, size, size, out int looked));
             Assert.Greater(looked, 0);
             Assert.Greater(LayerRules.Holes(new[] { pale, holed }, from, grass, distance, ground, size, size, out _), 0);
+            // A patch as large as all the pixels round one: nothing is.
+            Assert.AreEqual(0, LayerRules.Holes(new[] { pale, holed }, from, grass, distance, ground, size, size, out _, 26));
             // Grass showing through grass is not seen.
             Assert.AreEqual(0, LayerRules.Holes(new[] { grass, holed }, from, grass, distance, ground, size, size, out _));
         }

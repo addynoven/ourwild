@@ -131,6 +131,9 @@ def reason(row, place, looked):
         return 'the game ended before it'
     if not place.get('ok'):
         return place.get('why') or 'not made'
+    seen = place.get('seen', -1)
+    if 0 <= seen < .65:
+        return f'the subject is hidden: {seen:.0%} of it is seen'
     for view in place['views']:
         share = view.get('subject', -1)
         # Upright is narrower and may hold the subject only in part.
@@ -169,15 +172,19 @@ def small(folder, target):
         image = cv2.imread(str(folder / shape / 'full.png')) if (folder / shape / 'full.png').exists() else None
         if image is not None:
             parts.append(cv2.resize(image, (round(image.shape[1] * 270 / image.shape[0]), 270), interpolation=cv2.INTER_AREA))
-    picture = np.hstack(parts) if parts else np.zeros((270, 633, 3), np.uint8)
+    # A job that failed before it had a picture leaves none.
+    if not parts:
+        return False
+    picture = np.hstack(parts)
     cv2.imwrite(str(target), picture, [cv2.IMWRITE_JPEG_QUALITY, 85])
+    return True
 
 
 def sheet(entries, target):
     import cv2, numpy as np
     tiles = []
     for path, words, good in entries:
-        image = cv2.resize(cv2.imread(str(path)), (633, 270))
+        image = cv2.resize(cv2.imread(str(path)), (633, 270)) if path else np.zeros((270, 633, 3), np.uint8)
         label = np.zeros((28, 633, 3), np.uint8)
         cv2.putText(label, words[:75], (6, 20), cv2.FONT_HERSHEY_SIMPLEX, .5, (200, 255, 200) if good else (90, 90, 255), 1, cv2.LINE_AA)
         tiles.append(np.vstack([image, label]))
@@ -196,11 +203,11 @@ def sort(out, rows, table, jobs, done):
         if not why and not full.exists():
             why = 'no picture'
         thumb = out / 'look' / f"{job['id']}.jpg"
-        small(folder, thumb)
+        shown = small(folder, thumb)
         side = '' if why else quiet(place, full)
         words = f"{job['id']} {job['season']} {job['land']} {job['weather']} {job['hour']}h: {why or 'ok, words ' + side}"
         print('maker: ' + words, flush=True)
-        entries.append((thumb, words, not why))
+        entries.append((thumb if shown else None, words, not why))
         entry = table['made'].setdefault(key(job['scene'], job['land'], job['season'], job['weather'], job['hour']), {'ok': 0, 'failed': 0})
         entry['failed' if why else 'ok'] += 1
         if not why:

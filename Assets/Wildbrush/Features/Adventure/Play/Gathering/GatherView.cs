@@ -549,7 +549,7 @@ namespace Wildbrush.Adventure.Play
                 patch.Dirty = false;
                 still.Remove(patch.Cell);
                 foreach (Lying one in patch.All)
-                    if (!one.Moving && one.Shown && !one.Hidden)
+                    if (!one.Moving && one.Shown && !one.Hidden && !Gone(one))
                         still.Add(one.Model, one.At, one.Yaw, one.Scale * one.Size, one.Reach + Shy * 2f);
             }
             dirty.Clear();
@@ -565,10 +565,21 @@ namespace Wildbrush.Adventure.Play
             }
             foreach (Lying one in moving)
             {
-                if (one.Shown && (!one.Hidden || one.Borrowed))
+                if (one.Shown && (!one.Hidden || one.Borrowed) && !Gone(one))
                     Draw(one, eye, now, camera);
                 one.Borrowed = one.Borrowed && ForestRules.Shaking.Contains(one.At);
             }
+        }
+
+        /// <summary>For staged pictures: dead wood lying here is not drawn.</summary>
+        public static Func<Vector3, bool> Cleared;
+
+        private static bool Gone(Lying one) => Cleared != null && !one.Living && (one.Item == "wood" || one.Item == "stick") && Cleared(one.At);
+
+        /// <summary>Lay out anew what stands still.</summary>
+        public void Redraw()
+        {
+            foreach (Patch patch in order) Stale(patch);
         }
 
         private static void Draw(Lying one, Vector3 eye, float now, Camera camera)

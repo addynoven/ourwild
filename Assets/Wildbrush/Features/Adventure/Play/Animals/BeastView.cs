@@ -219,6 +219,12 @@ namespace Wildbrush.Adventure.Play.Wild
 
         public void Hide() => root.gameObject.SetActive(false);
 
+        /// <summary>For staged pictures: drawn on this layer, so that it can be drawn alone.</summary>
+        internal void OnLayer(int layer)
+        {
+            foreach (Transform part in root.GetComponentsInChildren<Transform>(true)) part.gameObject.layer = layer;
+        }
+
         public void Tick(Beast b, float dt, float dark)
         {
             Place(b, dt);

@@ -6,6 +6,7 @@ using UnityEngine;
 using Wildbrush.Adventure.Play.Wild;
 using Wildbrush.Core;
 using Wildbrush.Explore;
+using Wildbrush.Land;
 using Wildbrush.Scenery;
 using Wildbrush.World;
 
@@ -32,6 +33,9 @@ namespace Wildbrush.Adventure.Play
         public Func<Vector3, bool> Belongs { get; private set; }
         /// <summary>What goes with the main thing and so blocks nothing, near as it may be.</summary>
         public Func<Vector3, bool> Own { get; private set; }
+        /// <summary>The main thing is drawn on <see cref="Alone"/> too, so that how much of it is seen can be counted.</summary>
+        public bool Solo { get; private set; }
+        public const int Alone = 31;
 
         private readonly AdventurePlay play;
         private readonly System.Random dice;
@@ -39,6 +43,12 @@ namespace Wildbrush.Adventure.Play
         private BeastView beast;
         private Beast shown;
         private FriendsPerson person;
+        private Transform tool;
+        private Bounds toolBox;
+        private FishingLine line;
+        private Vector3? cut, bobber;
+        private Sitter? seat;
+        private Action every;
         private Vector3 stands;
         private float faces, struck;
         private string holds, does;
@@ -89,6 +99,7 @@ namespace Wildbrush.Adventure.Play
                 case Drive: StageDrive(arg); break;
                 default: throw new InvalidOperationException("no stage called " + stage);
             }
+            if (stage != Hearth && stage != CaveInside && stage != Room) Tidy(stage);
             yield break;
         }
 
@@ -96,6 +107,7 @@ namespace Wildbrush.Adventure.Play
         public void Tick()
         {
             if (person != null) Pose();
+            every?.Invoke();
             if (beast == null) return;
             shown.Far = Vector3.Distance(Eye, shown.At);
             beast.Tick(shown, Time.deltaTime, Atmosphere.Night);
@@ -108,6 +120,10 @@ namespace Wildbrush.Adventure.Play
             beast = null;
             person?.Destroy();
             person = null;
+            line?.End();
+            line = null;
+            ForestView.Cleared = null;
+            GatherView.Cleared = null;
             foreach (GameObject one in made)
                 if (one != null) UnityEngine.Object.Destroy(one);
             made.Clear();
@@ -121,6 +137,27 @@ namespace Wildbrush.Adventure.Play
             Vector3 to = at - eye;
             play.Walker.Put(feet ?? Ground(eye.x, eye.z), Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg,
                 -Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg, flying);
+        }
+
+        /// <summary>
+        /// Nothing small of the floor between the eye and the main thing, and no dead wood lying about near: it
+        /// comes up at the eye's corner or runs through a trunk.
+        /// </summary>
+        private void Tidy(string stage)
+        {
+            var from = new Vector2(Eye.x, Eye.z);
+            var to = SubjectSize > 0f ? new Vector2(Subject.x, Subject.z) : from;
+            float wide = stage == Camp ? 2.5f : Mathf.Clamp(SubjectSize, .6f, 1.2f);
+            ForestView.Cleared = (x, z, model) =>
+            {
+                var at = new Vector2(x, z);
+                bool lies = model.StartsWith("Branches", StringComparison.Ordinal) || model == "RootArch" || model == "Stump";
+                if (lies && (at - from).sqrMagnitude < 14f * 14f) return true;
+                return SubjectSize > 0f && AdRules.Off(at, from, to) < wide;
+            };
+            GatherView.Cleared = at => (new Vector2(at.x, at.z) - from).sqrMagnitude < 16f * 16f;
+            play.Land?.Touch(Area.Around(Eye.x, Eye.z, 30f));
+            play.Get<Gathering>()?.Filmed?.Redraw();
         }
 
         private MapPlace Home()
@@ -253,7 +290,7 @@ namespace Wildbrush.Adventure.Play
             Model model = name == null ? null : Models.Get(name);
             if (model == null) return;
             Vector3 side = Vector3.Cross(Vector3.up, way);
-            for (int i = 0; i < 14; i++) Grow(model, spot + side * Roll(-2.2f, 2.2f) + way * Roll(.7f, 4f), Roll(.7f, 1.1f));
+            for (int i = 0; i < 14; i++) Grow(model, spot + side * Roll(-2.2f, 2.2f) + way * Roll(1.5f, 4.5f), Roll(.7f, 1f));
         }
 
         private void Grow(Model model, Vector3 at, float scale)
@@ -295,6 +332,9 @@ namespace Wildbrush.Adventure.Play
                     if (Tent(stand, mouth)) continue;
                     Look(stand, mouth);
                     Of(mouth, 2.2f);
+                    caves.StageDark(1.6f);
+                    Vector3 deep = cave.Out(new Vector3(0f, 1f, -4.5f));
+                    every = () => play.Lamps.Shine(deep, new Color(.45f, .6f, .85f), 4f, .45f);
                     Fov = 55f;
                     return;
                 }
@@ -383,6 +423,8 @@ namespace Wildbrush.Adventure.Play
             shown.Heading = yaw;
             beast = new BeastView(model, play.Root, play.Kit);
             beast.Begin(shown);
+            beast.OnLayer(Alone);
+            Solo = true;
             float tall = model.Bounds.size.y;
             Vector3 middle = spot + Vector3.up * tall * .5f;
             float size = Mathf.Max(model.Bounds.size.x, tall, model.Bounds.size.z) * .6f;
@@ -431,7 +473,9 @@ namespace Wildbrush.Adventure.Play
                 one.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, Roll(0f, 360f), 0f) * one.transform.rotation);
                 if (i > 0) one.transform.localScale *= Roll(.75f, 1.05f);
                 made.Add(one);
+                foreach (Transform part in one.GetComponentsInChildren<Transform>(true)) part.gameObject.layer = Alone;
             }
+            Solo = true;
             Vector3 foot = new Vector3(spot.x, World.Height(spot.x, spot.z), spot.z);
             Vector3 bloom = foot + Vector3.up * tall * .55f;
             float round = Mathf.Max(tall, model.Bounds.size.x) * .7f;
@@ -507,22 +551,70 @@ namespace Wildbrush.Adventure.Play
         private void Person(Vector3 at, float yaw, string held, string deed, float moment)
         {
             person = FriendsPerson.Make(dice.Next(4), 1, false, play.Root, play.Kit);
+            person.OnLayer(Alone);
+            Solo = true;
             stands = at;
             faces = yaw;
             holds = held;
             does = deed;
             struck = moment;
             posed = false;
+            if (held.Length == 0) return;
+            Model model = Models.Get(Items.Of(held).Model) ?? throw new InvalidOperationException("no model of " + held);
+            toolBox = model.Bounds;
+            GameObject shown = Models.Spawn(model, play.Root, true);
+            made.Add(shown);
+            foreach (Transform part in shown.GetComponentsInChildren<Transform>(true)) part.gameObject.layer = Alone;
+            tool = shown.transform;
         }
 
-        /// <summary>Held at one moment of the deed: the deed begins and is stepped that far once.</summary>
+        private Vector3 ToolEnd() => tool.TransformPoint(new Vector3(toolBox.center.x, toolBox.max.y, toolBox.center.z));
+
+        private void Posed(string deed, float step)
+        {
+            person.Place(stands, faces, 0f, seat.HasValue ? TogetherFlags.Sitting : TogetherFlags.None, deed, holds, Eye, step, Floor);
+            if (seat.HasValue) person.Seat(seat.Value, Eye);
+            if (tool != null) person.Hold(tool, toolBox, holds);
+        }
+
+        /// <summary>
+        /// Held at one moment of the deed: the deed begins and is stepped that far once. With something to cut, the
+        /// moment is the one at which the blade is nearest it.
+        /// </summary>
         private void Pose()
         {
             person.Show(true);
-            person.Place(stands, faces, 0f, TogetherFlags.None, does, holds, Eye, 0f, Floor);
-            if (posed) return;
-            posed = true;
-            person.Place(stands, faces, 0f, TogetherFlags.None, does, holds, Eye, struck, Floor);
+            if (!posed)
+            {
+                posed = true;
+                // The weights of the movements come up whole.
+                Posed(does, 1f);
+                if (cut.HasValue && tool != null)
+                {
+                    float near = float.MaxValue;
+                    for (float t = .05f; t < 2f; t += .05f)
+                    {
+                        Posed("", 0f);
+                        Posed(does, 0f);
+                        Posed(does, t);
+                        float far = (ToolEnd() - cut.Value).sqrMagnitude;
+                        if (far >= near) continue;
+                        near = far;
+                        struck = t;
+                    }
+                }
+                Posed("", 0f);
+                Posed(does, 0f);
+                Posed(does, struck);
+                if (bobber.HasValue && tool != null)
+                {
+                    line = new FishingLine(play.Root);
+                    line.Show(true);
+                    line.Draw(ToolEnd(), bobber.Value, .5f, 0f, WorldData.WaterLevel, Eye, 1f);
+                }
+            }
+            else Posed(does, 0f);
+            line?.Float(bobber.Value, Vector3.zero, Eye);
         }
 
         private Func<Vector3, bool> Body(Vector3 at) => p =>
@@ -537,7 +629,7 @@ namespace Wildbrush.Adventure.Play
             for (int i = dice.Next(Mathf.Max(1, plants.Count)), n = 0; n < plants.Count; i++, n++)
             {
                 Plant tree = plants[i % plants.Count];
-                if (new Vector2(tree.X - home.X, tree.Z - home.Z).magnitude < 20f || World.Height(tree.X, tree.Z) < WorldData.WaterLevel + .4f) continue;
+                if (tree.Height < 15f || new Vector2(tree.X - home.X, tree.Z - home.Z).magnitude < 20f || World.Height(tree.X, tree.Z) < WorldData.WaterLevel + .4f) continue;
                 Vector3 foot = Ground(tree.X, tree.Z);
                 List<Vector2> trunks = Trunks(foot, 12f);
                 trunks.RemoveAll(p => Vector2.Distance(p, new Vector2(foot.x, foot.z)) < .5f);
@@ -548,8 +640,9 @@ namespace Wildbrush.Adventure.Play
                     Vector3 chopper = Ground(foot.x - right.x, foot.z - right.z), eye = foot + to * 4.2f - right * .5f;
                     eye = Ground(eye.x, eye.z, 1.35f);
                     Vector3 at = foot - right * .5f + Vector3.up;
-                    if (Mathf.Abs(chopper.y - foot.y) > .4f || !AdRules.Sees(eye, chopper, trunks, 1f) || !AdRules.Sees(eye, foot, trunks, .8f) || Tent(eye, at)) continue;
+                    if (Mathf.Abs(chopper.y - foot.y) > .4f || !AdRules.Sees(eye, chopper, trunks, 2f) || !AdRules.Sees(eye, foot, trunks, 1.6f) || Tent(eye, at)) continue;
                     Person(chopper, Mathf.Atan2(right.x, right.z) * Mathf.Rad2Deg, "axe", "chop", .45f);
+                    cut = foot - right * .28f + Vector3.up * .95f;
                     Look(eye, at);
                     Of(at, 1.3f, Body(chopper), p => new Vector2(p.x - at.x, p.z - at.z).sqrMagnitude < 2f);
                     Fov = 48f;
@@ -568,6 +661,8 @@ namespace Wildbrush.Adventure.Play
             eye.y = Floor(eye.x, eye.z) + 1.4f;
             Vector3 at = rim + out_ * 1f + Vector3.up * .9f;
             Person(rim, Mathf.Atan2(out_.x, out_.z) * Mathf.Rad2Deg, "rod", "reelrod", .5f);
+            Vector3 far = rim + out_ * 5.5f;
+            bobber = new Vector3(far.x, WorldData.WaterLevel + .02f, far.z);
             Look(eye, at);
             Of(rim + Vector3.up, 1.2f, Body(rim));
             Fov = 50f;
@@ -603,7 +698,13 @@ namespace Wildbrush.Adventure.Play
                     return;
                 }
             }
-            throw new InvalidOperationException("no pier in the open on this map");
+            // Every cabin can have its own.
+            var cabin = play.Get<CabinHome>() ?? throw new InvalidOperationException("no cabin");
+            cabin.StageRoom("pier");
+            Vector3 own = cabin.Out(new Vector3(3.6f, 2.3f, 6.2f)), boards = cabin.Out(new Vector3(-.8f, 1f, 12.5f));
+            Look(own, boards, own - Vector3.up * Explorer.EyeHeight, true);
+            Of(boards, 3f);
+            Fov = 55f;
         }
 
         /// <summary>Round a place, the first side from which it is seen.</summary>
@@ -626,19 +727,35 @@ namespace Wildbrush.Adventure.Play
         private void StageCamp()
         {
             if (!Spots.First(World, PlaceType.Camp, out MapPlace camp)) throw new InvalidOperationException("no camp on this map");
-            Vector3 middle = Ground(camp.X, camp.Z, .6f);
-            if (World.Hour > 17f) play.Get<Craft>()?.Blaze(camp.X, camp.Z);
-            Around(middle, camp.Yaw, new[] { 7f, 9f }, 1.7f, .6f, "camp");
-            Of(middle, 3f, Standing(middle, 5f, .15f));
-            Fov = 55f;
+            Vector3 fire = Ground(camp.X, camp.Z);
+            if (!(play.Get<Craft>()?.Blaze(camp.X, camp.Z) ?? false)) throw new InvalidOperationException("no fire at the camp");
+            Vector3 middle = fire + Vector3.up * .55f;
+            Around(middle, camp.Yaw, new[] { 3.8f, 4.6f }, .95f, .6f, "camp");
+            // Beside the fire, seen from the side, turned to it.
+            Vector3 side = Vector3.Cross(Vector3.up, new Vector3(middle.x - Eye.x, 0f, middle.z - Eye.z).normalized);
+            Vector3 spot = fire + side * (dice.Next(2) == 0 ? 1.2f : -1.2f);
+            spot.y = Floor(spot.x, spot.z);
+            Quaternion turn = Quaternion.LookRotation(new Vector3(fire.x - spot.x, 0f, fire.z - spot.z));
+            Vector3 On(float x, float y, float z) => spot + turn * new Vector3(x, y, z);
+            seat = new Sitter
+            {
+                Cushion = On(0f, .25f, 0f), Turn = turn,
+                FootL = On(-.14f, .08f, .6f), FootR = On(.14f, .08f, .6f),
+                HandL = On(-.14f, .48f, .42f), HandR = On(.14f, .48f, .42f),
+            };
+            Person(spot, turn.eulerAngles.y, "", "", 0f);
+            // The fire and who sits by it are the thing; only the person is counted alone.
+            Of(middle, 2f, Standing(middle, 4f, .15f));
+            Fov = 52f;
         }
 
         private void StageTower()
         {
             if (!Spots.First(World, PlaceType.RadioTower, out MapPlace place)) throw new InvalidOperationException("no radio tower on this map");
-            Vector3 middle = Ground(place.X, place.Z, 7f);
-            Around(middle, place.Yaw, new[] { 26f, 20f, 34f }, 1.8f, .7f, "radio tower");
-            Of(middle, 4f, Standing(middle, 5f, 1.5f));
+            float tall = Models.Get("RadioTower")?.Bounds.max.y ?? 20f;
+            Vector3 middle = Ground(place.X, place.Z, tall * .52f);
+            Around(middle, place.Yaw, new[] { tall * 1.7f, tall * 1.45f, tall * 2f }, 1.8f, .7f, "radio tower");
+            Of(middle, 4f, Standing(Ground(place.X, place.Z), 5f, 1.5f));
             Fov = 60f;
         }
 
@@ -670,6 +787,8 @@ namespace Wildbrush.Adventure.Play
                 default: throw new InvalidOperationException("no room called " + room);
             }
             cabin.StageRoom(room);
+            // Past the shelf by the door.
+            if (room == "workshop") from = Vector3.Lerp(from, to, .25f);
             Vector3 eye = cabin.Out(from), at = cabin.Out(to);
             Look(eye, at, eye - Vector3.up * Explorer.EyeHeight, true);
             Of(at, 1.4f);

@@ -56,6 +56,8 @@ class Sorting(unittest.TestCase):
         self.assertIsNone(maker.reason(self.row, self.place(), ['only fog']))
         self.assertEqual(maker.reason(self.row, None, []), 'the game ended before it')
         self.assertIn('too small', maker.reason(self.row, self.place(subject=0), []))
+        self.assertIn('hidden', maker.reason(self.row, {**self.place(), 'seen': .2}, []))
+        self.assertIsNone(maker.reason(self.row, {**self.place(), 'seen': .9}, []))
         self.assertIn('blocked', maker.reason(self.row, self.place(near=.5), []))
         self.assertEqual(maker.reason(self.row, self.place(), ['nothing to see']), 'too flat')
         self.assertEqual(maker.reason(self.row, {'ok': False, 'why': 'burnt out'}, []), 'burnt out')

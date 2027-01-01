@@ -255,6 +255,16 @@ Shader "Wildbrush/Model"
                 // Fill and lamps are one light there, so that no wall burns out.
                 float3 lamps = SpotGlow(i.w, n);
                 L = lerp(L, SoftLight(RoomLight(room, n) + lamps), room.x);
+                // Winter out of doors: red-brown bark a little colder, so that no trunk glows in the snow; what is
+                // green and looks up (moss, grass on a rock, a cave's brow) lies under frost. Crowns have their own.
+                if (_Hand < .5 && _Kind < .5 && SeasonAny())
+                {
+                    float cold = SeasonAt(i.w.xz).y * (1. - room.x);
+                    float bark = smoothstep(1.25, 1.6, c.r / max(c.g, .01)) * smoothstep(.62, .45, c.r);
+                    c = lerp(c, SeasonTone(c) * float3(.86, .92, 1.12), cold * bark * .45);
+                    float moss = smoothstep(1.12, 1.35, c.g / max(max(c.r, c.b), .01)) * smoothstep(.15, .55, n.y);
+                    c = lerp(c, float3(.62, .70, .84) * (.55 + SeasonTone(c)), cold * moss * .8);
+                }
                 float3 done = c * L;
                 if (_Hand < .5) done = WetOver(done, i.w, n);
                 // In the dark front an edge keeps its light, so shapes stay readable: warm from the low sun,

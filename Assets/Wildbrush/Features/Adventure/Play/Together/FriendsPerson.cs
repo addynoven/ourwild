@@ -454,6 +454,12 @@ namespace Wildbrush.Adventure.Play
             return Grip(false) - Vector3.up * .06f;
         }
 
+        /// <summary>For staged pictures: drawn on this layer, so that it can be drawn alone.</summary>
+        internal void OnLayer(int layer)
+        {
+            foreach (Transform part in root.GetComponentsInChildren<Transform>(true)) part.gameObject.layer = layer;
+        }
+
         public void Destroy()
         {
             if (graph.IsValid()) graph.Destroy();

@@ -446,6 +446,14 @@ namespace Wildbrush.Land
             }
         }
 
+        /// <summary>
+        /// For staged pictures: what of the floor (never a tree) is left out, by its place and model. Set it before
+        /// the squares are made, or touch the land after.
+        /// </summary>
+        public static System.Func<float, float, string, bool> Cleared;
+
+        private static bool Hidden(float x, float z, Model model) => Cleared != null && model != null && Cleared(x, z, model.Name);
+
         private void MidPlants(Vector2Int key)
         {
             for (int i = 0; i < plants.Count; i++)
@@ -457,6 +465,7 @@ namespace Wildbrush.Land
                 switch (p.Kind)
                 {
                     case PlantKind.Bush:
+                        if (Hidden(p.X, p.Z, bushLeafy)) continue;
                         Thicket(key, p.Id, p.X, p.Z, p.Look == 0 ? bushBerry ?? bushLeafy : bushLeafy ?? bushBerry);
                         continue;
                     case PlantKind.Fern:
@@ -469,7 +478,7 @@ namespace Wildbrush.Land
                         break;
                     default: continue;
                 }
-                if (model == null) continue;
+                if (model == null || Hidden(p.X, p.Z, model)) continue;
                 float scale = Mathf.Clamp(p.Height / Mathf.Max(.1f, model.Bounds.size.y), .6f, 2.4f);
                 mid.Shown.Add(key, model, new Vector3(p.X, p.Y, p.Z), ForestRules.Unit(p.Id, 6) * 360f, scale, reach);
             }
@@ -593,7 +602,7 @@ namespace Wildbrush.Land
         private void Stand(Ring ring, Vector2Int key, long id, float x, float z, Model model, float small, float large, float least, float reach = 0f,
             bool heavy = false)
         {
-            if (model == null || ForestRules.Roofed(houses, x, z)) return;
+            if (model == null || ForestRules.Roofed(houses, x, z) || Hidden(x, z, model)) return;
             float open = ForestRules.Open(world, path, x, z);
             if (open < least && ForestRules.Unit(id, 7) >= open) return;
             float y = world.Height(x, z);
@@ -617,7 +626,7 @@ namespace Wildbrush.Land
                 float turn = ForestRules.Unit(id, 20 + i) * Mathf.PI * 2f, far = .15f + ForestRules.Unit(id, 40 + i) * 1.05f;
                 float px = x + Mathf.Sin(turn) * far, pz = z + Mathf.Cos(turn) * far;
                 Model model = Of(tallGrass, ForestRules.Unit(one, 5)) ?? shortGrass;
-                if (model == null || ForestRules.Roofed(houses, px, pz)) continue;
+                if (model == null || ForestRules.Roofed(houses, px, pz) || Hidden(px, pz, model)) continue;
                 if (ForestRules.Unit(one, 7) >= ForestRules.Open(world, path, px, pz)) continue;
                 float y = world.Height(px, pz);
                 if (y < WorldData.WaterLevel + .05f) continue;
@@ -639,7 +648,7 @@ namespace Wildbrush.Land
                 long one = id + (i + 1) * 7919L;
                 float turn = (i + ForestRules.Unit(one, 20)) * Mathf.PI * 2f / n, far = i == 0 ? 0f : .28f + ForestRules.Unit(one, 40) * .22f;
                 float px = x + Mathf.Sin(turn) * far, pz = z + Mathf.Cos(turn) * far;
-                if (ForestRules.Roofed(houses, px, pz) || ForestRules.Unit(one, 7) >= ForestRules.Open(world, path, px, pz)) continue;
+                if (ForestRules.Roofed(houses, px, pz) || Hidden(px, pz, model) || ForestRules.Unit(one, 7) >= ForestRules.Open(world, path, px, pz)) continue;
                 float y = world.Height(px, pz);
                 if (y < WorldData.WaterLevel + .08f) continue;
                 float scale = Mathf.Lerp(.95f, ForestRules.BushLargest, ForestRules.Unit(one, 4));
