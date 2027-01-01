@@ -41,6 +41,23 @@ namespace Wildbrush.Tests
                 }
         }
 
+        [Test]
+        public void FinerPlanksAndRoundsKeepTheSizeOfTheBoatAndTheLighthouse()
+        {
+            foreach (System.Func<Mesh> make in new System.Func<Mesh>[] { ThingModels.Boat, ThingModels.Oar, ThingModels.Tower, ThingModels.Jetty })
+            {
+                FineModels.On = false;
+                Mesh plain = make();
+                FineModels.On = true;
+                Mesh worn = make();
+                Assert.Greater(worn.vertexCount, plain.vertexCount);
+                // a rounder log reaches a little further between what were its corners, a struck edge a little less
+                Assert.Less((plain.bounds.size - worn.bounds.size).magnitude, .15f, plain.bounds.size + " " + worn.bounds.size);
+                Object.DestroyImmediate(plain);
+                Object.DestroyImmediate(worn);
+            }
+        }
+
         private static Vector2 Wide(RockMesh mesh)
         {
             float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;

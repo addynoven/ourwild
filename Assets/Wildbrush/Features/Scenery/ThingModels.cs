@@ -19,6 +19,11 @@ namespace Wildbrush.Scenery
         private static void Box(SolidMesh m, Vector3 at, Vector3 size, Quaternion turn, Color color)
         {
             Vector3 h = size * .5f;
+            if (FineModels.On)
+            {
+                WornBox.Add(m, at, size, turn, color);
+                return;
+            }
             foreach ((Vector3 n, Vector3 u, Vector3 v) in new[]
             {
                 (Vector3.up, Vector3.right, Vector3.forward), (Vector3.down, Vector3.right, Vector3.forward),
@@ -43,6 +48,7 @@ namespace Wildbrush.Scenery
         private static void Log(SolidMesh m, Vector3 from, Vector3 to, float radius, Color color, float toRadius = -1f, int sides = 8)
         {
             if (toRadius < 0f) toRadius = radius;
+            if (FineModels.On) sides *= 2;
             Vector3 along = to - from;
             float length = along.magnitude;
             Quaternion turn = Quaternion.FromToRotation(Vector3.up, along / Mathf.Max(length, 1e-4f));
@@ -381,7 +387,7 @@ namespace Wildbrush.Scenery
                 // Nothing pokes up into the rooms, and the way in from the water stays clear.
                 if (q < 4f) rock.Sy = Mathf.Min(rock.Sy, Plan.PaintFrom - .3f - rock.Y);
                 if (rock.Z < 0f && Mathf.Abs(rock.X) - rock.Sx < .9f) rock.Sy = Mathf.Min(rock.Sy, .12f - rock.Y);
-                m.Boulder(rock, 2);
+                m.Boulder(rock, FineModels.On ? 3 : 2);
             }
             var foot = C(.45f, .41f, .47f);
             Band(m, 0, 360, Plan.Out(0f) + .18f, -1.6f, Plan.Out(0f) + .08f, Plan.PaintFrom - .12f, foot);
