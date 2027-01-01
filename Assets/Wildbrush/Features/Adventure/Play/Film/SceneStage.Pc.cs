@@ -40,7 +40,8 @@ namespace Wildbrush.Adventure.Play
         private void StageSunward(string arg)
         {
             Vector4 disc = Shader.GetGlobalVector("_SunDisc");
-            // "rank" or "rank:yaw", so that the same view can be taken at other hours.
+            // "rank", "rank:yaw" (look that way) or "rank:yaw:light": the rise that yaw would pick, then turned to the
+            // sun or, by night, the moon, so that each hour has the same picture with its own light in it.
             string[] asked = (arg ?? "").Split(':');
             float yaw = asked.Length > 1 ? float.Parse(asked[1], System.Globalization.CultureInfo.InvariantCulture)
                 : Mathf.Atan2(disc.x, disc.z) * Mathf.Rad2Deg + 25f;
@@ -88,6 +89,12 @@ namespace Wildbrush.Adventure.Play
                 if (taken.Count > rank) break;
             }
             Vector3 best = taken[taken.Count - 1];
+            if (asked.Length > 2)
+            {
+                Vector4 light = Shader.GetGlobalVector(Atmosphere.Night > .5f ? "_MoonDisc" : "_SunDisc");
+                yaw = Mathf.Atan2(light.x, light.z) * Mathf.Rad2Deg + 25f;
+                ahead = Way(yaw);
+            }
             Debug.Log($"pc sunward: rise {rank} at {best}, view yaw {yaw:0}");
 
             var mine = new List<Plant>();
@@ -102,27 +109,35 @@ namespace Wildbrush.Adventure.Play
                 tree.Id = id;
                 mine.Add(tree);
             }
-            // Behind them the far woods: slim pines in three layers, which the mist makes pale.
+            // Behind them the far woods: slim pines in clumps, layer behind layer, which the mist makes pale.
             var dice = new System.Random(7);
-            foreach ((float from, float to, int many) in new[] { (60f, 88f, 55), (115f, 155f, 130), (195f, 250f, 260) })
-                for (int k = 0; k < many; k++)
+            float Roll01() => (float)dice.NextDouble();
+            foreach ((float from, float to, int clumps) in new[] { (40f, 58f, 15), (65f, 92f, 34), (108f, 152f, 56), (195f, 250f, 55) })
+                for (int k = 0; k < clumps; k++)
                 {
-                    float far = Mathf.Lerp(from, to, (float)dice.NextDouble());
-                    Vector3 p = best + Way(yaw + Mathf.Lerp(-56f, 56f, (float)dice.NextDouble())) * far;
-                    if (World.Height(p.x, p.z) < WorldData.WaterLevel + .2f) continue;
-                    // The thin shape.
-                    do id++;
-                    while (ForestRules.Unit(id, 1) < .05f || ForestRules.Unit(id, 3) >= .1f);
-                    var tree = Plant.At(PlantKind.Pine, 0, p.x, World.Height(p.x, p.z) - .3f, p.z, 5f, 14f + 6f * (float)dice.NextDouble());
-                    tree.Id = id;
-                    mine.Add(tree);
+                    // Spread over the view, each clump its own few.
+                    float turn = Mathf.Lerp(-56f, 56f, (k + Roll01()) / clumps), far = Mathf.Lerp(from, to, Roll01());
+                    Vector3 middle = best + Way(yaw + turn) * far;
+                    for (int n = 2 + dice.Next(5); n > 0; n--)
+                    {
+                        Vector3 p = middle + new Vector3(Roll01() - .5f, 0f, Roll01() - .5f) * 11f;
+                        if (Vector3.Distance(p, best) < 38f) continue;
+                        // Slim shapes, and one in three a full grown pine that stands over the hill line. Where
+                        // water lies they stand in it: the mist has their feet.
+                        bool grown = dice.Next(3) == 0;
+                        do id++;
+                        while (ForestRules.Unit(id, 1) < .05f || (ForestRules.Unit(id, 3) >= .1f) != grown);
+                        var tree = Plant.At(PlantKind.Pine, 0, p.x, Floor(p.x, p.z) - .3f, p.z, 5f, grown ? 20f : 16f);
+                        tree.Id = id;
+                        mine.Add(tree);
+                    }
                 }
             ForestView.Staged = (x0, z0, size, plants) =>
             {
                 plants.RemoveAll(p =>
                 {
                     var off = new Vector3(p.X - best.x, 0f, p.Z - best.z);
-                    return off.magnitude < 7f || off.magnitude < 55f && Vector3.Angle(off, ahead) < 58f;
+                    return off.magnitude < 7f || off.magnitude < 45f && Vector3.Angle(off, ahead) < 58f;
                 });
                 foreach (Plant tree in mine)
                     if (tree.X >= x0 && tree.X < x0 + size && tree.Z >= z0 && tree.Z < z0 + size) plants.Add(tree);

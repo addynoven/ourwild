@@ -13,33 +13,37 @@ namespace Wildbrush.Scenery
 
         private readonly (float at, int rgb)[][] ramps;
         private readonly int cloud, strip;
+        private readonly int[] ground;
+        private readonly Vector2 more; // sun on what stands, dark corners
 
         private PcRow((float, int)[] skyLow, (float, int)[] skyHigh, (float, int)[] mist, (float, int)[] crown,
-            (float, int)[] shade, (float, int)[] warm, int cloud, int strip)
+            (float, int)[] shade, (float, int)[] warm, int cloud, int strip, int[] ground, Vector2 more)
         {
             ramps = new[] { skyLow, skyHigh, mist, crown, shade, warm };
             this.cloud = cloud;
             this.strip = strip;
+            this.ground = ground;
+            this.more = more;
         }
 
         // Degrees away from the sun for the sky and the mist; brightness of the thing for shade and sunlit.
         private static readonly PcRow Sunrise = new PcRow(
-            new[] { (0f, 0xfff0b4), (14f, 0xffdc9c), (28f, 0xfdbb86), (45f, 0xec9c86), (62f, 0xb794a8), (85f, 0x7a94c4), (120f, 0x4f7cb8) },
-            new[] { (0f, 0xffc684), (16f, 0xfba478), (32f, 0xee8a84), (50f, 0xbd7f9e), (72f, 0x7a7eb4), (95f, 0x4a70b0), (120f, 0x345c9e) },
-            new[] { (0f, 0x8fb0e0), (14f, 0x6aa4de), (28f, 0x4494d8), (45f, 0x2a80c8), (62f, 0x1c68b0), (95f, 0x134c90) },
-            new[] { (0f, 0xf4946a), (14f, 0xea8068), (28f, 0xc47480), (45f, 0x8479a4), (62f, 0x4a6caa), (95f, 0x2a5496) },
+            new[] { (0f, 0xfff0b4), (14f, 0xffdc9c), (28f, 0xfdbb86), (45f, 0xec9c86), (62f, 0xdaa6b8), (85f, 0xbc9cc4), (120f, 0x9c92c6) },
+            new[] { (0f, 0xffc684), (16f, 0xfba478), (32f, 0xee8a84), (50f, 0xbd7f9e), (72f, 0x9c8cbc), (95f, 0x7c80ba), (120f, 0x5c70ac) },
+            new[] { (0f, 0x8fb0e0), (14f, 0x6aa4de), (28f, 0x4494d8), (45f, 0x66a4dc), (62f, 0x74a0d4), (95f, 0x6a8cc6) },
+            new[] { (0f, 0xf4946a), (14f, 0xea8068), (28f, 0xc47480), (45f, 0x8479a4), (62f, 0x927cb4), (95f, 0x7072ac) },
             new[] { (0f, 0x02062a), (.12f, 0x061244), (.3f, 0x0e2660), (.55f, 0x1f4684), (1f, 0x4a78b4) },
             new[] { (0f, 0x0c0a2c), (.12f, 0x2a2048), (.3f, 0x6a4450), (.55f, 0xb87c58), (1f, 0xf6c484) },
-            0xfff6d2, 0xd08a5a);
+            0xfff6d2, 0xa87060, new[] { 0x06103c, 0x12265a, 0x2a4478 }, new Vector2(.4f, .7f));
 
         private static readonly PcRow Day = new PcRow(
-            new[] { (0f, 0xf2fbe2), (18f, 0xcdf3e6), (40f, 0x98e2e4), (62f, 0x66cbdc), (85f, 0x45b2d0), (120f, 0x2f98c2) },
-            new[] { (0f, 0xa8e6e4), (20f, 0x74d0dc), (42f, 0x4cb8d2), (65f, 0x35a0c6), (90f, 0x2688b6), (120f, 0x1b74a6) },
-            new[] { (0f, 0x8fe9ea), (20f, 0x5fdbe6), (38f, 0x36c4dc), (60f, 0x1fa4cc), (95f, 0x1484b4) },
+            new[] { (0f, 0xf2fbe2), (18f, 0xcdf3e6), (40f, 0x98e2e4), (62f, 0x66cbdc), (85f, 0x62c8dc), (120f, 0x4cb4d2) },
+            new[] { (0f, 0xa8e6e4), (20f, 0x74d0dc), (42f, 0x4cb8d2), (65f, 0x35a0c6), (90f, 0x3aa2c4), (120f, 0x2e8cb4) },
+            new[] { (0f, 0x8fe9ea), (20f, 0x5fdbe6), (38f, 0x36c4dc), (60f, 0x30bcd8), (95f, 0x28acca) },
             new[] { (0f, 0xa8e4dc), (20f, 0x74cad2), (38f, 0x4caec4), (60f, 0x2f8eb2), (95f, 0x1f74a0) },
             new[] { (0f, 0x01082c), (.12f, 0x042046), (.3f, 0x08405e), (.55f, 0x14707a), (1f, 0x4cb4a8) },
             new[] { (0f, 0x0a2430), (.12f, 0x2a4c40), (.3f, 0x5f7a4c), (.55f, 0xb0aa68), (1f, 0xf6e6a8) },
-            0xf4fff2, 0xc8c884);
+            0xf4fff2, 0xd8c466, new[] { 0x04222a, 0x0c4a44, 0x2a7a5c }, new Vector2(.2f, .4f));
 
         private static readonly PcRow Sunset = new PcRow(
             new[] { (0f, 0xfff0c4), (14f, 0xffdcb6), (28f, 0xffc4b0), (45f, 0xf2a0a8), (62f, 0xb98abb), (85f, 0x6f86c8), (120f, 0x3f6cb8) },
@@ -48,19 +52,20 @@ namespace Wildbrush.Scenery
             new[] { (0f, 0xee8c86), (14f, 0xdc7a8a), (28f, 0xa968a0), (45f, 0x5f5fae), (62f, 0x2a52a8), (95f, 0x123f96) },
             new[] { (0f, 0x00001a), (.12f, 0x000535), (.3f, 0x03124f), (.55f, 0x0d2a72), (1f, 0x2a56a8) },
             new[] { (0f, 0x05062a), (.12f, 0x141a50), (.3f, 0x39356f), (.55f, 0x7a5a80), (1f, 0xd79a8c) },
-            0xfff1da, 0xb0686c);
+            0xfff1da, 0x8a5e5a, new[] { 0x000c44, 0x00185f, 0x0f3478 }, new Vector2(.55f, .85f));
 
         private static readonly PcRow Night = new PcRow(
             new[] { (0f, 0x3aa6d8), (18f, 0x2b8ccc), (40f, 0x2274c0), (62f, 0x1f60b2), (85f, 0x1d4ea4), (120f, 0x1a3e94) },
             new[] { (0f, 0x1c4aa4), (20f, 0x1c3c98), (42f, 0x1e308c), (65f, 0x22267e), (90f, 0x2a2686), (120f, 0x241f78) },
-            new[] { (0f, 0x2cc6d2), (20f, 0x1caacc), (38f, 0x0f88c0), (60f, 0x0c64ac), (95f, 0x084a92) },
+            new[] { (0f, 0x2cc6d2), (20f, 0x1caacc), (38f, 0x0f88c0), (60f, 0x0f7ab8), (95f, 0x0c62a4) },
             new[] { (0f, 0x1868b0), (20f, 0x1256a2), (38f, 0x0d4290), (60f, 0x0d3c88), (95f, 0x0a2e76) },
             new[] { (0f, 0x00000e), (.12f, 0x00011e), (.3f, 0x000532), (.55f, 0x020e48), (1f, 0x123a92) },
             new[] { (0f, 0x000012), (.12f, 0x000428), (.3f, 0x020e44), (.55f, 0x082862), (1f, 0x2c70b0) },
-            0x3f8ede, 0x16448a);
+            0x3f8ede, 0x16448a, new[] { 0x00031a, 0x000a34, 0x061a52 }, new Vector2(.55f, .85f));
 
         private static readonly PcRow[] rows = { Sunrise, Day, Sunset, Night };
         private static readonly string[] names = { "_PcSkyLow", "_PcSkyHighRow", "_PcMist", "_PcCrown", "_PcShadeRow", "_PcWarmRow" };
+        private static readonly string[] grounds = { "_PcGround0", "_PcGround1", "_PcGround2" };
         private static readonly Vector4[] stops = new Vector4[Stops];
         private static List<float>[] places;
 
@@ -119,6 +124,15 @@ namespace Wildbrush.Scenery
                     stops[k] = new Vector4(c.r, c.g, c.b, at);
                 }
                 Shader.SetGlobalVectorArray(names[n], stops);
+            }
+            Vector2 more = Vector2.zero;
+            for (int r = 0; r < rows.Length; r++) more += rows[r].more * (weights[r] / all);
+            Shader.SetGlobalVector("_PcRowMore", more);
+            for (int k = 0; k < 3; k++)
+            {
+                Color earth = Color.clear;
+                for (int r = 0; r < rows.Length; r++) earth += PcTone.Of(rows[r].ground[k]) * (weights[r] / all);
+                Shader.SetGlobalVector(grounds[k], earth);
             }
             Shader.SetGlobalVector("_PcCloud", cloud);
             Shader.SetGlobalVector("_PcStrip", strip);
