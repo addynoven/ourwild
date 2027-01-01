@@ -97,7 +97,9 @@ namespace Wildbrush.Adventure.Play
                 case Lighthouse: StageLighthouse(); break;
                 case Room: StageRoom(arg); break;
                 case Drive: StageDrive(arg); break;
-                default: throw new InvalidOperationException("no stage called " + stage);
+                default:
+                    if (!StagePc(stage)) throw new InvalidOperationException("no stage called " + stage);
+                    break;
             }
             if (stage != Hearth && stage != CaveInside && stage != Room) Tidy(stage);
             yield break;

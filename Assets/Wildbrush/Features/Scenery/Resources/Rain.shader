@@ -16,7 +16,7 @@ Shader "Wildbrush/Rain"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #pragma multi_compile _ WILDBRUSH_PHONE
+            #pragma multi_compile _ WILDBRUSH_PHONE WILDBRUSH_PC
             #include "Air.hlsl"
 
             #define BOX float3(22., 12., 22.)

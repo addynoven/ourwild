@@ -53,6 +53,7 @@ namespace Wildbrush.Scenery
             data.renderShadows = false;
             PhoneLook.Start();
             PaintedFilter.Attach(camera);
+            PcLook.Attach(camera);
             Quality.Set(Quality.Best);
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-plainlook") >= 0) Plain = true;
             Look.SwitchedOff = PlayerPrefs.GetInt(SoftKey, 1) == 0;
@@ -71,6 +72,9 @@ namespace Wildbrush.Scenery
 
         /// <summary>How much stronger than the palette the colours are, over what the look of the hour asks for.</summary>
         public static float Richness;
+
+        /// <summary>The hour the light was last set for.</summary>
+        public static float Hour => hourNow;
 
         private static float hourNow = DayClock.Start, aboveNow, farNow, rich;
 
