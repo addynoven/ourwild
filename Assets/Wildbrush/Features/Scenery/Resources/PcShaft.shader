@@ -26,7 +26,7 @@ Shader "Wildbrush/PcShaft"
             {
                 V o;
                 int k = (int)(a.uv.x + .5);
-                float4 way = WindowWay(k);
+                float4 way = WindowWay(k, CabinLocal(_CabinAt.xyz + _PcToLight.xyz));
                 float reach = min(3.6, (a.p.y - .6) / max(way.y, .15));
                 float3 p = a.p.xyz - way.xyz * reach * a.uv.y;
                 o.w = CabinWorld(p);

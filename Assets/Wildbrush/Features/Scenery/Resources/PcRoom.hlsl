@@ -6,6 +6,7 @@
 // on screen; PreGrade undoes the exposure and contrast that PcAir.shader lays over a room. Include after Air.hlsl.
 
 float4 _CabinAt;  // xyz = where the cabin stands, w = its turn in radians
+float4 _CabinTurn; // x = sine, y = cosine of that turn, worked out once a picture and not for every dot
 float4 _CabinSky; // x = how low the sun stands (0..1), y = 1 while the cabin says so, z = how warm its main room is
 float4 _PcInside; // x = exposure in a room, y = contrast there
 float4 _PcGrade;  // w = how dark the corners of the picture are
@@ -13,15 +14,13 @@ float4 _PcGrade;  // w = how dark the corners of the picture are
 float3 CabinLocal(float3 w)
 {
     float3 p = w - _CabinAt.xyz;
-    float s, c;
-    sincos(_CabinAt.w, s, c);
+    float s = _CabinTurn.x, c = _CabinTurn.y;
     return float3(p.x * c - p.z * s, p.y, p.x * s + p.z * c);
 }
 
 float3 CabinWorld(float3 p)
 {
-    float s, c;
-    sincos(_CabinAt.w, s, c);
+    float s = _CabinTurn.x, c = _CabinTurn.y;
     return _CabinAt.xyz + float3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c);
 }
 
@@ -86,9 +85,8 @@ static const float4 CabinOut[CABIN_WINDOWS] =
 };
 
 // The way to the sun or moon as this window has it, in the cabin's measures; w = how strong it comes in.
-float4 WindowWay(int k)
+float4 WindowWay(int k, float3 sun)
 {
-    float3 sun = CabinLocal(_CabinAt.xyz + _PcToLight.xyz);
     float2 flat_ = normalize(sun.xz + float2(1e-4, 0));
     float3 out_ = CabinOut[k].xyz;
     float3 side = float3(out_.z, 0, -out_.x);
@@ -102,9 +100,10 @@ float4 WindowWay(int k)
 float WindowPatch(float3 p, float3 n)
 {
     float all_ = 0.;
+    float3 sun = CabinLocal(_CabinAt.xyz + _PcToLight.xyz);
     for (int k = 0; k < CABIN_WINDOWS; k++)
     {
-        float4 way = WindowWay(k);
+        float4 way = WindowWay(k, sun);
         float3 out_ = CabinOut[k].xyz;
         float t = (CabinOut[k].w - dot(p, out_)) / max(dot(way.xyz, out_), .1);
         if (t < .08) continue;
@@ -277,11 +276,12 @@ float3 PcRoomColour(float3 c, float3 w, float3 n, float3 view)
     day = lerp(day, cream * clamp(.55 + own * .8, .6, 1.08), patch_ * .8);
 
     // Candles, lamps and the stove by day, small: the same rule as by night.
-    float pool = LampPool(w, n) * .4;
+    float pool = 0.;
+    if (night < .99) pool = LampPool(w, n) * .4;
     day = LitBy(day, c, pool);
 
-    dark = LitBy(dark, c, NightPool(w, n));
-    float3 lit = lerp(day, Halo(dark, w), night);
+    if (night > .01) dark = Halo(LitBy(dark, c, NightPool(w, n)), w);
+    float3 lit = lerp(day, dark, night);
 
     return FromScreen(lit, w);
 }

@@ -112,7 +112,9 @@ Shader "Hidden/Wildbrush/PcAir"
                     // Clear where one walks, thick among the far trunks, thinner up in the crowns.
                     float thick = _PcFog.x * wet * (exp(-h / _PcFog.y) * bank + .05) * (.04 + .96 * smoothstep(16., 38., away)) * (1. - room);
                     float through = exp(-thick * step_);
-                    float seen = simple ? 1. : PcSunSeen(p);
+                    // In a room by day nothing of it is seen: no need to ask for shadows.
+                    float seen = 1.;
+                    if (!simple && (room < .99 || _Night > .01)) seen = PcSunSeen(p);
                     // The air glows by itself, deep in the woods too; the sun only adds to it.
                     float3 lit = own * lerp(1.1, .85, saturate(h / 14.)) * (1. + _PcFog.z * seen * saturate(towards));
                     got += left * (1. - through) * lit;
