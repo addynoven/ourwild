@@ -32,10 +32,11 @@ float2 GrassWind(float2 at)
 // For boughs and whatever else only sways: the given metres sideways as they were, or the shared wind's.
 float2 GrassSway(float3 w, float2 today)
 {
+    float2 sway = today;
 #ifdef WB_GRASS_MOTION
-    if (_GrassMotion > .5) return (GrassWind(w.xz) - float2(.14, .105)) * .35;
+    if (_GrassMotion > .5) sway = (GrassWind(w.xz) - float2(.14, .105)) * .35;
 #endif
-    return today;
+    return sway;
 }
 
 // Where a point of a blade is after wind and trail. root: where the plant stands. rest: the point in still air.

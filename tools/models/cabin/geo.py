@@ -232,7 +232,7 @@ class Model:
     def leaf(self, base, tip, width, col):
         """A pointed, folded leaf seen from both sides."""
         d = sub(tip, base)
-        if self.fine:  # a rounded blade, not a diamond
+        if self.fine and finer.LEVEL < 3:  # a rounded blade, not a diamond
             s = norm(cross(d, (0, 1, 0)) if abs(norm(d)[1]) < 0.95 else (1, 0, 0))
             spine = [add(add(base, mul(d, t)), (0, width * 0.35 * math.sin(math.pi * t), 0)) for t in (0, .18, .4, .65, .85, 1)]
             for side in (1, -1):
