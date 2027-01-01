@@ -222,9 +222,9 @@ float3 Halo(float3 want, float3 w)
 // No colour is painted over, so wood, cloth and faces keep their own, and pale things do not burn out.
 float3 LitBy(float3 without, float3 c, float pool)
 {
-    float3 flame = lerp(float3(1.35, .78, .46), float3(1.55, 1.08, .72), pool);
+    float3 flame = lerp(float3(1.35, .60, .24), float3(1.50, .88, .40), pool);
     float3 add = saturate(c * 1.05 + .03) * flame;
-    return without * (1. - .7 * pool) + add / (1. + .45 * add) * (.95 * pool);
+    return without * (1. - .92 * pool) + add / (1. + .45 * add) * (.95 * pool);
 }
 
 // The colour on screen of a thing of colour c at w in a room, facing n, before the grade.

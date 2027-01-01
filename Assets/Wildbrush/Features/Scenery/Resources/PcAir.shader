@@ -466,8 +466,9 @@ Shader "Hidden/Wildbrush/PcAir"
                 float3 skin = saturate(lerp(bare, Lum(bare), .25));
                 float g = Lum(G);
                 float lit_ = g / (g + .8) * max(_PcNightRow, .5 * (1. - _PcDayRow));
-                float3 flame = lerp(float3(.85, .42, .20), float3(1.15, .78, .44), smoothstep(.05, .45, lit_));
-                T = T * (1. - .6 * lit_) + skin * flame * (1.5 * lit_);
+                float3 flame = lerp(float3(1.15, .50, .17), float3(1.35, .78, .33), smoothstep(.05, .5, lit_));
+                float3 add = skin * flame * (2.4 * lit_);
+                T = T * (1. - min(1.5 * lit_, .92)) + add / (1. + .35 * add);
                 // Only what shines itself keeps the picture's brightness: flames, lamp glass, lit windows.
                 float fire = smoothstep(.14, .34, col.r - col.b) * _PcNightRow
                            * max(smoothstep(.85, 1.25, max(bare.r, bare.g)), smoothstep(.62, .82, own));
