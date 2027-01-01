@@ -3,6 +3,80 @@ Shader "Wildbrush/Water"
     SubShader
     {
         Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" }
+        HLSLINCLUDE
+        #pragma target 3.5
+        #include "Air.hlsl"
+        #include "Cave.hlsl"
+        // Depth, the bottom, the sky on it, foam and ripples.
+        #include "Sea/Foam.hlsl"
+
+        struct V { float4 cs : SV_POSITION; float3 w : TEXCOORD0; };
+
+        // Rings where someone or something touches the water: x, z, when it began, how strong.
+        float4 _Ripples[16];
+        float _RippleCount;
+        // The sea's grid (Land/CoastView.SeaMesh): cells of one size near the eye, then rings that grow.
+        #define SEA_CORE 56.
+        #define SEA_GROWTH 1.18
+        #define SEA_REACH 9.
+
+        float Rings(float2 q)
+        {
+            float sum = 0.;
+            for (int k = 0; k < (int)_RippleCount; k++)
+            {
+                float age = _Now - _Ripples[k].z;
+                float d = distance(q, _Ripples[k].xy);
+                if (age < 0. || age > 3.2 || d > 4.6) continue;
+                float r = .15 + age * 1.15;
+                float line_ = smoothstep(.16, .0, abs(d - r)) + .55 * smoothstep(.12, .0, abs(d - r + .55)) * step(.55, r);
+                sum += line_ * (1. - age / 3.2) * _Ripples[k].w;
+            }
+            return saturate(sum);
+        }
+
+        // Rain on the water: a ring in every cell, each in its own time, two sizes of them.
+        float RainRings(float2 p, float d)
+        {
+            float sum = 0.;
+            for (int k = 0; k < 2; k++)
+            {
+                float2 g = p * (k == 0 ? 1.3 : .8) + k * 17.3;
+                float h = Hash21(int2(floor(g)) + int2(k * 31, 7));
+                float t = frac(_Now * (.7 + .3 * h) + h * 11.);
+                float2 mid = float2(.3 + .4 * h, .3 + .4 * frac(h * 7.3));
+                sum += smoothstep(.035, .0, abs(distance(frac(g), mid) - (.04 + .24 * t))) * (1. - t);
+            }
+            return saturate(sum) * smoothstep(50., 12., d);
+        }
+
+        V Vert(float4 p : POSITION, float2 grid : TEXCOORD0)
+        {
+            V o;
+            o.w = TransformObjectToWorld(p.xyz);
+            // A plain sheet stays where it is; the sea's grid follows the eye.
+            if (grid.x > .5)
+            {
+                float level = o.w.y;
+                float3 eye = _WorldSpaceCameraPos;
+                // Cells double as the eye climbs, and the grid moves in whole cells: corners stay put on the water.
+                float cell = .28 * exp2(max(0., floor(log2(max(eye.y - level, 1.) / 5.) + .5)));
+                float2 ahead = -UNITY_MATRIX_V[2].xz;
+                float2 middle = floor((eye.xz + ahead * cell * 26.) / cell + .5) * cell;
+                float2 a = abs(p.xz), over = max(a - SEA_CORE, 0.);
+                float2 xz = middle + sign(p.xz) * (min(a, SEA_CORE) + (pow(SEA_GROWTH, over) - 1.) * SEA_REACH) * cell;
+                // A little past where the land of this world dissolves: 330 m in a small one, and every lake of a large one.
+                float reach = max(_LandEnd.y + 12., 330.);
+                xz = clamp(xz, -reach, reach);
+                float local_ = cell * pow(SEA_GROWTH, max(over.x, over.y));
+                float far = smoothstep(150., 40., distance(xz, eye.xz));
+                float rise = _Quality > .5 ? SeaHeight(xz, _Now, far * smoothstep(3.2, 1.2, local_), smoothstep(1.4, .4, local_)) : 0.;
+                o.w = float3(xz.x, level + rise, xz.y);
+            }
+            o.cs = TransformWorldToHClip(o.w);
+            return o;
+        }
+        ENDHLSL
         Pass
         {
             Tags { "LightMode" = "UniversalForward" }
@@ -11,79 +85,6 @@ Shader "Wildbrush/Water"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #pragma multi_compile _ WILDBRUSH_PHONE WILDBRUSH_PC
-            #include "Air.hlsl"
-            #include "Cave.hlsl"
-            // Depth, the bottom, the sky on it, foam and ripples.
-            #include "Sea/Foam.hlsl"
-
-            struct V { float4 cs : SV_POSITION; float3 w : TEXCOORD0; };
-
-            // Rings where someone or something touches the water: x, z, when it began, how strong.
-            float4 _Ripples[16];
-            float _RippleCount;
-            // The sea's grid (Land/CoastView.SeaMesh): cells of one size near the eye, then rings that grow.
-            #define SEA_CORE 56.
-            #define SEA_GROWTH 1.18
-            #define SEA_REACH 9.
-
-            float Rings(float2 q)
-            {
-                float sum = 0.;
-                for (int k = 0; k < (int)_RippleCount; k++)
-                {
-                    float age = _Now - _Ripples[k].z;
-                    float d = distance(q, _Ripples[k].xy);
-                    if (age < 0. || age > 3.2 || d > 4.6) continue;
-                    float r = .15 + age * 1.15;
-                    float line_ = smoothstep(.16, .0, abs(d - r)) + .55 * smoothstep(.12, .0, abs(d - r + .55)) * step(.55, r);
-                    sum += line_ * (1. - age / 3.2) * _Ripples[k].w;
-                }
-                return saturate(sum);
-            }
-
-            // Rain on the water: a ring in every cell, each in its own time, two sizes of them.
-            float RainRings(float2 p, float d)
-            {
-                float sum = 0.;
-                for (int k = 0; k < 2; k++)
-                {
-                    float2 g = p * (k == 0 ? 1.3 : .8) + k * 17.3;
-                    float h = Hash21(int2(floor(g)) + int2(k * 31, 7));
-                    float t = frac(_Now * (.7 + .3 * h) + h * 11.);
-                    float2 mid = float2(.3 + .4 * h, .3 + .4 * frac(h * 7.3));
-                    sum += smoothstep(.035, .0, abs(distance(frac(g), mid) - (.04 + .24 * t))) * (1. - t);
-                }
-                return saturate(sum) * smoothstep(50., 12., d);
-            }
-
-            V Vert(float4 p : POSITION, float2 grid : TEXCOORD0)
-            {
-                V o;
-                o.w = TransformObjectToWorld(p.xyz);
-                // A plain sheet stays where it is; the sea's grid follows the eye.
-                if (grid.x > .5)
-                {
-                    float level = o.w.y;
-                    float3 eye = _WorldSpaceCameraPos;
-                    // Cells double as the eye climbs, and the grid moves in whole cells: corners stay put on the water.
-                    float cell = .28 * exp2(max(0., floor(log2(max(eye.y - level, 1.) / 5.) + .5)));
-                    float2 ahead = -UNITY_MATRIX_V[2].xz;
-                    float2 middle = floor((eye.xz + ahead * cell * 26.) / cell + .5) * cell;
-                    float2 a = abs(p.xz), over = max(a - SEA_CORE, 0.);
-                    float2 xz = middle + sign(p.xz) * (min(a, SEA_CORE) + (pow(SEA_GROWTH, over) - 1.) * SEA_REACH) * cell;
-                    // A little past where the land of this world dissolves: 330 m in a small one, and every lake of a large one.
-                    float reach = max(_LandEnd.y + 12., 330.);
-                    xz = clamp(xz, -reach, reach);
-                    float local_ = cell * pow(SEA_GROWTH, max(over.x, over.y));
-                    float far = smoothstep(150., 40., distance(xz, eye.xz));
-                    float rise = _Quality > .5 ? SeaHeight(xz, _Now, far * smoothstep(3.2, 1.2, local_), smoothstep(1.4, .4, local_)) : 0.;
-                    o.w = float3(xz.x, level + rise, xz.y);
-                }
-                o.cs = TransformWorldToHClip(o.w);
-                return o;
-            }
-
             float4 Frag(V i) : SV_Target
             {
                 float3 v = i.w - _WorldSpaceCameraPos;
@@ -160,28 +161,25 @@ Shader "Wildbrush/Water"
                 float3 done = Fogged(c, i.w);
                 // Nor the glints of open water.
                 done = lerp(SeaShine(done, i.w, v, d, above, sea, Shore(i.w.xz)), done, iced);
-#ifdef WILDBRUSH_PC
-                {
-                    // Strong turquoise with thin broken pale streaks, and sparkle towards the light.
-                    float3 from = normalize(_WorldSpaceCameraPos - i.w);
-                    float slant = pow(1. - saturate(from.y), 4.);
-                    float3 body = lerp(float3(.14, .30, .56), float3(.13, .64, .70), smoothstep(.3, .7, fb(i.w.xz * .06)));
-                    body = lerp(body, Air(float3(-from.x, from.y, -from.z)), slant * .5);
-                    float2 ahead = normalize(-from.xz + float2(1e-4, 0.));
-                    float2 way = normalize(-UNITY_MATRIX_V[2].xz + float2(1e-4, 0.));
-                    float2 q = float2(dot(i.w.xz, float2(way.y, -way.x)), dot(i.w.xz, way));
-                    float streak = smoothstep(.70, .80, ns(float2(q.x * .32 + ns(i.w.xz * .2) * 2., q.y * 2.3 + _Now * .25)))
-                        * smoothstep(.38, .6, ns(i.w.xz * .55 + 9.));
-                    float towards = saturate(-AirX(float3(ahead.x, 0., ahead.y)) / .9);
-                    float spark = step(.90, ns(i.w.xz * 6. + _Now * 1.3)) * step(.6, ns(i.w.xz * 2.1 - _Now)) * towards * towards;
-                    body += streak * float3(.34, .36, .34) + spark * float3(.9, .72, .45);
-                    body *= lerp(1., .28, _Night) * (1. - .35 * _Weather.x);
-                    done = lerp(done, body, .86 * (1. - iced) * smoothstep(.05, .3, bank));
-                }
-#endif
-                done = CavedWater(done, i.w);
+done = CavedWater(done, i.w);
                 return float4(done, 1);
             }
+            ENDHLSL
+        }
+        // The PC look's water, drawn again over the finished picture (Scenery/PcWater.cs). Only that pass asks for it.
+        Pass
+        {
+            Tags { "LightMode" = "PcWater" }
+            Cull Off
+            ZWrite Off
+            ZTest Always
+            Blend SrcAlpha OneMinusSrcAlpha
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment PcWaterFrag
+            // One keyword and no blank: always the PC's.
+            #pragma multi_compile WILDBRUSH_PC
+            #include "PcWater.hlsl"
             ENDHLSL
         }
     }
