@@ -421,6 +421,18 @@ Shader "Hidden/Wildbrush/PcAir"
 
                 // The things: simple and navy; the sun's patches a violet warm.
                 float3 col = Tap(uv);
+                float winter = SeasonWeights().y;
+                float other = 1. - _PcDayRow - _PcRiseRow - _PcNightRow; // the evening's share
+                if (winter > 0.)
+                {
+                    // The deep violet of shade on snow: a softer, clearer blue.
+                    float bright = Lum(col);
+                    float violet = smoothstep(.35, .75, (col.b - col.r) / max(col.b, .05)) * smoothstep(.04, .12, bright);
+                    violet *= .5 * _PcDayRow + .8 * _PcRiseRow + .75 * other + .35 * _PcNightRow;
+                    float3 soft = float3(1.02, 1.25, 1.62) * _PcDayRow + float3(1.12, 1.28, 2.25) * _PcRiseRow
+                                + float3(1., 1.28, 2.44) * other + float3(.55, 1.05, 1.90) * _PcNightRow;
+                    col = lerp(col, bright * soft, violet * winter);
+                }
                 float p[9];
                 for (int y = 0; y < 3; y++)
                 for (int x = 0; x < 3; x++)
@@ -447,13 +459,15 @@ Shader "Hidden/Wildbrush/PcAir"
                 T = lerp(T, earth, ground);
                 // Near by things keep their own colours: green grass, brown bark, red caps, the cabin's wood, and the sun's
                 // patches as they fall on them. The hour only tints and deepens them; the blue belongs to the shade and the mist.
-                float other = 1. - _PcDayRow - _PcRiseRow - _PcNightRow; // the evening's share
                 float3 hour = float3(.92, 1.10, 1.34) * _PcDayRow + float3(1.45, 1.45, 1.62) * _PcRiseRow
                             + float3(1.42, 1.74, 1.78) * other + float3(.55, .95, 1.60) * _PcNightRow;
+                float3 white = float3(1.04, 1.06, 1.12) * _PcDayRow + float3(1.30, 1.34, 1.46) * _PcRiseRow
+                             + float3(1.28, 1.42, 1.50) * other + float3(.55, .95, 1.60) * _PcNightRow;
+                hour = lerp(hour, white, winter); // over snow
                 float3 kept = pow(saturate(own + (col - own) * 1.15), 1.3) * hour;
                 kept += float3(0., .004, .045) * (1. - saturate(own * 3.));
                 kept = kept / (1. + .25 * kept);
-                T = lerp(T, kept, .82 - .42 * _PcNightRow);
+                T = lerp(T, kept, lerp(.82, .92, winter) - .42 * _PcNightRow);
                 T *= 1. - .45 * exp(-d / 9.) * (1. - seen * .6) * (1. - .75 * ground);
                 // One rule for every fire, lamp and lantern: its light is added to the thing's own colour and fades out
                 // evenly. Nothing is painted over, so a thing keeps its grain, its colour and its dark side.
@@ -473,7 +487,13 @@ Shader "Hidden/Wildbrush/PcAir"
                 float lit_ = g / (g + .8) * max(_PcNightRow, .5 * (1. - _PcDayRow));
                 float3 flame = lerp(float3(1.15, .50, .17), float3(1.35, .78, .33), smoothstep(.05, .5, lit_));
                 float3 add = skin * flame * (2.4 * lit_);
-                T = T * (1. - min(1.5 * lit_, .92)) + add / (1. + .35 * add);
+                float3 burnt = T * (1. - min(1.5 * lit_, .92)) + add / (1. + .35 * add);
+                // Snow by a fire: orange and then gold towards it, and still blue snow further off; not sand.
+                float pale = Lum(bare), most = max(bare.r, max(bare.g, bare.b)), least = min(bare.r, min(bare.g, bare.b));
+                float snowy = winter * smoothstep(.28, .5, pale) * (1. - smoothstep(.4, .65, (most - least) / max(most, .05)));
+                float3 shine = lerp(float3(1.15, .48, .20), float3(1.5, .92, .45), smoothstep(.25, .55, lit_));
+                float warmed = smoothstep(.20, .56, lit_);
+                T = lerp(burnt, T * (1. - .75 * warmed) + pale * shine * (1.35 * warmed), snowy);
                 // Only what shines itself keeps the picture's brightness: flames, lamp glass, lit windows.
                 float fire = smoothstep(.14, .34, col.r - col.b) * _PcNightRow
                            * max(smoothstep(.85, 1.25, max(bare.r, bare.g)), smoothstep(.62, .82, own));
@@ -503,7 +523,8 @@ Shader "Hidden/Wildbrush/PcAir"
                 float here = smoothstep(.35, .75, Lattice(float2(atan2(round_.x, round_.y) / 6.2831853 * 17. + 17., 3.5), 17.));
                 float teal = _PcNightRow * exp(-abs(low + 1.) / 7.) * smoothstep(28., 55., d) * (1. - smoothstep(150., 320., d));
                 F = lerp(F, float3(.19, .82, .85), teal * (.3 + .65 * here));
-                float k = 1. - exp(-max(d - 16., 0.) / 52.);
+                // In winter it begins a little nearer, or the bare trunks are a wall of needles.
+                float k = 1. - exp(-max(d - lerp(16., 12., winter), 0.) / lerp(52., 44., winter));
                 k = saturate(k + (1. - k) * .75 * exp(-max(low, 0.) / 4.5) * smoothstep(22., 55., d));
                 k = max(k, teal * (.55 + .4 * here));
                 // The ground stays clear and dark near by.

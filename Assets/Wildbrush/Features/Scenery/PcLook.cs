@@ -142,7 +142,9 @@ namespace Wildbrush.Scenery
                 sun.enabled = shadows && Shadows;
             }
 
-            Set("_PcShadows", new Vector4(1f / ShadowSize, 2.2f, ShadowFar, shadows && Shadows ? 1f : 0f));
+            // Snow shows every edge: its shadows are softer.
+            float winter = Weather.Winter;
+            Set("_PcShadows", new Vector4(1f / ShadowSize, Mathf.Lerp(2.2f, 3.6f, winter), ShadowFar, shadows && Shadows ? 1f : 0f));
             Set("_PcToLight", toLight);
             // Classic keeps its own sky, mist and colours: only its shade, light limit and water are told.
             if (!Dreaming)
@@ -150,8 +152,13 @@ namespace Wildbrush.Scenery
                 ClassicPc.Apply(low, night);
                 return;
             }
-            Set("_PcShade", Mix(new Color(.34f, .48f, .86f), new Color(.24f, .28f, .74f), new Color(.52f, .58f, .90f), low, night));
-            Set("_PcSunned", Mix(new Color(.98f, 1.10f, 1.02f), new Color(1.28f, .88f, .74f), new Color(1.0f, 1.10f, 1.35f), low, night));
+            // Green and brown carry strong tints; white snow would turn mint and violet, so winter has gentle ones.
+            Set("_PcShade", Vector4.Lerp(
+                Mix(new Color(.34f, .48f, .86f), new Color(.24f, .28f, .74f), new Color(.52f, .58f, .90f), low, night),
+                Mix(new Color(.60f, .68f, .98f), new Color(.48f, .54f, .85f), new Color(.52f, .58f, .90f), low, night), winter));
+            Set("_PcSunned", Vector4.Lerp(
+                Mix(new Color(.98f, 1.10f, 1.02f), new Color(1.28f, .88f, .74f), new Color(1.0f, 1.10f, 1.35f), low, night),
+                Mix(new Color(1.26f, 1.12f, 1.30f), new Color(1.24f, .98f, .93f), new Color(1.0f, 1.10f, 1.35f), low, night), winter));
             // The air: away from the light, beside it, towards it. Then the sky high up.
             Set("_PcFogCool", Mix(new Color(.24f, .66f, .84f), new Color(.08f, .33f, .72f), new Color(.06f, .14f, .42f), low, night));
             Set("_PcFogMid", Mix(new Color(.28f, .68f, .82f), new Color(.46f, .30f, .70f), new Color(.08f, .15f, .42f), low, night));

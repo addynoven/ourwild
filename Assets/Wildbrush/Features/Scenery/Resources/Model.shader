@@ -147,6 +147,9 @@ Shader "Wildbrush/Model"
             float3 straw = snow * lerp(float3(.90, .84, .72), float3(.76, .82, .93), smoothstep(.35, .65, ns(w.xz * 1.7 + 4.)));
             float3 c = lerp(snow * float3(.94, .95, .99), straw, smoothstep(.05, .5, up));
             c = lerp(c, snow, smoothstep(.62, .92, up + (ns(w.xz * 11.) - .5) * .5));
+#ifdef WILDBRUSH_PC
+            c = lerp(c, snow, .75 * smoothstep(7., 20., distance(w, _WorldSpaceCameraPos))); // no needles far off
+#endif
             return lerp(summer, c, winter);
         }
 
