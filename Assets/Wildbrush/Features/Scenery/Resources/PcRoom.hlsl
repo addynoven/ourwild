@@ -282,23 +282,6 @@ float3 PcRoomColour(float3 c, float3 w, float3 n, float3 view)
     return FromScreen(lit, w);
 }
 
-// Outside by night there is no grade to undo, but PcAir.shader keeps only what is warm and bright: so the
-// porch lamps add a pure orange, strongest close by. A narrow oval that hangs from the lamp down the wall.
-float OuterPool(float3 w)
-{
-    float pool = 0.;
-    for (int k = 0; k < (int)_SpotCount; k++)
-    {
-        float3 l = w - _SpotLights[k].xyz;
-        float power = saturate(dot(_SpotColours[k].rgb, float3(.5, .4, .1)) * 1.6);
-        l.y = l.y < 0. ? (l.y + .25) * .5 : l.y * 1.4;
-        float q = saturate(1. - length(l) / .95);
-        q = q * q * (3. - 2. * q) * power * 1.3;
-        pool = saturate(pool + q - pool * q);
-    }
-    return pool;
-}
-
 // Whether a point belongs to the outside of the house: past the inner faces of the main room's walls.
 bool CabinOuter(float3 w)
 {
