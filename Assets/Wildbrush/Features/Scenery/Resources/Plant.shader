@@ -72,6 +72,9 @@ Shader "Wildbrush/Plant"
                     // On foot (ForestCards) no tip is nearly white: the carpet stays in the ground's hue.
                     float calm = _GrassEdge.y > 0. ? 1. : 0.;
                     c = g * lerp(1., min(1.75 * ink.r + .55, lerp(4., 1.45, calm)), smoothstep(.05, .9, i.uv.y));
+#ifdef WILDBRUSH_PC
+                    if (_GrassMotion > .5) c = GrassTone(g, i.foot.xz, i.uv.y);
+#endif
                     c = lerp(c, c + float3(.20, .12, .03) * (1. - .6 * calm), smoothstep(.55, .95, ink.r) * smoothstep(.4, 1., i.uv.y) * i.ground.a);
                 }
                 else
