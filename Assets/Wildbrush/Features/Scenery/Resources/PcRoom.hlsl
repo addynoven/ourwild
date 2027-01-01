@@ -287,10 +287,10 @@ float3 PcRoomColour(float3 c, float3 w, float3 n, float3 view)
 }
 
 // How much snow lies here on the roof of the house (0..1): on its two slopes, and hanging a little over its edges.
+// Only where there is a house (_CabinTurn.z > .5; asked by the caller alone, see GrassTone in GrassMotion.hlsl).
 // The roof as tools/models/cabin/shell.py builds it (ceil_y): the ridge at 4.95 m, falling .3 m to the metre.
 float RoofSnow(float3 w, float up)
 {
-    if (_CabinTurn.z < .5) return 0.;
     float3 p = CabinLocal(w);
     if (p.y < 3. || abs(p.x) > 5.4 || p.z < -8. || p.z > 5.) return 0.;
     float over = p.y - (4.95 - .3 * abs(p.x)); // metres above the ceiling's line; the edge boards end at .26

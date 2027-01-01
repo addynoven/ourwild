@@ -122,7 +122,9 @@ void PcOver(inout float3 col, inout float a, float3 c, float k)
     a = k + a * (1. - k);
 }
 
-float4 PcClassicFrag(V i)
+// pale, dark: Classic's sky low down and its deep water, in the air and light of the hour. They come from outside,
+// because Fogged asks for the theme itself (see GrassTone in GrassMotion.hlsl).
+float4 PcClassicFrag(V i, float3 pale, float3 dark)
 {
     float3 v = i.w - _WorldSpaceCameraPos;
     float d = length(v);
@@ -133,10 +135,6 @@ float4 PcClassicFrag(V i)
     look = look * look * look + 1e-6;
     look /= look.x + look.y;
     float near = smoothstep(75., 20., d);
-
-    // Classic's sky low down and its deep water, in the air and light of the hour.
-    float3 pale = Fogged(lerp(AirAt(AirX(v), .12), float3(1, 1, 1), .4), i.w);
-    float3 dark = Fogged(float3(.05, .20, .30), i.w);
 
     float3 col = 0.;
     float a = 0.;
@@ -182,7 +180,9 @@ float4 PcWaterFrag(V i) : SV_Target
     float own = -TransformWorldToView(i.w).z;
     float seen = LinearEyeDepth(PcRawDepth(screen), _ZBufferParams);
     clip(seen - own + .06 + own * .004);
-    if (_PcDream < .5) return PcClassicFrag(i);
+    float3 low = Fogged(lerp(AirAt(AirX(normalize(i.w - _WorldSpaceCameraPos)), .12), float3(1, 1, 1), .4), i.w);
+    float3 deepest = Fogged(float3(.05, .20, .30), i.w);
+    if (_PcDream < .5) return PcClassicFrag(i, low, deepest);
 
     float3 v = i.w - _WorldSpaceCameraPos;
     float d = length(v);
