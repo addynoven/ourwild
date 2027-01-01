@@ -129,7 +129,7 @@ namespace Wildbrush.Adventure.Play
                 one.Embers.Tick(step, fire.Burning || fire.Embers ? Mathf.Clamp01(one.Light * 1.5f) : 0f);
                 one.Sparks.Tick(step, fire.Burning ? one.Shown : 0f);
                 one.Smoke.Tick(step, fire.Burning ? .9f : fire.Embers ? .35f : 0f);
-                if (one.Light > .02f) Play.Lamps.Shine(one.At + Vector3.up * .55f, new Color(1f, .56f, .24f), 9f, 2f * one.Light, true);
+                if (one.Light > .02f) Play.Lamps.Shine(one.At + Vector3.up * .55f, new Color(1f, .56f, .24f), 9f, 1.2f * one.Light, true);
             }
             TickPressed(step);
         }

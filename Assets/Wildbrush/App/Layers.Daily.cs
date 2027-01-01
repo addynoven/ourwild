@@ -9,14 +9,13 @@ namespace Wildbrush.App
     internal sealed partial class Layers : IDailyCrew
     {
         private Spec day;
-        private bool fromPicture, rolling, wanted;
-        private int pictures, parts;
+        private bool rolling;
+        private int pictures;
 
-        private void Day(Spec spec, int seed, bool picture)
+        private void Day(Spec spec, int seed)
         {
             day = spec;
-            fromPicture = picture;
-            if (picture) place.moment = 0f;
+            place.moment = 0f;
             var (season, hour, weather) = Daily.Sky(seed);
             if (spec.Hour.HasValue) hour = spec.Hour.Value;
             if (spec.Weather != null) weather = spec.Weather;
@@ -33,7 +32,7 @@ namespace Wildbrush.App
         public IEnumerator Picture(string sees, float hour, int faults)
         {
             // The fourth picture of the day.
-            if (++pictures == 4 && fromPicture)
+            if (++pictures == 4)
             {
                 Debug.Log("layers: picture 4 sees " + sees);
                 // On its own: the player's time limit must not end it. Taking it halts the player, and this with it.
@@ -46,12 +45,11 @@ namespace Wildbrush.App
         }
 
         // Roll, Clip and Rolling are shared with the ad's crew: see there.
-        private void RollPart(string what)
+        private void RollPart()
         {
             frames = 0;
             Paused = false;
             rolling = true;
-            wanted = !fromPicture && what == day.Part;
             Time.captureFramerate = 30;
         }
 
@@ -62,13 +60,8 @@ namespace Wildbrush.App
             {
                 yield return end;
                 if (!rolling || Paused) continue;
+                // The player ends a part by its length.
                 frames++;
-                // The part asked for, by what it is: one left out before it moves its number.
-                if (wanted && Clip >= day.Moment)
-                {
-                    rolling = false;
-                    StartCoroutine(Take(day));
-                }
             }
         }
 
@@ -76,16 +69,14 @@ namespace Wildbrush.App
         {
             if (!rolling) return;
             rolling = false;
-            if (!keep) return;
-            parts++;
-            Kept += Clip;
+            if (keep) Kept += Clip;
         }
 
         public void Note(string what) => Debug.Log("layers: " + what);
 
         void IDailyCrew.Wrap()
         {
-            if (!capturing) Fail(fromPicture ? $"the day gave only {pictures} pictures" : $"of {parts} parts of film none was \"{day.Part}\" for {day.Moment} s");
+            if (!capturing) Fail($"the day gave only {pictures} pictures");
         }
     }
 }

@@ -3,7 +3,9 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using Wildbrush.Adventure;
 using Wildbrush.Adventure.Play;
+using Wildbrush.Explore;
 using Wildbrush.World;
 
 namespace Wildbrush.App
@@ -28,8 +30,6 @@ namespace Wildbrush.App
             /// <summary>The place's own hour and weather, when not those of the run that first made it.</summary>
             public float? Hour;
             public string Weather;
-            /// <summary>The part of the day's film, by its name.</summary>
-            public string Part;
             /// <summary>Cuts in metres, nearest first, in place of those found from the distances.</summary>
             public float[] Cuts, UprightCuts;
         }
@@ -40,9 +40,9 @@ namespace Wildbrush.App
             // Mist and morning: as near as the game now goes to the picture that was approved.
             ["forest"] = new Spec { Seed = 4821, Hour = 7f, Weather = "mist", Stage = (l, s, n) => l.Season(s, n, false, Wildbrush.World.Season.Summer) },
             ["lake"] = new Spec { Seed = 2, Moment = 3.2f, Holds = 2.4f, Stage = (l, s, n) => l.Scene(s, n, AdRules.BoatRow) },
-            ["cabin"] = new Spec { Seed = 4821, Part = "into the cabin", Moment = 5f, Turn = 11f, Tall = 1.4f, Stage = (l, s, n) => l.Day(s, n, false) },
+            ["cabin"] = new Spec { Seed = 4821, Turn = 11f, Tall = 1.4f, Stage = (l, s, n) => l.Cabin(s, n) },
             // The daily run's fourth picture of that day.
-            ["hut"] = new Spec { Seed = 20270101, Turn = 3f, Tall = 1.35f, Stage = (l, s, n) => l.Day(s, n, true) },
+            ["hut"] = new Spec { Seed = 20270101, Turn = 3f, Tall = 1.35f, Stage = (l, s, n) => l.Day(s, n) },
             ["bay"] = new Spec { Turn = 6f, Stage = (l, s, n) => l.Season(s, n, true, Wildbrush.World.Season.Spring) },
             ["walk"] = new Spec { Seed = 2, Moment = 1.5f, Holds = .7f, Stage = (l, s, n) => l.Scene(s, n, AdRules.WalkHome) },
             ["autumn"] = new Spec { Seed = 4821, Hour = 7f, Weather = "mist", Stage = (l, s, n) => l.Season(s, n, false, Wildbrush.World.Season.Autumn) },
@@ -77,6 +77,47 @@ namespace Wildbrush.App
             while (Time.unscaledTime < until) yield return null;
         }
 
+        // ---- inside the cabin ----
+
+        /// <summary>The eye and what it looks at, in the metres of the cabin's plan: as the approved picture has them.</summary>
+        private static readonly Vector3 CabinEye = new Vector3(.21f, 2.27f, 1.89f), CabinSeen = new Vector3(-1.97f, 1.72f, -.1f);
+
+        private void Cabin(Spec spec, int seed) => StartCoroutine(Indoors(spec, seed));
+
+        /// <summary>The daily run's day of that number, with nobody playing it: the walker is put where the eye is.</summary>
+        private IEnumerator Indoors(Spec spec, int seed)
+        {
+            var (season, hour, weather) = Daily.Sky(seed);
+            if (spec.Hour.HasValue) hour = spec.Hour.Value;
+            if (spec.Weather != null) weather = spec.Weather;
+            WeatherPart.Forced = weather == "clear" ? null : weather;
+            WorldData world = AdventureMaker.Whole(seed);
+            world.Season = season;
+            world.Hour = hour;
+            world.Stopped = true;
+            studio.Quiet = true;
+            studio.Drive = default(Controls);
+            AdventurePlay play = AdventurePlay.New(studio, kit, world, AdventureMaker.Code(seed), 1, System.IO.Path.Combine(work, "adventure.wild"));
+            for (float until = Time.unscaledTime + 60f; (studio.Walker == null || studio.Moving || studio.Settling) && Time.unscaledTime < until;) yield return null;
+            ICabin cabin = play.Get<ICabin>();
+            if (studio.Walker == null || cabin == null)
+            {
+                Fail("the adventure did not begin");
+                yield break;
+            }
+            WalkerBody body = play.Root.GetComponentInChildren<WalkerBody>(true);
+            if (body != null) body.gameObject.SetActive(false);
+            play.Get<IHands>()?.Hold(null);
+            Vector3 eye = cabin.Out(CabinEye), to = cabin.Out(CabinSeen) - eye;
+            studio.Walker.Put(eye - Vector3.up * Explorer.EyeHeight, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg,
+                -Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg, true);
+            // The lamps and the stove come up softly, and the land round the house is built.
+            yield return Seconds(8f);
+            while (studio.View.Waiting > 0) yield return null;
+            if (!cabin.Inside) Fail("the eye is not inside the cabin");
+            else yield return Take(spec);
+        }
+
         // ---- the ad's scenes ----
 
         private Spec scene;
@@ -101,7 +142,7 @@ namespace Wildbrush.App
         {
             if (day != null)
             {
-                RollPart(name);
+                RollPart();
                 return;
             }
             played = true;

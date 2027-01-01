@@ -26,6 +26,36 @@ namespace Wildbrush.Adventure.Play
         private const int Clear = 30;
         private const int Bins = 120;
 
+        /// <summary>Of what is near, this share may be burnt out.</summary>
+        public const float MostBurnt = .04f;
+        /// <summary>Metres: farther than this a white is the sky's own, or the far water's.</summary>
+        public const float BurntNear = 60f;
+
+        /// <summary>
+        /// The share of the near pixels burnt out: flat near-white or near-yellow. A flame is not flat, so it does
+        /// not count.
+        /// </summary>
+        public static float Burnt(Color32[] picture, float[] distance, int width, int height)
+        {
+            const int step = 3;
+            int near = 0, burnt = 0;
+            for (int y = step; y < height - step; y++)
+                for (int x = step; x < width - step; x++)
+                {
+                    int i = y * width + x;
+                    if (distance[i] >= BurntNear) continue;
+                    near++;
+                    Color32 c = picture[i];
+                    if (c.r >= 245 && c.g >= 222 && Level(c, picture[i - step]) && Level(c, picture[i + step])
+                        && Level(c, picture[i - step * width]) && Level(c, picture[i + step * width]))
+                        burnt++;
+                }
+            return near == 0 ? 0f : burnt / (float)near;
+        }
+
+        private static bool Level(Color32 a, Color32 b) =>
+            Math.Abs(a.r - b.r) <= 6 && Math.Abs(a.g - b.g) <= 6 && Math.Abs(a.b - b.b) <= 6;
+
         /// <summary>
         /// Cuts by the things that stand: the first just before the nearest of them, so that the foreground has its own
         /// layer, the next ones each so much farther again, and each moved off any trunk (or house) that stands

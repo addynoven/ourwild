@@ -49,7 +49,7 @@ if not found: sys.exit("not in layers.json")
 p=found[0]
 print(p["place"], "ok" if p["ok"] else "FAILED: "+p["why"])
 for v in p["views"]:
-    print("  %s cuts %s, stack differs max %d mean %.2f, moved %.2f, seam %.2f, holes %d (%.2f%% of the ground)" % (v["name"], [round(c,1) for c in v["cuts"]], v["diffMax"], v["diffMean"], v["moved"], v["seam"], v["holes"], v["holeShare"]*100))
+    print("  %s cuts %s, stack differs max %d mean %.2f, moved %.2f, seam %.2f, holes %d (%.2f%% of the ground), burnt out %.1f%%" % (v["name"], [round(c,1) for c in v["cuts"]], v["diffMax"], v["diffMean"], v["moved"], v["seam"], v["holes"], v["holeShare"]*100, v["burnt"]*100))
 sys.exit(0 if p["ok"] else 1)' "$out/layers.json" "$place"; then :; else failed=1; fi
 done
 echo "layers: in $out"

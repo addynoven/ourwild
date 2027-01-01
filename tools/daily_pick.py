@@ -12,7 +12,11 @@ def look(img):
     # The lower two thirds in tiles of 60 x 60: how many are one flat thing (a wall, a trunk or a rock before the lens).
     tiles = [edge[y:y + 60, x:x + 60].mean() for y in range(180, 540, 60) for x in range(0, 960, 60)]
     small = cv2.dct(cv2.resize(grey, (32, 32)).astype(np.float32))[:8, :8].flatten()[1:]
-    return dict(light=float(grey.mean()), black=float((grey < 12).mean()), white=float((grey > 250).mean()), contrast=float(grey.std()),
+    # Flat near-white or near-yellow (a fire's light too strong). There are no distances here, so a pale sky counts too: the limit is high.
+    wide = img.astype(np.int16)
+    hot = (wide[..., 2] >= 245) & (wide[..., 1] >= 222)
+    for move in ((0, 3), (0, -3), (3, 0), (-3, 0)): hot &= np.abs(np.roll(wide, move, (0, 1)) - wide).max(2) <= 6
+    return dict(burnt=float(hot.mean()), light=float(grey.mean()), black=float((grey < 12).mean()), white=float((grey > 250).mean()), contrast=float(grey.std()),
                 sharp=float(edge.mean()), colour=float(np.hypot(lab[..., 1].std(), lab[..., 2].std())), flat=float(np.mean(np.array(tiles) < 1.2)),
                 same=small > np.median(small))
 
@@ -20,6 +24,7 @@ def faults(m, told=0):
     bad = []
     if m['light'] < 38: bad.append('too dark')
     if m['light'] > 205 or m['white'] > .25: bad.append('too bright')
+    if m['burnt'] > .14: bad.append('burnt out')
     if m['black'] > .35: bad.append('large black part')
     if m['contrast'] < 22: bad.append('only fog')
     if m['sharp'] < 2.2: bad.append('nothing to see')

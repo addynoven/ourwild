@@ -53,6 +53,8 @@ namespace Wildbrush.App
             /// <summary>Pixels of ground where the scroll opens a hole, and their share of the ground.</summary>
             public int holes;
             public float holeShare;
+            /// <summary>Of what is near, the share that is burnt out.</summary>
+            public float burnt;
             public List<Layer> layers = new List<Layer>(); // back to front
         }
 
@@ -273,6 +275,12 @@ namespace Wildbrush.App
             if (over) yield break;
             place.ok = place.views.Count == 2;
             foreach (View one in place.views)
+                if (one.burnt > LayerRules.MostBurnt)
+                {
+                    place.ok = false;
+                    place.why = $"{one.name}: burnt out, {one.burnt:P1} of what is near is flat near-white or yellow";
+                }
+            foreach (View one in place.views)
                 if (one.holeShare > LayerRules.MostHoles)
                 {
                     place.ok = false;
@@ -374,6 +382,7 @@ namespace Wildbrush.App
             float[] fullDistance = distance;
             Color32[] small = LayerRules.Half(full, w, h);
             Png(Path.Combine(where, "full.png"), small, shape.width, shape.height, false);
+            shape.burnt = LayerRules.Burnt(small, LayerRules.Half(fullDistance, w, h), shape.width, shape.height);
             Exr(Path.Combine(where, "full-distance.exr"), fullDistance, w, h);
 
             var ground = new Ground(studio, eye);

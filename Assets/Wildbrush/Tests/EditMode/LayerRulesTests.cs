@@ -83,6 +83,22 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void BurntOutIsFlatPaleAndNear()
+        {
+            const int size = 40;
+            var yellow = Enumerable.Repeat(new Color32(255, 235, 150, 255), size * size).ToArray();
+            var near = Enumerable.Repeat(5f, size * size).ToArray();
+            Assert.AreEqual(1f, LayerRules.Burnt(yellow, near, size, size));
+            // The sky may be white.
+            Assert.AreEqual(0f, LayerRules.Burnt(yellow, Enumerable.Repeat(LayerRules.Sky, size * size).ToArray(), size, size));
+            // A flame is bright but not flat.
+            var flame = Enumerable.Range(0, size * size).Select(i => new Color32(255, (byte)(i % 2 == 0 ? 235 : 255), 150, 255)).ToArray();
+            Assert.Less(LayerRules.Burnt(flame, near, size, size), LayerRules.MostBurnt);
+            var orange = Enumerable.Repeat(new Color32(255, 150, 60, 255), size * size).ToArray();
+            Assert.AreEqual(0f, LayerRules.Burnt(orange, near, size, size));
+        }
+
+        [Test]
         public void TheScrollFindsAHole()
         {
             const int size = 60;

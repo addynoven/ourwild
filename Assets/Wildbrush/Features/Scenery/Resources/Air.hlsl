@@ -393,6 +393,7 @@ void HazeParts(float3 w, out float3 k, out float f, out float3 mist, out float t
 }
 
 // A fire glows in the fog between it and the eye. (The colour's alpha says how much of a fire a lamp is.)
+// Only a fire seen from afar: close to, the glow lay over the whole picture and burnt faces, water and sky out.
 float3 FireInFog(float3 w)
 {
     float3 sum = 0;
@@ -406,7 +407,8 @@ float3 FireInFog(float3 w)
         // The point of the sight line nearest the fire, no further than the thing seen.
         float along = clamp(dot(to, v), 0., d);
         float fall = saturate(1. - length(to - v * along) / max(_SpotLights[n].w * 1.3, .1));
-        sum += _SpotColours[n].rgb * (fall * fall * fall * saturate(along * .12) * saturate(_SpotColours[n].a));
+        float seen = max(smoothstep(6., 32., length(to)), .05 * _Night);
+        sum += _SpotColours[n].rgb * (fall * fall * fall * seen * saturate(along * .12) * saturate(_SpotColours[n].a));
     }
     return sum * _LookFire.y;
 }
