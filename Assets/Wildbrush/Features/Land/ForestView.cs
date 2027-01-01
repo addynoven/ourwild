@@ -151,6 +151,8 @@ namespace Wildbrush.Land
         public void Load(WorldData next)
         {
             world = next;
+            // The models are asked for again: the look of this world may want others.
+            named = false;
             felledSeen = next.FelledTurn;
             Places();
             Clear(trees);
@@ -244,6 +246,12 @@ namespace Wildbrush.Land
             }
             // In the open the far fog of the hour ends the woods; in a cave the dark does, a few steps from the
             // eye, so of the woods only what shows in the mouth is sent, and nothing from deeper in.
+            if (calm != GrassTrail.On)
+            {
+                calm = GrassTrail.On;
+                if (making == floor) GiveUp();
+                Clear(floor);
+            }
             trees.Shown.Veil = mid.Shown.Veil = floor.Shown.Veil = floor.Grass.Veil = AirSeen.Reach(camera);
             from = LandCost.Start();
             trees.Shown.Draw(camera);
@@ -529,6 +537,16 @@ namespace Wildbrush.Land
         // ---- grass and the small growth ----
 
         // The carpet itself is the painted lawns (WorldView.Grass, ForestView.Carpet); here stands what rises out of it.
+        /// <summary>The floor was sown for the PC's calm meadow (<see cref="GrassTrail.On"/>).</summary>
+        private bool calm;
+
+        /// <summary>
+        /// On the PC's meadow the big-leaved plants and the flowers stand in clusters, about half as many in all:
+        /// most of the spots inside a cluster, hardly any between.
+        /// </summary>
+        private bool Clustered(long id, float x, float z) =>
+            !calm || ForestRules.Unit(id, 9) < (Noise.Value(x * .085f + world.Seed % 41, z * .085f + 5f) > .55f ? .85f : .08f);
+
         private bool Floor(Vector2Int key, float x0, float z0, int step)
         {
             if (step == 0) Sow(floor, key, x0, z0, Tufts, 3.4f);
@@ -554,10 +572,10 @@ namespace Wildbrush.Land
                 switch (kind)
                 {
                     case Tufts:
-                        if (chance < ForestRules.Tufts(ForestRules.Wood(world, x, z), world.Sample(Layer.Water, x, z) > 20f)) Tuft(key, id, x, z);
+                        if (chance < ForestRules.Tufts(ForestRules.Wood(world, x, z), world.Sample(Layer.Water, x, z) > 20f) && Clustered(id, x, z)) Tuft(key, id, x, z);
                         break;
                     case Ferns:
-                        if (chance < .6f * Mathf.Min(1f, ForestRules.Wood(world, x, z) * 2.5f)) Bunch(ring, key, id, x, z);
+                        if (chance < .6f * Mathf.Min(1f, ForestRules.Wood(world, x, z) * 2.5f) && Clustered(id, x, z)) Bunch(ring, key, id, x, z);
                         break;
                     case Moss:
                         // Deep under old trees, where the carpet of grass gives way.
@@ -567,7 +585,7 @@ namespace Wildbrush.Land
                     {
                         // In the open, and most of them where the clearing meets its first trees.
                         float thick = ForestRules.Wood(world, x, z);
-                        if (thick < .3f && chance < .2f + .35f * Mathf.InverseLerp(.02f, .12f, thick)) Posy(ring, key, id, x, z);
+                        if (thick < .3f && chance < .2f + .35f * Mathf.InverseLerp(.02f, .12f, thick) && Clustered(id, x, z)) Posy(ring, key, id, x, z);
                         break;
                     }
                     case ReedBed:
@@ -634,7 +652,7 @@ namespace Wildbrush.Land
                 if (ForestRules.Unit(one, 7) >= ForestRules.Open(world, path, px, pz)) continue;
                 float y = world.Height(px, pz);
                 if (y < WorldData.WaterLevel + .05f) continue;
-                float scale = Mathf.Clamp(ForestRules.TuftTall(one) / Mathf.Max(.05f, model.Bounds.size.y), .12f, 1.5f);
+                float scale = Mathf.Clamp(ForestRules.TuftTall(one) / Mathf.Max(.05f, model.Bounds.size.y), .12f, 1.5f) * (calm ? .75f : 1f);
                 floor.Grass.Add(key, model, new Vector3(px, y - .03f, pz), ForestRules.Unit(one, 6) * 360f, scale, TuftFar);
             }
         }

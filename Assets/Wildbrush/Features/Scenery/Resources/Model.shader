@@ -76,7 +76,9 @@ Shader "Wildbrush/Model"
                 float gust = sin(_Now * .9 + foot.x * .21 + foot.z * .17);
                 float shiver = sin(_Now * 2.7 + foot.x * 1.3 + o.w.y * 2. + o.w.z);
                 o.w.xz += GrassSway(o.w, float2(.8, .6) * (gust * .09 + shiver * .03)) * (a.color.a * (1. + 1.8 * _Weather2.x));
-                if (_Floor > .5) o.w = GrassPlace(foot, TransformObjectToWorld(a.p.xyz), o.w, a.color.a * (_Floor > 2.5 ? 2. : 1.));
+                // The PC meadow's seed heads (the lawn's blades marked 1 in uv.x) stand in groups only.
+                if (_Floor > 2.5 && a.uv.x > .5 && ns(foot.xz * .3 + 11.) < .66) o.w = foot - float3(0., .1, 0.);
+                else if (_Floor > .5) o.w = GrassPlace(foot, TransformObjectToWorld(a.p.xyz), o.w, a.color.a * (_Floor > 2.5 ? 2. : 1.));
                 // Winter's grass (the tufts, 1, and the lawn, 3): fewer stand out of the snow, and shorter.
                 if ((_Floor > 2.5 || (_Floor > .5 && _Floor < 1.5)) && SeasonAny())
                 {
@@ -223,6 +225,16 @@ Shader "Wildbrush/Model"
                     g = lerp(g, g * float3(1.25, 1.05, .55), wet * .7);
                     float3 tip = g * 1.35 * (1. + float3(.09, .04, -.12) * smoothstep(.68, .85, hue) + float3(-.08, 0., .10) * smoothstep(.32, .15, hue));
                     float3 blade = WinterGrass(lerp(g, tip, smoothstep(.1, 1., i.color.a * 2.)), i.w, i.color.a * 2.);
+#ifdef WILDBRUSH_PC
+                    if (_GrassMotion > .5)
+                    {
+                        float up = saturate(i.color.a * 2.);
+                        float3 fine = GrassTone(g, i.w.xz, up);
+                        // Dry seed heads, pale against the mass.
+                        if (i.uv.x > .5) fine = lerp(fine, g * float3(3.0, 2.5, 1.4) + float3(.05, .03, 0.), smoothstep(.72, .8, up));
+                        blade = WinterGrass(fine, i.w, up);
+                    }
+#endif
                     return float4(FoggedBy(Foreground(blade, i.w), i.w, i.haze), 1);
                 }
                 if (_Floor > .5 && _Floor < 1.5)
@@ -231,7 +243,11 @@ Shader "Wildbrush/Model"
                     float3 g = i.ground;
                     float sunny = (.5 + .5 * dot(normalize(i.n), _LightDir.xyz)) * (1. - .8 * _Night);
                     float3 top = g * (1.05 + .4 * dot(c, float3(.3, .5, .2))) + float3(.06, .04, .01) * sunny * smoothstep(.5, 1., i.color.a);
-                    float3 tuft = WinterGrass(lerp(g, top, smoothstep(.35, .95, i.color.a)), i.w, i.color.a);
+                    float3 tuft = lerp(g, top, smoothstep(.35, .95, i.color.a));
+#ifdef WILDBRUSH_PC
+                    if (_GrassMotion > .5) tuft = GrassTone(g, i.w.xz, i.color.a);
+#endif
+                    tuft = WinterGrass(tuft, i.w, i.color.a);
                     return float4(FoggedBy(Foreground(tuft, i.w), i.w, i.haze), 1);
                 }
                 if (_Unlit > .5) return float4(FoggedBy(Foreground(c, i.w), i.w, i.haze), 1);

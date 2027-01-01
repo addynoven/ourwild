@@ -7,9 +7,10 @@ using UnityEngine.Rendering.Universal;
 namespace Wildbrush.Scenery
 {
     /// <summary>
-    /// The one switch of the PC look: real shadows of sun and moon, fog that light can be seen in, and its own
-    /// colours. On for Windows and Linux with "Graphics" at auto or fine; off for the browser, the phone, "light"
-    /// and with <c>-oldlook</c>, where the picture stays as it was.
+    /// The one switch of the looks (<see cref="WorldLooks"/>). The world on show says which look it has
+    /// (<see cref="Show"/>); the PC light is real shadows of sun and moon, fog that light can be seen in, and its own
+    /// colours. Only on Windows and Linux; the browser, the phone and <c>-oldlook</c> show every world as Classic.
+    /// "Graphics: light" keeps the light and drops what costs.
     /// </summary>
     public static class PcLook
     {
@@ -20,39 +21,68 @@ namespace Wildbrush.Scenery
         private static float ground;
 
         /// <summary>Metres from the eye that still cast and show shadows.</summary>
-        public const float ShadowFar = 80f;
-        private const int ShadowSize = 2048;
+        public static float ShadowFar => Simple ? 35f : 80f;
+        private static int ShadowSize => Simple ? 1024 : 2048;
+
+        /// <summary>The PC light under "Graphics: light": plain fog, near shadows, thinner grass.</summary>
+        public static bool Simple { get; private set; }
+
+        /// <summary>This game can show more than Classic: the choice is offered only then.</summary>
+        public static bool Can { get; private set; }
+
+        private static WorldLook world = WorldLooks.Classic;
+        private static string forced;
+        private static Camera eye;
+        private static (bool, bool, bool, bool) now;
+
+        /// <summary>A world of this look is put on show: before any of its meshes is made.</summary>
+        public static void Show(string id)
+        {
+            world = WorldLooks.Of(forced ?? id);
+            if (eye != null) Apply();
+        }
+
+        private static (bool, bool, bool, bool) Wish() =>
+            WorldLooks.Switches(world, Can && !weighOld, PictureChoice.Wanted == Picture.Light);
+
+        private static void Apply()
+        {
+            (bool, bool, bool, bool) wish = Wish();
+            if (wish != now) Switch(eye, wish);
+        }
 
         /// <summary>Parts switched off one by one, to weigh them (<c>-pccost</c>).</summary>
         private static bool shadows = true, air = true;
 
-        /// <summary>The whole rule of the switch.</summary>
-        public static bool Wanted(RuntimePlatform platform, Picture picture, bool oldLook) =>
-            !oldLook && picture != Picture.Light
-            && (platform == RuntimePlatform.LinuxPlayer || platform == RuntimePlatform.WindowsPlayer
-                || platform == RuntimePlatform.LinuxEditor || platform == RuntimePlatform.WindowsEditor);
-
-        private static bool oldLook, cost;
+        private static bool weighOld, cost;
         private static Light sun;
         private static PcAirPass pass;
 
         public static void Attach(Camera camera)
         {
             string[] args = Environment.GetCommandLineArgs();
-            oldLook = Array.IndexOf(args, "-oldlook") >= 0;
+            Can = WorldLooks.Able(Application.platform, Array.IndexOf(args, "-oldlook") >= 0);
+            // For pictures by script: every world in the PC's own look, whatever it says.
+            if (Array.IndexOf(args, "-dreamy") >= 0) forced = WorldLooks.Dreamy.Id;
+            if (forced != null) world = WorldLooks.Of(forced);
+            eye = camera;
             cost = Array.IndexOf(args, "-pccost") >= 0;
             RenderPipelineManager.beginCameraRendering += (context, rendering) =>
             {
                 if (rendering == camera) Frame(camera);
             };
-            Switch(camera, Wanted(Application.platform, PictureChoice.Wanted, oldLook));
+            Switch(camera, Wish());
         }
 
-        private static void Switch(Camera camera, bool on)
+        private static void Switch(Camera camera, (bool, bool, bool, bool) wish)
         {
+            now = wish;
+            (bool on, bool fine, bool grass, bool simple) = wish;
             On = on;
-            FineModels.On = on;
-            GrassTrail.On = on;
+            Simple = simple;
+            FineModels.On = fine;
+            GrassTrail.On = grass;
+            Shader.SetGlobalFloat("_PcSteps", simple ? 5f : 24f);
             if (on) Shader.EnableKeyword("WILDBRUSH_PC");
             else Shader.DisableKeyword("WILDBRUSH_PC");
             UniversalAdditionalCameraData data = camera.GetUniversalAdditionalCameraData();
@@ -73,7 +103,7 @@ namespace Wildbrush.Scenery
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset asset && !Application.isEditor)
             {
                 asset.shadowDistance = ShadowFar;
-                asset.shadowCascadeCount = 3;
+                asset.shadowCascadeCount = simple ? 1 : 3;
                 asset.mainLightShadowmapResolution = ShadowSize;
                 asset.cascade3Split = new Vector2(.15f, .4f);
             }
@@ -81,8 +111,7 @@ namespace Wildbrush.Scenery
 
         private static void Frame(Camera camera)
         {
-            bool wanted = Wanted(Application.platform, PictureChoice.Wanted, oldLook);
-            if (wanted != On) Switch(camera, wanted);
+            Apply();
             if (cost) Weigh();
             if (!On) return;
 
@@ -162,30 +191,32 @@ namespace Wildbrush.Scenery
         private static readonly FrameTiming[] timing = new FrameTiming[1];
         private static int part, frames;
         private static double sum;
-        private static double wall;
+        private static readonly float[] walls = new float[121];
         private static int count;
 
         private static void Weigh()
         {
-            const int Settle = 20, Measure = 40;
+            const int Settle = 90, Measure = 121;
             FrameTimingManager.CaptureFrameTimings();
             // Nothing may hold the frames back while they are weighed.
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
-            if (frames > Settle) wall += Time.unscaledDeltaTime * 1000.0;
+            if (frames >= Settle && frames < Settle + Measure) walls[frames - Settle] = Time.unscaledDeltaTime * 1000f;
             if (++frames > Settle && FrameTimingManager.GetLatestTimings(1, timing) > 0 && timing[0].gpuFrameTime > 0)
             {
                 sum += timing[0].gpuFrameTime;
                 count++;
             }
             if (frames < Settle + Measure) return;
-            Debug.Log($"pc cost: {Parts[part]}: card {(count > 0 ? sum / count : -1):F2} ms frame {wall / Measure:F2} ms ({Screen.width}x{Screen.height}, {SystemInfo.graphicsDeviceName})");
+            // The middle one of all: a hitch of the scripted run is not the picture's cost.
+            Array.Sort(walls);
+            Debug.Log($"pc cost: {Parts[part]}: card {(count > 0 ? sum / count : -1):F2} ms frame {walls[Measure / 2]:F2} ms, slowest of twenty {walls[Measure * 19 / 20]:F2} ms ({Screen.width}x{Screen.height}, {SystemInfo.graphicsDeviceName})");
             part = (part + 1) % Parts.Length;
             frames = count = 0;
-            sum = wall = 0;
+            sum = 0;
             shadows = part != 1;
             air = part != 2;
-            oldLook = part == 3;
+            weighOld = part == 3;
         }
     }
 }

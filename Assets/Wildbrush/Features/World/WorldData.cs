@@ -159,6 +159,27 @@ namespace Wildbrush.World
         /// names this game does not know stay as they are.</summary>
         public readonly SortedDictionary<string, byte[]> Blocks = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
         public const int MostBlocks = 64, LongestBlockName = 32, LargestBlock = 1 << 20;
+
+        /// <summary>The block that names the world's look (Scenery/WorldLooks.cs). None: Classic, as every old world.</summary>
+        public const string LookBlock = "look";
+
+        public string Look
+        {
+            get => Blocks.TryGetValue(LookBlock, out byte[] name) ? System.Text.Encoding.UTF8.GetString(name) : "";
+            set
+            {
+                if (string.IsNullOrEmpty(value)) Blocks.Remove(LookBlock);
+                else Blocks[LookBlock] = System.Text.Encoding.UTF8.GetBytes(value);
+            }
+        }
+
+        /// <summary>Every block goes but the look, which is the land's own.</summary>
+        public void ForgetBlocks()
+        {
+            string look = Look;
+            Blocks.Clear();
+            Look = look;
+        }
         /// <summary>The generator's code this world was made from; empty when it was not.</summary>
         public string MadeFrom = "";
         /// <summary>Ends <see cref="MadeFrom"/> once somebody has drawn in a made world; it needs no room of its own in the file.</summary>

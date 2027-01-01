@@ -3,6 +3,10 @@
 // Only what our shaders use of the engine's library, so that their HLSL can be checked without the engine.
 #define TEXTURE2D(n) Texture2D n
 #define TEXTURE2D_ARRAY(n) Texture2DArray n
+#define TEXTURE2D_FLOAT(n) Texture2D n
+#define TEXTURE2D_SHADOW(n) Texture2D n
+#define SAMPLE_TEXTURE2D_SHADOW(t, s, p) t.SampleCmpLevelZero(s, (p).xy, (p).z)
+#define UNITY_NEAR_CLIP_VALUE (-1.0)
 #define TEXTURE2D_X(n) Texture2D n
 #define SAMPLER(n) SamplerState n
 #define SAMPLE_TEXTURE2D(t, s, uv) t.Sample(s, uv)
@@ -31,8 +35,9 @@ SamplerState sampler_LinearClamp, sampler_LinearRepeat, sampler_PointClamp, samp
 #define CBUFFER_END };
 #define UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(v)
 #define UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(v)
-float4x4 unity_ObjectToWorld, unity_WorldToObject, unity_MatrixVP, unity_MatrixV, unity_MatrixP;
+float4x4 unity_MatrixInvVP, unity_ObjectToWorld, unity_WorldToObject, unity_MatrixVP, unity_MatrixV, unity_MatrixP;
 #define UNITY_MATRIX_VP unity_MatrixVP
+#define UNITY_MATRIX_I_VP unity_MatrixInvVP
 #define UNITY_MATRIX_V unity_MatrixV
 #define UNITY_MATRIX_P unity_MatrixP
 #define UNITY_MATRIX_M unity_ObjectToWorld
@@ -44,4 +49,8 @@ float3 TransformObjectToWorldDir(float3 n) { return normalize(mul((float3x3)unit
 float4 TransformWorldToHClip(float3 p) { return mul(unity_MatrixVP, float4(p, 1)); }
 float4 TransformObjectToHClip(float3 p) { return TransformWorldToHClip(TransformObjectToWorld(p)); }
 float LinearEyeDepth(float d, float4 z) { return 1. / (z.z * d + z.w); }
+float3 TransformWorldToView(float3 p) { return mul(unity_MatrixV, float4(p, 1)).xyz; }
+float3 ComputeWorldSpacePosition(float2 uv, float d, float4x4 m) { float4 p = mul(m, float4(uv * 2. - 1., d, 1)); return p.xyz / p.w; }
+float2 ComputeNormalizedDeviceCoordinates(float3 p, float4x4 m) { float4 c = mul(m, float4(p, 1)); return c.xy / c.w * .5 + .5; }
+float2 GetNormalizedScreenSpaceUV(float4 p) { return p.xy / _ScreenParams.xy; }
 #endif
