@@ -1,4 +1,4 @@
-"""The PC's finer cabin (Models/Fine): the same places and sizes, with rounded edges, grain in the vertex colour,
+"""The PC's finer cabin (Resources/ModelsFine): the same places and sizes, with rounded edges, grain in the vertex colour,
 round turned things, soft cloth and some things more. geo.FINE turns it on. Pure Python, no bpy.
 
 Nothing here draws from geo's shared random numbers: that would move what is built after it."""
