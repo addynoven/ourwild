@@ -166,7 +166,7 @@ namespace Wildbrush.Scenery
 
         private static void Weigh()
         {
-            const int Settle = 30, Measure = 90;
+            const int Settle = 20, Measure = 40;
             FrameTimingManager.CaptureFrameTimings();
             if (++frames > Settle && FrameTimingManager.GetLatestTimings(1, timing) > 0 && timing[0].gpuFrameTime > 0)
             {

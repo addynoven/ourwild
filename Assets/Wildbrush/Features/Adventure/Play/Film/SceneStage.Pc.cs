@@ -40,7 +40,8 @@ namespace Wildbrush.Adventure.Play
         private void StageSunward(string arg)
         {
             Vector4 disc = Shader.GetGlobalVector("_SunDisc");
-            // "rank" or "rank:yaw", so that the same view can be taken at other hours.
+            // "rank", "rank:yaw" (look that way) or "rank:yaw:light": the rise that yaw would pick, then turned to the
+            // sun or, by night, the moon, so that each hour has the same picture with its own light in it.
             string[] asked = (arg ?? "").Split(':');
             float yaw = asked.Length > 1 ? float.Parse(asked[1], System.Globalization.CultureInfo.InvariantCulture)
                 : Mathf.Atan2(disc.x, disc.z) * Mathf.Rad2Deg + 25f;
@@ -88,6 +89,12 @@ namespace Wildbrush.Adventure.Play
                 if (taken.Count > rank) break;
             }
             Vector3 best = taken[taken.Count - 1];
+            if (asked.Length > 2)
+            {
+                Vector4 light = Shader.GetGlobalVector(Atmosphere.Night > .5f ? "_MoonDisc" : "_SunDisc");
+                yaw = Mathf.Atan2(light.x, light.z) * Mathf.Rad2Deg + 25f;
+                ahead = Way(yaw);
+            }
             Debug.Log($"pc sunward: rise {rank} at {best}, view yaw {yaw:0}");
 
             var mine = new List<Plant>();
