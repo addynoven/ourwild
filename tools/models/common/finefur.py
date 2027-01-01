@@ -37,10 +37,10 @@ def tufts(ob, length, most=900, limit=15000, seed=5):
     deform = bm.verts.layers.deform.verify()
     colour = bm.loops.layers.float_color.get("Col")
     r = random.Random(seed)
-    picked = r.choices(range(len(area)), weights=area, k=count)
-    made = 0
-    for i in picked:
-        root = bm.verts[i]
+    roots = [bm.verts[i] for i in r.choices(range(len(area)), weights=area, k=count)]
+    made, coat = 0, [tuple(c.vector) for c in me.corner_normals]
+    for root in roots:
+        i = root.index
         if not root.link_loops:
             continue
         n, base = root.normal.copy(), root.co.copy()
@@ -53,8 +53,8 @@ def tufts(ob, length, most=900, limit=15000, seed=5):
         tail = names[max(me.vertices[i].groups, key=lambda g: g.weight).group].startswith("Tail")
         long = length * r.uniform(0.7, 1.25) * (1.8 if tail else 1.0)
         wide = long * 0.3
-        spots = [base + side * wide - n * 0.002, base - side * wide - n * 0.002, base + n * long * 0.16,
-                 base + flow * long + n * long * r.uniform(0.18, 0.4)]
+        spots = [base + side * wide - n * 0.002, base - side * wide - n * 0.002, base + n * long * 0.08,
+                 base + flow * long + n * long * r.uniform(0.08, 0.22)]
         new = []
         for spot in spots:
             v = bm.verts.new(spot)
@@ -68,13 +68,15 @@ def tufts(ob, length, most=900, limit=15000, seed=5):
             f = bm.faces.new(face)
             f.smooth = True
             f.material_index = 0
+            coat += [tuple(n)] * 3
             for loop in f.loops:
-                k = 1.12 if loop.vert is tip else 1.0
+                k = 1.05 if loop.vert is tip else 1.0
                 loop[colour] = (c[0] * k, c[1] * k, c[2] * k, c[3])
         made += 1
     bm.to_mesh(me)
     bm.free()
     me.update()
+    me.normals_split_custom_set(coat)          # a lock is lit as the coat it lies on, not by its own sides
     return made
 
 
