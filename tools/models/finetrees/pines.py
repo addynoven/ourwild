@@ -182,4 +182,23 @@ def install(S):
             lods.append(m)
         return lods
 
+    def no_plates(m, rng, surf, start, end, girth, lanes, length, colour_at, wind_at):
+        """The plates of bark were what looked cut from stone: the furrows are the trunk's own now."""
+
+    def furrowed(make, standing):
+        """Soft lengthwise stripes of shade on a lying log and a stump."""
+        def made():
+            lods = make()
+            for m in lods:
+                for idx, cols, _, _ in m.faces:
+                    for c, i in enumerate(idx):
+                        v = m.verts[i]
+                        if sum(cols[c]) < 0.25:
+                            a = math.atan2(v.y, v.x) if standing else math.atan2(v.z - 0.5, v.y)
+                            cols[c] = S.shade(cols[c], 1 + 0.3 * math.sin(a * 9 + v.x * 1.3) + 0.15 * math.sin(a * 4 - v.z * 5))
+            return lods
+        return made
+
+    S.stump, S.fallen = furrowed(S.stump, True), furrowed(S.fallen, False)
+    S.bark = no_plates
     S.Trunk, S.trunk_mesh, S.tube, S.conifer = Trunk, trunk_mesh, tube, conifer
