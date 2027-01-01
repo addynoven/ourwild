@@ -92,6 +92,7 @@ namespace Wildbrush.Scenery.Room
         /// <summary>Something turned round an upright axis: pots, jars, lamps, table legs.</summary>
         public void Turned(Vector3 foot, Color color, int slice, Quaternion turn, int around, params (float r, float y)[] profile)
         {
+            if (FineModels.On && around >= 8) around *= 2;
             int start = points.Count;
             for (int j = 0; j < profile.Length; j++)
             {

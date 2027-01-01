@@ -128,7 +128,28 @@ def reeds(m, lod):
                    m.rng.uniform(0.12, 0.35), h * 0.15, 0.028 * (1, 1.5, 2.2)[lod], (5, 3, 2)[lod], (0.10, 0.20, 0.06), (0.34, 0.48, 0.16))
 
 
-OURS = [(reeds, "Reeds"), (grass_a, "GrassTallA"), (grass_b, "GrassTallB"), (grass_c, "GrassTallC"), (grass_short, "GrassShort"),
+def ivy(m, lod):
+    """Creeping stems with many small three-lobed leaves lying on the ground."""
+    vines, leaves = ((6, 10), (4, 7), (3, 4))[lod]
+    with m.part("", "Solid", True):
+        for _ in range(vines):
+            a = m.rng.uniform(0, TAU)
+            ln = m.rng.uniform(0.25, 0.48)
+
+            def at(t):
+                return (ln * t * math.cos(a) + 0.03 * math.sin(7 * t), ln * t * math.sin(a), 0.01)
+
+            tube(m, [at(t) for t in ((0.0, 0.33, 0.66, 1.0) if lod == 0 else (0.0, 1.0))], 0.004, 3,
+                 lambda i, s: rgba((0.12, 0.20, 0.07), 0.5))
+            for j in range(leaves):
+                x, y, z = at(0.15 + 0.85 * (j + m.rng.random()) / leaves)
+                turn = a + m.rng.uniform(-1.5, 1.5)
+                for lobe, size in ((0.0, 1.0), (1.15, 0.65), (-1.15, 0.65))[:(3, 2, 1)[lod]]:
+                    ribbon(m, (x, y, z + 0.004), turn + lobe, 0.065 * size * (1, 1.2, 1.5)[lod], 0.012, 0.0, 0.006,
+                           0.052 * size * (1, 1.25, 1.7)[lod], 2, (0.07, 0.17, 0.04), (0.24, 0.43, 0.12))
+
+
+OURS = [(ivy, "Ivy"), (reeds, "Reeds"), (grass_a, "GrassTallA"), (grass_b, "GrassTallB"), (grass_c, "GrassTallC"), (grass_short, "GrassShort"),
         (fern_a, "FernA"), (fern_b, "FernB"), (lambda m, lod: bush(m, lod, False), "BushLeafy"),
         (lambda m, lod: bush(m, lod, True), "BushBerry")]
 
