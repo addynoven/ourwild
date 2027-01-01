@@ -120,10 +120,11 @@ namespace Wildbrush.Scenery
             // Thickness among the far trunks, metres it falls off upwards, the sun's share.
             float thick = Mathf.Lerp(Mathf.Lerp(.034f, .026f, low), .018f, night);
             Set("_PcFog", new Vector4(air ? thick : 0f, 8f, Mathf.Lerp(.18f, .12f, low), 130f));
-            Set("_PcGrade", new Vector4(Mathf.Lerp(Mathf.Lerp(.95f, .88f, low), .82f, night) * Mathf.Lerp(1f, .72f, rain), Mathf.Lerp(Mathf.Lerp(1.5f, 1.65f, low), 1.35f, night),
-                Mathf.Lerp(Mathf.Lerp(1.38f, 1.6f, low), 1.18f, night), .7f));
-            Set("_PcLift", new Vector4(.002f, .012f, .062f, .3f));
-            Set("_PcInside", new Vector4(Mathf.Lerp(.9f, .62f, night), 1.35f, 1.15f, 0f));
+            Set("_PcGrade", new Vector4(Mathf.Lerp(Mathf.Lerp(1.2f, 1.0f, low), .64f, night) * Mathf.Lerp(1f, .72f, rain), Mathf.Lerp(Mathf.Lerp(1.45f, 1.55f, low), 1.35f, night),
+                Mathf.Lerp(Mathf.Lerp(1.38f, 1.6f, low), 1.18f, night), .6f));
+            Set("_PcLift", new Vector4(.002f, .008f, .04f, .3f));
+            Set("_PcInside", new Vector4(Mathf.Lerp(.9f, .38f, night), 1.35f, 1.15f, 0f));
+            PcTone.Blend(low, night, rain);
 
             if (pass == null) pass = new PcAirPass();
             pass.ConfigureInput(ScriptableRenderPassInput.Depth);

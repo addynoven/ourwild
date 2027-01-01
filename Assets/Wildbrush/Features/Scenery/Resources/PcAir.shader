@@ -25,6 +25,8 @@ Shader "Hidden/Wildbrush/PcAir"
         float4 _PcFog;    // x = thickness, y = metres it falls off upwards, z = what the light adds, w = how far it is marched
         float4 _PcGrade;  // x = exposure, y = contrast (a power), z = saturation, w = corners
         float4 _PcLift;   // rgb = the navy that nothing is darker than, a = bloom
+        float4 _PcTone[9];     // rgb = the colour of each brightness out of doors, darkest first (PcTone.cs)
+        float4 _PcToneRoom[9]; // the same for a room by night
         float4 _PcInside; // x = exposure in a room, y = contrast there, z = saturation, w unused
 
         float3 Tap(float2 uv) { return SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, uv, 0).rgb; }
@@ -229,6 +231,24 @@ Shader "Hidden/Wildbrush/PcAir"
             #pragma fragment Frag
             TEXTURE2D(_PcBloom);
             TEXTURE2D(_PcSoft);
+
+            float Bright(float3 c) { return dot(c, float3(.299, .587, .114)); }
+
+            // The row's colour of just this brightness.
+            float3 ToneOf(float l, float room)
+            {
+                float3 c = lerp(_PcTone[0].rgb, _PcToneRoom[0].rgb, room);
+                float at = Bright(c);
+                for (int k = 1; k < 9; k++)
+                {
+                    float3 b = lerp(_PcTone[k].rgb, _PcToneRoom[k].rgb, room);
+                    float bt = Bright(b);
+                    c = lerp(c, b, saturate((l - at) / max(bt - at, 1e-3)));
+                    at = bt;
+                }
+                return lerp(c, 1., saturate((l - at) / max(1. - at, 1e-3)));
+            }
+
             float4 Frag(Varyings i) : SV_Target
             {
                 float2 uv = i.texcoord;
@@ -247,18 +267,20 @@ Shader "Hidden/Wildbrush/PcAir"
                 // Leaves and grass are a deep teal green, never yellow.
                 float leafy = saturate((c.g - c.r * 1.02) * 12.) * saturate((c.g - c.b) / max(c.g, 1e-3) * 2.5);
                 c = lerp(c, c * float3(.55, .96, 1.) + float3(0., 0., c.g * .22), leafy * (1. - room));
-                // By night in a room everything is indigo but what the fire and the lamps light.
-                if (room > 0.)
-                {
-                    float warm = saturate((c.r - c.b) * 4.);
-                    c = lerp(c, dot(c, float3(.3, .55, .15)) * float3(.75, .72, 2.1), room * (1. - warm) * .75 * _Night);
-                }
-                // Never burnt out, never black: the shade is navy.
-                c = c < .6 ? c : .6 + .3 * (1. - exp(-(c - .6) / .3));
+                // Never burnt out, never black.
+                c = c < .75 ? c : .75 + .25 * (1. - exp(-(c - .75) / .25));
                 c += _PcLift.rgb * (1. - saturate(c * 3.));
                 float2 off = float2(uv.x - .5, (uv.y - .55) * 1.1);
                 float g = smoothstep(.28, .75, length(off)) * _PcGrade.w;
                 c = lerp(c, c * float3(.25, .28, .5), g);
+                // Colour by brightness: a third of its own hue, the rest the row's. Fire, lamps, windows and the low
+                // sun are warm and bright and keep theirs; lit grass keeps more of its teal.
+                float l = Bright(c);
+                float warm = smoothstep(.14, .34, c.r - c.b) * smoothstep(.18, .38, l);
+                float grass = saturate((c.g - c.r) * 5.) * smoothstep(.14, .32, l);
+                float night = room * _Night;
+                float take = .65 * (1. - warm) * (1. - .45 * grass) * (1. - .7 * (room - night));
+                c = lerp(c, ToneOf(l, night), take);
                 float2 px = floor(uv * _ScreenParams.xy);
                 return float4(c + (frac(sin(dot(px, float2(12.9898, 78.233))) * 43758.5453) - .5) / 255., 1);
             }
