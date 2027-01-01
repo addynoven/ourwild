@@ -6,6 +6,9 @@ import math
 import random
 
 
+LEVEL = 0  # how lean: 0 all of it; 1 and 2 for rooms that would pass their budget
+
+
 def add(a, b): return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
 def sub(a, b): return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
 def mul(a, s): return (a[0] * s, a[1] * s, a[2] * s)
@@ -42,7 +45,7 @@ def solid(m, c, col, bevel, mat):
                 q = tuple(1 if i == a else key[i] for i in range(3))
                 edges.append(math.dist(c[q], p))
         size.append(sum(edges) / 4)
-    if mat != "Solid" or min(size) < 0.018:
+    if mat != "Solid" or min(size) < 0.018 or LEVEL > 2 and max(size) < 0.35:
         return False
     d = min(max(bevel * 2.5, 0.008), min(size) * 0.36)
     g = max(range(3), key=lambda a: size[a])
@@ -54,22 +57,22 @@ def solid(m, c, col, bevel, mat):
     long = L > 0.25
 
     def steps(side):
-        return min(5, int(side / 0.09)) if L > 0.5 and side > 0.12 else 1
+        return min((5, 2, 1, 1)[LEVEL], int(side / 0.09)) if L > 0.5 and side > 0.12 else 1
 
     def section(i):
         r = max(d - i, 0.0)
         corners = ((A - i - r, B - i - r, 0), (i + r, B - i - r, 90), (i + r, i + r, 180), (A - i - r, i + r, 270))
-        arcs = [[(x + r * math.cos(math.radians(t0 + k)), y + r * math.sin(math.radians(t0 + k))) for k in (0, 45, 90)]
+        arcs = [[(x + r * math.cos(math.radians(t0 + k)), y + r * math.sin(math.radians(t0 + k))) for k in ((0, 45, 90), (0, 45, 90), (0, 90), (0, 90))[LEVEL]]
                 for x, y, t0 in corners]
         out = []
         for n, arc in enumerate(arcs):
-            out += [(p, 1.14 if k == 1 else 1.0) for k, p in enumerate(arc)]  # worn edges are paler
-            p, q = arc[2], arcs[(n + 1) % 4][0]
+            out += [(p, 1.14 if 0 < k < len(arc) - 1 else 1.08 if len(arc) == 2 else 1.0) for k, p in enumerate(arc)]  # worn edges are paler
+            p, q = arc[-1], arcs[(n + 1) % 4][0]
             parts = steps(A if n % 2 == 0 else B)
             out += [((p[0] + (q[0] - p[0]) * k / parts, p[1] + (q[1] - p[1]) * k / parts), 1.0) for k in range(1, parts)]
         return out
 
-    mids = int((L - 2 * d) / 0.7) if long else 0
+    mids = int((L - 2 * d) / (0.7, 1.6, 1e9, 1e9)[LEVEL]) if long else 0
     stations = [(0.0, d * 0.65), (d * 0.75, 0.0)]
     stations += [(d * 0.75 + (L - 1.5 * d) * k / (mids + 1), 0.0) for k in range(1, mids + 1)]
     stations += [(L - d * 0.75, 0.0), (L, d * 0.65)]
@@ -123,6 +126,7 @@ def lathe_rings(profile):
 
 def tube(m, path, r, col, mat="Solid", n=8):
     """A round bar along `path`, without breaks at the bends."""
+    n = min(n, (24, 6, 4, 4)[LEVEL])
     rings = []
     for i, p in enumerate(path):
         d = norm(sub(path[min(i + 1, len(path) - 1)], path[max(i - 1, 0)]))
@@ -144,7 +148,7 @@ def pillow(m, rng, centre, size, col, yaw, tilt, n, puff, lump):
     rough = {side: [[rng.uniform(-lump, lump) if 0 < i < n and 0 < k < n else 0.0 for k in range(n + 1)]
                     for i in range(n + 1)] for side in (-1, 1)}
     cy, sy, ct, st = math.cos(yaw), math.sin(yaw), math.cos(tilt), math.sin(tilt)
-    fine = max(10, n * 2)
+    fine = (max(10, n * 2), 8, 6, 5)[LEVEL]
 
     def place(x, y, z):
         y, z = y * ct - z * st, y * st + z * ct
