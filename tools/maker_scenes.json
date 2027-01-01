@@ -17,6 +17,7 @@
   {"id": "cave-deep-inside", "sort": "cave-inside", "stage": "cave-inside", "arg": "CaveDeep", "lands": ["Valley", "Mountains"], "weathers": ["clear"], "hours": [12], "near": 0.4, "light": 14, "allow": ["large black part", "only fog", "something stands before the lens", "nothing to see"]},
   {"id": "chop", "sort": "chop", "stage": "ad", "arg": "chop", "moment": 1.5, "lands": ["Valley"], "seasons": ["Summer", "Autumn"], "weathers": ["clear"], "hours": [10], "subject": 0.01},
 
+  {"id": "drive", "sort": "drive", "stage": "drive", "arg": "any", "weathers": ["clear", "after", "wind"], "hours": [18, 19], "subject": 0.02, "light": 26},
   {"id": "deer", "sort": "animal", "stage": "animal", "arg": "Deer", "weathers": ["clear", "mist", "after"], "subject": 0.015},
   {"id": "stag", "sort": "animal", "stage": "animal", "arg": "Stag", "weathers": ["clear", "mist", "after"], "subject": 0.015},
   {"id": "fox", "sort": "animal", "stage": "animal", "arg": "Fox", "weathers": ["clear", "mist", "after"], "subject": 0.012},

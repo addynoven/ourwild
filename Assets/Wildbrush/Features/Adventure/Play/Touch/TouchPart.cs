@@ -33,6 +33,7 @@ namespace Wildbrush.Adventure.Play
             AdventureThumbs.Held = held != null ? Icon(held) : null;
             AdventureThumbs.Line = Play.Get<ILine>()?.Holds ?? false;
             AdventureThumbs.Rod = held == Tools.Rod;
+            AdventureThumbs.Car = Play.Get<IWheel>()?.Aboard ?? false;
             AdventureThumbs.Boat = Play.Get<ILine>()?.BoatDeed;
         }
 

@@ -14,7 +14,7 @@ class Mix(unittest.TestCase):
 
     def test_one_of_each_sort_first(self):
         sorts = {r['id']: r['sort'] for r in self.rows}
-        self.assertEqual(len({sorts[j['scene']] for j in self.many(8)}), len(set(sorts.values())))
+        self.assertEqual(len({sorts[j['scene']] for j in self.many(8)}), min(8, len(set(sorts.values()))))
 
     def test_only_mixes_that_make_sense(self):
         for job in self.many(600):

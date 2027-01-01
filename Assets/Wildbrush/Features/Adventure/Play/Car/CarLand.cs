@@ -8,6 +8,7 @@ namespace Wildbrush.Adventure.Play
     /// <summary>The height map, the trees, the big rocks and the houses as the car meets them.</summary>
     internal sealed class CarLand : ICarLand
     {
+        private const float Roof = 6f;
         private readonly AdventurePlay play;
         private readonly List<Vector3> houses = new List<Vector3>();
         private readonly List<Plant> trees = new List<Plant>();
@@ -34,9 +35,7 @@ namespace Wildbrush.Adventure.Play
         public bool Solid(float x, float z, float radius)
         {
             if (new Vector2(x, z).magnitude > play.World.WalkRadius - radius) return true;
-            foreach (Vector3 house in houses)
-                if ((x - house.x) * (x - house.x) + (z - house.z) * (z - house.z) < (house.y + radius) * (house.y + radius))
-                    return true;
+            if (House(x, z, radius)) return true;
             Gather(x, z);
             var open = play.Walker?.Open;
             foreach (Plant tree in trees)
@@ -49,6 +48,17 @@ namespace Wildbrush.Adventure.Play
             Vector3 pushed = play.Walker.Boulders(at, radius);
             return (pushed.x - x) * (pushed.x - x) + (pushed.z - z) * (pushed.z - z) > .0025f;
         }
+
+        private bool House(float x, float z, float radius)
+        {
+            foreach (Vector3 house in houses)
+                if ((x - house.x) * (x - house.x) + (z - house.z) * (z - house.z) < (house.y + radius) * (house.y + radius))
+                    return true;
+            return false;
+        }
+
+        /// <summary>A house in the air here too: no higher than its roof.</summary>
+        public bool House(float x, float y, float z, float radius) => y < Height(x, z) + Roof && House(x, z, radius);
 
         public int Trees(float x, float z, float within)
         {

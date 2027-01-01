@@ -16,7 +16,7 @@ namespace Wildbrush.Adventure.Play
     /// where the eye is and what it looks at, and what the picture is of. Nobody plays. Which scene goes with which
     /// season and hour is in tools/maker_scenes.json; a stage here only reads its one word.
     /// </summary>
-    public sealed class SceneStage : IDisposable
+    public sealed partial class SceneStage : IDisposable
     {
         public const string Hearth = "hearth", CaveMouth = "cave-mouth", CaveInside = "cave-inside",
             Animal = "animal", Forage = "forage", Woods = "woods", Ruin = "ruin";
@@ -68,6 +68,7 @@ namespace Wildbrush.Adventure.Play
                 case Forage: StageForage(arg); break;
                 case Woods: StageWoods(); break;
                 case Ruin: StageRuin(); break;
+                case Drive: StageDrive(arg); break;
                 default: throw new InvalidOperationException("no stage called " + stage);
             }
             yield break;

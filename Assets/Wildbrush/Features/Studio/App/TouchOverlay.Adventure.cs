@@ -74,6 +74,7 @@ namespace Wildbrush.Studio
             }
             else if (AdventureThumbs.Boat == "Draw in") Add(TouchMath.Extra(safe, extra++), "Stop", () => studio.KeyTap(InputKey.Escape));
             else if (AdventureThumbs.Rod) Add(TouchMath.Extra(safe, extra++), "Bait", () => studio.KeyTap(InputKey.B));
+            if (AdventureThumbs.Car && !strip && !books) Add(TouchMath.Extra(safe, extra++), "View", () => studio.KeyTap(InputKey.V));
             if (state.seeds && !strip && !books) Add(TouchMath.Extra(safe, extra), "Other seed", studio.WheelNotch);
 
             // In a boat with the rod, its button stands where Creep does; there is nothing to creep in.
