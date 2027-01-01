@@ -13,7 +13,7 @@ namespace Wildbrush.Adventure.Play
     internal sealed class NewChoice
     {
         public const float Wide = 420f, Plain = 500f;
-        /// <summary>With the looks' cards under the map's size, the sheet is that much taller.</summary>
+        /// <summary>With the looks' cards under the map's size, the sheet is that much taller; a new valley has them higher up and keeps the plain size.</summary>
         public static float High => PcLook.Can ? Plain + 140f : Plain;
         /// <summary>The same in two columns, for a phone, in points: readable words do not fit one under another.</summary>
         public const float CompactWide = 600f, CompactHigh = 310f;
@@ -47,7 +47,7 @@ namespace Wildbrush.Adventure.Play
         private Rect CodeLine(Rect at) => Compact ? Box(at, 20f, 76f, 260f, 44f) : Box(at, 60f, 96f, 300f, 40f);
         private Rect People(Rect at) => Compact ? Box(at, 310f, 76f, 280f, 110f) : Box(at, 0f, 178f, Wide, 106f);
         private Rect SeasonWord(Rect at, int i) => Compact ? Box(at, 10f + i * 70f, 160f, 70f, 46f) : Box(at, 30f + i * 92f, 348f, 92f, 34f);
-        public Rect SetOut(Rect at) => Compact ? Box(at, 330f, 218f, 250f, 52f) : Box(at, 60f, High - 72f, 300f, 56f);
+        public Rect SetOut(Rect at) => Compact ? Box(at, 330f, 218f, 250f, 52f) : Box(at, 60f, (ForValley ? Plain : High) - 72f, 300f, 56f);
         /// <summary>For pictures by script: this look, and this map's code.</summary>
         public void Picture(string id, string code)
         {
