@@ -48,6 +48,9 @@ namespace Wildbrush.App
             public float moved;
             /// <summary>Where a cut picture shows what the full one shows, how far apart they are, the mean.</summary>
             public float seam;
+            /// <summary>Pixels of ground where the scroll opens a hole, and their share of the ground.</summary>
+            public int holes;
+            public float holeShare;
             public List<Layer> layers = new List<Layer>(); // back to front
         }
 
@@ -205,6 +208,12 @@ namespace Wildbrush.App
             }
             if (over) yield break;
             place.ok = place.views.Count == 2;
+            foreach (View one in place.views)
+                if (one.holeShare > LayerRules.MostHoles)
+                {
+                    place.ok = false;
+                    place.why = $"{one.name}: the scroll opens holes in the ground ({one.holeShare:P2})";
+                }
             End();
         }
 
@@ -293,13 +302,19 @@ namespace Wildbrush.App
             Png(Path.Combine(where, "full.png"), small, shape.width, shape.height, false);
             Exr(Path.Combine(where, "full-distance.exr"), fullDistance, w, h);
 
+            var ground = new Ground(studio, eye);
+            var sight = new Sight(eye, look, shape.shift, tall * shape.width / shape.height, tall, w, h);
             float[] cuts = upright ? spec.UprightCuts ?? spec.Cuts : spec.Cuts;
-            if (cuts == null) cuts = LayerRules.Cuts(fullDistance);
+            if (cuts == null) cuts = LayerRules.CutsByThings(Stands(ground, sight, fullDistance), Trunks(sight));
+            // Nothing much stands here: by the gaps in all that is seen.
+            if (cuts.Length == 0) cuts = LayerRules.Cuts(fullDistance);
             if (cuts.Length == 0) throw new InvalidOperationException("nothing but sky, or all at one distance: no cuts");
             shape.cuts = cuts;
 
             // The sky, then the bands from the farthest to the nearest.
             var stacked = new Color32[shape.width * shape.height];
+            var made_ = new List<Color32[]>();
+            var froms = new List<float>();
             double seam = 0;
             long seen = 0;
             for (int band = cuts.Length + 1; band >= 0; band--)
@@ -307,7 +322,7 @@ namespace Wildbrush.App
                 bool sky = band == cuts.Length + 1;
                 float from = sky ? LayerRules.Sky : band == 0 ? 0f : cuts[band - 1];
                 float to = sky || band == cuts.Length ? LayerRules.Sky : cuts[band];
-                float plane = sky ? far * .999f : band == 0 ? near : from;
+                float plane = sky ? far * .999f : band == 0 ? near : Mathf.Max(near, from * LayerRules.Overlap);
                 int number = shape.layers.Count + 1;
                 var layer = new Layer
                 {
@@ -323,26 +338,43 @@ namespace Wildbrush.App
                 }
                 else
                 {
-                    yield return Shoot(plane);
-                    Png(Path.Combine(folder, layer.picture), LayerRules.Half(picture, w, h), shape.width, shape.height, false);
-                    Exr(Path.Combine(folder, layer.distances), distance, w, h);
+                    // Cut where the band begins: what lies behind the nearer things.
+                    float exact = sky ? plane : from;
+                    yield return Shoot(exact);
+                    Color32[] behind = picture;
+                    float[] behindDistance = distance;
                     if (!sky)
-                        for (int i = 0; i < picture.Length; i += 5)
+                    {
+                        for (int i = 0; i < behind.Length; i += 5)
                         {
-                            if (fullDistance[i] < plane || fullDistance[i] >= LayerRules.Sky * .5f) continue;
-                            seam += Math.Abs(picture[i].r - full[i].r) + Math.Abs(picture[i].g - full[i].g) + Math.Abs(picture[i].b - full[i].b);
+                            if (fullDistance[i] < from || fullDistance[i] >= LayerRules.Sky * .5f) continue;
+                            seam += Math.Abs(behind[i].r - full[i].r) + Math.Abs(behind[i].g - full[i].g) + Math.Abs(behind[i].b - full[i].b);
                             seen++;
                         }
+                        // And cut nearer: the ground that goes on under the nearer layer.
+                        yield return Shoot(plane);
+                        GoOn(ground, sight, fullDistance, from, behind, behindDistance, picture, distance);
+                        picture = behind;
+                        distance = behindDistance;
+                    }
+                    Png(Path.Combine(folder, layer.picture), LayerRules.Half(picture, w, h), shape.width, shape.height, false);
+                    Exr(Path.Combine(folder, layer.distances), distance, w, h);
                 }
                 Color32[] made = LayerRules.Layer(full, fullDistance, picture, distance, w, h, from, to, sky);
                 Png(Path.Combine(folder, layer.file), made, shape.width, shape.height, true);
                 if (sky) Array.Copy(made, stacked, made.Length);
                 else LayerRules.Over(stacked, made);
+                made_.Add(made);
+                froms.Add(sky ? LayerRules.Sky : from);
                 shape.layers.Add(layer);
                 yield return null;
             }
             LayerRules.Differ(stacked, small, out shape.diffMax, out shape.diffMean);
             shape.seam = seen == 0 ? 0f : (float)(seam / (3.0 * seen));
+            float[] smallDistance = LayerRules.Half(fullDistance, w, h);
+            bool[] level = Level(ground, sight, smallDistance, shape.width, shape.height);
+            shape.holes = LayerRules.Holes(made_, froms, smallDistance, level, shape.width, shape.height, out int looked);
+            shape.holeShare = looked == 0 ? 0f : shape.holes / (float)looked;
             yield return Shoot(near);
             LayerRules.Differ(LayerRules.Half(picture, w, h), small, out _, out shape.moved);
             Png(Path.Combine(where, "stacked.png"), stacked, shape.width, shape.height, false);

@@ -15,7 +15,91 @@ namespace Wildbrush.Adventure.Play
         /// <summary>The picture round the one asked for, a side: room for the layers to move.</summary>
         public const float Margin = .1f;
 
+        /// <summary>A layer's ground goes on under the nearer one from this share of its cut.</summary>
+        public const float Overlap = .55f;
+        /// <summary>Metres over the ground: up to here a pixel is ground, and from the other it stands.</summary>
+        public const float Low = .8f, Standing = 1.1f;
+        /// <summary>Of the ground, this share may open in the scroll.</summary>
+        public const float MostHoles = .002f;
+
         private const int Bins = 120;
+
+        /// <summary>
+        /// Cuts by the things that stand: the first just before the nearest of them, so that the foreground has its own
+        /// layer, the next ones each so much farther again, and each moved off any trunk (or house) that stands
+        /// close to it. <paramref name="standing"/> are distances of pixels of standing things,
+        /// <paramref name="trunks"/> of trunks in view. Empty when too little stands to go by.
+        /// </summary>
+        public static float[] CutsByThings(IReadOnlyList<float> standing, IReadOnlyList<float> trunks)
+        {
+            var seen = new List<float>(standing);
+            if (seen.Count < 300) return new float[0];
+            seen.Sort();
+            float first = Mathf.Max(1f, seen[seen.Count / 100] * .95f), last = seen[seen.Count * 9 / 10];
+            float ratio = Mathf.Clamp(Mathf.Pow(Mathf.Max(1f, last / first), 1f / 3f), 1.4f, 2.1f);
+            int count = last / first > 12f ? 4 : 3;
+
+            var cuts = new List<float>();
+            float wanted = first;
+            for (int k = 0; k < count; k++, wanted *= ratio)
+            {
+                float best = wanted, score = float.MinValue;
+                // The first may only come nearer: farther would take the nearest things into the foreground.
+                float least = wanted / 1.25f, most = k == 0 ? wanted : wanted * 1.25f;
+                if (cuts.Count > 0) least = Mathf.Max(least, cuts[cuts.Count - 1] * 1.25f);
+                for (int step = 0; step <= 40; step++)
+                {
+                    float at = Mathf.Lerp(least, Mathf.Max(least, most), step / 40f);
+                    float clear = 2.5f;
+                    foreach (float trunk in trunks) clear = Mathf.Min(clear, Mathf.Abs(trunk - at));
+                    float dense = (Before(seen, at * 1.03f) - Before(seen, at * .97f)) / (float)seen.Count;
+                    float value = clear / 2.5f - dense * 4f - Mathf.Abs(Mathf.Log(at / wanted));
+                    if (value <= score) continue;
+                    score = value;
+                    best = at;
+                }
+                cuts.Add(best);
+            }
+            return cuts.ToArray();
+        }
+
+        private static int Before(List<float> sorted, float value)
+        {
+            int at = sorted.BinarySearch(value);
+            return at < 0 ? ~at : at;
+        }
+
+        /// <summary>
+        /// The page's scroll made here: each layer (back to front, the sky first) a little larger from the middle than
+        /// the one behind. Counts the pixels of ground, within the margin, where only the sky shows, or a layer that
+        /// begins much farther than that ground was.
+        /// </summary>
+        public static int Holes(IReadOnlyList<Color32[]> layers, IReadOnlyList<float> from, float[] distance, bool[] ground,
+            int width, int height, out int looked)
+        {
+            float[] scale = { 1f, 1.01f, 1.05f, 1.10f, 1.18f, 1.26f };
+            int holes = 0;
+            looked = 0;
+            int left = (int)(width * Margin / (1f + 2f * Margin)), low = (int)(height * Margin / (1f + 2f * Margin));
+            for (int y = low; y < height - low; y++)
+            for (int x = left; x < width - left; x++)
+            {
+                int i = y * width + x;
+                if (!ground[i]) continue;
+                looked++;
+                bool shown = false;
+                for (int k = layers.Count - 1; k > 0 && !shown; k--)
+                {
+                    float s = scale[Math.Min(k, scale.Length - 1)];
+                    int sx = (int)(width * .5f + (x + .5f - width * .5f) / s), sy = (int)(height * .5f + (y + .5f - height * .5f) / s);
+                    if (layers[k][sy * width + sx].a < 128) continue;
+                    shown = true;
+                    if (from[k] > distance[i] * 1.8f) holes++;
+                }
+                if (!shown) holes++;
+            }
+            return holes;
+        }
 
         /// <summary>
         /// Cuts between the bands of things, nearest first, from where few pixels lie at that distance. Three cuts

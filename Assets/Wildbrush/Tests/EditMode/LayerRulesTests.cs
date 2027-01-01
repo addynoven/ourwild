@@ -67,5 +67,34 @@ namespace Wildbrush.Tests
             LayerRules.Differ(stack, LayerRules.Half(full, size, size), out int most, out _);
             Assert.AreEqual(0, most);
         }
+
+        [Test]
+        public void CutsByThingsPartTheTreesAndKeepOffTheTrunks()
+        {
+            var standing = Enumerable.Range(0, 30000).Select(i => 15f + i * .004f).ToArray();
+            float[] trunks = { 15f, 27f, 30f, 55f };
+            float[] cuts = LayerRules.CutsByThings(standing, trunks);
+            Assert.GreaterOrEqual(cuts.Length, 3);
+            Assert.Less(cuts[0], 15.5f);
+            for (int i = 1; i < cuts.Length; i++) Assert.Greater(cuts[i], cuts[i - 1] * 1.2f);
+            foreach (float cut in cuts)
+                foreach (float trunk in trunks) Assert.Greater(Mathf.Abs(cut - trunk), 1f);
+            Assert.IsEmpty(LayerRules.CutsByThings(new float[10], trunks));
+        }
+
+        [Test]
+        public void TheScrollFindsAHole()
+        {
+            const int size = 60;
+            var solid = Enumerable.Repeat(new Color32(1, 1, 1, 255), size * size).ToArray();
+            var holed = (Color32[])solid.Clone();
+            var ground = Enumerable.Repeat(true, size * size).ToArray();
+            var distance = Enumerable.Repeat(5f, size * size).ToArray();
+            float[] from = { LayerRules.Sky, 0f };
+            Assert.AreEqual(0, LayerRules.Holes(new[] { solid, solid }, from, distance, ground, size, size, out int looked));
+            Assert.Greater(looked, 0);
+            for (int i = 0; i < size * 30; i++) holed[i].a = 0;
+            Assert.Greater(LayerRules.Holes(new[] { solid, holed }, from, distance, ground, size, size, out _), 0);
+        }
     }
 }
