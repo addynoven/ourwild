@@ -22,7 +22,7 @@ namespace Wildbrush.App
             "-auto", "-walk", "-look", "-chop", "-storyrun", "-ways", "-pair", "-lead", "-trial",
             "-title", "-titleviews", "-tour", "-stills", "-seastills", "-film",
             "-shots", "-pages", "-worlds", "-map", "-seasons", "-proof", "-fps", "-sights", "-daily",
-            "-adfilm", "-layers"
+            "-adfilm", "-layers", "-grass"
         };
 
         /// <summary>Set by -measure: as if another window were in front.</summary>
