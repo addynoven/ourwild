@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://addynoven.github.io/wildbrush/play/"><img src="docs/media/banner.jpg" alt="Wildbrush. A calm adventure in the woods. A cabin with lit windows between misty pines at sunset."></a>
+  <a href="https://addynoven.github.io/ourwild/play/"><img src="docs/media/banner.jpg" alt="Ourwild. A calm adventure in the woods. A cabin with lit windows between misty pines at sunset."></a>
 </p>
 
 <p align="center">
@@ -8,14 +8,14 @@
 </p>
 
 <p align="center">
-  <a href="https://addynoven.github.io/wildbrush/play/"><b>▶ Play it in your browser</b></a> ·
-  <a href="https://github.com/addynoven/wildbrush/releases/tag/story-test-1">Windows, Linux, Android</a> ·
-  <a href="https://addynoven.github.io/wildbrush/">Watch the video</a> ·
+  <a href="https://addynoven.github.io/ourwild/play/"><b>▶ Play it in your browser</b></a> ·
+  <a href="https://github.com/addynoven/ourwild/releases/tag/story-test-1">Windows, Linux, Android</a> ·
+  <a href="https://addynoven.github.io/ourwild/">Watch the video</a> ·
   <a href="#controls">Controls</a>
 </p>
 
 <p align="center">
-  <a href="https://addynoven.github.io/wildbrush/"><img src="docs/media/trailer.webp" width="800" alt="Moments from the game: walking in the woods, chopping wood, rowing, driving an old 4x4 and a cabin by the water"></a>
+  <a href="https://addynoven.github.io/ourwild/"><img src="docs/media/trailer.webp" width="800" alt="Moments from the game: walking in the woods, chopping wood, rowing, driving an old 4x4 and a cabin by the water"></a>
 </p>
 
 ## The story
@@ -63,15 +63,15 @@ share a fire. Everybody needs the same version of the game.
 
 | | |
 |---|---|
-| **[In the browser](https://addynoven.github.io/wildbrush/play/)** | Nothing to install: about 40 MB the first time, then your browser keeps it. You need a computer with a mouse and a keyboard, and a recent browser. |
-| **[Windows, Linux, Android](https://github.com/addynoven/wildbrush/releases/tag/story-test-1)** | Download and start. Android 10 or newer. |
+| **[In the browser](https://addynoven.github.io/ourwild/play/)** | Nothing to install: about 40 MB the first time, then your browser keeps it. You need a computer with a mouse and a keyboard, and a recent browser. |
+| **[Windows, Linux, Android](https://github.com/addynoven/ourwild/releases/tag/story-test-1)** | Download and start. Android 10 or newer. |
 
 This is an early test version, so you may find rough edges. If something breaks or runs slowly, please
-[tell me](https://github.com/addynoven/wildbrush/issues), with your system and graphics card.
+[tell me](https://github.com/addynoven/ourwild/issues), with your system and graphics card.
 
 ## Or make your own world
 
-Choose **Build my own world** at the title. This is the quiet painting game Wildbrush began as.
+Choose **Build my own world** at the title. This is the quiet painting game it all began with, back when it was called Wildbrush.
 
 ### Paint it
 
@@ -95,9 +95,9 @@ Paint a sea and the beach and foam come by themselves. Raise cliffs, build a pie
 Then open the lighthouse door, climb the round stairs past the keeper's room, switch on the big light and step
 out on the balcony. Gulls circle, fish swim below, and shells and driftwood lie on the sand.
 
-**[Walk into Lighthouse Bay](https://addynoven.github.io/wildbrush/play/?world=lighthouse-bay)**
+**[Walk into Lighthouse Bay](https://addynoven.github.io/ourwild/play/?world=lighthouse-bay)**
 
-[![Lighthouse Bay at evening: cabin, pier, rowing boat and a lighthouse](docs/media/bay.jpg)](https://addynoven.github.io/wildbrush/play/?world=lighthouse-bay)
+[![Lighthouse Bay at evening: cabin, pier, rowing boat and a lighthouse](docs/media/bay.jpg)](https://addynoven.github.io/ourwild/play/?world=lighthouse-bay)
 
 ### Share your world
 
@@ -161,7 +161,7 @@ a copy of their own. No account needed. You can also save a world as a file and 
 
 ## Tell me what you think
 
-What did you do on your first evening? [Open an issue](https://github.com/addynoven/wildbrush/issues) and say so. If you like it, a ⭐ helps other people
+What did you do on your first evening? [Open an issue](https://github.com/addynoven/ourwild/issues) and say so. If you like it, a ⭐ helps other people
 find it.
 
 It has a sibling, too: [World Creator](https://github.com/addynoven/world-creator), where you build a city instead.
