@@ -22,6 +22,8 @@ namespace Wildbrush.Adventure.Play
         private readonly SharedDeed[] deeds = new SharedDeed[4];
 
         public WireState State { get; private set; }
+        /// <summary>Where each seat was last put.</summary>
+        public readonly Vector3[] Stands = new Vector3[Friends + 1];
 
         public AdCast(AdventurePlay play, string folder, string code)
         {
@@ -43,11 +45,14 @@ namespace Wildbrush.Adventure.Play
         public void Step(float seconds) => session.Update(seconds);
 
         /// <summary>Where one of the friends (seat 1 to 3) is in this frame.</summary>
-        public void Pose(int slot, Vector3 at, float yaw, TogetherFlags flags = TogetherFlags.None, string held = "", string deed = "") =>
+        public void Pose(int slot, Vector3 at, float yaw, TogetherFlags flags = TogetherFlags.None, string held = "", string deed = "")
+        {
+            Stands[slot] = at;
             From(slot, TogetherMessages.Here(new TogetherPose
             {
                 X = at.x, Y = at.y, Z = at.z, Yaw = Mathf.DeltaAngle(0f, yaw), Pitch = 0f, Held = held, Deed = deed, Flags = flags,
             }));
+        }
 
         /// <summary>Out of the picture: far under the land.</summary>
         public void Away(int slot) => Pose(slot, new Vector3(slot * 20f, -500f, 900f), 0f);

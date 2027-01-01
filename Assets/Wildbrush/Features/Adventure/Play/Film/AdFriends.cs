@@ -40,7 +40,7 @@ namespace Wildbrush.Adventure.Play
             this.seed = seed;
         }
 
-        public static void Add(AdDirector director, StudioScreen studio, Kit kit, string folder, int seed)
+        public static AdFriends Add(AdDirector director, StudioScreen studio, Kit kit, string folder, int seed)
         {
             var friends = new AdFriends(director, studio, kit, folder, seed);
             director.Add(AdRules.WalkHome, () => friends.With(friends.WalkHome));
@@ -50,6 +50,16 @@ namespace Wildbrush.Adventure.Play
             director.Add(AdRules.Drive, () => friends.With(friends.Drive));
             director.Add(AdRules.Chop, () => friends.With(friends.Chop));
             director.Add(AdRules.Lanterns, () => friends.With(friends.Lanterns));
+            return friends;
+        }
+
+        /// <summary>The feet of the friends who are in the scene now.</summary>
+        public void Stood(List<Vector3> feet)
+        {
+            feet.Clear();
+            if (cast == null) return;
+            for (int slot = 1; slot <= AdCast.Friends; slot++)
+                if (cast.Stands[slot].y > -400f) feet.Add(cast.Stands[slot]);
         }
 
         private WorldData World => play.World;

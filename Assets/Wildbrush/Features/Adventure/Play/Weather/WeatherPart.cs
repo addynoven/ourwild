@@ -27,7 +27,7 @@ namespace Wildbrush.Adventure.Play
         /// <summary>The weather of this moment.</summary>
         public WeatherNow Now { get; private set; }
 
-        /// <summary>To look at it without waiting for the day: <c>-weather rain</c>, <c>after</c>, <c>mist</c> or <c>wind</c>.</summary>
+        /// <summary>To look at it without waiting for the day: <c>-weather rain</c>, <c>after</c>, <c>mist</c>, <c>wind</c> or <c>clear</c>.</summary>
         public static string Forced;
 
         private GameObject shown;
@@ -66,6 +66,7 @@ namespace Wildbrush.Adventure.Play
             else if (Forced == "after") now = new WeatherNow { Clouds = .6f, Wet = .7f, Break = 1f };
             else if (Forced == "mist") now = new WeatherNow { Mist = 1f };
             else if (Forced == "wind") now = new WeatherNow { Wind = 1f };
+            else if (Forced == "clear") now = default;
             Now = now;
             bool winter = Play.World.Season == Season.Winter;
             ICaves caves = Play.Get<ICaves>();

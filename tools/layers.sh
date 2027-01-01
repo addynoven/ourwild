@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Still scenes from a Linux build, cut into layers by distance, by themselves. Silent, and off the screen.
-#   tools/layers.sh <build folder> <output folder> [seed|-] [place ...]
+#   tools/layers.sh <build folder> <output folder> [seed|-] [place ...] [-- switches]
+# Switches, for tuning without a build (give one place): -hour n, -weather mist|rain|wind|after|clear, -moment s,
+# -turn degrees and -fov degrees (the upright view), -cuts a,b,c. Rain and wind need a place with friends or a day.
 # Places: forest lake cabin hut bay walk autumn fire lighthouse (all when none is given); one run of the game
 # each, 20 minutes at most.
 # Out: <place>/<wide|upright>/layer-N.png (1 is the sky, the highest the nearest), full.png, stacked.png, the
@@ -22,10 +24,15 @@ if [ $# -ge 1 ]; then
   esac
   shift
 fi
-places=("$@")
+places=()
+while [ $# -gt 0 ] && [ "$1" != -- ]; do places+=("$1"); shift; done
+[ $# -eq 0 ] || shift
+switches=("$@")
+all=false
+[ ${#places[@]} -gt 0 ] || all=true
 [ ${#places[@]} -gt 0 ] || places=(forest lake cabin hut bay walk autumn fire lighthouse)
 mkdir -p "$out"
-[ $# -gt 0 ] || rm -f "$out/layers.json"
+! $all || rm -f "$out/layers.json"
 
 failed=0
 for place in "${places[@]}"; do
@@ -34,7 +41,7 @@ for place in "${places[@]}"; do
   PULSE_SERVER=/dev/null PIPEWIRE_REMOTE=/dev/null SDL_AUDIODRIVER=dummy \
     taskset -c 0-3 nice -n 10 timeout 1200 gamescope --backend headless -W 1920 -H 1080 -w 1920 -h 1080 -- \
     "$game" -screen-fullscreen 0 -screen-width 1920 -screen-height 1080 -logFile "$out/$place.log" \
-    -layers "$out" -only "$place" "${seed[@]}" \
+    -layers "$out" -only "$place" "${seed[@]}" "${switches[@]}" \
     </dev/null >"$out/$place-gamescope.log" 2>&1 || echo "layers: $place did not end cleanly, see $out/$place.log" >&2
   if python3 -I -c 'import json,sys
 found=[p for p in json.load(open(sys.argv[1]))["places"] if p["place"]==sys.argv[2]]

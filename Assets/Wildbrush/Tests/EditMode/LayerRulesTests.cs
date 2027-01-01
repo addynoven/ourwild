@@ -86,15 +86,18 @@ namespace Wildbrush.Tests
         public void TheScrollFindsAHole()
         {
             const int size = 60;
-            var solid = Enumerable.Repeat(new Color32(1, 1, 1, 255), size * size).ToArray();
-            var holed = (Color32[])solid.Clone();
+            var grass = Enumerable.Repeat(new Color32(20, 120, 20, 255), size * size).ToArray();
+            var pale = Enumerable.Repeat(new Color32(200, 210, 220, 255), size * size).ToArray();
+            var holed = (Color32[])grass.Clone();
+            for (int i = 0; i < size * 30; i++) holed[i].a = 0;
             var ground = Enumerable.Repeat(true, size * size).ToArray();
             var distance = Enumerable.Repeat(5f, size * size).ToArray();
             float[] from = { LayerRules.Sky, 0f };
-            Assert.AreEqual(0, LayerRules.Holes(new[] { solid, solid }, from, distance, ground, size, size, out int looked));
+            Assert.AreEqual(0, LayerRules.Holes(new[] { pale, grass }, from, grass, distance, ground, size, size, out int looked));
             Assert.Greater(looked, 0);
-            for (int i = 0; i < size * 30; i++) holed[i].a = 0;
-            Assert.Greater(LayerRules.Holes(new[] { solid, holed }, from, distance, ground, size, size, out _), 0);
+            Assert.Greater(LayerRules.Holes(new[] { pale, holed }, from, grass, distance, ground, size, size, out _), 0);
+            // Grass showing through grass is not seen.
+            Assert.AreEqual(0, LayerRules.Holes(new[] { grass, holed }, from, grass, distance, ground, size, size, out _));
         }
     }
 }

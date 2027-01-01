@@ -18,25 +18,36 @@ namespace Wildbrush.App
             public int Seed = 1;
             /// <summary>Seconds into the scene.</summary>
             public float Moment;
-            /// <summary>Upright: its height against the wide picture's, and its middle moved, as a share of the wide
-            /// picture's width (right of the middle is above 0).</summary>
-            public float Tall = 1.15f, Shift;
+            /// <summary>Upright: its height against the wide picture's (more is a wider angle), and how far the eye
+            /// turns, in degrees to the right.</summary>
+            public float Tall = 1.15f, Turn;
+            /// <summary>Upright is turned and widened until the friends are all in, each this far to both sides.</summary>
+            public float Holds;
+            /// <summary>The lighthouse is held too.</summary>
+            public bool Tower;
+            /// <summary>The place's own hour and weather, when not those of the run that first made it.</summary>
+            public float? Hour;
+            public string Weather;
+            /// <summary>The part of the day's film, by its name.</summary>
+            public string Part;
             /// <summary>Cuts in metres, nearest first, in place of those found from the distances.</summary>
             public float[] Cuts, UprightCuts;
         }
 
+        // Made anew for every run: the switches change the one asked for.
         private static readonly Dictionary<string, Spec> Places = new Dictionary<string, Spec>
         {
-            ["forest"] = new Spec { Seed = 4821, Stage = (l, s, n) => l.Season(s, n, false, Wildbrush.World.Season.Summer) },
-            ["lake"] = new Spec { Moment = 3.2f, Shift = .02f, Stage = (l, s, n) => l.Scene(s, n, AdRules.BoatRow) },
-            // The daily run's fourth part of the film, and its fourth picture.
-            ["cabin"] = new Spec { Seed = 4821, Moment = 2f, Shift = .08f, Stage = (l, s, n) => l.Day(s, n, false) },
-            ["hut"] = new Spec { Seed = 4821, Stage = (l, s, n) => l.Day(s, n, true) },
-            ["bay"] = new Spec { Shift = .06f, Stage = (l, s, n) => l.Season(s, n, true, Wildbrush.World.Season.Spring) },
-            ["walk"] = new Spec { Moment = 1.5f, Stage = (l, s, n) => l.Scene(s, n, AdRules.WalkHome) },
-            ["autumn"] = new Spec { Seed = 4821, Stage = (l, s, n) => l.Season(s, n, false, Wildbrush.World.Season.Autumn) },
-            ["fire"] = new Spec { Moment = .5f, Stage = (l, s, n) => l.Scene(s, n, AdRules.Campfire) },
-            ["lighthouse"] = new Spec { Moment = 1.2f, Stage = (l, s, n) => l.Scene(s, n, AdRules.Lanterns) },
+            // Mist and morning: as near as the game now goes to the picture that was approved.
+            ["forest"] = new Spec { Seed = 4821, Hour = 7f, Weather = "mist", Stage = (l, s, n) => l.Season(s, n, false, Wildbrush.World.Season.Summer) },
+            ["lake"] = new Spec { Seed = 2, Moment = 3.2f, Holds = 2.4f, Stage = (l, s, n) => l.Scene(s, n, AdRules.BoatRow) },
+            ["cabin"] = new Spec { Seed = 4821, Part = "into the cabin", Moment = 5f, Turn = 11f, Tall = 1.4f, Stage = (l, s, n) => l.Day(s, n, false) },
+            // The daily run's fourth picture of that day.
+            ["hut"] = new Spec { Seed = 20270101, Turn = 3f, Tall = 1.35f, Stage = (l, s, n) => l.Day(s, n, true) },
+            ["bay"] = new Spec { Turn = 6f, Stage = (l, s, n) => l.Season(s, n, true, Wildbrush.World.Season.Spring) },
+            ["walk"] = new Spec { Seed = 2, Moment = 1.5f, Holds = .7f, Stage = (l, s, n) => l.Scene(s, n, AdRules.WalkHome) },
+            ["autumn"] = new Spec { Seed = 4821, Hour = 7f, Weather = "mist", Stage = (l, s, n) => l.Season(s, n, false, Wildbrush.World.Season.Autumn) },
+            ["fire"] = new Spec { Seed = 2, Moment = 3.4f, Holds = .8f, Stage = (l, s, n) => l.Scene(s, n, AdRules.Campfire) },
+            ["lighthouse"] = new Spec { Moment = 1.2f, Holds = .8f, Tower = true, Stage = (l, s, n) => l.Scene(s, n, AdRules.Lanterns) },
         };
 
         // ---- the seasons' pictures ----
@@ -69,6 +80,7 @@ namespace Wildbrush.App
         // ---- the ad's scenes ----
 
         private Spec scene;
+        private AdFriends friends;
         private int frames;
 
         private void Scene(Spec spec, int seed, string name)
@@ -76,7 +88,7 @@ namespace Wildbrush.App
             scene = spec;
             Time.captureFramerate = 30;
             AdDirector director = AdDirector.Make(studio.gameObject, this, view, name);
-            AdFriends.Add(director, studio, kit, work, seed);
+            friends = AdFriends.Add(director, studio, kit, work, seed);
             director.Run();
         }
 

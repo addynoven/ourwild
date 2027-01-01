@@ -2,11 +2,13 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using UnityEngine;
 using Wildbrush.Adventure.Play;
 using Wildbrush.Scenery;
 using Wildbrush.Studio;
+using Wildbrush.World;
 
 namespace Wildbrush.App
 {
@@ -36,9 +38,9 @@ namespace Wildbrush.App
             public string name;
             public int width, height, innerX, innerY, innerWidth, innerHeight;
             public float margin = LayerRules.Margin;
-            /// <summary>Degrees top to bottom of the whole picture and of the part asked for; how far the middle is moved
-            /// to the right, as a tangent.</summary>
-            public float fov, innerFov, shift, far;
+            /// <summary>Degrees top to bottom of the whole picture and of the part asked for; degrees the eye is turned
+            /// to the right.</summary>
+            public float fov, innerFov, turn, far;
             public Vector3 position, rotation;
             public float[] cuts;
             /// <summary>Stacked layers against the full picture, in steps of 255.</summary>
@@ -80,8 +82,10 @@ namespace Wildbrush.App
         private bool capturing, over;
         private float began;
         private Vector3 eye;
-        private Quaternion look;
+        private Quaternion look, aimed;
         private View framed;
+        private Spec own;
+        private float? turned, uprightFov;
 
         public static void Begin(StudioScreen studio, Kit kit, Camera camera, string folder, string only, string number)
         {
@@ -111,6 +115,13 @@ namespace Wildbrush.App
             }
             if (!int.TryParse(number, out int seed)) seed = spec.Seed;
             place.seed = seed;
+            try { Switches(spec); }
+            catch (Exception e)
+            {
+                Fail(e.Message);
+                return;
+            }
+            own = spec;
             place.moment = spec.Moment;
             // Written at once, so that a run that dies leaves a reason.
             place.why = "the run did not finish";
@@ -126,8 +137,58 @@ namespace Wildbrush.App
             }
         }
 
+        /// <summary>The switches for tuning without a build, over what the place has.</summary>
+        private void Switches(Spec spec)
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            string Said(string name)
+            {
+                int at = Array.IndexOf(args, name);
+                return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+            }
+            float? Number(string name)
+            {
+                string said = Said(name);
+                if (said == null) return null;
+                if (float.TryParse(said, NumberStyles.Float, CultureInfo.InvariantCulture, out float value)) return value;
+                throw new ArgumentException($"{name} takes a number, not {said}");
+            }
+            spec.Hour = Number("-hour") ?? spec.Hour;
+            spec.Moment = Number("-moment") ?? spec.Moment;
+            turned = Number("-turn");
+            uprightFov = Number("-fov");
+            string weather = Said("-weather");
+            if (weather != null)
+            {
+                if (Array.IndexOf(new[] { "mist", "rain", "wind", "after", "clear" }, weather) < 0)
+                    throw new ArgumentException("-weather is mist, rain, wind, after or clear, not " + weather);
+                spec.Weather = weather;
+            }
+            string cuts = Said("-cuts");
+            if (cuts != null)
+            {
+                string[] each = cuts.Split(',');
+                spec.Cuts = new float[each.Length];
+                for (int i = 0; i < each.Length; i++)
+                    if (!float.TryParse(each[i], NumberStyles.Float, CultureInfo.InvariantCulture, out spec.Cuts[i])
+                        || spec.Cuts[i] <= (i == 0 ? 0f : spec.Cuts[i - 1]))
+                        throw new ArgumentException("-cuts takes rising metres with commas, not " + cuts);
+                spec.UprightCuts = null;
+            }
+        }
+
         private void Update()
         {
+            // The place's own sky, or the asked one, over whatever the scene sets.
+            if (own != null && !over)
+            {
+                if (own.Hour.HasValue)
+                {
+                    studio.World.Hour = own.Hour.Value;
+                    studio.World.Stopped = true;
+                }
+                if (own.Weather != null) WeatherPart.Forced = own.Weather;
+            }
             AudioListener.volume = 0f;
             AudioListener.pause = true;
             if (!over && !capturing && Time.realtimeSinceStartup - began > Longest) Fail("the moment was never reached");
@@ -136,8 +197,11 @@ namespace Wildbrush.App
         private void LateUpdate()
         {
             // After the game and the director have placed the camera.
+            // A world without an adventure has no weather of its own: only the mist is laid over it.
+            if (own != null && own.Weather != null && studio.Walker != null && day == null && friends == null)
+                Atmosphere.Thick(own.Weather == "mist" ? 1f : 0f);
             if (framed == null) return;
-            view.transform.SetPositionAndRotation(eye, look);
+            view.transform.SetPositionAndRotation(eye, aimed);
             view.fieldOfView = framed.fov;
         }
 
@@ -247,7 +311,7 @@ namespace Wildbrush.App
             {
                 name = upright ? "upright" : "wide",
                 innerWidth = upright ? 1080 : 2560, innerHeight = upright ? 1920 : 1440,
-                far = far, position = eye, rotation = look.eulerAngles
+                far = far, position = eye
             };
             shape.innerX = Mathf.RoundToInt(shape.innerWidth * LayerRules.Margin);
             shape.innerY = Mathf.RoundToInt(shape.innerHeight * LayerRules.Margin);
@@ -255,8 +319,18 @@ namespace Wildbrush.App
             shape.height = shape.innerHeight + shape.innerY * 2;
             float wide = Mathf.Tan(fov * Mathf.Deg2Rad / 2f);
             // Upright is the same view from the same spot, cut out where the main thing is.
-            float inner = upright ? wide * spec.Tall : wide;
-            shape.shift = upright ? spec.Shift * 2f * wide * 16f / 9f : 0f;
+            float inner = wide, turn = 0f;
+            if (upright)
+            {
+                inner = wide * spec.Tall;
+                turn = spec.Turn;
+                Hold(spec, ref turn, ref inner);
+                turn = turned ?? turn;
+                if (uprightFov.HasValue) inner = Mathf.Tan(uprightFov.Value * Mathf.Deg2Rad / 2f);
+            }
+            aimed = Quaternion.AngleAxis(turn, Vector3.up) * look;
+            shape.turn = turn;
+            shape.rotation = aimed.eulerAngles;
             float tall = inner * (1f + 2f * LayerRules.Margin);
             shape.innerFov = Mathf.Atan(inner) * 2f * Mathf.Rad2Deg;
             shape.fov = Mathf.Atan(tall) * 2f * Mathf.Rad2Deg;
@@ -303,7 +377,7 @@ namespace Wildbrush.App
             Exr(Path.Combine(where, "full-distance.exr"), fullDistance, w, h);
 
             var ground = new Ground(studio, eye);
-            var sight = new Sight(eye, look, shape.shift, tall * shape.width / shape.height, tall, w, h);
+            var sight = new Sight(eye, aimed, tall * shape.width / shape.height, tall, w, h);
             float[] cuts = upright ? spec.UprightCuts ?? spec.Cuts : spec.Cuts;
             if (cuts == null) cuts = LayerRules.CutsByThings(Stands(ground, sight, fullDistance), Trunks(sight));
             // Nothing much stands here: by the gaps in all that is seen.
@@ -373,7 +447,7 @@ namespace Wildbrush.App
             shape.seam = seen == 0 ? 0f : (float)(seam / (3.0 * seen));
             float[] smallDistance = LayerRules.Half(fullDistance, w, h);
             bool[] level = Level(ground, sight, smallDistance, shape.width, shape.height);
-            shape.holes = LayerRules.Holes(made_, froms, smallDistance, level, shape.width, shape.height, out int looked);
+            shape.holes = LayerRules.Holes(made_, froms, small, smallDistance, level, shape.width, shape.height, out int looked);
             shape.holeShare = looked == 0 ? 0f : shape.holes / (float)looked;
             yield return Shoot(near);
             LayerRules.Differ(LayerRules.Half(picture, w, h), small, out _, out shape.moved);
@@ -388,6 +462,56 @@ namespace Wildbrush.App
             Destroy(metres);
         }
 
+        /// <summary>
+        /// Turn the upright view to the middle of what it must hold, and widen it until all of that is in: the friends
+        /// from feet to head, each with room to both sides, and the lighthouse where asked.
+        /// </summary>
+        private void Hold(Spec spec, ref float turn, ref float inner)
+        {
+            if (friends == null || spec.Holds <= 0f) return;
+            var feet = new List<Vector3>();
+            friends.Stood(feet);
+            if (feet.Count == 0) return;
+            var points = new List<Vector3>();
+            Vector3 side = look * Vector3.right;
+            foreach (Vector3 at in feet)
+            foreach (float to in new[] { -spec.Holds, spec.Holds })
+            {
+                points.Add(at + side * to);
+                points.Add(at + side * to + Vector3.up * 1.9f);
+            }
+            if (spec.Tower)
+                foreach (Thing thing in studio.World.Things)
+                    if (thing.Kind == ThingKind.Lighthouse)
+                    {
+                        var foot = new Vector3(thing.X, studio.World.Height(thing.X, thing.Z) + 4f, thing.Z);
+                        points.Add(foot - side * 3f);
+                        points.Add(foot + side * 3f);
+                    }
+            // Sideways angles from the way the wide picture looks.
+            Quaternion back = Quaternion.Inverse(look);
+            float left = float.MaxValue, right = float.MinValue;
+            foreach (Vector3 point in points)
+            {
+                Vector3 v = back * (point - eye);
+                float angle = Mathf.Atan2(v.x, v.z) * Mathf.Rad2Deg;
+                left = Mathf.Min(left, angle);
+                right = Mathf.Max(right, angle);
+            }
+            turn = (left + right) * .5f;
+            Quaternion onto = Quaternion.Inverse(Quaternion.AngleAxis(turn, Vector3.up) * look);
+            float need = inner;
+            foreach (Vector3 point in points)
+            {
+                Vector3 v = onto * (point - eye);
+                if (v.z < .5f) continue;
+                // A tenth of room round them; upright is 9 wide to 16 high.
+                need = Mathf.Max(need, Mathf.Abs(v.x / v.z) * 1.1f * 16f / 9f, Mathf.Abs(v.y / v.z) * 1.1f);
+            }
+            // Wider than this bends the picture out of shape.
+            inner = Mathf.Min(need, Mathf.Tan(45f * Mathf.Deg2Rad));
+        }
+
         /// <summary>The lens of this picture, with only its near plane where it is asked.</summary>
         private void Lens(View shape, float tall, float near, float far)
         {
@@ -396,7 +520,7 @@ namespace Wildbrush.App
             view.farClipPlane = far;
             view.fieldOfView = shape.fov;
             view.aspect = (float)shape.width / shape.height;
-            view.projectionMatrix = Matrix4x4.Frustum((shape.shift - across) * near, (shape.shift + across) * near, -tall * near, tall * near, near, far);
+            view.projectionMatrix = Matrix4x4.Frustum(-across * near, across * near, -tall * near, tall * near, near, far);
         }
 
         private static void Png(string path, Color32[] pixels, int width, int height, bool clear)

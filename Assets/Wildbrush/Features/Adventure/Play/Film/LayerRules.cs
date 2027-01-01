@@ -22,6 +22,8 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Of the ground, this share may open in the scroll.</summary>
         public const float MostHoles = .002f;
 
+        /// <summary>Colours this near, in steps of 255, are not told apart.</summary>
+        private const int Clear = 30;
         private const int Bins = 120;
 
         /// <summary>
@@ -72,9 +74,10 @@ namespace Wildbrush.Adventure.Play
         /// <summary>
         /// The page's scroll made here: each layer (back to front, the sky first) a little larger from the middle than
         /// the one behind. Counts the pixels of ground, within the margin, where only the sky shows, or a layer that
-        /// begins much farther than that ground was.
+        /// begins much farther than that ground was, and what shows is clearly another colour than anything the still
+        /// <paramref name="picture"/> has of the ground right there.
         /// </summary>
-        public static int Holes(IReadOnlyList<Color32[]> layers, IReadOnlyList<float> from, float[] distance, bool[] ground,
+        public static int Holes(IReadOnlyList<Color32[]> layers, IReadOnlyList<float> from, Color32[] picture, float[] distance, bool[] ground,
             int width, int height, out int looked)
         {
             float[] scale = { 1f, 1.01f, 1.05f, 1.10f, 1.18f, 1.26f };
@@ -94,9 +97,10 @@ namespace Wildbrush.Adventure.Play
                     int sx = (int)(width * .5f + (x + .5f - width * .5f) / s), sy = (int)(height * .5f + (y + .5f - height * .5f) / s);
                     if (layers[k][sy * width + sx].a < 128) continue;
                     shown = true;
-                    if (from[k] > distance[i] * 1.8f) holes++;
+                    if (from[k] <= distance[i] * 1.8f) continue;
+                    if (Odd(Scrolled(layers, scale, x, y, width, height), picture, ground, i, width, height)) holes++;
                 }
-                if (!shown) holes++;
+                if (!shown && Odd(Scrolled(layers, scale, x, y, width, height), picture, ground, i, width, height)) holes++;
             }
             return holes;
         }
@@ -244,6 +248,38 @@ namespace Wildbrush.Adventure.Play
             if (i >= w && done[i - w]) return i - w;
             if (i < w * (h - 1) && done[i + w]) return i + w;
             return -1;
+        }
+
+        /// <summary>The colour of a pixel of the scrolled stack.</summary>
+        private static Color32 Scrolled(IReadOnlyList<Color32[]> layers, float[] scale, int x, int y, int width, int height)
+        {
+            int r = 0, g = 0, b = 0;
+            for (int k = 0; k < layers.Count; k++)
+            {
+                float s = scale[Math.Min(k, scale.Length - 1)];
+                int sx = (int)(width * .5f + (x + .5f - width * .5f) / s), sy = (int)(height * .5f + (y + .5f - height * .5f) / s);
+                Color32 c = layers[k][sy * width + sx];
+                int a = k == 0 ? 255 : c.a;
+                r = (c.r * a + r * (255 - a) + 127) / 255;
+                g = (c.g * a + g * (255 - a) + 127) / 255;
+                b = (c.b * a + b * (255 - a) + 127) / 255;
+            }
+            return new Color32((byte)r, (byte)g, (byte)b, 255);
+        }
+
+        /// <summary>Unlike all the ground of the still picture round this pixel.</summary>
+        private static bool Odd(Color32 shown, Color32[] picture, bool[] ground, int i, int width, int height)
+        {
+            int x = i % width, y = i / width;
+            for (int dy = -8; dy <= 8; dy += 4)
+            for (int dx = -8; dx <= 8; dx += 4)
+            {
+                int u = x + dx, v = y + dy;
+                if (u < 0 || v < 0 || u >= width || v >= height || !ground[v * width + u]) continue;
+                Color32 c = picture[v * width + u];
+                if (Math.Abs(c.r - shown.r) <= Clear && Math.Abs(c.g - shown.g) <= Clear && Math.Abs(c.b - shown.b) <= Clear) return false;
+            }
+            return true;
         }
 
         /// <summary>A picture at half the size.</summary>

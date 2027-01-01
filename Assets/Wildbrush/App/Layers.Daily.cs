@@ -9,7 +9,7 @@ namespace Wildbrush.App
     internal sealed partial class Layers : IDailyCrew
     {
         private Spec day;
-        private bool fromPicture, rolling;
+        private bool fromPicture, rolling, wanted;
         private int pictures, parts;
 
         private void Day(Spec spec, int seed, bool picture)
@@ -18,6 +18,8 @@ namespace Wildbrush.App
             fromPicture = picture;
             if (picture) place.moment = 0f;
             var (season, hour, weather) = Daily.Sky(seed);
+            if (spec.Hour.HasValue) hour = spec.Hour.Value;
+            if (spec.Weather != null) weather = spec.Weather;
             WeatherPart.Forced = weather == "clear" ? null : weather;
             Daily.Play(studio, kit, work, seed, season, hour, this);
             StartCoroutine(Filmed());
@@ -49,6 +51,7 @@ namespace Wildbrush.App
             frames = 0;
             Paused = false;
             rolling = true;
+            wanted = !fromPicture && what == day.Part;
             Time.captureFramerate = 30;
         }
 
@@ -60,8 +63,8 @@ namespace Wildbrush.App
                 yield return end;
                 if (!rolling || Paused) continue;
                 frames++;
-                // The fourth part that is kept.
-                if (!fromPicture && parts == 3 && Clip >= day.Moment)
+                // The part asked for, by what it is: one left out before it moves its number.
+                if (wanted && Clip >= day.Moment)
                 {
                     rolling = false;
                     StartCoroutine(Take(day));
@@ -82,7 +85,7 @@ namespace Wildbrush.App
 
         void IDailyCrew.Wrap()
         {
-            if (!capturing) Fail(fromPicture ? $"the day gave only {pictures} pictures" : $"the day gave only {parts} parts of film, or part 4 was too short");
+            if (!capturing) Fail(fromPicture ? $"the day gave only {pictures} pictures" : $"of {parts} parts of film none was \"{day.Part}\" for {day.Moment} s");
         }
     }
 }

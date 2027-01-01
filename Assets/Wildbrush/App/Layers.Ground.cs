@@ -69,15 +69,14 @@ namespace Wildbrush.App
         {
             public readonly Vector3 Eye;
             public readonly Quaternion Look;
-            public readonly float Shift, Across, Tall;
+            public readonly float Across, Tall;
             private readonly int width, height;
             private readonly Vector3 right, up, ahead;
 
-            public Sight(Vector3 eye, Quaternion look, float shift, float across, float tall, int width, int height)
+            public Sight(Vector3 eye, Quaternion look, float across, float tall, int width, int height)
             {
                 Eye = eye;
                 Look = look;
-                Shift = shift;
                 Across = across;
                 Tall = tall;
                 this.width = width;
@@ -88,11 +87,11 @@ namespace Wildbrush.App
             }
 
             /// <summary>For a picture of this size of the same view.</summary>
-            public Sight Sized(int w, int h) => new Sight(Eye, Look, Shift, Across, Tall, w, h);
+            public Sight Sized(int w, int h) => new Sight(Eye, Look, Across, Tall, w, h);
 
             public Vector3 At(int pixel, float distance)
             {
-                float x = Shift - Across + 2f * Across * (pixel % width + .5f) / width;
+                float x = -Across + 2f * Across * (pixel % width + .5f) / width;
                 // Whole rows: the division must round down.
                 float y = -Tall + 2f * Tall * (pixel / width + .5f) / height;
                 return Eye + (right * x + up * y + ahead) * distance;
@@ -163,7 +162,7 @@ namespace Wildbrush.App
             {
                 Vector3 v = back * new Vector3(x - sight.Eye.x, 0f, z - sight.Eye.z);
                 distance = v.z;
-                return v.z > 1f && Mathf.Abs(v.x / v.z - sight.Shift) < sight.Across * 1.05f;
+                return v.z > 1f && Mathf.Abs(v.x / v.z) < sight.Across * 1.05f;
             }
             foreach (Plant tree in plants)
                 if (!studio.World.Felled.Contains(tree.Id) && Seen(tree.X, tree.Z, out float at))
