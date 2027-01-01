@@ -151,6 +151,8 @@ namespace Wildbrush.Land
         public void Load(WorldData next)
         {
             world = next;
+            // The models are asked for again: the look of this world may want others.
+            named = false;
             felledSeen = next.FelledTurn;
             Places();
             Clear(trees);

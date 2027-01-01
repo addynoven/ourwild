@@ -57,8 +57,7 @@ def main():
                    'gamescope', '--backend', 'headless', '-W', '1920', '-H', '1080', '-w', '1920', '-h', '1080', '--',
                    str(build), '-screen-fullscreen', '0', '-screen-width', '1920', '-screen-height', '1080',
                    '-logFile', str(work / 'game.log'), '-layers', str(work), '-jobs', str(work / 'jobs.json')]
-        if look == 'old':
-            command.append('-oldlook')
+        command.append('-oldlook' if look == 'old' else '-dreamy')
         if a.cost:
             command.append('-pccost')
         with open(work / 'gamescope.log', 'wb') as log:

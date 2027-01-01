@@ -358,8 +358,11 @@ namespace Wildbrush.Adventure.Play
                     return;
                 }
                 WorldData world = WorldStore.Load(path) ?? throw new FileNotFoundException(path);
-                world.Blocks.Clear();
+                world.ForgetBlocks();
+                string look = world.Look;
                 foreach (KeyValuePair<string, byte[]> block in came.Save.Blocks) world.Blocks[block.Key] = block.Value;
+                // The look came with the land and stays, whatever a save says.
+                world.Look = look;
                 ValleyMap.Read(world, came.Save.Map);
                 world.Hour = came.Save.Hour;
                 WorldStore.Save(world, path);
@@ -397,7 +400,7 @@ namespace Wildbrush.Adventure.Play
         private static byte[] Land(WorldData now)
         {
             WorldData land = now.Beside();
-            land.Blocks.Clear();
+            land.ForgetBlocks();
             land.Left = null;
             string path = Path.Combine(Application.temporaryCachePath, "valley-land.wild");
             WorldStore.Save(land, path);

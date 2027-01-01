@@ -126,6 +126,8 @@ namespace Wildbrush.Land
         /// </summary>
         public IEnumerable<float> Loading(WorldData next, System.Func<Vector3> focus = null)
         {
+            PcLook.Show(next.Look);
+            kit.Shape();
             PcLook.Land = (x, z) => Mathf.Max(next.Height(x, z), WorldData.WaterLevel);
             if (streaming != null || world != null && patches.Length != next.Size / Chunk * (next.Size / Chunk)) Drop();
             world = next;

@@ -54,12 +54,22 @@ namespace Wildbrush.Adventure.Play
         private Task<AdventureState> reading;
         private TitleView view;
         private NewChoice choice;
+        /// <summary>The page of one's own world, where its look is changed, while it is open.</summary>
+        private bool looking;
+        private static string keptLook = "";
+        private Task writingLook;
         /// <summary>The sheet "Play with friends", while it is open.</summary>
         private ValleyPage friends;
         /// <summary>The page's link is followed once, not again on the way back to the title.</summary>
         private static bool followed;
         /// <summary>The settings' sheet, opened by the small word in the corner.</summary>
         private SettingsSheet settings;
+        private static Rect LookWord => new Rect(Corner.x - 140f * Unit, Corner.y - Corner.height, Corner.width + 140f * Unit, Corner.height);
+        private static Rect LookSheet => Paper.Middle(460f, 320f);
+        private static Rect LookPlace(Rect sheet) => new Rect(sheet.x + 30f * Paper.Unit, sheet.y + 80f * Paper.Unit, 400f * Paper.Unit, 144f * Paper.Unit);
+        private static Rect LookBack(Rect sheet) => new Rect(sheet.x + 130f * Paper.Unit, sheet.y + 248f * Paper.Unit, 200f * Paper.Unit, 52f * Paper.Unit);
+        /// <summary>Only one's own kept world, on a game that shows more than one look.</summary>
+        private bool Changeable => PcLook.Can && !StudioScreen.Touching && kept != null;
         private static Rect Corner => new Rect(Room.xMax - 220f * Unit, Room.yMax - Mathf.Max(60f * Unit, Finger), 200f * Unit, Mathf.Max(44f * Unit, Finger));
         /// <summary>The valley "Go on" leads to, or null for one's own adventure.</summary>
         private Known last;
@@ -175,6 +185,8 @@ namespace Wildbrush.Adventure.Play
                 PlayerPrefs.SetInt(KindKey, (int)kind);
                 PlayerPrefs.Save();
             }
+            // Either look by chance, by its own dice: the world made is the same.
+            string look = WorldLooks.All[new System.Random((PictureSeed ?? Environment.TickCount) ^ 0x5a5a).Next(WorldLooks.All.Length)].Id;
             if (Still) Grow(kind, random);
             else
             {
@@ -182,6 +194,7 @@ namespace Wildbrush.Adventure.Play
                 {
                     WorldData world = TitleScene.Make(kind, random, out string what);
                     view = TitleScene.Pick(world, kind, random);
+                    world.Look = look;
                     return new Behind { World = world, What = kind + ": " + what };
                 });
                 Dream(true);
@@ -325,6 +338,7 @@ namespace Wildbrush.Adventure.Play
         private static AdventureState Read(string file)
         {
             WorldData world = WorldStore.Load(file);
+            keptLook = world?.Look ?? "";
             return world != null && world.Blocks.TryGetValue(AdventureState.Block, out byte[] block) ? AdventureState.Read(block)
                 : throw new InvalidDataException("there is no adventure in it");
         }
@@ -438,6 +452,11 @@ namespace Wildbrush.Adventure.Play
                 if (keys != null && keys.escapeKey.wasPressedThisFrame || !settings.Tick(keys, mouse)) settings = null;
                 return;
             }
+            if (looking)
+            {
+                LookTick(keys, mouse);
+                return;
+            }
             if (ahead != null)
             {
                 if (ahead.Step(Time.unscaledDeltaTime)) SetOut();
@@ -457,6 +476,11 @@ namespace Wildbrush.Adventure.Play
             if (choice == null && clicked && Corner.Contains(point))
             {
                 settings = new SettingsSheet();
+                return;
+            }
+            if (choice == null && clicked && Changeable && LookWord.Contains(point))
+            {
+                looking = true;
                 return;
             }
             for (int i = 0; i < words.Count; i++)
@@ -501,8 +525,45 @@ namespace Wildbrush.Adventure.Play
             tell?.Invoke();
         }
 
+        private void LookTick(Keyboard keys, Mouse mouse)
+        {
+            if (keys != null && keys.escapeKey.wasPressedThisFrame) looking = false;
+            if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return;
+            Vector2 p = mouse.position.ReadValue();
+            var point = new Vector2(p.x, Screen.height - p.y);
+            Rect sheet = LookSheet;
+            if (LookBack(sheet).Contains(point)) looking = false;
+            else if (LookCards.Click(LookPlace(sheet), point) is string look && look != keptLook && Written) Change(look);
+        }
+
+        private bool Written => writingLook == null || writingLook.IsCompleted;
+
+        /// <summary>Written beside. The file keeps its time, by which "Go on" knows what was played last.</summary>
+        private void Change(string look)
+        {
+            keptLook = look;
+            string file = StartPage.Kept;
+            writingLook = Task.Run(() =>
+            {
+                try
+                {
+                    DateTime played = File.GetLastWriteTimeUtc(file);
+                    WorldData world = WorldStore.Load(file);
+                    world.Look = look;
+                    WorldStore.Save(world, file);
+                    File.SetLastWriteTimeUtc(file, played);
+                }
+                catch (Exception e) when (e is IOException || e is InvalidDataException || e is UnauthorizedAccessException)
+                {
+                    Debug.LogWarning("Could not change the look: " + e.Message);
+                }
+            });
+        }
+
         private void Take(TitleWord word)
         {
+            // Nothing opens the file while it is written.
+            if (!Written) return;
             // On a slow machine a click goes before the picture: what is still being made is dropped.
             if (Still && !shown && word != TitleWord.Leave)
             {
@@ -572,6 +633,16 @@ namespace Wildbrush.Adventure.Play
         /// <summary>For pictures by script: what a player's keys would do.</summary>
         public void PictureNew() => Take(TitleWord.NewAdventure);
         public void PictureBuild() => Take(TitleWord.BuildWorld);
+        public void PictureGoOn() => Take(TitleWord.GoOn);
+        /// <summary>For pictures by script: the new world's sheet with this look and code, and the page that changes a look.</summary>
+        public void PictureLook(string look, string code)
+        {
+            if (choice == null) Take(TitleWord.NewAdventure);
+            choice.Picture(look, code);
+        }
+        public bool PictureChangeable => Changeable && Written;
+        public void PictureLookPage(bool open) => looking = open;
+        public void PictureChange(string look) => Change(look);
 
         /// <summary>For tests by script: words are up and take clicks; and where the pointer must go for two of them.</summary>
         public bool PictureReady => sinking < 0f && leaveFor == null;
@@ -615,7 +686,8 @@ namespace Wildbrush.Adventure.Play
                 return;
             }
             Season season = choice.Season;
-            Leave(() => StartPage.Begin(studio, land, season));
+            string look = choice.Look;
+            Leave(() => StartPage.Begin(studio, land, season, look));
         }
 
         private void GoOn()
@@ -843,8 +915,20 @@ namespace Wildbrush.Adventure.Play
                 if (under != null)
                     Ui.Label(new Rect(box.x, box.yMax - 4f * u, box.width, Under), under, Mathf.Max(19f * u, finger * .36f), Ui.Cream, TextAnchor.MiddleLeft);
             }
-            if (choice == null && ahead == null && friends == null && settings == null)
+            if (choice == null && ahead == null && friends == null && settings == null && !looking)
+            {
                 Ui.Name(Corner, "Settings", Mathf.Max(24f * u, finger * .4f), Ui.Cream, TextAnchor.MiddleRight);
+                if (Changeable) Ui.Name(LookWord, "Your world\u2019s look", 24f * u, Ui.Cream, TextAnchor.MiddleRight);
+            }
+            if (looking)
+            {
+                Rect page = LookSheet;
+                Paper.Lay(page);
+                Paper.Write(new Rect(page.x, page.y + 16f * Paper.Unit, page.width, 52f * Paper.Unit), "Your world", 36f, Paper.Ink, TextAnchor.MiddleCenter, true);
+                LookCards.Draw(LookPlace(page), keptLook);
+                Paper.Word(LookBack(page), "Back", 28f, false);
+                return;
+            }
             if (settings != null)
             {
                 settings.Draw();
