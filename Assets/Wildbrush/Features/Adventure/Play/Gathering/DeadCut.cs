@@ -118,7 +118,7 @@ namespace Wildbrush.Adventure.Play
             int side = Mathf.RoundToInt(Mathf.Repeat(way - tree.Yaw, 360f) / (360f / Sides)) % Sides;
             var key = (tree.Name ?? "", side * (Depths + 1) + step);
             if (!meshes.TryGetValue(key, out Mesh mesh))
-                meshes[key] = mesh = Make(step / (float)Depths, side * 360f / Sides, Barks.TryGetValue(key.Item1, out float[] its) ? its : Bark, ThickOf(tree.Name));
+                meshes[key] = mesh = Make(step / (float)Depths, side * 360f / Sides, DeadCutFine.Of(tree.Name) ?? (Barks.TryGetValue(key.Item1, out float[] its) ? its : Bark), ThickOf(tree.Name));
             var place = Matrix4x4.TRS(tree.At + Vector3.up * (tree.CutAt * tree.Scale), Quaternion.Euler(0f, way, 0f), Vector3.one * tree.Scale);
             Graphics.RenderMesh(new RenderParams(Models.Material("Solid")), mesh, 0, place);
         }
