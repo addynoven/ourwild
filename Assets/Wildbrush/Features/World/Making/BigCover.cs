@@ -367,8 +367,9 @@ namespace Wildbrush.World
                 }
                 // No open spot anywhere near: where something grows in the way of this one the ground is worn bare, so
                 // that it does not grow there (a wild bush has no paint of its own to take away).
+                // A huge world lays its ground only as it is looked at, so nothing painted here would stay.
                 var hiding = new List<Plant>();
-                if (!Open(atX / 10f - Mid, atZ / 10f - Mid, hiding))
+                if (!world.Huge && !Open(atX / 10f - Mid, atZ / 10f - Mid, hiding))
                     foreach (Plant plant in hiding)
                     {
                         int cx = (int)Math.Floor(plant.X + world.Half), cz = (int)Math.Floor(plant.Z + world.Half);
