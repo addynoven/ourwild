@@ -130,9 +130,15 @@ namespace Wildbrush.Scenery
             Set("_PcInside", new Vector4(Mathf.Lerp(.9f, .38f, night), 1.35f, 1.15f, 0f));
             PcTone.Blend(low, night, rain);
 
-            // The painted evening: a low afternoon sun, out of doors and dry.
-            float row = hour > 12f && !Weather.Indoors ? low * (1f - night) * (1f - rain) : 0f;
-            if (row > 0f) PcRow.Apply(new Vector4(0f, 0f, 1f, 0f));
+            // The painted rows out of doors and dry: by the sun's height, and by morning or evening. Rooms and rain
+            // keep the graded look.
+            float row = Weather.Indoors ? 0f : 1f - rain;
+            if (row > 0f)
+            {
+                float down = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(Mathf.Max((hour - 15.5f) / 2.5f, (9f - hour) / 2f)));
+                float morning = hour < 12f ? down : 0f, evening = hour < 12f ? 0f : down;
+                PcRow.Apply(new Vector4(morning * (1f - night), (1f - down) * (1f - night), evening * (1f - night), night));
+            }
             // The mist lies on the land under the eye; it follows slowly, so that it does not jump on the way.
             Vector3 eye = camera.transform.position;
             float land = Land != null ? Land(eye.x, eye.z) : eye.y - 1.8f;
