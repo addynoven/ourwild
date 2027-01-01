@@ -551,7 +551,7 @@ namespace Wildbrush.Studio
                 Ui.Fill(screen, new Color(Ui.Night.r, Ui.Night.g, Ui.Night.b, sharing.Open ? .8f : asking ? .72f : .66f));
                 if (asking)
                 {
-                    Ui.Name(new Rect(0f, safe.center.y - 72f, screen.width, 52f), "Leave Wildbrush?", 40f, Ui.Cream);
+                    Ui.Name(new Rect(0f, safe.center.y - 72f, screen.width, 52f), "Leave Ourwild?", 40f, Ui.Cream);
                     Ui.Caps(screen.width / 2f, safe.center.y - 12f, "Your world is saved", 11f, Ui.Cream);
                 }
                 else if (menu && about) About();
@@ -590,7 +590,7 @@ namespace Wildbrush.Studio
         private void About()
         {
             float wide = Mathf.Min(520f, safe.width - 48f), x = safe.center.x - wide / 2f, top = safe.y + Mathf.Max(8f, (safe.height - 340f) / 2f);
-            Ui.Name(new Rect(safe.x, top, safe.width, 44f), "Wildbrush", 30f, Ui.Cream);
+            Ui.Name(new Rect(safe.x, top, safe.width, 44f), "Ourwild", 30f, Ui.Cream);
             Ui.Caps(safe.center.x, top + 48f, "Version " + Application.version, 11f, Ui.Cream);
             Ui.Label(new Rect(x, top + 74f, wide, 190f),
                 "Paint a world, then walk in it.\n\nNo ads and no tracking. Your world stays on this phone. It leaves it only when you " +

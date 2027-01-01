@@ -45,6 +45,17 @@ namespace Wildbrush.Adventure.Play
             Math.Min(roomY + roomHigh * .37f, roomY + roomHigh - words * pitch - under - roomHigh * .02f);
 
         /// <summary>
+        /// Where the mark stands over the words: as tall as wanted and with its middle where asked, but under the
+        /// room's top and over the first word, smaller when there is not the room.
+        /// </summary>
+        public static (float y, float high) Mark(float roomY, float wordsTop, float middle, float want, float gap)
+        {
+            float high = Math.Max(0f, Math.Min(want, wordsTop - roomY - gap * 2f));
+            float y = Math.Max(roomY + gap, Math.Min(middle - high * .5f, wordsTop - gap - high));
+            return (y, high);
+        }
+
+        /// <summary>
         /// The hour the title shows for the clock's: the same, but the flat light of midday leans to the softer one
         /// of late afternoon, coming and going over an hour.
         /// </summary>

@@ -9,7 +9,7 @@
 # extra-*, life-*, not on the sheet). The game is held to four threads and 30 frames a second.
 set -eu
 [ $# -eq 2 ] || { echo "usage: shots.sh <build folder> <picture folder>" >&2; exit 2; }
-game="$(readlink -f "$1")/Wildbrush.x86_64"
+game="$(readlink -f "$1")/Ourwild.x86_64"
 [ -x "$game" ] || { echo "shots: no game at $game" >&2; exit 2; }
 mkdir -p "$2"
 out="$(readlink -f "$2")"

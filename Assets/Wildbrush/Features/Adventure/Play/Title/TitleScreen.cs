@@ -802,10 +802,11 @@ namespace Wildbrush.Adventure.Play
             Ui.Picture(new Rect(0f, 0f, Screen.width * .55f, Screen.height), Fall(), Color.white);
             float x = Left, finger = Finger;
             bool touch = StudioScreen.Touching;
-            // Under fingers the name stands right over the first word.
-            float named = Mathf.Max(96f * u, finger * 1.2f), tall = touch ? Mathf.Min(named * 1.25f, WordAt(0).y - Room.y) : 120f * u;
-            Ui.Name(new Rect(x, touch ? WordAt(0).y - tall : Screen.height * .24f, Mathf.Max(600f * u, named * 6f), tall), "Wildbrush",
-                touch ? Mathf.Min(named, tall * .8f) : named, Ui.Cream, TextAnchor.MiddleLeft);
+            // The mark is nearly twice as tall as a word of it would be; under fingers it stands right over the first word.
+            float named = Mathf.Max(96f * u, finger * 1.2f), top = WordAt(0).y;
+            Texture2D mark = Ui.Picture("mark");
+            (float markY, float markHigh) = TitleRules.Mark(Room.y, top, touch ? top : Screen.height * .24f + 60f * u, named * 1.9f, 6f * u);
+            Ui.Picture(new Rect(x, markY, markHigh * mark.width / mark.height, markHigh), mark, Color.white);
             if (!ShaderWarm.Done)
             {
                 // The words come when they can answer. Long only once, after the game or the driver is new.

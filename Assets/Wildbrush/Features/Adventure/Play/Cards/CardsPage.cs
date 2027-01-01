@@ -263,7 +263,7 @@ namespace Wildbrush.Adventure.Play
             y += size * 2.8f;
             if (!Editable)
             {
-                Ui.Label(new Rect(x, y, wide, size * 7f), "These cards were made with a newer Wildbrush. They are left as they are.", size, Ui.Cream, TextAnchor.UpperLeft);
+                Ui.Label(new Rect(x, y, wide, size * 7f), "These cards were made with a newer Ourwild. They are left as they are.", size, Ui.Cream, TextAnchor.UpperLeft);
                 return;
             }
             string[] tabs = { "Posts", "Finds", "Examples" };

@@ -8,7 +8,7 @@
 set -eu
 [ $# -eq 2 ] || { [ $# -eq 3 ] && [ "$3" = lead ]; } || { echo "usage: pair.sh <build folder> <output folder> [lead]" >&2; exit 2; }
 trial="${3:-}"
-game="$(readlink -f "$1")/Wildbrush.x86_64"
+game="$(readlink -f "$1")/Ourwild.x86_64"
 [ -x "$game" ] || { echo "pair: no game at $game" >&2; exit 2; }
 port="${PORT:-8788}"; server="${SERVER:-ws://127.0.0.1:$port}"
 mkdir -p "$2"; out="$(readlink -f "$2")"

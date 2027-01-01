@@ -421,9 +421,9 @@ namespace Wildbrush.Adventure.Play
         }
 
         public static string Invitation(string code) =>
-            "Come and play in my valley in Wildbrush!\nCode: " + Shown(code) + "\nIn the game: Play with friends, then I have a code.";
+            "Come and play in my valley in Ourwild!\nCode: " + Shown(code) + "\nIn the game: Play with friends, then I have a code.";
 
         /// <summary>The short line the phone's share sheet is given: the code as it is shown on the sheet.</summary>
-        public static string Sharing(string code) => "Come into my Wildbrush valley: " + Shown(code);
+        public static string Sharing(string code) => "Come into my Ourwild valley: " + Shown(code);
     }
 }

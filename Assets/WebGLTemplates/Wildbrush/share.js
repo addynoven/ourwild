@@ -9,7 +9,7 @@ window.wildshare = function (stage, canvas, server) {
     network: 'No connection to the sharing server. Your world is safe here; try again in a little while.',
     unknown: 'This world isn\u2019t here. It may have been deleted, or the link is not whole.',
     hidden: 'This world is hidden while someone takes a look at it.',
-    newer: 'This world was made with a newer Wildbrush. Reload the page to get the newest one.',
+    newer: 'This world was made with a newer Ourwild. Reload the page to get the newest one.',
     'too-big': 'This world is too big to share.',
     'too-many': 'That is a lot of sharing. Please wait a while and try again.',
     busy: 'The sharing server has had enough for today. Please try again tomorrow.',
@@ -193,7 +193,7 @@ window.wildshare = function (stage, canvas, server) {
       result.replaceChildren(field, button('Copy', function () { copy(field.value, line); }));
       if (navigator.share)
         result.appendChild(button('Share\u2026', function () {
-          navigator.share({ title: 'Wildbrush', text: 'Walk through my world', url: field.value }).catch(function () {});
+          navigator.share({ title: 'Ourwild', text: 'Walk through my world', url: field.value }).catch(function () {});
         }));
       result.hidden = false;
       field.addEventListener('focus', function () { field.select(); });
@@ -237,7 +237,7 @@ window.wildshare = function (stage, canvas, server) {
       if (!bytes) { line.textContent = said(); return; }
       var base = name.value.trim().replace(/[^\p{L}\p{N} \-]+/gu, '').replace(/ +/g, '-').slice(0, 40);
       var url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
-      var link = element('a', { href: url, download: (base || 'wildbrush') + '.wild' });
+      var link = element('a', { href: url, download: (base || 'ourwild') + '.wild' });
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -361,7 +361,7 @@ window.wildshare = function (stage, canvas, server) {
         draw.shadowColor = 'rgba(20, 10, 25, .7)';
         draw.shadowBlur = size / 4;
         draw.fillStyle = 'rgba(255, 243, 230, .92)';
-        draw.fillText('Wildbrush', picture.width - size, picture.height - size);
+        draw.fillText('Ourwild', picture.width - size, picture.height - size);
         sheet.toBlob(preview, 'image/png');
       };
       document.fonts.load('500 ' + size + 'px Fraunces').then(write, write);
@@ -373,7 +373,7 @@ window.wildshare = function (stage, canvas, server) {
     var url = URL.createObjectURL(png);
     var two = function (n) { return (n < 10 ? '0' : '') + n; };
     var now = new Date();
-    var name = 'wildbrush-' + now.getFullYear() + two(now.getMonth() + 1) + two(now.getDate()) + '-' +
+    var name = 'ourwild-' + now.getFullYear() + two(now.getMonth() + 1) + two(now.getDate()) + '-' +
       two(now.getHours()) + two(now.getMinutes()) + two(now.getSeconds()) + '.png';
     var line = element('p', { className: 'said' });
     var copier = window.ClipboardItem && navigator.clipboard && navigator.clipboard.write

@@ -10,7 +10,7 @@ namespace Wildbrush.World
         /// <summary>Tall dark trees close together, ferns under them, hardly any grass.</summary>
         public static readonly BrushRecipe OldWood = new BrushRecipe
         {
-            Id = "old-wood", Name = "Old wood", Maker = "Wildbrush", Icon = "tree", Ground = GroundLook.Woods,
+            Id = "old-wood", Name = "Old wood", Maker = "Ourwild", Icon = "tree", Ground = GroundLook.Woods,
             Voice = NoteVoice.Chime, Step = 9, Volume = .17f, Woods = true,
             Attracts = Draws.Squirrel | Draws.Owl | Draws.Firefly,
             Grows = new[]
@@ -23,7 +23,7 @@ namespace Wildbrush.World
         /// <summary>Light birches as they stand near water, with grass and a few flowers between them.</summary>
         public static readonly BrushRecipe BirchWood = new BrushRecipe
         {
-            Id = "birch-wood", Name = "Birch wood", Maker = "Wildbrush", Icon = "tree", Ground = GroundLook.Meadow, Cover = .45f,
+            Id = "birch-wood", Name = "Birch wood", Maker = "Ourwild", Icon = "tree", Ground = GroundLook.Meadow, Cover = .45f,
             Voice = NoteVoice.Chime, Step = 13, Volume = .15f, Woods = true,
             Attracts = Draws.Deer | Draws.Songbird | Draws.Squirrel,
             Grows = new[]

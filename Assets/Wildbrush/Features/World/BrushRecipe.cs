@@ -180,7 +180,7 @@ namespace Wildbrush.World
 
         public static readonly BrushRecipe Forest = new BrushRecipe
         {
-            Id = "forest", Name = "Forest", Maker = "Wildbrush", Icon = "tree", Ground = GroundLook.Woods,
+            Id = "forest", Name = "Forest", Maker = "Ourwild", Icon = "tree", Ground = GroundLook.Woods,
             Voice = NoteVoice.Chime, Step = 11, Volume = .17f, Woods = true,
             Attracts = Draws.Squirrel | Draws.Owl | Draws.Firefly,
             Grows = new[]
@@ -192,7 +192,7 @@ namespace Wildbrush.World
 
         public static readonly BrushRecipe Meadow = new BrushRecipe
         {
-            Id = "meadow", Name = "Flowers", Maker = "Wildbrush", Icon = "flower", Ground = GroundLook.Meadow,
+            Id = "meadow", Name = "Flowers", Maker = "Ourwild", Icon = "flower", Ground = GroundLook.Meadow,
             Voice = NoteVoice.Chime, Step = 15, Volume = .12f,
             Attracts = Draws.Deer | Draws.Rabbit | Draws.Songbird | Draws.Butterfly,
             Grows = new[]
@@ -204,7 +204,7 @@ namespace Wildbrush.World
 
         public static readonly BrushRecipe Rocks = new BrushRecipe
         {
-            Id = "rocks", Name = "Rocks", Maker = "Wildbrush", Icon = "stones", Ground = GroundLook.Stones,
+            Id = "rocks", Name = "Rocks", Maker = "Ourwild", Icon = "stones", Ground = GroundLook.Stones,
             Voice = NoteVoice.Plop, Step = 5, Volume = .32f,
             Grows = new[] { new Growth(GrowKind.Rock, .55f) }
         };

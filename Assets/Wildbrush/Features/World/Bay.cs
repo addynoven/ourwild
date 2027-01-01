@@ -26,7 +26,7 @@ namespace Wildbrush.World
         /// <summary>The thick, flowery grass of the dunes in front of the cabin: a recipe like any other.</summary>
         private static readonly BrushRecipe Dunes = new BrushRecipe
         {
-            Id = "bay-dunes", Name = "Dune flowers", Maker = "Wildbrush", Icon = "flower", Ground = GroundLook.Meadow,
+            Id = "bay-dunes", Name = "Dune flowers", Maker = "Ourwild", Icon = "flower", Ground = GroundLook.Meadow,
             Voice = NoteVoice.Chime, Step = 15, Volume = .12f,
             Attracts = Draws.Rabbit | Draws.Songbird | Draws.Butterfly,
             Grows = new[]

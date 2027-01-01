@@ -51,6 +51,21 @@ namespace Wildbrush.Tests
         }
 
         [Test]
+        public void TheMarkStaysClearOfTheWordsAndTheEdge()
+        {
+            // A PC: as tall as wanted, about where the name stood.
+            (float y, float high) = TitleRules.Mark(0f, 497f, 319f, 182f, 6f);
+            Assert.AreEqual(182f, high);
+            Assert.AreEqual(228f, y);
+            // A low wide phone: smaller, between the edge and the first word.
+            float top = TitleRules.Top(0f, 340f, 5, 46f, 20f);
+            (y, high) = TitleRules.Mark(0f, top, top, 101f, 4f);
+            Assert.GreaterOrEqual(y, 4f);
+            Assert.LessOrEqual(y + high, top - 4f);
+            Assert.Greater(high, 60f);
+        }
+
+        [Test]
         public void TheFirstEveningNamesNoKeyUnderFingers()
         {
             foreach (string id in new[] { "walk", "lantern", "e", "kitchen" })

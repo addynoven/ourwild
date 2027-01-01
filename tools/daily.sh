@@ -6,7 +6,7 @@
 # Exit 0 only when video, sheet and day.json are there.
 set -eu
 [ $# -ge 2 ] && [ $# -le 3 ] || { echo "usage: daily.sh <build folder> <output folder> [seed]" >&2; exit 2; }
-game="$(readlink -f "$1")/Wildbrush.x86_64"
+game="$(readlink -f "$1")/Ourwild.x86_64"
 [ -x "$game" ] || { echo "daily: no game at $game" >&2; exit 2; }
 seed="${3:-$(date +%Y%m%d)}"
 case "$seed" in ''|*[!0-9]*) echo "daily: the seed is a number, not $seed" >&2; exit 2 ;; esac

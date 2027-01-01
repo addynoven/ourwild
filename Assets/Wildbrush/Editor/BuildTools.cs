@@ -15,12 +15,15 @@ namespace Wildbrush.Editor
         public static void SetUp()
         {
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(Scene, true) };
-            PlayerSettings.productName = "Wildbrush";
-            PlayerSettings.companyName = "Wildbrush Studio";
+            PlayerSettings.productName = "Ourwild";
+            PlayerSettings.companyName = "Ourwild";
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Standalone, "org.wildbrush.wildbrush");
             PlayerSettings.colorSpace = ColorSpace.Gamma; // the sketch mixes its colours as written
             PlayerSettings.runInBackground = true;
             PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Wildbrush/Editor/Icon/ourwild.png");
+            if (icon == null) throw new System.Exception("The app's icon is missing");
+            PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
             AssetDatabase.SaveAssets();
         }
 
@@ -139,7 +142,7 @@ namespace Wildbrush.Editor
             BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { Scene },
-                locationPathName = Path.Combine(folder, "Wildbrush.x86_64"),
+                locationPathName = Path.Combine(folder, "Ourwild.x86_64"),
                 target = BuildTarget.StandaloneLinux64,
                 options = BuildOptions.None
             });
@@ -163,7 +166,7 @@ namespace Wildbrush.Editor
             BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { Scene },
-                locationPathName = Path.Combine(folder, "Wildbrush.exe"),
+                locationPathName = Path.Combine(folder, "Ourwild.exe"),
                 target = BuildTarget.StandaloneWindows64,
                 options = BuildOptions.None
             });

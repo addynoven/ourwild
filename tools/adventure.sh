@@ -8,7 +8,7 @@
 # The folder must not be in /tmp: that is memory and small.
 set -eu
 [ $# -ge 2 ] && [ $# -le 3 ] || { echo "usage: adventure.sh <build folder> <output folder> [auto|look|walk|ways|chop]" >&2; exit 2; }
-game="$(readlink -f "$1")/Wildbrush.x86_64"
+game="$(readlink -f "$1")/Ourwild.x86_64"
 [ -x "$game" ] || { echo "adventure: no game at $game" >&2; exit 2; }
 mode="${3:-auto}"
 case "$mode" in auto|look|walk|ways|chop) ;; *) echo "adventure: auto, look, walk, ways or chop, not $mode" >&2; exit 2 ;; esac
