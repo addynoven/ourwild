@@ -63,6 +63,9 @@ namespace Wildbrush.Adventure.Play
         private static int tried;
 
         internal static TogetherSession Session { get; private set; }
+        /// <summary>A session in memory for the film (AdCast).</summary>
+        internal static void Stage(TogetherSession session) => Session = session;
+
         /// <summary>The session whose world is being begun just now.</summary>
         internal static TogetherSession Loading { get; private set; }
         /// <summary>One who was left and still has something to send.</summary>

@@ -68,6 +68,18 @@ namespace Wildbrush.Adventure.Play
             return false;
         }
 
+        /// <summary>For the film: wood on the campfire nearest to this place, and where it is; null without one.</summary>
+        internal Vector3? Stoke(Vector3 near)
+        {
+            Campfire best = null;
+            foreach (Campfire fire in fires)
+                if (best == null || (fire.At - near).sqrMagnitude < (best.At - near).sqrMagnitude) best = fire;
+            if (best == null) return null;
+            best.Fire.Feed();
+            best.Flare = 1f;
+            return best.At;
+        }
+
         private void AddFire(float x, float z, float yaw)
         {
             var one = new Campfire { Fire = data.FireAt(CraftData.FireName(x, z)), At = new Vector3(x, Play.World.Height(x, z), z) };

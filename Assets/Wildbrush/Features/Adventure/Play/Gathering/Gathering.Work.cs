@@ -149,6 +149,29 @@ namespace Wildbrush.Adventure.Play
             }
         }
 
+        /// <summary>
+        /// For the film: one press of a friend's axe at a standing tree, as <see cref="PressDone"/> counts them, the
+        /// last of which takes it down the way told. True once it falls.
+        /// </summary>
+        internal bool ChoppedFor(Lying one, Vector3 feet, float way)
+        {
+            if (!one.Dead || one.Felled) return false;
+            Vector3 at = one.Point(feet), back = feet - at;
+            back.y = 0f;
+            chips.Burst(ChipKind.Wood, at, back.normalized, feet.y, 9);
+            view.Shake(one);
+            int done = DeadTree.Done(one.Used);
+            if (done == 0) one.CutYaw = Mathf.Atan2(back.x, back.z) * Mathf.Rad2Deg;
+            view.Notch(one);
+            one.Used = DeadTree.Next(one.Used, done == DeadTree.Standing - 1 ? way : one.CutYaw);
+            picks.Set(one.Key, Play.State.Day, one.Used);
+            if (done < DeadTree.Standing - 1) return false;
+            solids.Near.Remove(one);
+            view.Fall(one, true);
+            if (one.Living) Refell();
+            return true;
+        }
+
         /// <summary>Away from the player and to the side where less stands in the way.</summary>
         private float FallWay(Lying one, Vector3 back)
         {

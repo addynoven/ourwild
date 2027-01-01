@@ -293,6 +293,9 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>For the test player's film.</summary>
+        /// <summary>The trees as shown, for the film.</summary>
+        internal GatherView Filmed => view;
+
         internal Lying StandingDead(Vector3 from) => view?.StandingDead(from);
         internal Lying StandingLiving(Vector3 from) => view?.StandingLiving(from);
 
