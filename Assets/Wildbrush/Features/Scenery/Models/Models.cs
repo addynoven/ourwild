@@ -77,15 +77,17 @@ namespace Wildbrush.Scenery
         public static List<string> Names()
         {
             var names = new List<string>();
-            foreach (GameObject go in Resources.LoadAll<GameObject>(Folder)) names.Add(go.name);
+            foreach (GameObject go in Resources.LoadAll<GameObject>(Folder))
+                if (!names.Contains(go.name)) names.Add(go.name); // a fine model carries the same name
             names.Sort(StringComparer.Ordinal);
             return names;
         }
 
         public static Model Get(string name)
         {
-            if (got.TryGetValue(name, out Model model)) return model;
-            var source = Resources.Load<GameObject>(Folder + "/" + name);
+            string path = FineModels.Path(Folder, name); // the picture's setting may change under way
+            if (got.TryGetValue(path, out Model model)) return model;
+            var source = Resources.Load<GameObject>(path);
             if (source == null) Debug.LogWarning($"model missing: {name} (left out)");
             else
             {
@@ -96,7 +98,7 @@ namespace Wildbrush.Scenery
                     model = null;
                 }
             }
-            got[name] = model;
+            got[path] = model;
             return model;
         }
 
