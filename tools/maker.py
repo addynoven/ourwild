@@ -54,8 +54,8 @@ def pick(rows, table, count, dice):
             seen.get(('season', row['id'], c[1]), 0), seen.get(('all-season', c[1]), 0),
             seen.get(('land', row['id'], c[0]), 0), seen.get(('all-land', c[0]), 0),
             seen.get(('weather', row['id'], c[2]), 0), seen.get(('hour', row['id'], str(c[3])), 0), dice.random()))
-        # The ad's scenes came out well with number 2: that first, the next numbers after it.
-        seed = 2 + seen.get(('scene', row['id']), 0) if row['stage'] == 'ad' else dice.randrange(1, 100000)
+        # The ad's scenes came out well with one number each (the row's): that first, the next after it.
+        seed = row.get('seed', 2) + seen.get(('scene', row['id']), 0) if row['stage'] == 'ad' else dice.randrange(1, 100000)
         note(row['id'], land, season, weather, hour, 1)
         jobs.append(dict(id=f"{number:05d}-{row['id']}", scene=row['id'], stage=row['stage'], arg=row['arg'], land=land,
                          season=season, weather=weather, hour=hour, moment=row['moment'], seed=seed))

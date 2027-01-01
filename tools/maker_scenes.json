@@ -35,7 +35,7 @@
   {"id": "chop", "sort": "chop", "stage": "chop", "weathers": ["clear", "mist", "after"], "hours": [8, 10, 13, 16], "subject": 0.02, "near": 0.35},
   {"id": "fishing", "sort": "fishing", "stage": "fishing", "seasons": ["Spring", "Summer", "Autumn"], "weathers": ["clear", "mist", "after"], "hours": [6, 8, 17, 19], "subject": 0.012},
   {"id": "rowing", "sort": "rowing", "stage": "ad", "arg": "boat-row", "moment": 3.2, "lands": ["Valley"], "seasons": ["Spring", "Summer", "Autumn"], "weathers": ["clear"], "hours": [7], "subject": 0.01, "near": 0.35},
-  {"id": "lanterns", "sort": "lanterns", "stage": "ad", "arg": "lanterns", "moment": 1.2, "lands": ["Valley"], "seasons": ["Spring", "Summer", "Autumn"], "weathers": ["clear"], "hours": [22], "subject": 0.004, "light": 16, "allow": ["large black part", "only fog", "nothing to see"]},
+  {"id": "lanterns", "sort": "lanterns", "stage": "ad", "seed": 1, "arg": "lanterns", "moment": 1.2, "lands": ["Valley"], "seasons": ["Spring", "Summer", "Autumn"], "weathers": ["clear"], "hours": [22], "subject": 0.004, "light": 16, "allow": ["large black part", "only fog", "nothing to see"]},
   {"id": "campfire", "sort": "campfire", "stage": "ad", "arg": "campfire", "moment": 3.4, "lands": ["Valley"], "seasons": ["Spring", "Summer", "Autumn"], "weathers": ["clear"], "hours": [19], "subject": 0.01, "light": 22, "allow": ["large black part"]},
   {"id": "camp", "sort": "camp", "stage": "camp", "weathers": ["clear", "mist", "after"], "hours": [20, 21, 22], "subject": 0.02, "light": 18, "allow": ["large black part", "only fog"]},
   {"id": "lake", "sort": "lake", "stage": "lake", "weathers": ["clear", "mist", "after", "wind"], "hours": [6, 10, 16, 19], "allow": ["only fog", "nothing to see"]},

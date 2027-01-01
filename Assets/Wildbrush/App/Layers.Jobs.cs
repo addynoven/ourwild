@@ -61,7 +61,7 @@ namespace Wildbrush.App
                 place.why = "";
                 work = Path.Combine(folder, "work", one.id);
                 Directory.CreateDirectory(work);
-                own = new Spec { Moment = one.moment, Holds = .8f, Weather = one.stage == "ad" ? null : one.weather };
+                own = new Spec { Moment = one.moment, Holds = .8f, Tower = one.arg == AdRules.Lanterns, Weather = one.stage == "ad" ? null : one.weather };
                 if (one.stage != "ad") own.Hour = one.hour;
 
                 Coroutine running = null;
