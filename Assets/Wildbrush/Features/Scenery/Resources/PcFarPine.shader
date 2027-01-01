@@ -11,13 +11,14 @@ Shader "Hidden/Wildbrush/PcFarPine"
         #pragma multi_compile _ WILDBRUSH_PHONE WILDBRUSH_PC
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
+        float _PcDream; // Dreamy's theme (PcLook.cs): only its painted mist makes these pale
+
         float4 Vert(float4 at : POSITION) : SV_POSITION
         {
 #if defined(WILDBRUSH_PC)
-            return TransformObjectToHClip(at.xyz);
-#else
-            return float4(0, 0, 0, 0);
+            if (_PcDream > .5) return TransformObjectToHClip(at.xyz);
 #endif
+            return float4(0, 0, 0, 0);
         }
         ENDHLSL
 

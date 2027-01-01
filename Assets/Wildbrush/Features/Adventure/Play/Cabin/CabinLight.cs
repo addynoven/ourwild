@@ -22,7 +22,8 @@ namespace Wildbrush.Adventure.Play
 
         private void RoomLightTick()
         {
-            if (!FineModels.On)
+            // Dreamy's light in a room; Classic's cabin has its own.
+            if (!PcLook.Dreaming || !FineModels.On)
             {
                 if (shafts != null) shafts.SetActive(false);
                 Shader.SetGlobalVector("_CabinSky", Vector4.zero);

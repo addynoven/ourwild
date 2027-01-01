@@ -111,7 +111,7 @@ Shader "Wildbrush/Tree"
                     c += (c + .04) * _LookMoon.rgb * (smoothstep(.5, .1, i.uv.x) + smoothstep(.5, 1., i.uv.y)) * 1.5;
                     // A fire near by warms the trunk.
                     c = WetOver(c, i.w, float3(0, 0, 0));
-                    c += Firelight(c, i.w, float3(0, 0, 0));
+                    c = Held(c, Firelight(c, i.w, float3(0, 0, 0)), i.w);
                 }
                 else
                 {

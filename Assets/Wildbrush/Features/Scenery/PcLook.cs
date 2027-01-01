@@ -7,25 +7,31 @@ using UnityEngine.Rendering.Universal;
 namespace Wildbrush.Scenery
 {
     /// <summary>
-    /// The one switch of the looks (<see cref="WorldLooks"/>). The world on show says which look it has
-    /// (<see cref="Show"/>); the PC light is real shadows of sun and moon, fog that light can be seen in, and its own
-    /// colours. Only on Windows and Linux; the browser, the phone and <c>-oldlook</c> show every world as Classic.
-    /// "Graphics: light" keeps the light and drops what costs.
+    /// Two switches. <see cref="On"/> (keyword <c>WILDBRUSH_PC</c>) is the PC's graphics, the same for every look:
+    /// finer models, living grass, real shadows of sun and moon, better water, soft lights. <see cref="Dreaming"/>
+    /// (<c>_PcDream</c>) is the theme of the world on show (<see cref="Show"/>, <see cref="WorldLooks"/>): Dreamy's
+    /// colours, mist, sky and mood. Only on Windows and Linux; the browser, the phone and <c>-oldlook</c> have neither.
     /// </summary>
     public static class PcLook
     {
         public static bool On { get; private set; }
+
+        /// <summary>The world on show is in Dreamy's theme.</summary>
+        public static bool Dreaming { get; private set; }
 
         /// <summary>The height of the land (or water) at a place, told by who has the world.</summary>
         public static Func<float, float, float> Land;
         private static float ground;
 
         /// <summary>Metres from the eye that still cast and show shadows.</summary>
-        public static float ShadowFar => Simple ? 35f : 80f;
-        private static int ShadowSize => Simple ? 1024 : 2048;
+        public const float ShadowFar = 80f;
+        private const int ShadowSize = 2048;
 
-        /// <summary>The PC light under "Graphics: light": plain fog, near shadows, thinner grass.</summary>
+        /// <summary>The PC's graphics under "Graphics: light": no real shadows, plain fog, thinner grass.</summary>
         public static bool Simple { get; private set; }
+
+        /// <summary>Real shadows of sun and moon are cast.</summary>
+        public static bool Shadows => On && !Simple;
 
         /// <summary>This game can show more than Classic: the choice is offered only then.</summary>
         public static bool Can { get; private set; }
@@ -33,7 +39,7 @@ namespace Wildbrush.Scenery
         private static WorldLook world = WorldLooks.Classic;
         private static string forced;
         private static Camera eye;
-        private static (bool, bool, bool, bool) now;
+        private static (bool, bool, bool, bool, bool) now;
 
         /// <summary>A world of this look is put on show: before any of its meshes is made.</summary>
         public static void Show(string id)
@@ -42,17 +48,21 @@ namespace Wildbrush.Scenery
             if (eye != null) Apply();
         }
 
-        private static (bool, bool, bool, bool) Wish() =>
-            WorldLooks.Switches(world, Can && !weighOld, PictureChoice.Wanted == Picture.Light);
+        private static (bool, bool, bool, bool, bool) Wish()
+        {
+            bool can = Can && !weighOld;
+            (bool on, bool fine, bool grass, bool simple) = WorldLooks.Switches(can, PictureChoice.Wanted == Picture.Light);
+            return (on, fine, grass && living, simple, WorldLooks.Dreams(world, can));
+        }
 
         private static void Apply()
         {
-            (bool, bool, bool, bool) wish = Wish();
+            (bool, bool, bool, bool, bool) wish = Wish();
             if (wish != now) Switch(eye, wish);
         }
 
         /// <summary>Parts switched off one by one, to weigh them (<c>-pccost</c>).</summary>
-        private static bool shadows = true, air = true;
+        private static bool shadows = true, air = true, living = true;
 
         private static bool weighOld, cost;
         private static Light sun;
@@ -74,21 +84,24 @@ namespace Wildbrush.Scenery
             Switch(camera, Wish());
         }
 
-        private static void Switch(Camera camera, (bool, bool, bool, bool) wish)
+        private static void Switch(Camera camera, (bool, bool, bool, bool, bool) wish)
         {
             now = wish;
-            (bool on, bool fine, bool grass, bool simple) = wish;
+            (bool on, bool fine, bool grass, bool simple, bool dream) = wish;
             On = on;
             Simple = simple;
+            Dreaming = dream;
             FineModels.On = fine;
             GrassTrail.On = grass;
+            Shader.SetGlobalFloat("_PcDream", dream ? 1f : 0f);
             Shader.SetGlobalFloat("_PcSteps", simple ? 5f : 24f);
+            if (!on || dream) ClassicPc.Drop();
             if (on) Shader.EnableKeyword("WILDBRUSH_PC");
             else Shader.DisableKeyword("WILDBRUSH_PC");
             UniversalAdditionalCameraData data = camera.GetUniversalAdditionalCameraData();
-            data.renderShadows = on;
-            if (sun != null) sun.enabled = on;
-            if (!on) return;
+            data.renderShadows = Shadows;
+            if (sun != null) sun.enabled = Shadows;
+            if (!Shadows) return;
             if (sun == null)
             {
                 sun = new GameObject("PC sun").AddComponent<Light>();
@@ -103,7 +116,7 @@ namespace Wildbrush.Scenery
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset asset && !Application.isEditor)
             {
                 asset.shadowDistance = ShadowFar;
-                asset.shadowCascadeCount = simple ? 1 : 3;
+                asset.shadowCascadeCount = 3;
                 asset.mainLightShadowmapResolution = ShadowSize;
                 asset.cascade3Split = new Vector2(.15f, .4f);
             }
@@ -123,10 +136,20 @@ namespace Wildbrush.Scenery
             // Long shadows: the light stands low, lowest in the evening.
             float high = Mathf.Lerp(Mathf.Lerp(34f, 19f, low), 40f, night) * Mathf.Deg2Rad;
             var toLight = new Vector3(flat.x * Mathf.Cos(high), Mathf.Sin(high), flat.y * Mathf.Cos(high));
-            sun.transform.rotation = Quaternion.LookRotation(-toLight);
-            sun.enabled = shadows;
+            if (sun != null)
+            {
+                sun.transform.rotation = Quaternion.LookRotation(-toLight);
+                sun.enabled = shadows && Shadows;
+            }
 
-            Set("_PcShadows", new Vector4(1f / ShadowSize, 2.2f, ShadowFar, shadows ? 1f : 0f));
+            Set("_PcShadows", new Vector4(1f / ShadowSize, 2.2f, ShadowFar, shadows && Shadows ? 1f : 0f));
+            Set("_PcToLight", toLight);
+            // Classic keeps its own sky, mist and colours: only its shade, light limit and water are told.
+            if (!Dreaming)
+            {
+                ClassicPc.Apply(low, night);
+                return;
+            }
             Set("_PcShade", Mix(new Color(.34f, .48f, .86f), new Color(.24f, .28f, .74f), new Color(.52f, .58f, .90f), low, night));
             Set("_PcSunned", Mix(new Color(.98f, 1.10f, 1.02f), new Color(1.28f, .88f, .74f), new Color(1.0f, 1.10f, 1.35f), low, night));
             // The air: away from the light, beside it, towards it. Then the sky high up.
@@ -147,7 +170,6 @@ namespace Wildbrush.Scenery
             Set("_PcSkyCool", cool);
             Set("_PcSkyWarm", Vector4.Lerp(warm, deep, rain * (1f - night)));
             Set("_PcSkyGold", new Vector4(1f, .72f, .38f, low * (1f - rain) * .85f));
-            Set("_PcToLight", toLight);
             // In a room by night the lamps are small warm islands in the blue.
             Shader.SetGlobalFloat("_PcLampCap", Weather.Indoors && night > .5f ? 2.6f : 1000f);
             // Thickness among the far trunks, metres it falls off upwards, the sun's share.
@@ -187,7 +209,7 @@ namespace Wildbrush.Scenery
 
         // ---- weighing: GPU milliseconds with one part off after another ----
 
-        private static readonly string[] Parts = { "whole", "no shadows", "no fog march", "old look" };
+        private static readonly string[] Parts = { "whole", "no shadows", "no fog march", "no living grass", "old look" };
         private static readonly FrameTiming[] timing = new FrameTiming[1];
         private static int part, frames;
         private static double sum;
@@ -216,7 +238,8 @@ namespace Wildbrush.Scenery
             sum = 0;
             shadows = part != 1;
             air = part != 2;
-            weighOld = part == 3;
+            living = part != 3;
+            weighOld = part == 4;
         }
     }
 }

@@ -252,7 +252,7 @@ Shader "Wildbrush/Model"
                 }
                 if (_Unlit > .5) return float4(FoggedBy(Foreground(c, i.w), i.w, i.haze), 1);
                 #ifdef WILDBRUSH_PC
-                if (_Kind > 1.5 && _Kind < 2.5)
+                if (_PcDream > .5 && _Kind > 1.5 && _Kind < 2.5)
                 {
                     // Indoors a bulb or flame is only as bright as the room's lamps burn.
                     float4 at = _RoomCount > .5 ? RoomAt(i.w) : 0;
@@ -285,7 +285,7 @@ Shader "Wildbrush/Model"
                 if (_RoomCount > .5) room = RoomAt(_Hand < .5 ? i.w : _WorldSpaceCameraPos);
 #ifdef WILDBRUSH_PC
                 // Seen from outdoors the outer walls are outdoors, though the room's box takes in the doorway.
-                if (_Hand < .5 && _CabinSky.y > .5 && room.x > 0. && RoomAt(_WorldSpaceCameraPos).x < .5 && CabinOuter(i.w)) room.x = 0.;
+                if (_PcDream > .5 && _Hand < .5 && _CabinSky.y > .5 && room.x > 0. && RoomAt(_WorldSpaceCameraPos).x < .5 && CabinOuter(i.w)) room.x = 0.;
 #endif
                 // Fill and lamps are one light there, so that no wall burns out.
                 float3 lamps = SpotGlow(i.w, n);
@@ -305,20 +305,22 @@ Shader "Wildbrush/Model"
                 float ours = 0.;
 #ifdef WILDBRUSH_PC
                 // Near the cabin by night its lamps are drawn below, not by the world's firelight (pink on blue).
-                if (_Hand < .5 && _CabinSky.y > .5 && distance(i.w.xz, _CabinAt.xz) < 9.) ours = _Night * (1. - room.x);
+                if (_PcDream > .5 && _Hand < .5 && _CabinSky.y > .5 && distance(i.w.xz, _CabinAt.xz) < 9.) ours = _Night * (1. - room.x);
+                // Classic: no wall burns out under its lamps (ClassicPc.cs).
+                done = lerp(done, NoBurn(0, done), room.x);
 #endif
                 if (_Hand < .5) done = WetOver(done, i.w, n);
                 // In the dark front an edge keeps its light, so shapes stay readable: warm from the low sun,
                 // pale from the moon, which also lies on what looks up at it.
                 // Lamps and fires light the thing's own colour, however dark the hour has made it.
-                if (_Hand < .5) done = WithFire(Fronted(done, i.w), Firelight(c, i.w, n) * (1. - room.x) * (1. - ours)) + c * (rim * 2. * _LookRim.rgb + (rim * 2. + saturate(n.y) * .6) * _LookMoon.rgb) * (1. - room.x);
+                if (_Hand < .5) done = WithFire(Fronted(done, i.w), Firelight(c, i.w, n) * (1. - room.x) * (1. - ours), i.w) + c * (rim * 2. * _LookRim.rgb + (rim * 2. + saturate(n.y) * .6) * _LookMoon.rgb) * (1. - room.x);
                 else done = done * lerp(float3(.88, .90, .97), float3(1, 1, 1), room.x) + c * SoftLight(lamps) * (1. - room.x);
                 // Ferns and flowers of the floor rise out of the ground's own colour and keep theirs above the foot.
                 if (_Floor > 1.5) done = lerp(Foreground(i.ground, i.w), done, smoothstep(0., .45, i.color.a));
                 done = _Hand < .5 ? FoggedBy(done, i.w, i.haze) : lerp(Lit(done), done, room.x);
 #ifdef WILDBRUSH_PC
-                // The PC look's own light in a room.
-                if (room.x > 0.) done = lerp(done, PcRoomColour(c, i.w, n, view), room.x);
+                // Dreamy's own light in a room.
+                if (_PcDream > .5 && room.x > 0.) done = lerp(done, PcRoomColour(c, i.w, n, view), room.x);
                 // The lit windows' faint warmth on the deck by night. (The lamps' own light: PcAir.shader.)
                 if (ours > 0.)
                 {
@@ -338,9 +340,9 @@ Shader "Wildbrush/Model"
                     float lit = lerp(_WindowWarm, _RoomGlow * room.y, room.w) * (1. - (_RoomCount > .5 ? RoomAt(_WorldSpaceCameraPos).x : 0.));
                     float warm = saturate(lit * exp(-distance(_WorldSpaceCameraPos, i.w) * .012));
                     #ifdef WILDBRUSH_PC
-                    // From inside by night the pane is pale with the moon; from outside a deep amber glow.
+                    // Dreamy: from inside by night the pane is pale with the moon; from outside a deep amber glow.
                     float inside = _RoomCount > .5 ? RoomAt(_WorldSpaceCameraPos).x : 0.;
-                    if (inside > .5)
+                    if (_PcDream > .5 && inside > .5)
                     {
                         // From inside: blue-cyan with the moon, brighter up high; by day and evening a pale mist
                         // over the view, so the land outside never burns.
@@ -365,7 +367,7 @@ Shader "Wildbrush/Model"
                     // From outside: pale blue with the moon; warm gold where something burns, the room showing through.
                     float3 outer = lerp(done, float3(.42, .66, .92), _Night);
                     float alpha = saturate(.22 + .3 * rim + .45 * _Night);
-                    return float4(lerp(outer, float3(.98, .64, .22), warm), lerp(alpha, .56 + .2 * rim, warm));
+                    if (_PcDream > .5) return float4(lerp(outer, float3(.98, .64, .22), warm), lerp(alpha, .56 + .2 * rim, warm));
 #endif
                     return float4(lerp(lerp(done, Air(reflect(-view, n)), .5 * (1. - .8 * warm)), float3(1., .66, .32), warm), saturate(.22 + .5 * rim + .3 * warm));
                 }

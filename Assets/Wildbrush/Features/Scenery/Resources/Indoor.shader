@@ -103,7 +103,7 @@ Shader "Wildbrush/Indoor"
                     }
 
 #ifdef WILDBRUSH_PC
-                if (_Night > 0.)
+                if (_PcDream > .5 && _Night > 0.)
                 {
                     float3 night = lerp(float3(.07, .08, .26), float3(.12, .14, .38), n.y * .5 + .5) + dusk * .12;
                     night += Light(p, n, float3(-2.05, .7, .75), float3(1., .47, .17) * (2.3 + 1.7 * _Flare) * flicker, 2.4);
@@ -114,7 +114,7 @@ Shader "Wildbrush/Indoor"
 #endif
                 c *= L * ao;
                 c /= 1. + max(c - .62, 0.) * .55; // the bright side of the fire keeps its colour
-                return float4(c, 1);
+                return float4(NoBurn(0, c), 1); // Classic on the PC's graphics: nothing burns out (ClassicPc.cs)
             }
             ENDHLSL
         }

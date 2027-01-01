@@ -63,6 +63,7 @@ float Shore(float2 world) { return _HasSea > .5 ? (CoastAt(world).r - .5) * 32. 
 #ifdef WILDBRUSH_PC
 #include "Pc.hlsl"
 float4 _PcToLight;
+float4 _PcClassicShade; // rgb = what real shade does to a colour in Classic, a = how much painted shade stands for it
 #endif
 // 0 as ever; the adventure spot sinks what is near into a deeper, blacker blue.
 float _DeepNear;
@@ -146,9 +147,12 @@ float3 RoomLight(float4 room, float3 n)
     float3 day = _RoomDay.rgb * (1. - .85 * _Night);
     float3 warm = _RoomWarm.rgb * (room.y * (.6 + .4 * _Night));
 #ifdef WILDBRUSH_PC
-    day = lerp(day, float3(.16, .18, .50), _Night);
-    warm *= 1. - .93 * _Night;
-    return (day + warm) * room.z * (.88 + .12 * n.y);
+    if (_PcDream > .5)
+    {
+        day = lerp(day, float3(.16, .18, .50), _Night);
+        warm *= 1. - .93 * _Night;
+        return (day + warm) * room.z * (.88 + .12 * n.y);
+    }
 #endif
     return (day * (1. - .7 * room.y) + warm) * room.z * (.88 + .12 * n.y);
 }
@@ -407,7 +411,7 @@ float3 FireInFog(float3 w)
 {
     float3 sum = 0;
 #ifdef WILDBRUSH_PC
-    return sum; // the marched fog has the fires in it (PcAir.shader)
+    if (_PcDream > .5) return sum; // the marched fog has the fires in it (PcAir.shader)
 #endif
     if (_LookFire.y <= 0.) return sum;
     float3 v = w - _WorldSpaceCameraPos;
@@ -428,7 +432,7 @@ float3 FireInFog(float3 w)
 float3 Hazed(float3 c, float3 w)
 {
 #ifdef WILDBRUSH_PC
-    return c; // one fog: PcAir.shader lays it over the finished picture
+    if (_PcDream > .5) return c; // one fog: PcAir.shader lays it over the finished picture
 #endif
     float3 k, mist;
     float f, thick;
@@ -440,7 +444,7 @@ float3 Hazed(float3 c, float3 w)
 float4 HazeOver(float3 w)
 {
 #ifdef WILDBRUSH_PC
-    return float4(0, 0, 0, 1);
+    if (_PcDream > .5) return float4(0, 0, 0, 1);
 #endif
     float3 k, mist;
     float f, thick;
@@ -472,7 +476,7 @@ Haze HazeAt(float3 w)
 float3 HazedBy(float3 c, float3 w, Haze h)
 {
 #ifdef WILDBRUSH_PC
-    return c;
+    if (_PcDream > .5) return c;
 #endif
     float f = saturate(h.distant.a);
     return lerp(lerp(c, h.distant.rgb, f), h.mist.rgb, HazeThick(w, f, h.mist.a, h.more.x)) + h.more.yzw;
@@ -519,17 +523,22 @@ float3 Firelight(float3 c, float3 w, float3 n)
         glow *= UnderFloor(w);
     }
 #ifdef WILDBRUSH_PC
-    glow *= 1. + .2 * _Night; // as PcAir.shader counts on; more would burn out to white
+    if (_PcDream > .5) glow *= 1. + .2 * _Night; // as PcAir.shader counts on; more would burn out to white
 #endif
     return (c + .03 * saturate(_LookFire.x)) * glow * keep;
 }
 
-// On the PC the sun and the moon cast real shadows: what they do not reach turns navy, what they do turns warm.
+// On the PC the sun and the moon cast real shadows. In Dreamy what they do not reach turns navy, what they do turns
+// warm; in Classic the lit side stays as it is and the shaded one is a gentle, slightly cooler shade of its own.
 float3 Sunned(float3 c, float3 w)
 {
 #ifdef WILDBRUSH_PC
     float out_ = _RoomCount > .5 ? 1. - RoomAt(w).x : 1.;
-    return c * lerp(float3(1, 1, 1), lerp(_PcShade.rgb, _PcSunned.rgb, PcSunSeen(w)), out_);
+    if (_PcDream > .5) return c * lerp(float3(1, 1, 1), lerp(_PcShade.rgb, _PcSunned.rgb, PcSunSeen(w)), out_);
+    if (_PcShadows.w < .5) return c;
+    // Where tree shade is painted already, the real one counts less: not darkened twice.
+    float dark = (1. - PcSunSeen(w)) * (1. - PaintedShade(w.xz) * _PcClassicShade.a) * out_;
+    return c * lerp(float3(1, 1, 1), _PcClassicShade.rgb, dark);
 #else
     return c;
 #endif
@@ -558,19 +567,34 @@ float3 Fronted(float3 c, float3 w)
     return Sunned(done, w);
 }
 
-// The light of a fire on something the sky lights already: the brighter it is, the less of the fire shows, so by
-// day pale stones round a fire turn warm and not white.
-float3 WithFire(float3 lit, float3 fire)
+// Light added to a colour that the hour is still to be laid over (Lit, out of doors): held under the limit as it
+// will look on screen (ClassicPc.cs).
+float3 Held(float3 lit, float3 add, float3 w)
 {
 #ifdef WILDBRUSH_PC
-    // The warm light takes the place of the blue one where it falls, or a fire by night is pink.
-    float warm = saturate(max(fire.r, fire.g) * 1.6) * _Night;
-    lit *= lerp(float3(1, 1, 1), float3(1., .62, .34), warm);
+    if (_PcBurn.y > 0.)
+    {
+        float3 hour = max(_LandTint.rgb, .2);
+        if (_RoomCount > .5) hour = lerp(hour, float3(1, 1, 1), RoomAt(w).x);
+        return NoBurn(lit * hour, add * hour) / hour;
+    }
 #endif
-    return lit + fire * saturate(1. - lit * _LandTint.rgb);
+    return lit + add;
 }
 
-float3 Foreground(float3 c, float3 w) { return WithFire(Fronted(c, w), Firelight(c, w, float3(0, 0, 0))); }
+// The light of a fire on something the sky lights already: the brighter it is, the less of the fire shows, so by
+// day pale stones round a fire turn warm and not white.
+float3 WithFire(float3 lit, float3 fire, float3 w)
+{
+#ifdef WILDBRUSH_PC
+    // In Dreamy the warm light takes the place of the blue one where it falls, or a fire by night is pink.
+    float warm = saturate(max(fire.r, fire.g) * 1.6) * _Night * step(.5, _PcDream);
+    lit *= lerp(float3(1, 1, 1), float3(1., .62, .34), warm);
+#endif
+    return Held(lit, fire * saturate(1. - lit * _LandTint.rgb), w);
+}
+
+float3 Foreground(float3 c, float3 w) { return WithFire(Fronted(c, w), Firelight(c, w, float3(0, 0, 0)), w); }
 
 // Wet from the rain: a little darker and deeper, with a soft sheen of the sky on what looks up, most where
 // water stands in the hollows. n = 0 for something with no face of its own. Dry under a roof.
@@ -591,11 +615,14 @@ float3 WetOver(float3 c, float3 w, float3 n)
     float3 sky = Air(normalize(float3(-v.x, abs(v.y) + .08, -v.z)));
     float sheen = graze * graze * graze * lerp(.12, saturate(up.y), faced) * _WetLook.a * (1. + 1.5 * pool);
 #ifdef WILDBRUSH_PC
-    // A thin mirror on what lies flat, most in the puddles and at a slant, and the fires and windows in it.
-    float flatness = smoothstep(.8, .97, up.y) * faced;
-    float mirror = (.10 + .55 * graze * graze * graze) * (1. + 1.4 * pool) * flatness;
-    float3 glint = SpotGlow(w + float3(0., 1.2, 0.), float3(0, 0, 0)) * (pool * .5 * flatness);
-    return lerp(c, c * _WetLook.rgb, wet) + (sky * (sheen * .5 + mirror) + glint) * wet;
+    // Dreamy: a thin mirror on what lies flat, most in the puddles and at a slant, and the fires and windows in it.
+    if (_PcDream > .5)
+    {
+        float flatness = smoothstep(.8, .97, up.y) * faced;
+        float mirror = (.10 + .55 * graze * graze * graze) * (1. + 1.4 * pool) * flatness;
+        float3 glint = SpotGlow(w + float3(0., 1.2, 0.), float3(0, 0, 0)) * (pool * .5 * flatness);
+        return lerp(c, c * _WetLook.rgb, wet) + (sky * (sheen * .5 + mirror) + glint) * wet;
+    }
 #endif
     return lerp(c, c * _WetLook.rgb, wet) + sky * (sheen * wet);
 #endif

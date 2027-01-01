@@ -1,8 +1,8 @@
 #ifndef WILDBRUSH_PC_INCLUDED
 #define WILDBRUSH_PC_INCLUDED
 
-// The PC look (keyword WILDBRUSH_PC, Scenery/PcLook.cs): the sun's and the moon's real shadows, and the passes
-// that cast them. Shade is a colour: what the light does not reach turns navy.
+// The PC's graphics (keyword WILDBRUSH_PC, Scenery/PcLook.cs): the sun's and the moon's real shadows, and the passes
+// that cast them. Shade is a colour: in Dreamy what the light does not reach turns navy, in Classic a little darker.
 #define _MAIN_LIGHT_SHADOWS_CASCADE 1
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
 
@@ -11,10 +11,17 @@ float4 _PcSunned; // rgb = what the direct light does to it
 float4 _PcShadows; // x = one texel of the map, y = how soft in texels, z = metres where shadows end, w = 1: on
 float3 _LightDirection;
 
+// 0 to 1: how much shade of trees is painted on this spot of the land.
+float PaintedShade(float2 world)
+{
+    return SAMPLE_TEXTURE2D_LOD(_ShadeMap, sampler_ShadeMap, WindowUv(world), 0).r * InWindow(WindowUv(world));
+}
+
 // 0 in shade, 1 in the light.
 float PcSunSeen(float3 w)
 {
-    if (_PcShadows.w < .5) return 1.;
+    // No real shadows ("Graphics: light"): under the trees, where the shade is painted, no sun; not all in full sun.
+    if (_PcShadows.w < .5) return 1. - PaintedShade(w.xz);
     float far = distance(w, _WorldSpaceCameraPos);
     if (far >= _PcShadows.z) return 1.;
     float4 at = TransformWorldToShadowCoord(w);

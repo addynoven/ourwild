@@ -93,7 +93,7 @@ Shader "Wildbrush/Solid"
                 }
                 if (_Near > .5) done = Foreground(done, i.w);
                 else done = Sunned(done, i.w);
-                return float4(Hazed(Lit(done) + c * lamp * (1. + .5 * _Lamplight), i.w), 1);
+                return float4(Hazed(NoBurn(Lit(done), c * lamp * (1. + .5 * _Lamplight)), i.w), 1);
             }
             ENDHLSL
         }

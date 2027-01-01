@@ -63,7 +63,7 @@ Shader "Wildbrush/Bear"
                 L *= 1. - .35 * ShadeAt(i.w.xz).r * smoothstep(2.5, 0., i.w.y);
                 float3 lamps = SpotGlow(i.w, n);
                 float3 done = WetOver(c * L, i.w, n);
-                done = WithFire(Fronted(done, i.w), Firelight(c, i.w, n)) + c * (rim * 2. * _LookRim.rgb + (rim * 2. + saturate(n.y) * .6) * _LookMoon.rgb);
+                done = WithFire(Fronted(done, i.w), Firelight(c, i.w, n), i.w) + c * (rim * 2. * _LookRim.rgb + (rim * 2. + saturate(n.y) * .6) * _LookMoon.rgb);
                 done = FoggedBy(done, i.w, i.haze);
                 // The light edge: wider than the sun's, and only from afar, in the air's own colour made paler.
                 float far = smoothstep(18., 45., distance(i.w, _WorldSpaceCameraPos));

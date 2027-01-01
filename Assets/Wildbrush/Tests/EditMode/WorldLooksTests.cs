@@ -64,26 +64,24 @@ namespace Wildbrush.Tests
         }
 
         [Test]
-        public void ClassicToDreamyAndBackLeavesTheSwitchesRight()
+        public void EveryLookHasTheSameGraphics()
         {
-            var off = (false, false, false, false);
-            Assert.AreEqual(off, WorldLooks.Switches(WorldLooks.Classic, true, false));
-            Assert.AreEqual((true, true, true, false), WorldLooks.Switches(WorldLooks.Dreamy, true, false));
-            Assert.AreEqual(off, WorldLooks.Switches(WorldLooks.Classic, true, false));
+            // The switches do not ask for a look at all: what is drawn is decided by the PC and "Graphics".
+            Assert.AreEqual((true, true, true, false), WorldLooks.Switches(true, false));
+            Assert.IsFalse(WorldLooks.Dreams(WorldLooks.Classic, true));
+            Assert.IsTrue(WorldLooks.Dreams(WorldLooks.Dreamy, true));
         }
 
         [Test]
-        public void LightKeepsTheLightAndDropsWhatCosts()
-        {
-            Assert.AreEqual((true, false, true, true), WorldLooks.Switches(WorldLooks.Dreamy, true, true));
-            Assert.AreEqual((false, false, false, false), WorldLooks.Switches(WorldLooks.Classic, true, true));
-        }
+        public void LightIsTheSameForEveryLookAndDropsWhatCosts() =>
+            Assert.AreEqual((true, false, false, true), WorldLooks.Switches(true, true));
 
         [Test]
-        public void WhereOnlyClassicCanBeShownEveryWorldIsClassic()
+        public void ThePhoneAndTheBrowserGetNothing([Values] bool light)
         {
+            Assert.AreEqual((false, false, false, false), WorldLooks.Switches(false, light));
             foreach (WorldLook look in WorldLooks.All)
-                Assert.AreEqual((false, false, false, false), WorldLooks.Switches(look, false, false), look.Name);
+                Assert.IsFalse(WorldLooks.Dreams(look, false), look.Name);
         }
 
         [Test]
