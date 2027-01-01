@@ -8,16 +8,20 @@ from mathutils.bvhtree import BVHTree
 
 import soft
 
-# per shape: tiers this far apart, fans to a tier, half width of a fan per metre of length, droop, raised tip
+# per shape: tiers this far apart, fans to a tier, half width of a fan per metre of length, droop, raised tip. A pine
+# also says where its lowest bough leaves the trunk (share of the height) and how far it reaches (share of today's):
+# the lowest quarter is bare, and few big hanging fans leave sky between the tiers
 SHAPES = {
-    "PineTallA": dict(step=1.15, per=3, wide=0.50, droop=1.05, lift=0.95, sag=0.55),
-    "PineTallB": dict(step=0.98, per=3, wide=0.40, droop=0.85, lift=1.65, sag=0.35),
-    "PineTallC": dict(step=1.35, per=3, wide=0.58, droop=1.35, lift=0.80, sag=0.75),
-    "PineThin": dict(step=1.50, per=2, wide=0.50, droop=1.10, lift=1.20, sag=0.60),
-    "PineYoungA": dict(step=0.30, per=4, wide=0.46, droop=0.55, lift=0.80, sag=0.40),
-    "PineYoungB": dict(step=0.20, per=4, wide=0.48, droop=0.55, lift=0.80, sag=0.40),
+    "PineTallA": dict(step=1.95, per=3, wide=0.48, droop=1.22, lift=0.35, sag=0.75, start=0.35, slim=0.94),
+    "PineTallB": dict(step=1.75, per=3, wide=0.44, droop=1.08, lift=0.45, sag=0.60, start=0.35, slim=0.95),
+    "PineTallC": dict(step=2.10, per=3, wide=0.54, droop=1.34, lift=0.30, sag=0.90, start=0.35, slim=0.90),
+    "PineThin": dict(step=1.90, per=2, wide=0.52, droop=1.25, lift=0.40, sag=0.80, start=0.41, slim=1.08),
+    "PineYoungA": dict(step=0.48, per=3, wide=0.50, droop=1.00, lift=0.30, sag=0.60, start=0.22, slim=0.98),
+    "PineYoungB": dict(step=0.33, per=3, wide=0.52, droop=0.95, lift=0.30, sag=0.55, start=0.22, slim=1.0),
     "Larch": dict(step=0.92, per=3, wide=0.46, droop=0.80, lift=1.20, sag=0.40),
 }
+# a spot of the leaf picture that is all needle, in a cell's own measure: the hanging hem is drawn with it
+OPAQUE = (0.2, 0.54)
 
 
 def install(S):
@@ -86,9 +90,29 @@ def install(S):
         winds = [b["wind"] + 0.45 * u for u in us]
         tone = [0.68 + 0.50 * u for u in us]
         S.card(m, grid, b["cell"], b["colour"], winds, us, tone=tone)
+        if b["hem"]:
+            hem(m, b, grid, winds, tone, jag)
         if under:
             cell = b["cell"] ^ 1 if b["cell"] < 2 else b["cell"]
             S.card(m, low, cell, S.shade(b["colour"], 0.55), winds, us, tone=tone)
+
+    def hem(m, b, grid, winds, tone, jag):
+        """Ragged tongues hanging from the fan's sides and tips: its outline from the ground is a fringe."""
+        u0, v0, cell = S.CELLS[b["cell"]]
+        uv = (u0 + cell * OPAQUE[0], v0 + cell * OPAQUE[1])
+        along, across_n = len(grid) - 1, len(grid[0]) - 1
+        rim = [((i, j), (i + 1, j)) for j in (0, across_n) for i in range(along)]
+        rim += [((along, j), (along, j + 1)) for j in range(across_n)]
+        for (i, j), (k, l) in rim:
+            p, q = grid[i][j], grid[k][l]
+            # two tongues to a side, uneven: one long, one short
+            for t0, t1, deep in ((0.0, 0.66, jag.uniform(0.17, 0.34)), (0.45, 1.0, jag.uniform(0.07, 0.18))):
+                a, c = p.lerp(q, t0), p.lerp(q, t1)
+                tip = a.lerp(c, jag.uniform(0.25, 0.75))
+                tip.z -= b["len"] * deep * (0.55 + 0.45 * i / along)
+                ids = [m.v(a, winds[i]), m.v(c, winds[k]), m.v(tip, winds[k] + 0.1)]
+                col = S.shade(b["colour"], 1.25 * (tone[i] + tone[k]) / 2)
+                m.face(ids, [col] * 3, S.LEAF, [uv] * 3)
 
     def conifer(name, cut=None, budget=None):
         p, q = S.PINES[name], SHAPES[name]
@@ -97,7 +121,7 @@ def install(S):
         young, larch, thin = "Young" in name, name == "Larch", name == "PineThin"
         tr = Trunk(rng, H, p["r"], p["lean"], 0.0 if young else (0.28 if thin else 0.18))
         top = H - min(0.8, H * 0.07)
-        z0 = H * p["start"]
+        z0 = H * q.get("start", p["start"])
         z = z0
         az = rng.uniform(0, math.tau)
         heavy = rng.uniform(0, math.tau)
@@ -108,20 +132,21 @@ def install(S):
             az += math.pi / q["per"] + rng.uniform(-0.3, 0.3)
             for k in range(q["per"]):
                 a = az + k * math.tau / q["per"] + rng.uniform(-0.4, 0.4)
-                if s < 0.7 and rng.random() < p["gap"] * 0.7:
+                if s < 0.7 and rng.random() < p["gap"] * (0.7 if larch else 0.4):
                     continue
-                zz = min(top - 0.03, max(z0 * 0.96, z + rng.uniform(-0.3, 0.3) * q["step"]))
+                # the fans of a tier leave the trunk nearly level with each other, so the sky shows between tiers
+                zz = min(top - 0.03, max(z0 * 0.96, z + rng.uniform(-1, 1) * (0.3 if larch else 0.13) * q["step"]))
                 lop = 1 + p["asym"] * math.cos(a - heavy - s * 2.0)
                 length = p["reach"] * profile * lop * rng.uniform(1 - p["rag"] * 0.6, 1.08)
-                length = max(length, min(p["reach"] * 0.24, 0.25 + 1.5 * (1 - s)))
+                length = max(length, min(p["reach"] * (0.24 if larch else 0.3), 0.25 + 1.8 * (1 - s))) * q.get("slim", 1.0)
                 if young:
-                    rise = 0.45
+                    rise = 0.45 if larch else 0.30
                 else:
-                    rise = 0.30 + 0.30 * s
+                    rise = 0.30 + 0.30 * s if larch else 0.16 + 0.34 * s
                 branches.append(dict(
                     base=tr.at(zz) + S.radial(a) * tr.radius(zz) * 0.5, az=a, len=length,
                     wide=q["wide"] * rng.uniform(0.85, 1.15) + 0.14 * s * s, rise=rise + rng.uniform(-.08, .1),
-                    droop=q["droop"] * (1 - 0.5 * s) + rng.uniform(-.1, .1), lift=q["lift"], sag=q["sag"] * (1 - 0.4 * s),
+                    droop=q["droop"] * (1 - (0.5 if larch else 0.32) * s) + rng.uniform(-.1, .1), hem=not larch, lift=q["lift"], sag=q["sag"] * (1 - 0.4 * s),
                     roll=rng.uniform(-.35, .35), roof=0.5, cell=3 if larch else rng.choice((0, 1)),
                     colour=S.shade(p["col"], rng.uniform(0.82, 1.18)), bark=S.BARK, wind=tr.wind(zz) + 0.05,
                     seed=rng.randrange(1 << 30)))
@@ -130,10 +155,11 @@ def install(S):
         def colour_at(z):
             return S.mix(S.mix(S.BARK, S.GROOVE, 0.25), S.BARK_HIGH, max(0.0, min(1.0, (z / H - 0.3) * 1.8)))
 
-        count = p["twigs"] if young else int(p["twigs"] * 1.4)
+        # a few dead sticks on the bare foot
+        count = p["twigs"] if young else int(p["twigs"] * (1.4 if larch else 0.5))
         twigs = []
         for i in range(count):
-            lo, hi = (0.05, 0.6) if thin else (0.07, p["start"] + 0.08)
+            lo, hi = (0.05, 0.6 if larch else q["start"]) if thin else (0.07, (p["start"] + 0.08) if larch else q["start"])
             zz = H * (lo + (hi - lo) * (i + rng.random()) / count)
             a = rng.uniform(0, math.tau)
             twigs.append(dict(base=tr.at(zz) + S.radial(a) * tr.radius(zz) * 0.85, az=a,
@@ -142,7 +168,10 @@ def install(S):
 
         def near(to, b):
             small = b["len"] < p["reach"] * 0.3
-            fan(to, b, 3 if small else 7, 4 if small else 8, not small)
+            if larch:
+                fan(to, b, 3 if small else 7, 4 if small else 8, not small)
+            else:
+                fan(to, b, 3 if small else 6, 2 if small else 6, not small)
             if not small:
                 S.tube(to, [b["base"], b["base"] + S.radial(b["az"]) * b["len"] * 0.35 + Vector((0, 0, b["len"] * 0.05)),
                             b["base"] + S.radial(b["az"]) * b["len"] * 0.7 - Vector((0, 0, b["len"] * 0.12))],
@@ -173,12 +202,12 @@ def install(S):
                         near(m, b)
             elif lod == 1:
                 room = 4800 if cut is None else min(4800, int(lods[0].tris() * 0.6))
-                keep = min(len(live), max(8, int((room - m.tris()) / 32)))
+                keep = min(len(live), max(8, int((room - m.tris()) / (32 if larch else 52))))
                 widen = max(1.0, (len(live) / keep) ** 0.6)
                 for b in S.thin_out(live, keep):
                     fan(m, b, 4, 4, False, min(widen, 1.5))
             else:
-                keep = min(len(live), max(6, int((900 - m.tris()) / 8)))
+                keep = min(len(live), max(6, int((900 - m.tris()) / (8 if larch else 20))))
                 widen = max(1.1, (len(live) / keep) ** 0.5)
                 for b in S.thin_out(live, keep):
                     fan(m, b, 2, 2, False, min(widen, 1.7))
