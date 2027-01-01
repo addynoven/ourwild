@@ -105,6 +105,8 @@ namespace Wildbrush.Adventure.Play
             beast?.Hide();
             beast?.Dispose();
             beast = null;
+            person?.Destroy();
+            person = null;
             foreach (GameObject one in made)
                 if (one != null) UnityEngine.Object.Destroy(one);
             made.Clear();
@@ -250,10 +252,10 @@ namespace Wildbrush.Adventure.Play
             Model model = name == null ? null : Models.Get(name);
             if (model == null) return;
             Vector3 side = Vector3.Cross(Vector3.up, way);
-            for (int i = 0; i < 14; i++) Plant_(model, spot + side * Roll(-2.2f, 2.2f) + way * Roll(.7f, 4f), Roll(.7f, 1.1f));
+            for (int i = 0; i < 14; i++) Grow(model, spot + side * Roll(-2.2f, 2.2f) + way * Roll(.7f, 4f), Roll(.7f, 1.1f));
         }
 
-        private void Plant_(Model model, Vector3 at, float scale)
+        private void Grow(Model model, Vector3 at, float scale)
         {
             if (World.Height(at.x, at.z) < WorldData.WaterLevel) return;
             at.y = World.Height(at.x, at.z);
@@ -370,7 +372,7 @@ namespace Wildbrush.Adventure.Play
             if (species == Species.Owl)
             {
                 Model stump = Models.Get("Stump") ?? throw new InvalidOperationException("no stump");
-                Plant_(stump, spot, 1f);
+                Grow(stump, spot, 1f);
                 spot.y += stump.Bounds.max.y;
                 eye.y = spot.y + .25f;
             }

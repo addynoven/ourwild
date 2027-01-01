@@ -83,42 +83,62 @@ namespace Wildbrush.App
             Application.Quit();
         }
 
+        /// <summary>Maps tried for a job before it fails: not every map has a stone circle or a radio tower.</summary>
+        private const int Maps = 4;
+
         private IEnumerator Staged(Job one)
         {
-            AdventurePlay play = null;
             int seed = one.seed;
-            try
+            for (int map = 1; ; map++)
             {
-                seed = SceneStage.SeedFor(one.seed, one.land);
-                place.seed = seed;
-                WorldData world = AdventureMaker.Whole(seed);
-                if (Enum.TryParse(one.season, true, out Season season)) world.Season = season;
-                world.Hour = one.hour;
-                world.Stopped = true;
-                WeatherPart.Forced = one.weather == "clear" ? null : one.weather;
-                studio.Quiet = true;
-                studio.Drive = default(Controls);
-                play = AdventurePlay.New(studio, kit, world, AdventureMaker.Code(seed), 1, Path.Combine(work, "adventure.wild"));
-            }
-            catch (Exception e)
-            {
-                Debug.LogException(e);
-                Fail(e.Message);
-                yield break;
-            }
-            for (float until = Time.unscaledTime + 60f; (studio.Walker == null || studio.Moving || studio.Settling) && Time.unscaledTime < until;) yield return null;
-            if (studio.Walker == null)
-            {
-                Fail("the adventure did not begin");
-                yield break;
-            }
-            stage = new SceneStage(play, seed);
-            try { stage.Set(one.stage, one.arg).MoveNext(); }
-            catch (Exception e)
-            {
-                Debug.LogException(e);
-                Fail(e.Message);
-                yield break;
+                AdventurePlay play = null;
+                try
+                {
+                    seed = SceneStage.SeedFor(seed, one.land);
+                    place.seed = seed;
+                    WorldData world = AdventureMaker.Whole(seed);
+                    if (Enum.TryParse(one.season, true, out Season season)) world.Season = season;
+                    world.Hour = one.hour;
+                    world.Stopped = true;
+                    WeatherPart.Forced = one.weather == "clear" ? null : one.weather;
+                    studio.Quiet = true;
+                    studio.Drive = default(Controls);
+                    play = AdventurePlay.New(studio, kit, world, AdventureMaker.Code(seed), 1, Path.Combine(work, "adventure.wild"));
+                }
+                catch (Exception e)
+                {
+                    Debug.LogException(e);
+                    Fail(e.Message);
+                    yield break;
+                }
+                for (float until = Time.unscaledTime + 60f; (studio.Walker == null || studio.Moving || studio.Settling) && Time.unscaledTime < until;) yield return null;
+                if (studio.Walker == null)
+                {
+                    Fail("the adventure did not begin");
+                    yield break;
+                }
+                stage = new SceneStage(play, seed);
+                try
+                {
+                    stage.Set(one.stage, one.arg).MoveNext();
+                    break;
+                }
+                // "No such thing on this map": another map may have it. Any other fault ends the job.
+                catch (InvalidOperationException e) when (map < Maps)
+                {
+                    Debug.Log($"maker: {one.id}: {e.Message}, another map is tried");
+                }
+                catch (Exception e)
+                {
+                    Debug.LogException(e);
+                    Fail(e.Message);
+                    yield break;
+                }
+                stage.Dispose();
+                stage = null;
+                studio.EndAdventure();
+                seed++;
+                yield return null;
             }
             // Land, lamps and levels of detail come up round the new spot.
             yield return Seconds(8f);
