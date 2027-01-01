@@ -610,19 +610,30 @@ float3 RowMist(float3 c, float3 w, float amount)
     return lerp(c, mist, drift * amount * .5 * Above());
 }
 
-// The forest floor on foot: brown needles under the trees, cushions of moss, fallen leaves in warm colours
-// lying in drifts, darker damp soil by the water. All from noise and the shade map, with soft edges.
-float3 ForestFloor(float3 c, float3 w, float wet)
+// The broad colours of the floor on foot, needles and moss: also what the tufts that stand on it take, so that
+// they are of the ground they grow from. No derivatives: a vertex asks too.
+float3 FloorCover(float3 c, float2 world)
 {
-    float2 p = float2(w.x, -w.z);
-    float3 shade = ShadeAt(w.xz);
+    float2 p = float2(world.x, -world.y);
+    float3 shade = ShadeAt(world);
     float big = fb(p * .09 + 21.), mid = fb(p * .31 + 5.), fine = ns(p * 1.9 + 13.);
     // Under the trees and on bare earth; the meadow keeps its grass.
     float under = saturate(shade.r * 1.2 + shade.b) * (1. - .7 * shade.g);
     float3 needles = lerp(float3(.30, .19, .13), float3(.47, .31, .17), mid);
     float3 f = lerp(c, needles, under * smoothstep(.22, .55, big + (fine - .5) * .25) * .85);
     float3 moss = lerp(float3(.15, .29, .12), float3(.35, .45, .16), fine);
-    f = lerp(f, moss, smoothstep(.50, .66, mid + (fine - .5) * .22) * (.3 + .55 * under) * _LookFloor.y);
+    return lerp(f, moss, smoothstep(.50, .66, mid + (fine - .5) * .22) * (.3 + .55 * under) * _LookFloor.y);
+}
+
+// The forest floor on foot: brown needles under the trees, cushions of moss, fallen leaves in warm colours
+// lying in drifts, darker damp soil by the water. All from noise and the shade map, with soft edges.
+float3 ForestFloor(float3 c, float3 w, float wet)
+{
+    float2 p = float2(w.x, -w.z);
+    float3 shade = ShadeAt(w.xz);
+    float mid = fb(p * .31 + 5.);
+    float under = saturate(shade.r * 1.2 + shade.b) * (1. - .7 * shade.g);
+    float3 f = FloorCover(c, w.xz);
     // Close by the earth is dabs of a flat brush that follow each other's way, not a blur; gone before they would shimmer.
     float close = saturate(1.5 - WB_FWIDTH(p.x) * 45.);
     if (close > 0.)

@@ -14,18 +14,19 @@ class Mix(unittest.TestCase):
 
     def test_one_of_each_sort_first(self):
         sorts = {r['id']: r['sort'] for r in self.rows}
-        self.assertEqual(len({sorts[j['scene']] for j in self.many(8)}), len(set(sorts.values())))
+        count = len(set(sorts.values()))
+        self.assertEqual(len({sorts[j['scene']] for j in self.many(count)}), count)
 
     def test_only_mixes_that_make_sense(self):
         for job in self.many(600):
             if job['season'] == 'Winter':
                 self.assertNotIn(job['stage'], ('forage',))
-                self.assertNotIn(job['arg'], ('Bear',))
+                self.assertNotIn(job['arg'], ('Bear', 'Duck', 'boat-row'))
             if job['stage'].startswith('cave'):
                 self.assertEqual(job['weather'], 'clear')
 
     def test_every_scene_and_season_comes(self):
-        jobs = self.many(600)
+        jobs = self.many(1500)
         self.assertEqual({j['scene'] for j in jobs}, {r['id'] for r in self.rows})
         self.assertEqual({j['season'] for j in jobs}, {'Spring', 'Summer', 'Autumn', 'Winter'})
 

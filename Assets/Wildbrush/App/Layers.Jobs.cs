@@ -126,18 +126,50 @@ namespace Wildbrush.App
             yield return Take(own);
         }
 
-        /// <summary>How much of the picture shows its subject, and how much stands right before the eye.</summary>
-        private void Seen(View shape, in Sight sight, float[] distance)
+        /// <summary>The main thing of the scene, if it has one.</summary>
+        private Vector3? Main()
         {
+            if (stage != null && stage.SubjectSize > 0f) return stage.Subject;
+            var feet = new List<Vector3>();
+            friends?.Stood(feet);
+            if (feet.Count == 0) return null;
             Vector3 middle = default;
-            float size = 0f;
-            if (stage != null)
-            {
-                middle = stage.Subject;
-                size = stage.SubjectSize;
-            }
+            foreach (Vector3 at in feet) middle += at;
+            return middle / feet.Count + Vector3.up;
+        }
+
+        /// <summary>
+        /// The look turned so that the main thing stands off the middle and the other side is quiet, for words.
+        /// </summary>
+        private Quaternion Aside(float fov)
+        {
+            if (!(Main() is Vector3 main)) return look;
+            Vector3 to = Quaternion.Inverse(look) * (main - eye);
+            float at = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+            float wanted = Mathf.Atan(Mathf.Tan(fov * Mathf.Deg2Rad / 2f) * 16f / 9f * .34f) * Mathf.Rad2Deg;
+            float side = Mathf.Abs(at) > 2f ? Mathf.Sign(at) : job.seed % 2 == 0 ? 1f : -1f;
+            place.quiet = side > 0f ? "left" : "right";
+            // Already farther out than asked: left as it is.
+            if (Mathf.Abs(at) >= wanted && at * side > 0f) return look;
+            return Quaternion.AngleAxis(at - side * wanted, Vector3.up) * look;
+        }
+
+        /// <summary>
+        /// How much of the picture shows its subject, and how much stands right before the eye that does not go
+        /// with it. The flat ground at one's feet stands before nothing.
+        /// </summary>
+        private void Seen(View shape, Ground ground, in Sight sight, float[] distance)
+        {
             var feet = new List<Vector3>();
             if (job != null && job.stage == "ad") friends?.Stood(feet);
+            Func<Vector3, bool> belongs = stage?.Belongs, mine = stage?.Own;
+            if (feet.Count > 0)
+                mine = belongs = point =>
+                {
+                    foreach (Vector3 at in feet)
+                        if ((point - at - Vector3.up * .9f).sqrMagnitude < 1f && point.y > at.y + .15f) return true;
+                    return false;
+                };
             int on = 0, near = 0, all = 0;
             for (int i = 0; i < distance.Length; i += 3)
             {
@@ -145,20 +177,13 @@ namespace Wildbrush.App
                 int x = i % shape.width - shape.innerX, y = i / shape.width - shape.innerY;
                 if (x < 0 || y < 0 || x >= shape.innerWidth || y >= shape.innerHeight) continue;
                 all++;
-                if (distance[i] < LayerRules.Near) near++;
-                if (distance[i] >= LayerRules.Sky * .5f || size <= 0f && feet.Count == 0) continue;
+                if (distance[i] >= LayerRules.Sky * .5f) continue;
                 Vector3 point = sight.At(i, distance[i]);
-                if (size > 0f && (point - middle).sqrMagnitude < size * size) on++;
-                else
-                    foreach (Vector3 at in feet)
-                        if ((point - at - Vector3.up * .9f).sqrMagnitude < 1f && point.y > at.y + .15f)
-                        {
-                            on++;
-                            break;
-                        }
+                if (belongs != null && belongs(point)) on++;
+                if (distance[i] < LayerRules.Near && !(mine != null && mine(point)) && ground.Over(point) > .15f) near++;
             }
             shape.near = all == 0 ? 0f : near / (float)all;
-            shape.subject = size <= 0f && feet.Count == 0 ? -1f : all == 0 ? 0f : on / (float)all;
+            shape.subject = belongs == null ? -1f : all == 0 ? 0f : on / (float)all;
         }
     }
 }

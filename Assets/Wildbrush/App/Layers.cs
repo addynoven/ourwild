@@ -65,6 +65,9 @@ namespace Wildbrush.App
         private sealed class Place
         {
             public string place, why = "";
+            /// <summary>The side of the wide picture left quiet for words, "left" or "right"; empty when the
+            /// picture has no one main thing.</summary>
+            public string quiet = "";
             public bool ok;
             public int seed;
             public float moment;
@@ -318,6 +321,7 @@ namespace Wildbrush.App
             look = view.transform.rotation;
             float fov = view.fieldOfView, near = view.nearClipPlane, far = view.farClipPlane;
             bool msaa = view.allowMSAA;
+            if (job != null) look = Aside(fov);
             // Double size and scaled down does the smoothing; the distances must not be a mix of two.
             view.allowMSAA = false;
             LayerDepth depth = LayerDepth.Attach(view);
@@ -478,7 +482,7 @@ namespace Wildbrush.App
             bool[] level = Level(ground, sight, smallDistance, shape.width, shape.height);
             shape.holes = LayerRules.Holes(made_, froms, small, smallDistance, level, shape.width, shape.height, out int looked);
             shape.holeShare = looked == 0 ? 0f : shape.holes / (float)looked;
-            Seen(shape, sight.Sized(shape.width, shape.height), smallDistance);
+            Seen(shape, ground, sight.Sized(shape.width, shape.height), smallDistance);
             yield return Shoot(near);
             LayerRules.Differ(LayerRules.Half(picture, w, h), small, out _, out shape.moved);
             Png(Path.Combine(where, "stacked.png"), stacked, shape.width, shape.height, false);
@@ -542,6 +546,9 @@ namespace Wildbrush.App
             }
             // Wider than this bends the picture out of shape.
             inner = Mathf.Min(need, Mathf.Tan(45f * Mathf.Deg2Rad));
+            // A staged main thing stands a little off the middle, on the same side as in the wide picture.
+            if (place.quiet.Length > 0)
+                turn -= (place.quiet == "left" ? 1f : -1f) * Mathf.Atan(inner * 9f / 16f * .22f) * Mathf.Rad2Deg;
         }
 
         /// <summary>The lens of this picture, with only its near plane where it is asked.</summary>

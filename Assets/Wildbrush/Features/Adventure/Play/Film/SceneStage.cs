@@ -19,7 +19,8 @@ namespace Wildbrush.Adventure.Play
     public sealed class SceneStage : IDisposable
     {
         public const string Hearth = "hearth", CaveMouth = "cave-mouth", CaveInside = "cave-inside",
-            Animal = "animal", Forage = "forage", Woods = "woods", Ruin = "ruin";
+            Animal = "animal", Forage = "forage", Woods = "woods", Ruin = "ruin", Chop = "chop", Fishing = "fishing",
+            Lake = "lake", Pier = "pier", Camp = "camp", Tower = "tower", Lighthouse = "lighthouse", Room = "room";
 
         public Vector3 Eye { get; private set; }
         public Vector3 At { get; private set; }
@@ -27,12 +28,21 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Middle and half size in metres of what the picture is of; 0 size: of the whole view.</summary>
         public Vector3 Subject { get; private set; }
         public float SubjectSize { get; private set; }
+        /// <summary>Is this point of the picture the main thing? Null when the picture is of the whole view.</summary>
+        public Func<Vector3, bool> Belongs { get; private set; }
+        /// <summary>What goes with the main thing and so blocks nothing, near as it may be.</summary>
+        public Func<Vector3, bool> Own { get; private set; }
 
         private readonly AdventurePlay play;
         private readonly System.Random dice;
         private readonly List<GameObject> made = new List<GameObject>();
         private BeastView beast;
         private Beast shown;
+        private FriendsPerson person;
+        private Vector3 stands;
+        private float faces, struck;
+        private string holds, does;
+        private bool posed;
 
         public SceneStage(AdventurePlay play, int seed)
         {
@@ -67,7 +77,15 @@ namespace Wildbrush.Adventure.Play
                 case Animal: StageAnimal(arg); break;
                 case Forage: StageForage(arg); break;
                 case Woods: StageWoods(); break;
-                case Ruin: StageRuin(); break;
+                case Ruin: StageRuin(arg); break;
+                case Chop: StageChop(); break;
+                case Fishing: StageFishing(); break;
+                case Lake: StageLake(); break;
+                case Pier: StagePier(); break;
+                case Camp: StageCamp(); break;
+                case Tower: StageTower(); break;
+                case Lighthouse: StageLighthouse(); break;
+                case Room: StageRoom(arg); break;
                 default: throw new InvalidOperationException("no stage called " + stage);
             }
             yield break;
@@ -76,6 +94,7 @@ namespace Wildbrush.Adventure.Play
         /// <summary>Every frame until the picture is taken.</summary>
         public void Tick()
         {
+            if (person != null) Pose();
             if (beast == null) return;
             shown.Far = Vector3.Distance(Eye, shown.At);
             beast.Tick(shown, Time.deltaTime, Atmosphere.Night);
@@ -107,6 +126,50 @@ namespace Wildbrush.Adventure.Play
             throw new InvalidOperationException("no cabin on this map");
         }
 
+        private void Of(Vector3 middle, float size, Func<Vector3, bool> belongs = null, Func<Vector3, bool> own = null)
+        {
+            Subject = middle;
+            SubjectSize = size;
+            Belongs = belongs ?? (p => (p - middle).sqrMagnitude < size * size);
+            Own = own ?? Belongs;
+        }
+
+        /// <summary>What stands on a place: within this far of its middle, and this high over the ground.</summary>
+        private Func<Vector3, bool> Standing(Vector3 middle, float reach, float lift) => p =>
+            new Vector2(p.x - middle.x, p.z - middle.z).sqrMagnitude < reach * reach && p.y > Floor(p.x, p.z) + lift;
+
+        /// <summary>A camp somebody left, with its tent, would be in the picture.</summary>
+        private bool Tent(Vector3 eye, Vector3 at)
+        {
+            var way = new Vector2(at.x - eye.x, at.z - eye.z).normalized;
+            foreach (MapPlace camp in Spots.Of(World, PlaceType.Camp))
+            {
+                var to = new Vector2(camp.X - eye.x, camp.Z - eye.z);
+                if (to.magnitude < 8f || to.magnitude < 90f && Vector2.Dot(to.normalized, way) > .6f) return true;
+            }
+            return false;
+        }
+
+        /// <summary>A rock or another big thing stands in the view behind: it would be cut by the edge.</summary>
+        private bool Rocks(Boulders boulders, Vector3 eye, Vector3 spot)
+        {
+            Vector3 way = spot - eye;
+            way.y = 0f;
+            way.Normalize();
+            foreach (float turn in new[] { -24f, -12f, 0f, 12f, 24f })
+                for (float far = 1f; far < 16f; far += 1f)
+                {
+                    Vector3 at = eye + Quaternion.Euler(0f, turn, 0f) * way * far;
+                    if (boulders.Covers(at.x, at.z, .4f)) return true;
+                }
+            foreach (Thing thing in World.Things)
+            {
+                var to = new Vector2(thing.X - eye.x, thing.Z - eye.z);
+                if (thing.Kind != ThingKind.Pier && to.magnitude < 30f && Vector2.Dot(to.normalized, new Vector2(way.x, way.z)) > .8f) return true;
+            }
+            return false;
+        }
+
         private List<Vector2> Trunks(Vector3 at, float reach)
         {
             var plants = new List<Plant>();
@@ -117,32 +180,87 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>
-        /// A dry, fairly level spot with nothing between the eye and it, <paramref name="far"/> metres off, ring by
-        /// ring round home. <paramref name="eye"/> is where to look from.
+        /// A dry, fairly level spot with nothing between the eye and it, <paramref name="far"/> metres off, and no
+        /// rock behind: of the first that fit, the one with the most water behind it. <paramref name="eye"/> is where
+        /// to look from.
         /// </summary>
         private Vector3 Open(float far, float high, out Vector3 eye)
         {
             MapPlace home = Home();
+            var boulders = new Boulders(World);
             float start = Roll(0f, 360f);
-            for (int i = 0; i < 400; i++)
+            Vector3 best = default;
+            eye = default;
+            int most = -1, fit = 0;
+            for (int i = 0; i < 500 && fit < 60; i++)
             {
-                Vector3 spot = Ground(home.X, home.Z) + Way(start + i * 47f) * (25f + i * .7f);
-                if (World.Height(spot.x, spot.z) < WorldData.WaterLevel + .3f) continue;
+                Vector3 spot = Ground(home.X, home.Z) + Way(start + i * 47f) * (20f + i * .6f);
+                if (World.Height(spot.x, spot.z) < WorldData.WaterLevel + .25f) continue;
                 spot = Ground(spot.x, spot.z);
                 List<Vector2> trunks = Trunks(spot, far + 12f);
                 for (int k = 0; k < 8; k++)
                 {
-                    Vector3 from = spot - Way(start + k * 45f) * far;
-                    if (World.Height(from.x, from.z) < WorldData.WaterLevel + .2f) continue;
+                    Vector3 way = Way(start + k * 45f), from = spot - way * far;
+                    if (World.Height(from.x, from.z) < WorldData.WaterLevel + .1f) continue;
                     from = Ground(from.x, from.z, high);
                     if (Mathf.Abs(from.y - high - spot.y) > far * .2f) continue;
-                    // A little past the spot too: nothing may stand right behind it.
-                    if (!AdRules.Sees(from, spot + (spot - from).normalized * 3f, trunks, 1.3f)) continue;
+                    // Some way past the spot too: nothing may stand right behind it.
+                    if (!AdRules.Sees(from, spot + way * 6f, trunks, 1.1f) || Tent(from, spot) || Rocks(boulders, from, spot)) continue;
+                    int water = 0;
+                    for (float past = 8f; past <= 56f; past += 6f)
+                        if (World.Height(spot.x + way.x * past, spot.z + way.z * past) < WorldData.WaterLevel) water++;
+                    fit++;
+                    if (water <= most) continue;
+                    most = water;
+                    best = spot;
                     eye = from;
-                    return spot;
                 }
             }
-            throw new InvalidOperationException("no open spot near home");
+            if (most < 0) throw new InvalidOperationException("no open spot near home");
+            return best;
+        }
+
+        /// <summary>A place on a lake's rim, and the way from it to the water.</summary>
+        private Vector3 Shore(out Vector3 out_)
+        {
+            var lakes = new List<MapPlace>(Spots.Of(World, PlaceType.Lake));
+            float start = Roll(0f, 360f);
+            foreach (MapPlace lake in lakes)
+                for (int k = 0; k < 24; k++)
+                {
+                    Vector3 way = Way(start + k * 15f);
+                    for (float far = 3f; far < 120f; far += .75f)
+                    {
+                        float x = lake.X + way.x * far, z = lake.Z + way.z * far;
+                        if (World.Height(x, z) < WorldData.WaterLevel + .12f) continue;
+                        var at = new Vector3(x, World.Height(x, z), z);
+                        Vector3 back = at + way * 6f;
+                        if (!AdRules.Sees(back, at - way * 8f, Trunks(at, 20f), .9f) || Tent(back, at)) break;
+                        out_ = -way;
+                        return at;
+                    }
+                }
+            throw new InvalidOperationException("no open lake shore on this map");
+        }
+
+        private void Flowers(Vector3 spot, Vector3 way)
+        {
+            string name = World.Season == Season.Spring ? "FlowerBlue" : World.Season == Season.Summer ? "FlowerWhite"
+                : World.Season == Season.Autumn ? "MushroomFly" : null;
+            Model model = name == null ? null : Models.Get(name);
+            if (model == null) return;
+            Vector3 side = Vector3.Cross(Vector3.up, way);
+            for (int i = 0; i < 14; i++) Plant_(model, spot + side * Roll(-2.2f, 2.2f) + way * Roll(.7f, 4f), Roll(.7f, 1.1f));
+        }
+
+        private void Plant_(Model model, Vector3 at, float scale)
+        {
+            if (World.Height(at.x, at.z) < WorldData.WaterLevel) return;
+            at.y = World.Height(at.x, at.z);
+            GameObject one = Models.Spawn(model, play.Root, true);
+            one.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, Roll(0f, 360f), 0f) * one.transform.rotation);
+            one.transform.localScale *= scale;
+            made.Add(one);
         }
 
         private void StageHearth()
@@ -154,8 +272,7 @@ namespace Wildbrush.Adventure.Play
             Vector3 eye = fire + into * 2f + Quaternion.Euler(0f, 90f, 0f) * into * Roll(-.35f, .35f);
             eye.y = fire.y + .55f;
             Look(eye, fire + Vector3.up * .15f, eye - Vector3.up * Explorer.EyeHeight, true);
-            Subject = fire;
-            SubjectSize = .55f;
+            Of(fire, .55f);
             Fov = 52f;
         }
 
@@ -165,22 +282,44 @@ namespace Wildbrush.Adventure.Play
             CaveBuilding cave = caves.StageCave(look) ?? throw new InvalidOperationException("no cave on this map");
             if (!inside)
             {
-                float side = Roll(-2.5f, 2.5f);
-                Vector3 stand = cave.Out(new Vector3(side, 0f, cave.Plan.HoleZ1 + 7f));
                 Vector3 mouth = cave.Out(new Vector3(0f, 1.3f, 0f));
-                Look(Ground(stand.x, stand.z, 1.7f), mouth);
-                Subject = mouth;
-                SubjectSize = 2.2f;
-                Fov = 55f;
+                float first = Roll(-2.5f, 2.5f);
+                foreach (float side in new[] { first, -first, 5f, -5f })
+                foreach (float back in new[] { 7f, 5f, 10f })
+                {
+                    Vector3 stand = cave.Out(new Vector3(side, 0f, cave.Plan.HoleZ1 + back));
+                    stand = Ground(stand.x, stand.z, 1.7f);
+                    if (Tent(stand, mouth)) continue;
+                    Look(stand, mouth);
+                    Of(mouth, 2.2f);
+                    Fov = 55f;
+                    return;
+                }
+                throw new InvalidOperationException("a camp stands in view of the cave");
+            }
+            // Before something that glows, from a few steps off on the side of the mouth.
+            var glows = new List<PlanPlace>();
+            foreach (string kind in new[] { "crystal", "glow", "iron" })
+            {
+                foreach (PlanPlace spot in cave.Plan.Spots)
+                    if (spot.Kind == kind) glows.Add(spot);
+                if (glows.Count > 0) break;
+            }
+            if (glows.Count == 0) throw new InvalidOperationException("nothing glows in this cave");
+            PlanPlace seen = glows[dice.Next(glows.Count)];
+            foreach (float back in new[] { 3.2f, 2.4f, 1.6f })
+            {
+                Vector3 from;
+                try { from = Middle(cave.Plan, seen.At.z + back); }
+                catch (InvalidOperationException) { continue; }
+                Vector3 feet = cave.Out(from), thing = cave.Out(seen.At) + Vector3.up * .35f;
+                play.Get<IHands>()?.Hold("lantern");
+                Look(feet + Vector3.up * 1.35f, thing, feet);
+                Of(thing, .8f);
+                Fov = 62f;
                 return;
             }
-            // Down the middle of the floor: a third of the way in, looking on into the hall.
-            float deep = cave.Plan.Z0;
-            Vector3 from = Middle(cave.Plan, deep * .3f), to = Middle(cave.Plan, deep * .65f);
-            Vector3 feet = cave.Out(from);
-            play.Get<IHands>()?.Hold("lantern");
-            Look(feet + Vector3.up * 1.55f, cave.Out(to) + Vector3.up * .9f, feet, false);
-            Fov = 65f;
+            throw new InvalidOperationException("no floor before the crystals");
         }
 
         /// <summary>The middle of the widest floor in the row of the grid at this depth, in the cave's own metres.</summary>
@@ -211,23 +350,42 @@ namespace Wildbrush.Adventure.Play
         {
             bool stag = name == "Stag";
             if (!Enum.TryParse(stag ? "Deer" : name, out Species species)) throw new InvalidOperationException("no animal called " + name);
-            float far = species == Species.Bear ? 7.5f : species == Species.Deer ? 5.5f : species == Species.Fox ? 3f : 1.8f;
-            float high = species == Species.Bear || species == Species.Deer ? 1.4f : species == Species.Fox ? .8f : .55f;
-            Vector3 spot = Open(far, high, out Vector3 eye);
+            bool large = species == Species.Bear || species == Species.Deer;
+            float far = species == Species.Bear ? 5.5f : species == Species.Deer ? 4f : species == Species.Fox ? 2.1f : species == Species.Owl ? 1.5f : 1.25f;
+            float high = large ? 1f : species == Species.Fox ? .5f : .32f;
+            Vector3 spot, eye;
+            if (species == Species.Duck)
+            {
+                Vector3 rim = Shore(out Vector3 out_);
+                spot = rim + out_ * 2.2f;
+                spot.y = WorldData.WaterLevel;
+                eye = rim - out_ * .4f;
+                eye.y = Floor(eye.x, eye.z) + .55f;
+            }
+            else spot = Open(far, high, out eye);
             Nature nature = Nature.Of(species);
             Model model = Models.Get(stag && Models.Get("Stag") != null ? "Stag" : nature.Model) ?? throw new InvalidOperationException("no model of " + name);
-            Vector3 way = spot - eye;
-            float yaw = Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg + (dice.Next(2) == 0 ? 1f : -1f) * Roll(90f, 125f);
+            Vector3 way = new Vector3(spot.x - eye.x, 0f, spot.z - eye.z).normalized;
+            if (species != Species.Duck) Flowers(spot, way);
+            if (species == Species.Owl)
+            {
+                Model stump = Models.Get("Stump") ?? throw new InvalidOperationException("no stump");
+                Plant_(stump, spot, 1f);
+                spot.y += stump.Bounds.max.y;
+                eye.y = spot.y + .25f;
+            }
+            float yaw = Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg + (dice.Next(2) == 0 ? 1f : -1f) * Roll(100f, 135f);
             Mood mood = species == Species.Deer && dice.Next(2) == 0 ? Mood.Graze : Mood.Idle;
             shown = new Beast { Species = species, Nature = nature, Stag = stag, At = spot, Yaw = yaw, Mood = mood, Seed = (float)dice.NextDouble() };
             shown.Heading = yaw;
             beast = new BeastView(model, play.Root, play.Kit);
             beast.Begin(shown);
             float tall = model.Bounds.size.y;
-            Subject = spot + Vector3.up * tall * .5f;
-            SubjectSize = Mathf.Max(model.Bounds.size.x, tall, model.Bounds.size.z) * .6f;
-            Look(eye, Subject);
-            Fov = 42f;
+            Vector3 middle = spot + Vector3.up * tall * .5f;
+            float size = Mathf.Max(model.Bounds.size.x, tall, model.Bounds.size.z) * .6f;
+            Of(middle, size, p => (p - middle).sqrMagnitude < size * size && p.y > spot.y + .03f);
+            Look(eye, middle);
+            Fov = 40f;
         }
 
         private void StageForage(string name)
@@ -272,8 +430,10 @@ namespace Wildbrush.Adventure.Play
                 made.Add(one);
             }
             Vector3 foot = new Vector3(spot.x, World.Height(spot.x, spot.z), spot.z);
-            Subject = foot + Vector3.up * tall * .55f;
-            SubjectSize = Mathf.Max(tall, model.Bounds.size.x) * .7f;
+            Vector3 bloom = foot + Vector3.up * tall * .55f;
+            float round = Mathf.Max(tall, model.Bounds.size.x) * .7f;
+            // All of the group goes with it, and blocks nothing.
+            Of(bloom, round, null, p => (p - foot).sqrMagnitude < 1.7f * 1.7f);
             Vector3 from = foot - way * near;
             from.y = Mathf.Max(World.Height(from.x, from.z) + .2f, foot.y + tall + near * .28f);
             // Looking a little over it, so that it sits low in the picture and the land shows.
@@ -297,7 +457,7 @@ namespace Wildbrush.Adventure.Play
                 {
                     Vector3 way = Way(start + k * 60f);
                     // A way in: nothing on it for the first metres.
-                    if (!AdRules.Sees(eye, eye + way * 9f, trunks, 1.6f)) continue;
+                    if (!AdRules.Sees(eye, eye + way * 9f, trunks, 1.6f) || Tent(eye, eye + way * 9f)) continue;
                     int seen = 0;
                     foreach (Vector2 trunk in trunks)
                     {
@@ -317,33 +477,212 @@ namespace Wildbrush.Adventure.Play
             Fov = 58f;
         }
 
-        private void StageRuin()
+        private void StageRuin(string look)
         {
             foreach (MapPlace place in Spots.Of(World, PlaceType.Ruin))
             {
-                Vector3 middle = Ground(place.X, place.Z, 2f);
+                if (look.Length > 0 && place.Look.ToString() != look) continue;
+                Vector3 middle = Ground(place.X, place.Z, 1.8f);
                 List<Vector2> trunks = Trunks(middle, 30f);
-                foreach (float far in new[] { 15f, 19f, 12f })
+                foreach (float far in new[] { 13f, 17f, 11f })
                     for (int k = 0; k < 8; k++)
                     {
                         Vector3 from = middle + Way(place.Yaw + k * 45f) * far;
                         if (World.Height(from.x, from.z) < WorldData.WaterLevel + .2f) continue;
-                        from = Ground(from.x, from.z, 2.2f);
+                        from = Ground(from.x, from.z, 2f);
                         // Up to the ruin's own edge: its walls are not trunks.
-                        if (!AdRules.Sees(from, Vector3.Lerp(from, middle, .75f), trunks, 1.5f)) continue;
+                        if (!AdRules.Sees(from, Vector3.Lerp(from, middle, .65f), trunks, 1.5f) || Tent(from, middle)) continue;
                         Look(from, middle);
-                        Subject = middle;
-                        SubjectSize = 4f;
+                        Of(middle, 4f, Standing(middle, 8f, .5f));
                         Fov = 55f;
                         return;
                     }
             }
-            throw new InvalidOperationException("no ruin in the open on this map");
+            throw new InvalidOperationException("no such ruin in the open on this map");
+        }
+
+        private void Person(Vector3 at, float yaw, string held, string deed, float moment)
+        {
+            person = FriendsPerson.Make(dice.Next(4), 1, false, play.Root, play.Kit);
+            stands = at;
+            faces = yaw;
+            holds = held;
+            does = deed;
+            struck = moment;
+            posed = false;
+        }
+
+        /// <summary>Held at one moment of the deed: the deed begins and is stepped that far once.</summary>
+        private void Pose()
+        {
+            person.Show(true);
+            person.Place(stands, faces, 0f, TogetherFlags.None, does, holds, Eye, 0f, Floor);
+            if (posed) return;
+            posed = true;
+            person.Place(stands, faces, 0f, TogetherFlags.None, does, holds, Eye, struck, Floor);
+        }
+
+        private Func<Vector3, bool> Body(Vector3 at) => p =>
+            new Vector2(p.x - at.x, p.z - at.z).sqrMagnitude < 1.1f && p.y > at.y + .15f && p.y < at.y + 2.1f;
+
+        private void StageChop()
+        {
+            MapPlace home = Home();
+            var plants = new List<Plant>();
+            Scatter.Trees(World, home.X - 150f, home.Z - 150f, 300f, plants);
+            float start = Roll(0f, 360f);
+            for (int i = dice.Next(Mathf.Max(1, plants.Count)), n = 0; n < plants.Count; i++, n++)
+            {
+                Plant tree = plants[i % plants.Count];
+                if (new Vector2(tree.X - home.X, tree.Z - home.Z).magnitude < 20f || World.Height(tree.X, tree.Z) < WorldData.WaterLevel + .4f) continue;
+                Vector3 foot = Ground(tree.X, tree.Z);
+                List<Vector2> trunks = Trunks(foot, 12f);
+                trunks.RemoveAll(p => Vector2.Distance(p, new Vector2(foot.x, foot.z)) < .5f);
+                for (int k = 0; k < 8; k++)
+                {
+                    Vector3 to = Way(start + k * 45f), right = Vector3.Cross(Vector3.up, to);
+                    // Beside the trunk as the eye sees it: both from the side.
+                    Vector3 chopper = Ground(foot.x - right.x, foot.z - right.z), eye = foot + to * 4.2f - right * .5f;
+                    eye = Ground(eye.x, eye.z, 1.35f);
+                    Vector3 at = foot - right * .5f + Vector3.up;
+                    if (Mathf.Abs(chopper.y - foot.y) > .4f || !AdRules.Sees(eye, chopper, trunks, 1f) || !AdRules.Sees(eye, foot, trunks, .8f) || Tent(eye, at)) continue;
+                    Person(chopper, Mathf.Atan2(right.x, right.z) * Mathf.Rad2Deg, "axe", "chop", .45f);
+                    Look(eye, at);
+                    Of(at, 1.3f, Body(chopper), p => new Vector2(p.x - at.x, p.z - at.z).sqrMagnitude < 2f);
+                    Fov = 48f;
+                    return;
+                }
+            }
+            throw new InvalidOperationException("no tree with room round it");
+        }
+
+        private void StageFishing()
+        {
+            Vector3 rim = Shore(out Vector3 out_);
+            Vector3 right = Vector3.Cross(Vector3.up, out_);
+            float side = dice.Next(2) == 0 ? 1f : -1f;
+            Vector3 eye = rim + right * (3.8f * side) - out_ * 1.2f;
+            eye.y = Floor(eye.x, eye.z) + 1.4f;
+            Vector3 at = rim + out_ * 1f + Vector3.up * .9f;
+            Person(rim, Mathf.Atan2(out_.x, out_.z) * Mathf.Rad2Deg, "rod", "reelrod", .5f);
+            Look(eye, at);
+            Of(rim + Vector3.up, 1.2f, Body(rim));
+            Fov = 50f;
+        }
+
+        private void StageLake()
+        {
+            Vector3 rim = Shore(out Vector3 out_);
+            Vector3 eye = rim - out_ * 2.5f;
+            eye.y = Floor(eye.x, eye.z) + 1.6f;
+            Flowers(rim - out_ * 3f, out_);
+            Vector3 at = rim + out_ * 20f;
+            at.y = WorldData.WaterLevel + .6f;
+            Look(eye, at);
+            Fov = 58f;
+        }
+
+        private void StagePier()
+        {
+            foreach (Thing thing in World.Things)
+            {
+                if (thing.Kind != ThingKind.Pier) continue;
+                var deck = new Vector3(thing.X, Things.DeckHeight, thing.Z);
+                Vector3 across = Vector3.Cross(Vector3.up, Way(thing.Yaw));
+                foreach (float far in new[] { 7f, -7f, 11f, -11f })
+                {
+                    Vector3 eye = deck + across * far + Way(thing.Yaw) * Roll(-3f, 3f);
+                    eye.y = Floor(eye.x, eye.z) + 1.5f;
+                    if (!AdRules.Sees(eye, deck, Trunks(deck, 20f), 1f) || Tent(eye, deck)) continue;
+                    Look(eye, deck);
+                    Of(deck, 3f);
+                    Fov = 52f;
+                    return;
+                }
+            }
+            throw new InvalidOperationException("no pier in the open on this map");
+        }
+
+        /// <summary>Round a place, the first side from which it is seen.</summary>
+        private void Around(Vector3 middle, float yaw, float[] fars, float high, float clear, string what)
+        {
+            List<Vector2> trunks = Trunks(middle, 50f);
+            foreach (float far in fars)
+                for (int k = 0; k < 16; k++)
+                {
+                    Vector3 from = middle + Way(yaw + k * 22.5f) * far;
+                    if (World.Height(from.x, from.z) < WorldData.WaterLevel + .2f) continue;
+                    from = Ground(from.x, from.z, high);
+                    if (!AdRules.Sees(from, Vector3.Lerp(from, middle, clear), trunks, 1.2f)) continue;
+                    Look(from, middle);
+                    return;
+                }
+            throw new InvalidOperationException("no " + what + " in the open");
+        }
+
+        private void StageCamp()
+        {
+            if (!Spots.First(World, PlaceType.Camp, out MapPlace camp)) throw new InvalidOperationException("no camp on this map");
+            Vector3 middle = Ground(camp.X, camp.Z, .6f);
+            if (World.Hour > 17f) play.Get<Craft>()?.Blaze(camp.X, camp.Z);
+            Around(middle, camp.Yaw, new[] { 7f, 9f }, 1.7f, .6f, "camp");
+            Of(middle, 3f, Standing(middle, 5f, .15f));
+            Fov = 55f;
+        }
+
+        private void StageTower()
+        {
+            if (!Spots.First(World, PlaceType.RadioTower, out MapPlace place)) throw new InvalidOperationException("no radio tower on this map");
+            Vector3 middle = Ground(place.X, place.Z, 7f);
+            Around(middle, place.Yaw, new[] { 26f, 20f, 34f }, 1.8f, .7f, "radio tower");
+            Of(middle, 4f, Standing(middle, 5f, 1.5f));
+            Fov = 60f;
+        }
+
+        private void StageLighthouse()
+        {
+            foreach (Thing thing in World.Things)
+            {
+                if (thing.Kind != ThingKind.Lighthouse) continue;
+                Vector3 middle = Ground(thing.X, thing.Z, 9f);
+                Around(middle, thing.Yaw, new[] { 32f, 42f, 24f }, 2f, .7f, "lighthouse");
+                Of(middle, 4f, Standing(middle, 6f, 2f));
+                Fov = 60f;
+                return;
+            }
+            throw new InvalidOperationException("no lighthouse on this map");
+        }
+
+        private void StageRoom(string room)
+        {
+            var cabin = play.Get<CabinHome>() ?? throw new InvalidOperationException("no cabin");
+            Vector3 from, to;
+            switch (room)
+            {
+                case "kitchen": from = new Vector3(.6f, 2.25f, -3.4f); to = new Vector3(-2.5f, 1.5f, -6.4f); break;
+                case "workshop": from = new Vector3(1.4f, 2.25f, -3.5f); to = new Vector3(4.8f, 1.5f, -6.4f); break;
+                case "greenhouse": from = new Vector3(-4.4f, 2.25f, -3.5f); to = new Vector3(-7.4f, 1.5f, -6.4f); break;
+                case "reading": from = new Vector3(-4.4f, 2.25f, .8f); to = new Vector3(-7.6f, 1.6f, -2f); break;
+                case "bedroom": from = new Vector3(0f, 4.5f, -3.3f); to = new Vector3(-.4f, 3.8f, -6.8f); break;
+                default: throw new InvalidOperationException("no room called " + room);
+            }
+            cabin.StageRoom(room);
+            Vector3 eye = cabin.Out(from), at = cabin.Out(to);
+            Look(eye, at, eye - Vector3.up * Explorer.EyeHeight, true);
+            Of(at, 1.4f);
+            Fov = 65f;
         }
     }
 
     public sealed partial class CabinHome
     {
+        /// <summary>For the pictures: this room built as far as it goes.</summary>
+        internal void StageRoom(string room)
+        {
+            for (int step = 1; step <= 3; step++) Play.State.Built.Add(room + "_" + step);
+            Raise();
+        }
+
         /// <summary>For the pictures: the fire just caught. Where it burns, in the world.</summary>
         internal bool StageHearth(out Vector3 at)
         {

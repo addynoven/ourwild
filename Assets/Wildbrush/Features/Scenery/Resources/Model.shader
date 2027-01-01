@@ -123,6 +123,10 @@ Shader "Wildbrush/Model"
             V o = Place(a);
             if (_Hand < .5) o.haze = HazeAt(o.w);
             if (_Floor > .5) o.ground = GroundColor(o.w.xz);
+            // On foot the floor is painted over the bare ground (GroundPaint): a tuft takes that colour too.
+            if (_Floor > .5 && _Floor < 1.5 && _LookFloor.x > 0.)
+                o.ground = lerp(o.ground, FloorCover(o.ground, o.w.xz),
+                    _LookFloor.x * (_HasSea > .5 ? smoothstep(-6., -11., Shore(o.w.xz)) : 1.));
             return o;
         }
 

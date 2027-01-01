@@ -54,8 +54,8 @@ def pick(rows, table, count, dice):
             seen.get(('season', row['id'], c[1]), 0), seen.get(('all-season', c[1]), 0),
             seen.get(('land', row['id'], c[0]), 0), seen.get(('all-land', c[0]), 0),
             seen.get(('weather', row['id'], c[2]), 0), seen.get(('hour', row['id'], str(c[3])), 0), dice.random()))
-        # A scene of the ad was tried with number 1: that first, the next numbers after it.
-        seed = 1 + seen.get(('scene', row['id']), 0) if row['stage'] == 'ad' else dice.randrange(1, 100000)
+        # The ad's scenes came out well with number 2: that first, the next numbers after it.
+        seed = 2 + seen.get(('scene', row['id']), 0) if row['stage'] == 'ad' else dice.randrange(1, 100000)
         note(row['id'], land, season, weather, hour, 1)
         jobs.append(dict(id=f"{number:05d}-{row['id']}", scene=row['id'], stage=row['stage'], arg=row['arg'], land=land,
                          season=season, weather=weather, hour=hour, moment=row['moment'], seed=seed))
@@ -153,6 +153,15 @@ def looks(full, light):
     return ['too dark'] if m['light'] < light else [f for f in daily_pick.faults(m) if f != 'too dark']
 
 
+def quiet(place, full):
+    """The side of the wide picture left for words: as the game says, else the third with less going on."""
+    if place.get('quiet'):
+        return place['quiet']
+    import cv2, numpy as np
+    edge = np.abs(cv2.Laplacian(cv2.resize(cv2.imread(str(full), cv2.IMREAD_GRAYSCALE), (960, 540), interpolation=cv2.INTER_AREA), cv2.CV_32F))
+    return 'left' if edge[:, :320].mean() <= edge[:, 640:].mean() else 'right'
+
+
 def small(folder, target):
     import cv2, numpy as np
     parts = []
@@ -188,7 +197,8 @@ def sort(out, rows, table, jobs, done):
             why = 'no picture'
         thumb = out / 'look' / f"{job['id']}.jpg"
         small(folder, thumb)
-        words = f"{job['id']} {job['season']} {job['land']} {job['weather']} {job['hour']}h: {why or 'ok'}"
+        side = '' if why else quiet(place, full)
+        words = f"{job['id']} {job['season']} {job['land']} {job['weather']} {job['hour']}h: {why or 'ok, words ' + side}"
         print('maker: ' + words, flush=True)
         entries.append((thumb, words, not why))
         entry = table['made'].setdefault(key(job['scene'], job['land'], job['season'], job['weather'], job['hour']), {'ok': 0, 'failed': 0})
@@ -196,7 +206,7 @@ def sort(out, rows, table, jobs, done):
         if not why:
             shutil.rmtree(out / 'kept' / job['id'], ignore_errors=True)
             folder.rename(out / 'kept' / job['id'])
-            save(out / 'kept' / job['id'] / 'scene.json', {**job, 'views': place['views']})
+            save(out / 'kept' / job['id'] / 'scene.json', {**job, 'quiet': side, 'views': place['views']})
         table['next'] = max(table['next'], int(job['id'].split('-')[0]) + 1)
     save(out / 'made.json', table)
     # The log of a batch with a failure stays for reading.
