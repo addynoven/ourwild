@@ -82,6 +82,9 @@ float3 GrassTurned(float3 colour, float3 root)
 {
     float2 lane = GrassLane(root);
     float3 pale = lerp(colour, dot(colour, float3(.3, .5, .2)).xxx, .3) * float3(3.5, 3.6, 3.2);
+    // Much lighter only where the grass is dark: in the sun the tips' own light comes on top, and a tuft at one's
+    // feet became a white fan.
+    pale = max(pale / (1. + dot(pale, float3(.3, .5, .2)) / .2), colour * 1.1);
     return lerp(colour, pale, lane.x) * (1. - .55 * lane.y);
 }
 

@@ -17,7 +17,7 @@ namespace Wildbrush.Scenery
         {
             "Painted", "Sky", "Ground", "Water", "Shade", "Tree", "Plant", "Solid", "Window", "Wisp", "Model", "Indoor", "Creature",
             "Flame", "PcShaft", "Beacon", "Fish", "Crag", "Ring", "LighthouseIndoor", "Sea/Spray", "Rain", "SeasonPrints", "SeasonWeather",
-            "CaveGlow", "StoryAurora", "Waterfall", "Bear",
+            "CaveGlow", "StoryAurora", "Waterfall", "Bear", "GrassTrail", "PcAir", "PcFarPine",
         };
         /// <summary>Milliseconds of a frame after which no other is begun: built ones take next to none.</summary>
         private const long Spend = 8;
