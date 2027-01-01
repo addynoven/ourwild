@@ -16,8 +16,9 @@ PLACES = [
 
 
 def measure(path):
-    import cv2, numpy
-    rgb = cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB).astype(numpy.float32) / 255
+    import numpy
+    from PIL import Image
+    rgb = numpy.asarray(Image.open(path).convert('RGB'), numpy.float32) / 255
     lum = rgb @ numpy.array([.299, .587, .114], numpy.float32)
     most, least = rgb.max(axis=2), rgb.min(axis=2)
     saturation = numpy.where(most > 0, (most - least) / numpy.maximum(most, 1e-6), 0)
