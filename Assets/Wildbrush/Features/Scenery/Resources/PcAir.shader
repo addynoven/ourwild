@@ -317,7 +317,7 @@ Shader "Hidden/Wildbrush/PcAir"
             float4 _PcSkyLow[12], _PcSkyHighRow[12], _PcMist[12], _PcCrown[12], _PcShadeRow[12], _PcWarmRow[12]; // rgb, a = place
             // The mist: 48 m thick, 16 m clear before it, 3.2 m high. The same for every hour.
             float _PcNightRow;
-            float4 _PcCloud, _PcStrip, _PcGround0, _PcGround1, _PcGround2;
+            float4 _PcCloud, _PcStrip, _PcGround0, _PcGround1, _PcGround2, _PcRowMore; // x = sun on what stands, y = corners
             float _PcFloor;
 
             #define RAMP(name, at, out_) float3 out_ = name[0].rgb; { for (int k = 1; k < 12; k++) out_ = lerp(out_, name[k].rgb, saturate(((at) - name[k - 1].a) / max(name[k].a - name[k - 1].a, 1e-4))); }
@@ -425,7 +425,7 @@ Shader "Hidden/Wildbrush/PcAir"
                 float seen = PcSunSeen(w);
                 RAMP(_PcShadeRow, l, shade)
                 RAMP(_PcWarmRow, l, warm)
-                float3 T = lerp(shade, warm, seen * .55 * smoothstep(0., .25, l));
+                float3 T = lerp(shade, warm, seen * _PcRowMore.x * smoothstep(0., .25, l));
                 float3 mine = col / max(own, .02) * Lum(T);
                 T = .88 * T + .12 * saturate(mine);
                 // The ground near the eye is the row's own deep colour, without the sun's violet.
@@ -497,6 +497,7 @@ Shader "Hidden/Wildbrush/PcAir"
             #pragma fragment Frag
             TEXTURE2D(_PcBloom);
             float _PcWeight, _PcNightRow;
+            float4 _PcRowMore;
             float4 Frag(Varyings i) : SV_Target
             {
                 float2 uv = i.texcoord;
@@ -509,7 +510,7 @@ Shader "Hidden/Wildbrush/PcAir"
                 // Blue-black below, a dusty blue in the upper corners.
                 float upper = smoothstep(-.1, .8, at.y) * (1. - .8 * _PcNightRow);
                 float3 corner = lerp(c * float3(.16, .18, .45), c * float3(.34, .52, .70) + float3(.04, .09, .17), upper);
-                c = lerp(c, corner, smoothstep(.55, 1.25, r) * .85);
+                c = lerp(c, corner, smoothstep(.55, 1.25, r) * _PcRowMore.y);
                 float2 px = floor(uv * _ScreenParams.xy);
                 return float4(c + (frac(sin(dot(px, float2(12.9898, 78.233))) * 43758.5453) - .5) / 255., _PcWeight);
             }
