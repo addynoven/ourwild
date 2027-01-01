@@ -72,6 +72,8 @@ namespace Wildbrush.Adventure.Play
                 world.Hour = 7f;
                 world.Stopped = true;
                 studio.Quiet = true;
+                // No keyboard is listened to: the walker is only moved by the scenes.
+                studio.Drive = default(Controls);
                 play = AdventurePlay.New(studio, kit, world, AdventureMaker.Code(seed), 1, System.IO.Path.Combine(folder, "adventure.wild"));
                 for (float until = Time.time + 60f; (studio.Walker == null || studio.Moving || studio.Settling) && Time.time < until;) yield return null;
                 if (studio.Walker == null) yield return AdDirector.Failed("the adventure did not begin");
@@ -133,6 +135,8 @@ namespace Wildbrush.Adventure.Play
             director.Roll(name);
             for (t = 0f; director.Clip < seconds; t += Time.deltaTime)
             {
+                // Under a page the parts stand still, and the friends with them.
+                if (studio.PageOpen) yield return AdDirector.Failed("a page opened over the scene");
                 frame(t);
                 cast.Step(Time.deltaTime);
                 yield return null;
