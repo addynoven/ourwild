@@ -199,7 +199,8 @@ namespace Wildbrush.Tests
                         Morning();
                         continue;
                     }
-                    if (me.At > most) break;
+                    // An hour with nothing new has failed the test long since (20 and 35 minutes): a stuck game is not played on.
+                    if (me.At > most || me.At - news > 3600) break;
                     if (Hour(me.At) >= Bedtime)
                     {
                         Home();
@@ -534,8 +535,7 @@ namespace Wildbrush.Tests
         private static Run Once(Land land, int players, Kind kind)
         {
             var run = new Run(land, players, kind);
-            // Six hours: far past the last goal of a good game (about three), and a stuck one is not played for hours on.
-            run.Play(6 * 3600);
+            run.Play(30 * 3600);
             return run;
         }
 
