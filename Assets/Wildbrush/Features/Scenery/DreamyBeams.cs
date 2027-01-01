@@ -46,7 +46,7 @@ namespace Wildbrush.Scenery
             float wanted = Weather.Indoors || cave.w > .05f || PcLook.On ? 0f
                 : Atmosphere.Beams * (1f - Mathf.Clamp01(weather.x + weather.z));
             shown = Mathf.MoveTowards(shown, wanted, Time.deltaTime * .5f);
-            if (shown < .002f) return;
+            if (shown < .002f || !OnDemandRendering.willCurrentFrameRender) return;
             if (material == null) Make();
             Place(eye.transform.position);
 

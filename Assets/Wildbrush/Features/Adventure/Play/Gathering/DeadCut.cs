@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Wildbrush.Scenery;
 
 namespace Wildbrush.Adventure.Play
@@ -113,7 +114,7 @@ namespace Wildbrush.Adventure.Play
         public void Draw(Lying tree, float depth, float way, Vector3 eye)
         {
             int step = Mathf.Clamp(Mathf.CeilToInt(depth * Depths), 0, Depths);
-            if (step == 0 || (tree.At - eye).sqrMagnitude > Seen * Seen) return;
+            if (step == 0 || !OnDemandRendering.willCurrentFrameRender || (tree.At - eye).sqrMagnitude > Seen * Seen) return;
             // Which side of the model it is on: the bark is another there.
             int side = Mathf.RoundToInt(Mathf.Repeat(way - tree.Yaw, 360f) / (360f / Sides)) % Sides;
             var key = (tree.Name ?? "", side * (Depths + 1) + step);

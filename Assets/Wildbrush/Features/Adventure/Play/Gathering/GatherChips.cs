@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 using Wildbrush.Scenery;
 
 namespace Wildbrush.Adventure.Play
@@ -86,8 +87,10 @@ namespace Wildbrush.Adventure.Play
             Draw(star, "Glow", Matrix4x4.TRS(at + to.normalized * .12f, Quaternion.LookRotation(to) * Quaternion.Euler(0f, 0f, now * 20f % 360f), Vector3.one * (.035f * strength * Mathf.Sin(t * Mathf.PI))));
         }
 
-        private static void Draw(Mesh mesh, string material, Matrix4x4 place) =>
-            Graphics.RenderMesh(new RenderParams(Models.Material(material)), mesh, 0, place);
+        private static void Draw(Mesh mesh, string material, Matrix4x4 place)
+        {
+            if (OnDemandRendering.willCurrentFrameRender) Graphics.RenderMesh(new RenderParams(Models.Material(material)), mesh, 0, place);
+        }
 
         private Mesh Of(ChipKind kind)
         {

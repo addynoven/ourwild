@@ -214,6 +214,9 @@ namespace Wildbrush.Scenery
 
         public void Draw(Camera camera)
         {
+            // What is handed over in a frame that is not drawn waits in memory for one that is: a window left behind
+            // others for some minutes filled 9 GB with waiting trees and grass (Calm.cs, 2027-01-02).
+            if (!OnDemandRendering.willCurrentFrameRender) return;
             GeometryUtility.CalculateFrustumPlanes(camera, planes);
             Vector3 eye = camera.transform.position;
             // A narrow view makes things large: they keep their detail further off.

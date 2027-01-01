@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Wildbrush.Scenery;
 
 namespace Wildbrush.Adventure.Play
@@ -584,6 +585,7 @@ namespace Wildbrush.Adventure.Play
 
         private static void Draw(Lying one, Vector3 eye, float now, Camera camera)
         {
+            if (!OnDemandRendering.willCurrentFrameRender) return; // see Instances.Draw
             Matrix4x4 place = one.Place(now);
             int level = Instances.Level(Vector3.Distance(eye, one.At), one.Model.Bounds.size.y * one.Scale, one.Model.Lods.Count);
             foreach (ModelPart part in one.Model.Lods[level])

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Wildbrush.World;
 
 namespace Wildbrush.Land
@@ -39,7 +40,7 @@ namespace Wildbrush.Land
         /// <summary>Once a frame, after the steps.</summary>
         public void Draw()
         {
-            if (seen == null || trail.Count == 0) return;
+            if (seen == null || trail.Count == 0 || !OnDemandRendering.willCurrentFrameRender) return;
             if (drawn != trail.Changes)
             {
                 long from = LandCost.Start();

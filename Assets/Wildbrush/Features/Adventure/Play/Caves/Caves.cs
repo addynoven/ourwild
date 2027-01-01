@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Wildbrush.Explore;
 using Wildbrush.Scenery;
 using Wildbrush.World;
@@ -435,7 +436,7 @@ namespace Wildbrush.Adventure.Play
             // A phone does nothing for a cave far off: nothing of its inside can be seen from there.
             if (PhoneLook.On && !Inside && !anyDrop && (near.Building.At - feet).sqrMagnitude > PhoneDetail.CaveWithin * PhoneDetail.CaveWithin) return;
             things.Draw(Play.Camera);
-            if (glow != null) Graphics.DrawMesh(glows, Matrix4x4.identity, glow, 0, Play.Camera);
+            if (glow != null && OnDemandRendering.willCurrentFrameRender) Graphics.DrawMesh(glows, Matrix4x4.identity, glow, 0, Play.Camera);
             if (Depth <= 0f && !anyDrop) return;
 
             if (lantern > .01f && Depth > 0f)
@@ -553,7 +554,7 @@ namespace Wildbrush.Adventure.Play
             rings.SetVertices(dropAt);
             rings.SetUVs(1, dropOffset);
             rings.SetColors(dropColour);
-            if (glow != null) Graphics.DrawMesh(rings, Matrix4x4.identity, glow, 0, Play.Camera);
+            if (glow != null && OnDemandRendering.willCurrentFrameRender) Graphics.DrawMesh(rings, Matrix4x4.identity, glow, 0, Play.Camera);
         }
 
         /// <summary>

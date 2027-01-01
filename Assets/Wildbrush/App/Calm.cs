@@ -9,13 +9,13 @@ namespace Wildbrush.App
 {
     /// <summary>
     /// Asks no more of the computer than is seen. Title, menus and pages run at 30 frames a second. A window not
-    /// in front, minimised, or a hidden tab draws nothing at all, and runs at 15 (30 while together with friends,
+    /// in front, minimised, or a hidden tab draws one picture a second, and runs at 15 (30 while together with friends,
     /// since messages go in Update). A page over an adventure stands before a held picture of the land, taken
     /// anew once a second.
     /// </summary>
     internal sealed class Calm : MonoBehaviour
     {
-        private const int PageFps = 30, AwayFps = 15, Never = 1000000;
+        private const int PageFps = 30, AwayFps = 15;
         private const float FindEvery = .25f, HeldFor = 1f;
         private static readonly string[] ByItself =
         {
@@ -78,7 +78,7 @@ namespace Wildbrush.App
 
             // The editor and runs without a window are never "in front": they go on drawing.
             bool still = away && (PretendAway || !Application.isEditor && !Application.isBatchMode);
-            OnDemandRendering.renderFrameInterval = still ? Never : 1;
+            OnDemandRendering.renderFrameInterval = still ? Mathf.Max(1, wanted) : 1; // one a second: whatever was handed over for drawing is let go
 
             bool hold = !away && !loading && !TitleScreen.Up && studio != null && studio.PaperOpen && studio.Walker != null;
             if (hold) Hold(now);

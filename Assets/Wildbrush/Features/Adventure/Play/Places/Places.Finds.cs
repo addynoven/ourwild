@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Wildbrush.Scenery;
 using Wildbrush.World;
 
@@ -206,7 +207,7 @@ namespace Wildbrush.Adventure.Play
         private void Star(Vector3 at, float size, float turn)
         {
             Vector3 to = Play.Camera.transform.position - at;
-            if (size <= .001f || to.sqrMagnitude < .01f) return;
+            if (size <= .001f || to.sqrMagnitude < .01f || !OnDemandRendering.willCurrentFrameRender) return;
             if (star == null) star = MakeStar();
             Graphics.RenderMesh(new RenderParams(Models.Material("Glow")), star, 0,
                 Matrix4x4.TRS(at + to.normalized * .1f, Quaternion.LookRotation(to) * Quaternion.Euler(0f, 0f, turn), Vector3.one * size));

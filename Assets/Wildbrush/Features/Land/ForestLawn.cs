@@ -74,6 +74,7 @@ namespace Wildbrush.Land
                 lightProbeUsage = LightProbeUsage.Off,
                 matProps = props
             };
+            if (!OnDemandRendering.willCurrentFrameRender) return; // see Instances.Draw
             for (int from = 0; from < places.Length; from += Batch)
                 Graphics.RenderMeshInstanced(how, clump, 0, places, Mathf.Min(Batch, places.Length - from), from);
         }
