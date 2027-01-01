@@ -17,6 +17,7 @@ Shader "Wildbrush/Ground"
             #include "Sea/Swash.hlsl"
             #include "Rock.hlsl"
             #include "Holes.hlsl"
+            #include "GrassMotion.hlsl"
 
             struct V
             {
@@ -76,6 +77,10 @@ Shader "Wildbrush/Ground"
                 }
 #else
                 float3 c = above > 0. ? Land(i.w, i.n, i.crest) : Land(i.w, i.n, i.crest) * clamp(1. + (dot(n, sun) - sun.y) * .7, .55, 1.4);
+#endif
+#ifdef WILDBRUSH_PC
+                // The lane walked through the grass shows on the ground between its blades too; not on sand or rock.
+                if (above <= 0.) c = lerp(c, GrassTurned(c, i.w), saturate((c.g - c.r) * 12.));
 #endif
                 // Cliffs: wherever the ground is steep, whatever made it so. Moss and turf hang over the brow.
                 float3 smooth = normalize(i.n);
