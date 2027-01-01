@@ -642,6 +642,11 @@ namespace Wildbrush.Land
                 woodCards.Add((frame[frame.Count - 1], x, z));
             }
 
+            // The PC look covers the far hills with pines; its shader keeps them out of every other picture.
+            if (!PhoneLook.On && !world.Huge && Application.platform != RuntimePlatform.WebGLPlayer)
+                foreach (GameObject go in FarPines.Build(root, distant, world.WalkRadius, Outer))
+                    frame.Add(go);
+
             // The mist puffs are wide and see-through, one over another: too many pixels for a phone.
             if (PhoneLook.On) yield break;
             yield return 1f;

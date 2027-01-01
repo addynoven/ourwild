@@ -132,7 +132,7 @@ namespace Wildbrush.Scenery
 
             // The painted evening: a low afternoon sun, out of doors and dry.
             float row = hour > 12f && !Weather.Indoors ? low * (1f - night) * (1f - rain) : 0f;
-            if (row > 0f) PcRow.Evening.Apply();
+            if (row > 0f) PcRow.Apply(new Vector4(0f, 0f, 1f, 0f));
             // The mist lies on the land under the eye; it follows slowly, so that it does not jump on the way.
             Vector3 eye = camera.transform.position;
             float land = Land != null ? Land(eye.x, eye.z) : eye.y - 1.8f;

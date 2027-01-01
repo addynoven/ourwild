@@ -40,7 +40,10 @@ namespace Wildbrush.Adventure.Play
         private void StageSunward(string arg)
         {
             Vector4 disc = Shader.GetGlobalVector("_SunDisc");
-            float yaw = Mathf.Atan2(disc.x, disc.z) * Mathf.Rad2Deg + 25f;
+            // "rank" or "rank:yaw", so that the same view can be taken at other hours.
+            string[] asked = (arg ?? "").Split(':');
+            float yaw = asked.Length > 1 ? float.Parse(asked[1], System.Globalization.CultureInfo.InvariantCulture)
+                : Mathf.Atan2(disc.x, disc.z) * Mathf.Rad2Deg + 25f;
             Vector3 ahead = Way(yaw);
             MapPlace home = Home();
             var boulders = new Boulders(World);
@@ -76,7 +79,7 @@ namespace Wildbrush.Adventure.Play
             }
             if (found.Count == 0) throw new InvalidOperationException("no rise on this map");
             found.Sort((a, b) => b.worth.CompareTo(a.worth));
-            int.TryParse(arg, out int rank);
+            int.TryParse(asked[0], out int rank);
             var taken = new List<Vector3>();
             foreach (var one in found)
             {

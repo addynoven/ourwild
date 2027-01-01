@@ -28,6 +28,9 @@ namespace Wildbrush.Tests
             }
         }
 
+        [Test]
+        public void TheShaderHoldsEveryStopOfTheRows() => Assert.LessOrEqual(PcRow.Longest(), PcRow.Room);
+
         private static float Bright(Color c) => .299f * c.r + .587f * c.g + .114f * c.b;
     }
 }
