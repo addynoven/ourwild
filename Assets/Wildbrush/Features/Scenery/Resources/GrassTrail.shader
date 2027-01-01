@@ -48,7 +48,7 @@ Shader "Hidden/Wildbrush/GrassTrail"
                     float2 off = ap - ab * (along > 1e-8 ? saturate(dot(ap, ab) / along) : 1.);
                     float far = length(off);
                     if (far >= width) continue;
-                    float down = (1. - smoothstep(width * .5, width, far)) * _Kinds[n].y;
+                    float down = (1. - smoothstep(width * .7, width, far)) * _Kinds[n].y;
                     if (down < press * .9 || down <= 0.) continue;
                     // Along the way it went, and parted to both sides of it.
                     float2 aside = far > 1e-4 ? off / far : float2(0, 1);

@@ -171,8 +171,9 @@ namespace Wildbrush.Tests
                 if (Room < 0 && State.Built.Count > 0) Room = me.At;
                 if (Half < 0 && State.Built.Count >= Book.Cards.Count / 2) Half = me.At;
                 bool through = kind == Kind.Builds
-                    ? State.Built.Count == Book.Cards.Count
-                    : Goals.All.All(g => g.Id == "all" || Goals.IsDone(State, g));
+                    // Without water before the house there is no pier: the game offers neither its goal nor its cards.
+                    ? Book.Cards.All(c => State.Built.Contains(c.Id) || State.Pierless(c))
+                    : Goals.All.All(g => g.Id == "all" || g.Id == "pier" && State.Number(AdventureState.NoPier) > 0 || Goals.IsDone(State, g));
                 if (through && End < 0) End = me.At;
             }
 
@@ -198,7 +199,8 @@ namespace Wildbrush.Tests
                         Morning();
                         continue;
                     }
-                    if (me.At > most) break;
+                    // An hour with nothing new has failed the test long since (20 and 35 minutes): a stuck game is not played on.
+                    if (me.At > most || me.At - news > 3600) break;
                     if (Hour(me.At) >= Bedtime)
                     {
                         Home();
@@ -546,14 +548,17 @@ namespace Wildbrush.Tests
         public void TenMapsInFastMotion()
         {
             var wrong = new List<string>();
-            for (int seed = 1; seed <= 10; seed++)
+            int maps = int.Parse(Environment.GetEnvironmentVariable("WHOLE_MAPS") ?? "10");
+            for (int seed = 1; seed <= maps; seed++)
             {
                 var land = new Land(seed * 101);
                 foreach (Kind kind in new[] { Kind.Follows, Kind.Wanders, Kind.Builds })
                 {
                     Run run = Once(land, 2, kind);
                     if (run.End < 0 || run.Hole > (kind == Kind.Wanders ? 35 : 20) * 60)
-                        wrong.Add($"map {seed * 101} {kind}: end {Minutes(run.End)}, nothing new for {Minutes(run.Hole)} minutes from {Minutes(run.HoleAt)}: {run.InHole}");
+                        wrong.Add($"map {seed * 101} {kind}: end {Minutes(run.End)}, nothing new for {Minutes(run.Hole)} minutes from {Minutes(run.HoleAt)}: {run.InHole}; water ahead {Goals.WaterAhead(land.World)}; " +
+                            $"open {string.Join(" ", Goals.All.Where(g => g.Id != "all" && !Goals.IsDone(run.State, g)).Select(g => g.Id))}; " +
+                            $"cards {string.Join(" ", Book.Cards.Where(c => !run.State.Built.Contains(c.Id)).Select(c => c.Id))}");
                 }
             }
             Assert.IsEmpty(wrong, string.Join("\n", wrong));
