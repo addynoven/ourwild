@@ -48,6 +48,7 @@ namespace Wildbrush.Scenery
         {
             On = on;
             FineModels.On = on;
+            GrassTrail.On = on;
             if (on) Shader.EnableKeyword("WILDBRUSH_PC");
             else Shader.DisableKeyword("WILDBRUSH_PC");
             UniversalAdditionalCameraData data = camera.GetUniversalAdditionalCameraData();
