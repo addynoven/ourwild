@@ -15,11 +15,13 @@ from mathutils import Matrix, Quaternion, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 from folk import EYE, PEOPLE  # noqa: E402
+import fine
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 OUT, SRC = ARGS[0], ARGS[1]
 SHOTS = ARGS[2].split(",") if len(ARGS) > 2 else []
 STYLE = os.environ.get("STYLE") or "flat"  # "real": his own picture; "flat": the game's flat facets
+FINE = bool(os.environ.get("FINE"))  # the PC's rounder, smooth surface (fine.py)
 CHOP = os.environ.get("CHOP", "")  # a Kimodo take to use instead of our own chop
 FPS = 30
 PERSON = int(os.environ.get("PERSON") or 0)
@@ -286,13 +288,15 @@ def paint(body, path, rig):
     despeckle(colours, edges, body, parts, fixed)
     col = body.data.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
     for i, poly in enumerate(body.data.polygons):
-        step = 1 + (-1.0, -0.5, 0.0, 0.5, 1.0)[(i * 7919) % 5] * (0.0 if parts[i] == "face" else 0.06)
+        step = 1 + (-1.0, -0.5, 0.0, 0.5, 1.0)[(i * 7919) % 5] * (0.0 if FINE or parts[i] == "face" else 0.06)
         rgb = [min(1.0, c * step) for c in linear(colours[i])]
         part, share = dyed(colours[i], parts[i])
         for loop in poly.loop_indices:
             col.data[loop].color = (*rgb, 0.0)
             layer[loop].uv = (part, share * step)
         poly.use_smooth = parts[i] == "face"
+    if FINE:
+        fine.rounder(body)  # before the face's shapes are laid on it
     z, x, middle = EYE, P["x"], 0.0
     shapes = []
 
@@ -363,6 +367,8 @@ def paint(body, path, rig):
     body.data.materials.append(material)
     for poly in body.data.polygons:
         poly.material_index = 0
+    if FINE:
+        fine.smooth(body)
     os.remove(path)
 
 

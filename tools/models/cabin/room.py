@@ -1,5 +1,7 @@
 """CabinRoom (furniture, stairs, lamps) and the plan the game builds its walking rules from."""
 import math
+import sys
+import fine as finer
 from geo import Model, rng, shade, add
 from shell import (BEHIND, DOOR_BENCH, WOOD_PILE, OPENINGS, PLUG_NAMES, F, LOFT, DECK_Y, DECK_STEPS, LIGHT, BEAM, METAL, FRAME, DOOR, DOOR_HINGE, ceil_y)
 
@@ -183,7 +185,7 @@ def stove(m, fine, bev):
             z = 1.86 + i * 0.118 + (row % 2) * 0.05 + rng.uniform(-0.008, 0.008)
             y = F + 0.065 + row * 0.108
             x1 = -3.42 + rng.uniform(-0.05, 0.03)
-            sides = 6 if fine else 4
+            sides = 12 if m.fine else 6 if fine else 4
             a0 = rng.uniform(0, 1)
             pts = [(y + r * math.sin(a0 + 6.283 * k / sides), z + r * math.cos(a0 + 6.283 * k / sides)) for k in range(sides)]
             for k in range(sides):
@@ -215,6 +217,7 @@ def sofa(m, fine, bev):
     # a blanket thrown over the right arm, its edge ragged
     path = [(-0.42, 0.475), (-0.20, 0.49), (-0.08, 0.655), (0.10, 0.66), (0.17, 0.60), (0.175, 0.36)]
     cols = 6 if fine else 3
+    flat = Model("throw") if m.fine else m  # drawn aside in the fine room, for the same random numbers
     grid = []
     for x, y in path:
         row = []
@@ -228,7 +231,14 @@ def sofa(m, fine, bev):
             col = ORANGE if k % 3 else RUST
             q = [grid[i][k], grid[i + 1][k], grid[i + 1][k + 1], grid[i][k + 1]]
             for tri in (q[:3], [q[0], q[2], q[3]]):
-                m.face(tri, col, "Solid", (-0.1, F, 0.15))
+                flat.face(tri, col, "Solid", (-0.1, F, 0.15))
+    if m.fine:
+        def throw(u, v):
+            i = min(int(v * (len(path) - 1)), len(path) - 2)
+            t = v * (len(path) - 1) - i
+            x, y = (path[i][n] + (path[i + 1][n] - path[i][n]) * t for n in (0, 1))
+            return (x + 0.008 * math.sin(u * 11), F + y + 0.014 + 0.016 * math.sin(u * 14 + v * 3) * (0.4 + v), -0.14 + 0.62 * u)
+        finer.cloth(m, throw, 24, 15, ORANGE, (0, 1, 0), 0.012)
 
 
 def table_and_rug(m, fine, bev):
@@ -429,13 +439,16 @@ def alcoves(m, fine, bev):
             grid = [[(x + (0.035 if k % 2 else -0.02) * (0.5 if r == 2 else 1.0), y + (rng.uniform(-0.02, 0.02) if r == 3 else 0),
                       start + step * k * wide * pinch[r]) for k in range(n + 1)] for r, y in enumerate(rows)]
             col = ORANGE if side < 0 else BLUE
+            flat = Model("drape") if m.fine else m
+            if m.fine:
+                finer.curtain(m, x, side, start, step, wide * n, rows, pinch, col, folds)
             for r in range(len(rows) - 1):
                 for k in range(n):
                     q = [grid[r][k], grid[r][k + 1], grid[r + 1][k + 1], grid[r + 1][k]]
                     c = shade(col, 0.2)
                     for tri in (q[:3], [q[0], q[2], q[3]]):
-                        m.face(tri, c, "Solid", (x - side, F + 1, start))
-                        m.face([(p[0] + side * 0.004, p[1], p[2]) for p in tri], c, "Solid", (x + side, F + 1, start))
+                        flat.face(tri, c, "Solid", (x - side, F + 1, start))
+                        flat.face([(p[0] + side * 0.004, p[1], p[2]) for p in tri], c, "Solid", (x + side, F + 1, start))
 
 
 def loft(m, fine, bev):
@@ -462,6 +475,8 @@ def build_room(lod=0):
     bev = 0.012 if fine else 0.0
     for part in (stairs, stove, sofa, table_and_rug, desk, kitchen, entrance, corners, alcoves, loft):
         part(m, fine, bev)
+    if m.fine:
+        finer.furnishings(m, sys.modules[__name__])
     return m
 
 

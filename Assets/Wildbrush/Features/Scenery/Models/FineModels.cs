@@ -1,3 +1,5 @@
+using UnityEngine;
+
 namespace Wildbrush.Scenery
 {
     /// <summary>
@@ -11,5 +13,9 @@ namespace Wildbrush.Scenery
 
         /// <summary>Their Resources folder. A model that has no finer one is today's.</summary>
         public const string Folder = "ModelsFine";
+
+        /// <summary>The Resources path of a friend: the fine one where it is on and there is one.</summary>
+        public static string Person(string name) =>
+            On && Resources.Load<GameObject>("People/Fine/" + name) != null ? "People/Fine/" + name : "People/" + name;
     }
 }

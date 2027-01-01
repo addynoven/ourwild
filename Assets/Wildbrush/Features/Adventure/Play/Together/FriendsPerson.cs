@@ -64,7 +64,7 @@ namespace Wildbrush.Adventure.Play
 
             GameObject source = person == 0 ? Resources.Load<GameObject>(Own) : null;
             bool own = source != null && source.TryGetComponent(out Animator its) && its.avatar != null && its.avatar.isHuman;
-            if (!own) source = Resources.Load<GameObject>(path);
+            if (!own) source = Resources.Load<GameObject>(FineModels.Person(Sums.People[person]));
             if (source == null || !source.TryGetComponent(out Animator a) || a.avatar == null || !a.avatar.isHuman)
                 return Missing("a humanoid avatar");
             var made = UnityEngine.Object.Instantiate(source, parent, false);

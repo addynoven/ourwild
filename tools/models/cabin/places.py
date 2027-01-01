@@ -102,7 +102,7 @@ def store(m, fine, bev):
             r = rng.uniform(0.048, 0.06)
             x = 0.56 + i * 0.108 + row * 0.04
             m.lathe_z = None
-            sides = 6 if fine else 4
+            sides = 12 if m.fine else 6 if fine else 4
             y = 0.29 + 0.055 + row * 0.098
             ring = [(x + r * math.cos(6.283 * k / sides + i), y + r * math.sin(6.283 * k / sides + i)) for k in range(sides)]
             z0, z1 = -0.36 + rng.uniform(-0.02, 0.02), 0.30 + rng.uniform(-0.03, 0.04)
