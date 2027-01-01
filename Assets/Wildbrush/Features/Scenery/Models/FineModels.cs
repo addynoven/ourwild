@@ -6,14 +6,8 @@ namespace Wildbrush.Scenery
     /// </summary>
     public static class FineModels
     {
-        /// <summary>On with the PC look (<see cref="PcLook"/>). Off: today's models (browser, Android, the light picture, -oldlook).</summary>
-        public static bool On
-        {
-            get => said ?? PcLook.On;
-            set => said = value;
-        }
-
-        private static bool? said;
+        /// <summary>Set by the PC look (PcLook). Off: today's models (browser, Android, the light picture, -oldlook).</summary>
+        public static bool On;
 
         /// <summary>Their Resources folder. A model that has no finer one is today's.</summary>
         public const string Folder = "ModelsFine";

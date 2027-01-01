@@ -47,6 +47,7 @@ namespace Wildbrush.Scenery
         private static void Switch(Camera camera, bool on)
         {
             On = on;
+            FineModels.On = on;
             if (on) Shader.EnableKeyword("WILDBRUSH_PC");
             else Shader.DisableKeyword("WILDBRUSH_PC");
             UniversalAdditionalCameraData data = camera.GetUniversalAdditionalCameraData();
