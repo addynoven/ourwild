@@ -40,8 +40,8 @@ namespace Wildbrush.Adventure.Play
         private void StageSunward(string arg)
         {
             Vector4 disc = Shader.GetGlobalVector("_SunDisc");
-            // "rank", "rank:yaw" (look that way) or "rank:yaw:light": the rise that yaw would pick, then turned to the
-            // sun or, by night, the moon, so that each hour has the same picture with its own light in it.
+            // "rank", "rank:yaw" (look that way) or "rank:yaw:hour": the rise that yaw would pick, then turned so that
+            // the sun of that hour stands just left of the middle.
             string[] asked = (arg ?? "").Split(':');
             float yaw = asked.Length > 1 ? float.Parse(asked[1], System.Globalization.CultureInfo.InvariantCulture)
                 : Mathf.Atan2(disc.x, disc.z) * Mathf.Rad2Deg + 25f;
@@ -91,8 +91,9 @@ namespace Wildbrush.Adventure.Play
             Vector3 best = taken[taken.Count - 1];
             if (asked.Length > 2)
             {
-                Vector4 light = Shader.GetGlobalVector(Atmosphere.Night > .5f ? "_MoonDisc" : "_SunDisc");
-                yaw = Mathf.Atan2(light.x, light.z) * Mathf.Rad2Deg + 25f;
+                // The job's hour has not reached the sky yet: the sun's way is worked out as Atmosphere does.
+                float hour = float.Parse(asked[2], System.Globalization.CultureInfo.InvariantCulture);
+                yaw = -23f + (hour - DayClock.Start) * 15f + 18f;
                 ahead = Way(yaw);
             }
             Debug.Log($"pc sunward: rise {rank} at {best}, view yaw {yaw:0}");
