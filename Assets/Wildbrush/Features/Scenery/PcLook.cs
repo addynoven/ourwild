@@ -20,7 +20,7 @@ namespace Wildbrush.Scenery
         private const int ShadowSize = 2048;
 
         /// <summary>Parts switched off one by one, to weigh them (<c>-pccost</c>).</summary>
-        private static bool shadows = true, air = true, lampShadows = true;
+        private static bool shadows = true, air = true;
 
         /// <summary>The whole rule of the switch.</summary>
         public static bool Wanted(RuntimePlatform platform, Picture picture, bool oldLook) =>
@@ -29,7 +29,7 @@ namespace Wildbrush.Scenery
                 || platform == RuntimePlatform.LinuxEditor || platform == RuntimePlatform.WindowsEditor);
 
         private static bool oldLook, cost;
-        private static Light sun, lamp;
+        private static Light sun;
         private static PcAirPass pass;
 
         public static void Attach(Camera camera)
@@ -54,7 +54,6 @@ namespace Wildbrush.Scenery
             UniversalAdditionalCameraData data = camera.GetUniversalAdditionalCameraData();
             data.renderShadows = on;
             if (sun != null) sun.enabled = on;
-            if (lamp != null) lamp.enabled = false;
             if (!on) return;
             if (sun == null)
             {
@@ -95,15 +94,22 @@ namespace Wildbrush.Scenery
             sun.enabled = shadows;
 
             Set("_PcShadows", new Vector4(1f / ShadowSize, 2.2f, ShadowFar, shadows ? 1f : 0f));
-            Set("_PcShade", Mix(new Color(.30f, .40f, .74f), new Color(.30f, .30f, .70f), new Color(.52f, .56f, .85f), low, night));
-            Set("_PcSunned", Mix(new Color(1.22f, 1.08f, .86f), new Color(1.40f, .94f, .72f), new Color(1.0f, 1.10f, 1.35f), low, night));
-            Set("_PcFogCool", Mix(new Color(.16f, .46f, .66f), new Color(.08f, .24f, .55f), new Color(.035f, .065f, .22f), low, night));
-            Set("_PcFogWarm", Mix(new Color(.62f, .52f, .54f), new Color(.78f, .45f, .42f), new Color(.08f, .10f, .28f), low, night));
-            float thick = Mathf.Lerp(Mathf.Lerp(.016f, .020f, low), .014f, night);
-            Set("_PcFog", new Vector4(air ? thick : 0f, 5f, .9f, 120f));
-            Set("_PcGrade", new Vector4(Mathf.Lerp(Mathf.Lerp(.86f, .92f, low), .82f, night), Mathf.Lerp(Mathf.Lerp(1.55f, 1.45f, low), 1.35f, night),
-                Mathf.Lerp(1.22f, 1.18f, night), .75f));
-            Set("_PcLift", new Vector4(.004f, .010f, .055f, .55f));
+            Set("_PcShade", Mix(new Color(.34f, .48f, .86f), new Color(.24f, .28f, .74f), new Color(.52f, .58f, .90f), low, night));
+            Set("_PcSunned", Mix(new Color(.98f, 1.10f, 1.02f), new Color(1.28f, .88f, .74f), new Color(1.0f, 1.10f, 1.35f), low, night));
+            // The air: away from the light, beside it, towards it. Then the sky high up.
+            Set("_PcFogCool", Mix(new Color(.24f, .66f, .84f), new Color(.08f, .33f, .72f), new Color(.035f, .08f, .27f), low, night));
+            Set("_PcFogMid", Mix(new Color(.28f, .68f, .82f), new Color(.46f, .30f, .70f), new Color(.05f, .09f, .28f), low, night));
+            Set("_PcFogWarm", Mix(new Color(.50f, .70f, .74f), new Color(.92f, .52f, .38f), new Color(.08f, .11f, .30f), low, night));
+            Vector4 cool = Mix(new Color(.08f, .38f, .76f), new Color(.04f, .18f, .54f), new Color(.012f, .02f, .11f), low, night);
+            cool.w = Mathf.Lerp(Mathf.Lerp(.75f, .85f, low), .35f, night);
+            Set("_PcSkyCool", cool);
+            Set("_PcSkyWarm", Mix(new Color(.20f, .52f, .80f), new Color(.80f, .40f, .55f), new Color(.03f, .04f, .16f), low, night));
+            // Thickness among the far trunks, metres it falls off upwards, the sun's share.
+            float thick = Mathf.Lerp(Mathf.Lerp(.034f, .026f, low), .018f, night);
+            Set("_PcFog", new Vector4(air ? thick : 0f, 8f, Mathf.Lerp(.18f, .12f, low), 130f));
+            Set("_PcGrade", new Vector4(Mathf.Lerp(Mathf.Lerp(.95f, .88f, low), .82f, night), Mathf.Lerp(Mathf.Lerp(1.5f, 1.65f, low), 1.35f, night),
+                Mathf.Lerp(Mathf.Lerp(1.38f, 1.6f, low), 1.18f, night), .7f));
+            Set("_PcLift", new Vector4(.002f, .012f, .062f, .3f));
             Set("_PcInside", new Vector4(Mathf.Lerp(.9f, .62f, night), 1.35f, 1.15f, 0f));
 
             if (pass == null) pass = new PcAirPass();

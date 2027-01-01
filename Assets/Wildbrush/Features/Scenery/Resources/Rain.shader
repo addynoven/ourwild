@@ -115,7 +115,13 @@ Shader "Wildbrush/Rain"
                 }
                 else a *= smoothstep(1., .3, abs(i.corner.x)) * smoothstep(1., .5, abs(i.corner.y));
                 clip(a - .004);
-                return float4(i.color.rgb, a);
+                float3 rain = i.color.rgb;
+#ifdef WILDBRUSH_PC
+                // The marched fog behind is bright: the rain is to be seen against it.
+                rain = lerp(rain, float3(.86, .94, 1.), .5);
+                a = saturate(a * 1.8);
+#endif
+                return float4(rain, a);
             }
             ENDHLSL
         }

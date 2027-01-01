@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Wildbrush.Core;
 using Wildbrush.World;
 
 namespace Wildbrush.Adventure.Play
@@ -19,6 +20,10 @@ namespace Wildbrush.Adventure.Play
             return true;
         }
 
+        /// <summary>
+        /// Inside a pine wood, the low sun off to one side so that both lights are in the picture: 8 to 14 pines
+        /// ahead within 30 m, the nearest 4 to 8 m off, and no leaf tree among them.
+        /// </summary>
         private void StageSunward()
         {
             Vector4 disc = Shader.GetGlobalVector("_SunDisc");
@@ -26,30 +31,43 @@ namespace Wildbrush.Adventure.Play
             MapPlace home = Home();
             float start = Roll(0f, 360f);
             Vector3 best = default, ahead = default;
-            int most = -1;
-            for (int i = 0; i < 160; i++)
+            int most = int.MaxValue;
+            var plants = new List<Plant>();
+            for (int i = 0; i < 600; i++)
             {
-                Vector3 eye = Ground(home.X, home.Z) + Way(start + i * 47f) * (60f + i * 1.5f);
+                Vector3 eye = Ground(home.X, home.Z) + Way(start + i * 47f) * (40f + i * .6f);
                 if (World.Height(eye.x, eye.z) < WorldData.WaterLevel + .3f) continue;
                 eye = Ground(eye.x, eye.z, 1.6f);
-                List<Vector2> trunks = Trunks(eye, 32f);
-                foreach (float turn in new[] { -18f, 0f, 18f })
+                plants.Clear();
+                Scatter.Trees(World, eye.x - 32f, eye.z - 32f, 64f, plants);
+                foreach (float turn in new[] { 32f, -32f })
                 {
                     Vector3 way = Way(to + turn);
-                    if (!AdRules.Sees(eye, eye + way * 14f, trunks, 1.6f) || Tent(eye, eye + way * 9f)) continue;
-                    int seen = 0;
-                    foreach (Vector2 trunk in trunks)
-                        if (Vector2.Dot((trunk - new Vector2(eye.x, eye.z)).normalized, new Vector2(way.x, way.z)) > .8f) seen++;
-                    // Some trees, and not a wall of them: the low sun is to come through.
-                    if (seen > 10 || seen <= most) continue;
-                    most = seen;
+                    if (Tent(eye, eye + way * 9f)) continue;
+                    int pines = 0, leaves = 0;
+                    float nearest = float.MaxValue;
+                    foreach (Plant tree in plants)
+                    {
+                        var off = new Vector2(tree.X - eye.x, tree.Z - eye.z);
+                        float far = off.magnitude;
+                        // Nothing stands in the lens.
+                        if (far < 3.5f) nearest = 0f;
+                        if (far > 30f || Vector2.Dot(off / Mathf.Max(far, .01f), new Vector2(way.x, way.z)) < .7f) continue;
+                        if (tree.Look >= Planting.PineLooks) leaves++;
+                        else pines++;
+                        nearest = Mathf.Min(nearest, far);
+                    }
+                    if (nearest < 4f || nearest > 8f || pines < 6) continue;
+                    int off_ = Mathf.Abs(pines - 11) + leaves * 3;
+                    if (off_ >= most) continue;
+                    most = off_;
                     best = eye;
                     ahead = way;
                 }
             }
-            if (most < 4) throw new InvalidOperationException("no woods towards the sun on this map");
+            if (most == int.MaxValue) throw new InvalidOperationException("no pine wood on this map");
             Vector3 at = best + ahead * 12f;
-            at.y = Floor(at.x, at.z) + 2.4f;
+            at.y = Floor(at.x, at.z) + 2.6f;
             Look(best, at);
             Fov = 60f;
         }

@@ -573,6 +573,13 @@ float3 WetOver(float3 c, float3 w, float3 n)
     float pool = smoothstep(.52, .74, ns(w.xz * .3 + 4.)) * smoothstep(.88, .97, up.y) * faced * _RainLook.w;
     float3 sky = Air(normalize(float3(-v.x, abs(v.y) + .08, -v.z)));
     float sheen = graze * graze * graze * lerp(.12, saturate(up.y), faced) * _WetLook.a * (1. + 1.5 * pool);
+#ifdef WILDBRUSH_PC
+    // A thin mirror on what lies flat, most in the puddles and at a slant, and the fires and windows in it.
+    float flatness = smoothstep(.8, .97, up.y) * faced;
+    float mirror = (.10 + .55 * graze * graze * graze) * (1. + 1.4 * pool) * flatness;
+    float3 glint = SpotGlow(w + float3(0., 1.2, 0.), float3(0, 0, 0)) * (pool * .5 * flatness);
+    return lerp(c, c * _WetLook.rgb, wet) + (sky * (sheen * .5 + mirror) + glint) * wet;
+#endif
     return lerp(c, c * _WetLook.rgb, wet) + sky * (sheen * wet);
 #endif
 }
