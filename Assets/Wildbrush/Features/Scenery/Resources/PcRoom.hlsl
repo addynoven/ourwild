@@ -43,7 +43,7 @@ float3 PcToneOf(float l)
 }
 
 // What to draw in a room so that it comes out as `want` after PcAir.shader's last pass: its colour by brightness
-// (which turned every dim warm tone pink or violet), lift, saturation, contrast and exposure, undone in turn.
+// (left out by night there, as it made hard edges in a soft warm light), lift, saturation, contrast and exposure, undone in turn.
 float3 FromScreen(float3 want, float3 w)
 {
     float3 c = want;
@@ -52,7 +52,7 @@ float3 FromScreen(float3 want, float3 w)
         float l = dot(c, float3(.299, .587, .114));
         float warm = smoothstep(.14, .34, c.r - c.b) * smoothstep(.18, .38, l);
         float grass = saturate((c.g - c.r) * 5.) * smoothstep(.14, .32, l);
-        float take = .65 * (1. - warm) * (1. - .45 * grass) * (1. - .7 * (1. - _Night));
+        float take = .65 * (1. - warm) * (1. - .45 * grass) * (1. - .7 * (1. - _Night)) * (1. - _Night);
         c = max(c + (want - lerp(c, PcToneOf(l), take)) * .7, 0.);
     }
     // By night most of the dark corners of the picture is taken back.
@@ -207,14 +207,14 @@ float3 Halo(float3 want, float3 w)
     for (int k = 0; k < (int)_SpotCount; k++)
     {
         float3 at = _SpotLights[k].xyz, from = CabinLocal(at);
-        float reach = .5;
-        if (IsStove(from)) { at = CabinWorld(from + float3(.35, -.1, 0.)); reach = .8; }
+        float reach = .6;
+        if (IsStove(from)) { at = CabinWorld(from + float3(.35, -.1, 0.)); reach = 1.1; }
         float3 to = at - eye;
         float miss = length(to - v * clamp(dot(to, v), 0., far));
         float q = saturate(1. - miss / reach);
         glow = max(glow, q * q * saturate(LampPower(k) * 1.3));
     }
-    return lerp(want, max(want, HEX(140, 82, 56)), glow * .7 * _Night);
+    return lerp(want, max(want, HEX(132, 78, 52)), glow * .5 * _Night);
 }
 
 // The colour on screen of a thing of colour c at w in a room, facing n, before the grade.
@@ -244,7 +244,7 @@ float3 PcRoomColour(float3 c, float3 w, float3 n, float3 view)
     dark = lerp(dark, lerp(HEX(24, 34, 94), HEX(38, 53, 124), sight), floor_);
     dark = lerp(dark, HEX(60, 76, 156), top);
     dark = lerp(dark, lerp(HEX(21, 29, 86), HEX(34, 48, 116), sight), under);
-    dark *= clamp(.86 + own * .45, .86, 1.12);
+    dark *= clamp(.66 + own * .95, .66, 1.12);
     // The curtains of the two alcoves: a shade lighter than the wall, the folds by the way they face.
     float ends = p.x < 0. ? max(step(abs(p.z + 2.45), .27), step(abs(p.z + .87), .19))
                           : max(step(abs(p.z + 1.85), .27), step(abs(p.z + .27), .19));
@@ -276,7 +276,7 @@ float3 PcRoomColour(float3 c, float3 w, float3 n, float3 view)
     pool = NightPool(w, n);
     dark = lerp(dark, HEX(84, 56, 76) * tint, smoothstep(0., .3, pool));
     dark = lerp(dark, HEX(138, 82, 54) * tint, smoothstep(.22, .58, pool));
-    dark = lerp(dark, HEX(200, 138, 74) * min(tint, .94), smoothstep(.52, 1., pool));
+    dark = lerp(dark, HEX(188, 124, 70) * min(tint, .94), smoothstep(.52, 1., pool));
     float3 lit = lerp(day, Halo(dark, w), night);
 
     return FromScreen(lit, w);

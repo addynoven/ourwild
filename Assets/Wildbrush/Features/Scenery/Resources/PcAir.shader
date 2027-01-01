@@ -28,6 +28,7 @@ Shader "Hidden/Wildbrush/PcAir"
         float4 _PcLift;   // rgb = the navy that nothing is darker than, a = bloom
         float4 _PcTone[9];     // rgb = the colour of each brightness out of doors, darkest first (PcTone.cs)
         float4 _PcToneRoom[9]; // the same for a room by night
+        float4 _CabinSky; // y = 1 while the eye is at the cabin, whose night is painted as it shall look (PcRoom.hlsl)
         float4 _PcInside; // x = exposure in a room, y = contrast there, z = saturation, w unused
 
         float3 Tap(float2 uv) { return SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, uv, 0).rgb; }
@@ -281,7 +282,7 @@ Shader "Hidden/Wildbrush/PcAir"
                 float warm = smoothstep(.14, .34, c.r - c.b) * smoothstep(.18, .38, l);
                 float grass = saturate((c.g - c.r) * 5.) * smoothstep(.14, .32, l);
                 float night = room * _Night;
-                float take = .65 * (1. - warm) * (1. - .45 * grass) * (1. - .7 * (room - night));
+                float take = .65 * (1. - warm) * (1. - .45 * grass) * (1. - .7 * (room - night)) * (1. - night * step(.5, _CabinSky.y));
                 c = lerp(c, ToneOf(l, night), take);
                 float2 px = floor(uv * _ScreenParams.xy);
                 return float4(c + (frac(sin(dot(px, float2(12.9898, 78.233))) * 43758.5453) - .5) / 255., 1);
