@@ -75,13 +75,14 @@ namespace Wildbrush.Adventure.Play
 
         private static Rect GoOn(Rect sheet) => Box(sheet, 90f, 420f, 300f, 60f);
         private static Rect New_(Rect sheet) => Box(sheet, 540f, 40f, NewChoice.Wide, NewChoice.High);
+        private static float Tall => High + NewChoice.High - NewChoice.Plain;
 
         /// <summary>Under fingers the page is the title's New adventure sheet, as large and with words as readable.
         /// Call <see cref="Paper.Plain"/> after.</summary>
         private Rect Lay()
         {
             choice.Compact = StudioScreen.Touching;
-            if (!choice.Compact) return Paper.Middle(Wide, High);
+            if (!choice.Compact) return Paper.Middle(Wide, Tall);
             Paper.Big(NewChoice.CompactWide + 20f, NewChoice.CompactHigh + 20f);
             return Paper.Middle(NewChoice.CompactWide + 20f, NewChoice.CompactHigh + 20f);
         }
@@ -157,7 +158,7 @@ namespace Wildbrush.Adventure.Play
             try
             {
                 studio.Gently = true;
-                try { Begin(studio, done, choice.Season); }
+                try { Begin(studio, done, choice.Season, choice.Look); }
                 finally { studio.Gently = false; }
                 return false;
             }
@@ -170,10 +171,11 @@ namespace Wildbrush.Adventure.Play
         }
 
         /// <summary>Set out in a land just made. The adventure before it is kept aside, once.</summary>
-        public static void Begin(StudioScreen studio, LandMaking land, Season season, string path = null)
+        public static void Begin(StudioScreen studio, LandMaking land, Season season, string look, string path = null)
         {
             path ??= Kept;
             land.World.Season = season;
+            land.World.Look = look;
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             Keeping.KeepAside(path);
             AdventurePlay.New(studio, KitOf(studio), land.World, land.Code, 1, path);
@@ -197,7 +199,7 @@ namespace Wildbrush.Adventure.Play
             {
                 if (making != null) making.Draw(Box(sheet, 100f, 100f, Wide - 200f, 400f));
                 else Choose(sheet, u);
-                Paper.Write(Box(sheet, 100f, 540f, Wide - 200f, 34f), said.Length > 0 ? said : choice.Said, 22f, Paper.Rust);
+                Paper.Write(Box(sheet, 100f, Tall - 60f, Wide - 200f, 34f), said.Length > 0 ? said : choice.Said, 22f, Paper.Rust);
             }
             Ui.Alpha = 1f;
             Paper.Plain();
@@ -218,7 +220,7 @@ namespace Wildbrush.Adventure.Play
 
         private void Choose(Rect sheet, float u)
         {
-            Ui.Fill(Box(sheet, Wide * .5f - 1f, 50f, 2f, 470f), Paper.Fold);
+            Ui.Fill(Box(sheet, Wide * .5f - 1f, 50f, 2f, Tall - 130f), Paper.Fold);
             Paper.Write(Box(sheet, 40f, 40f, 420f, 60f), "Go on", 40f, Paper.Ink, TextAnchor.MiddleCenter, true);
             if (last == null)
             {

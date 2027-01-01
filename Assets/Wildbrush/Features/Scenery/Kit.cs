@@ -21,6 +21,24 @@ namespace Wildbrush.Scenery
 
         private readonly Vector4[] lamps = new Vector4[16];
 
+        private bool shapedFine;
+
+        /// <summary>The kit's built meshes, made again when the look wants the finer or the plain ones.</summary>
+        public void Shape()
+        {
+            if (Boat != null && shapedFine == FineModels.On) return;
+            foreach (Mesh old in new[] { Boat, Oar, Tower, Lamp, Beams, LighthouseRock })
+                if (old != null)
+                    Object.Destroy(old);
+            shapedFine = FineModels.On;
+            Boat = ThingModels.Boat();
+            Oar = ThingModels.Oar();
+            Tower = ThingModels.Tower();
+            Lamp = ThingModels.Lamp();
+            Beams = ThingModels.Beams();
+            LighthouseRock = ThingModels.LighthouseRock(620);
+        }
+
         private static Material Make(string shader) => new Material(Resources.Load<Shader>(shader));
 
         public static Kit Make() => Make(Scenery.Textures.Paint(), RoomPaint.Paint());
@@ -81,12 +99,7 @@ namespace Wildbrush.Scenery
             kit.Beam.SetFloat("_Dst", (float)BlendMode.One);
             kit.Beam.SetFloat("_Write", 0);
             kit.Beam.renderQueue = 3200;
-            kit.Boat = ThingModels.Boat();
-            kit.Oar = ThingModels.Oar();
-            kit.Tower = ThingModels.Tower();
-            kit.Lamp = ThingModels.Lamp();
-            kit.Beams = ThingModels.Beams();
-            kit.LighthouseRock = ThingModels.LighthouseRock(620);
+            kit.Shape();
             for (int i = 0; i < 3; i++) Shader.SetGlobalTexture("_Ridge" + i, t.Ridges[i]);
             Shader.SetGlobalTexture("_ShadeMap", Texture2D.blackTexture);
             Shader.SetGlobalFloat("_HasLeafMap", 0f);

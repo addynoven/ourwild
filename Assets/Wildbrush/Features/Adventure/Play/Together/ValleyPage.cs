@@ -382,12 +382,13 @@ namespace Wildbrush.Adventure.Play
             LandMaking land = making;
             making = null;
             Season season = choice.Season;
+            string look = choice.Look;
             land.Stop();
             StudioScreen screen = studio;
             string named = Together.PlayerName;
             setOut(() =>
             {
-                StartPage.Begin(screen, land, season, ValleyWatch.NewLand);
+                StartPage.Begin(screen, land, season, look, ValleyWatch.NewLand);
                 SharedFromTitle(screen, named);
             });
         }

@@ -25,6 +25,7 @@ namespace Wildbrush.Land
 
         private static Mesh jetty, panes, door, topDoor;
         private static Material indoor;
+        private static bool shapedFine;
         private readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
 
         public override ThingKind Kind => ThingKind.Lighthouse;
@@ -34,8 +35,9 @@ namespace Wildbrush.Land
             Transform at = shown.Root.transform;
             Kit kit = stage.Kit;
             at.SetPositionAndRotation(new Vector3(thing.X, Plan.Base(stage.World, thing), thing.Z), Quaternion.Euler(0, thing.Yaw, 0));
-            if (jetty == null)
+            if (jetty == null || shapedFine != FineModels.On)
             {
+                shapedFine = FineModels.On;
                 jetty = ThingModels.Jetty();
                 panes = ThingModels.LighthousePanes();
                 door = ThingModels.LighthouseDoor(Plan.DoorHalf * 2f, Plan.DoorTop - Plan.Ground, false);

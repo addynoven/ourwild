@@ -234,7 +234,7 @@ namespace Wildbrush.Scenery
             Calls = 0;
             HashSet<Vector3> out_ = LeftOut != null && LeftOut.Count > 0 ? LeftOut : null;
             Order(eye);
-            bool casting = PcLook.On;
+            bool casting = PcLook.On, thinned = PcLook.Simple;
             if (casting) Gather(eye, out_);
             for (int c = 0; c < order.Count; c++)
             {
@@ -257,6 +257,8 @@ namespace Wildbrush.Scenery
                     {
                         One one = ones[i];
                         if (out_ != null && out_.Contains(one.At)) continue;
+                        // "Graphics: light" in a world with the PC light: every third clump of grass stays away.
+                        if (thinned && all.Grass && i % 3 == 0) continue;
                         float far = Vector3.Distance(eye, one.At);
                         float reach = one.Reach, grow = fade, coarser = 1f;
                         if (phone)
@@ -317,7 +319,8 @@ namespace Wildbrush.Scenery
         /// <summary>What is tall enough and near enough to throw a shadow one would see.</summary>
         private void Gather(Vector3 eye, HashSet<Vector3> out_)
         {
-            const float Far = PcLook.ShadowFar * .75f, Low = .7f;
+            float Far = PcLook.ShadowFar * .75f;
+            const float Low = .7f;
             for (int c = 0; c < order.Count; c++)
             {
                 Cell cell = order[c];

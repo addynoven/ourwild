@@ -23,6 +23,7 @@ Shader "Hidden/Wildbrush/PcAir"
         float4 _PcSkyGold; // rgb = the light round the low sun, a = how much
         float4 _PcSkyCool, _PcSkyWarm; // rgb = high up, away from the light and towards it; a = how much of the old sky gives way
         float4 _PcFog;    // x = thickness, y = metres it falls off upwards, z = what the light adds, w = how far it is marched
+        float _PcSteps;   // of the march (PcLook.cs): few under "light", where the fog is the simple one
         float4 _PcGrade;  // x = exposure, y = contrast (a power), z = saturation, w = corners
         float4 _PcLift;   // rgb = the navy that nothing is darker than, a = bloom
         float4 _PcTone[9];     // rgb = the colour of each brightness out of doors, darkest first (PcTone.cs)
@@ -88,17 +89,18 @@ Shader "Hidden/Wildbrush/PcAir"
                 float towards = -AirX(v) / .9;
                 float3 own = AirColour(towards);
                 float most = min(sky ? _PcFog.w * .7 : d, _PcFog.w);
-                const int Steps = 24;
-                float jitter = frac(52.9829189 * frac(dot(i.positionCS.xy, float2(.06711056, .00583715))));
+                int steps = _PcSteps > .5 ? (int)_PcSteps : 24;
+                bool simple = steps < 12; // no shafts, no grain
+                float jitter = simple ? .5 : frac(52.9829189 * frac(dot(i.positionCS.xy, float2(.06711056, .00583715))));
                 float3 got = 0;
                 float left = 1., before = 0.;
                 // The eye's own feet: the fog lies on the ground it stands on.
                 float floorAt = eye.y - 2.2;
                 float wet = 1. + .5 * _Weather.x * _SkyLook.y;
-                for (int k = 0; k < Steps; k++)
+                [loop] for (int k = 0; k < steps; k++)
                 {
                     // Short steps near by, long ones far off.
-                    float t = (k + 1.) / Steps;
+                    float t = (k + 1.) / steps;
                     float next = most * lerp(t, t * t, .6);
                     float step_ = next - before;
                     float3 p = eye + v * (before + step_ * jitter);
@@ -109,7 +111,7 @@ Shader "Hidden/Wildbrush/PcAir"
                     // Clear where one walks, thick among the far trunks, thinner up in the crowns.
                     float thick = _PcFog.x * wet * (exp(-h / _PcFog.y) * bank + .05) * (.04 + .96 * smoothstep(16., 38., away)) * (1. - room);
                     float through = exp(-thick * step_);
-                    float seen = PcSunSeen(p);
+                    float seen = simple ? 1. : PcSunSeen(p);
                     // The air glows by itself, deep in the woods too; the sun only adds to it.
                     float3 lit = own * lerp(1.1, .85, saturate(h / 14.)) * (1. + _PcFog.z * seen * saturate(towards));
                     got += left * (1. - through) * lit;

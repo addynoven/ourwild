@@ -12,13 +12,20 @@ namespace Wildbrush.Adventure.Play
     /// </summary>
     internal sealed class NewChoice
     {
-        public const float Wide = 420f, High = 500f;
+        public const float Wide = 420f, Plain = 500f;
+        /// <summary>With the looks' cards under the map's size, the sheet is that much taller.</summary>
+        public static float High => PcLook.Can ? Plain + 140f : Plain;
         /// <summary>The same in two columns, for a phone, in points: readable words do not fit one under another.</summary>
         public const float CompactWide = 600f, CompactHigh = 310f;
         public bool Compact;
         private static readonly Season[] seasons = { Season.Spring, Season.Summer, Season.Autumn, Season.Winter };
 
         public Season Season = Season.Autumn;
+        private string look = WorldLooks.New.Id;
+        /// <summary>The look the new world gets. Where none can be chosen (a browser, a phone) it is Classic.</summary>
+        public string Look => PcLook.Can && !Compact ? look : WorldLooks.Classic.Id;
+        /// <summary>Of a new valley the cards stand where "who you are" would.</summary>
+        private Rect Cards(Rect at) => ForValley ? Box(at, 30f, 162f, 360f, 140f) : Box(at, 30f, 424f, 360f, 132f);
         public bool Typing;
         private bool country;
         /// <summary>The 4 km country was chosen. A phone is offered the valley alone.</summary>
@@ -40,7 +47,13 @@ namespace Wildbrush.Adventure.Play
         private Rect CodeLine(Rect at) => Compact ? Box(at, 20f, 76f, 260f, 44f) : Box(at, 60f, 96f, 300f, 40f);
         private Rect People(Rect at) => Compact ? Box(at, 310f, 76f, 280f, 110f) : Box(at, 0f, 178f, Wide, 106f);
         private Rect SeasonWord(Rect at, int i) => Compact ? Box(at, 10f + i * 70f, 160f, 70f, 46f) : Box(at, 30f + i * 92f, 348f, 92f, 34f);
-        public Rect SetOut(Rect at) => Compact ? Box(at, 330f, 218f, 250f, 52f) : Box(at, 60f, 428f, 300f, 56f);
+        public Rect SetOut(Rect at) => Compact ? Box(at, 330f, 218f, 250f, 52f) : Box(at, 60f, High - 72f, 300f, 56f);
+        /// <summary>For pictures by script: this look, and this map's code.</summary>
+        public void Picture(string id, string code)
+        {
+            look = id;
+            typed = code;
+        }
         /// <summary>On the title under fingers, where no key closes the sheet.</summary>
         public static Rect Back(Rect at) => Box(at, 20f, 218f, 140f, 52f);
 
@@ -53,6 +66,7 @@ namespace Wildbrush.Adventure.Play
             {
                 if (SizeWord(at, false).Contains(point)) Choose(false);
                 if (SizeWord(at, true).Contains(point)) Choose(true);
+                if (PcLook.Can) look = LookCards.Click(Cards(at), point) ?? look;
             }
             for (int i = 0; i < seasons.Length; i++)
                 if (SeasonWord(at, i).Contains(point))
@@ -108,6 +122,7 @@ namespace Wildbrush.Adventure.Play
             Paper.Word(SetOut(at), "Set out", 34f, sure);
             Paper.Word(SizeWord(at, false), "Valley", 24f, !country);
             Paper.Word(SizeWord(at, true), "Big country \u00b7 4 km", 24f, country);
+            if (PcLook.Can) LookCards.Draw(Cards(at), look);
         }
 
         private void Choose(bool big) => country = big;
