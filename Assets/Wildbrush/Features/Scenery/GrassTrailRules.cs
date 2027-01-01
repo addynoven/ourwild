@@ -34,10 +34,10 @@ namespace Wildbrush.Scenery
             if (after < 0f) press = Mathf.Max(0f, press + after / Rise);
         }
 
-        /// <summary>How much of a stamp lands this far from its middle line: whole in the inner half, soft to its edge.</summary>
+        /// <summary>How much of a stamp lands this far from its middle line: whole to seven tenths of its width, then soft.</summary>
         public static float Soft(float distance, float width)
         {
-            float t = Mathf.Clamp01((distance - width * .5f) / (width * .5f));
+            float t = Mathf.Clamp01((distance - width * .7f) / (width * .3f));
             return 1f - t * t * (3f - 2f * t);
         }
     }

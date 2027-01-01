@@ -39,6 +39,29 @@ float2 GrassSway(float3 w, float2 today)
     return sway;
 }
 
+#ifdef WB_GRASS_MOTION
+// The trail where a plant stands: xy = which way it lies times how far it is down, z = the ground's rise that way.
+float3 GrassTrailAt(float3 root)
+{
+    float2 uv = (root.xz - _TrailRect.xy) * _TrailRect.z;
+    // Nothing at the picture's rim, so no edge shows as the window goes along.
+    float inside = _TrailRect.w * saturate((.5 - max(abs(uv.x - .5), abs(uv.y - .5))) * 10.);
+    if (inside <= 0.) return float3(0, 0, 0);
+    float4 t = SAMPLE_TEXTURE2D_LOD(_TrailMap, sampler_LinearClamp, uv, 0);
+    return float3(t.rg * inside, t.b);
+}
+#endif
+
+// A blade that lies turns its other side up, which is lighter and a little paler: so one sees where one walked.
+float3 GrassTurned(float3 colour, float3 root)
+{
+    float3 turned = colour;
+#ifdef WB_GRASS_MOTION
+    if (_GrassMotion > .5) turned *= 1. + float3(.34, .38, .30) * saturate(length(GrassTrailAt(root).xy) * 1.4);
+#endif
+    return turned;
+}
+
 // Where a point of a blade is after wind and trail. root: where the plant stands. rest: the point in still air.
 // today: where it is drawn without all this, given back when it is off. up: 0 at the foot to 1 at the tip.
 // The point only turns about the root, so the root stays and nothing grows longer: a pressed blade lies down.
@@ -54,23 +77,18 @@ float3 GrassPlace(float3 root, float3 rest, float3 today, float up)
     float3 to = v / len;
     to.xz += GrassWind(root.xz) * (up * (.75 + .5 * own));
     to = normalize(to);
-    float2 uv = (root.xz - _TrailRect.xy) * _TrailRect.z;
-    // Nothing at the picture's rim, so no edge shows as the window goes along.
-    float inside = _TrailRect.w * saturate((.5 - max(abs(uv.x - .5), abs(uv.y - .5))) * 10.);
-    if (inside > 0.)
+    float3 t = GrassTrailAt(root);
+    float press = length(t.xy);
+    if (press > .01)
     {
-        float4 t = SAMPLE_TEXTURE2D_LOD(_TrailMap, sampler_LinearClamp, uv, 0);
-        float press = length(t.rg);
-        if (press > .01)
-        {
-            float2 lie = t.rg / press;
-            lie += float2(-lie.y, lie.x) * ((own - .5) * .6);
-            lie = normalize(lie);
-            // Along the ground, a little above it.
-            float3 down = normalize(float3(lie.x, t.b + .18 + .14 * own, lie.y));
-            float share = saturate(press * inside * (.85 + .3 * own)) * saturate(up * 2.5);
-            to = normalize(lerp(to, down, share));
-        }
+        float2 lie = t.xy / press;
+        lie += float2(-lie.y, lie.x) * ((own - .5) * .45);
+        lie = normalize(lie);
+        // Flat along the ground, just above it.
+        float3 down = normalize(float3(lie.x, t.z + .05 + .07 * own, lie.y));
+        // The whole blade goes down, from low on it: half pressed is already plainly lying.
+        float share = saturate(press * (1.3 + .3 * own)) * saturate(up * 4.);
+        to = normalize(lerp(to, down, share));
     }
     return root + to * len;
 #else

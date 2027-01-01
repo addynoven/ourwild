@@ -59,6 +59,8 @@ namespace Wildbrush.Land
         /// <summary>Everything of the world shown before goes, before another is loaded.</summary>
         private void Drop()
         {
+            // A rock half made belongs to the world that goes.
+            rockWork.Stop();
             foreach (Tile tile in tiles)
             {
                 if (tile == null) continue;

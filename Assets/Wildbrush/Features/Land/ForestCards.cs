@@ -40,7 +40,7 @@ namespace Wildbrush.Land
             Shader.SetGlobalVector("_Walker", new Vector4(focus.x, focus.y, focus.z, walking && !GrassTrail.On ? 1f : 0f));
             // The living grass's own trail takes the place of the lean (GrassMotion.hlsl).
             GrassTrail.Ground = world.Height;
-            if (walking) GrassTrail.Follow(0, focus, .45f, .85f);
+            if (walking) GrassTrail.Follow(0, focus, .45f, 1f);
             ForestRules.CarpetEdge(GrassFar, out float whole, out float gone, out float spread);
             Shader.SetGlobalVector("_GrassEdge", walking ? new Vector4(whole, gone, spread, 0f) : Vector4.zero);
             if (afoot) forest.Tick(focus, camera, all);

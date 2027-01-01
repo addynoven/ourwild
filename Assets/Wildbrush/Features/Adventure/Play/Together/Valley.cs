@@ -54,6 +54,7 @@ namespace Wildbrush.Adventure.Play
         private static ValleyFiles files;
         private static List<Known> all;
         private static float allRead;
+        private static readonly ValleyAsking asking = new ValleyAsking();
         private static readonly List<Func<bool>> waiting = new List<Func<bool>>();
         private static GameObject pump;
         private static StudioScreen screen;
@@ -285,9 +286,10 @@ namespace Wildbrush.Adventure.Play
         public static void Ask(string code, Action<Seen> then)
         {
             Pumping();
-            Then(new WebStore(Web(), Key()).Ask("GET", "/valley/" + Clean(code), null), answer =>
+            string asked = Clean(code);
+            Seen seen = null;
+            asking.Add(asked, done => Then(new WebStore(Web(), Key()).Ask("GET", "/valley/" + asked, null), answer =>
             {
-                Seen seen = null;
                 if (answer.Status == 200 && answer.Body != null && WireText.Read(Encoding.UTF8.GetString(answer.Body)) is Dictionary<string, object> said)
                 {
                     seen = new Seen { Title = WireText.Text(said, "title") ?? "", Played = WireText.Number(said, "played", 0) };
@@ -301,8 +303,10 @@ namespace Wildbrush.Adventure.Play
                     seen.Names = names.ToArray();
                     seen.Here = here;
                 }
-                then?.Invoke(seen);
-            });
+                // Gone from the server: off the list, so that it is not asked again. Files on disk stay.
+                else if (ValleyAsking.Gone(answer.Status, answer.Body) && asked != Code) Forget(asked);
+                done();
+            }), () => then?.Invoke(seen));
         }
 
         internal static void Pump(float step)
