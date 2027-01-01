@@ -328,7 +328,7 @@ Shader "Wildbrush/Model"
             #pragma vertex Cast
             #pragma fragment Depth
             #pragma multi_compile_instancing
-            #define WILDBRUSH_PC
+            #include "Pc.hlsl"
 
             V Cast(A a)
             {

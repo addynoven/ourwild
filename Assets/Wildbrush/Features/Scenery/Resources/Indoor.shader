@@ -150,7 +150,7 @@ Shader "Wildbrush/Indoor"
                 return colour * (.3 + .7 * saturate(dot(n, l / max(d, 1e-3)))) / (1. + d * d * fall);
             }
 
-            V Cast(A a) { V o = Vert(a); o.cs = PcCast(o.w, normalize(o.n)); return o; }
+            V Cast(A a) { V o = Vert(a); o.cs = PcCast(TransformObjectToWorld(o.p), normalize(TransformObjectToWorldNormal(o.n))); return o; }
             float4 Depth(V i) : SV_Target { return 0; }
             ENDHLSL
         }

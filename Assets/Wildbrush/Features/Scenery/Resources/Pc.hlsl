@@ -3,7 +3,7 @@
 
 // The PC look (keyword WILDBRUSH_PC, Scenery/PcLook.cs): the sun's and the moon's real shadows, and the passes
 // that cast them. Shade is a colour: what the light does not reach turns navy.
-#define _MAIN_LIGHT_SHADOWS_CASCADE
+#define _MAIN_LIGHT_SHADOWS_CASCADE 1
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
 
 float4 _PcShade;  // rgb = what shadow does to a colour
