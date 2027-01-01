@@ -515,6 +515,17 @@ float3 Firelight(float3 c, float3 w, float3 n)
     return (c + .03 * saturate(_LookFire.x)) * glow * keep;
 }
 
+// On the PC the sun and the moon cast real shadows: what they do not reach turns navy, what they do turns warm.
+float3 Sunned(float3 c, float3 w)
+{
+#ifdef WILDBRUSH_PC
+    float out_ = _RoomCount > .5 ? 1. - RoomAt(w).x : 1.;
+    return c * lerp(float3(1, 1, 1), lerp(_PcShade.rgb, _PcSunned.rgb, PcSunSeen(w)), out_);
+#else
+    return c;
+#endif
+}
+
 // The foreground sinks into blue shade: the darkest thing in the picture is what is nearest.
 // Only the shade of it; Foreground adds the light of fires and lamps.
 float3 Fronted(float3 c, float3 w)
@@ -536,17 +547,6 @@ float3 Fronted(float3 c, float3 w)
         done = lerp(done, done * deep + float3(0., .004, .016), smoothstep(24., 3., far) * _DeepNear * down * snow);
     }
     return Sunned(done, w);
-}
-
-// On the PC the sun and the moon cast real shadows: what they do not reach turns navy, what they do turns warm.
-float3 Sunned(float3 c, float3 w)
-{
-#ifdef WILDBRUSH_PC
-    float out_ = _RoomCount > .5 ? 1. - RoomAt(w).x : 1.;
-    return c * lerp(float3(1, 1, 1), lerp(_PcShade.rgb, _PcSunned.rgb, PcSunSeen(w)), out_);
-#else
-    return c;
-#endif
 }
 
 // The light of a fire on something the sky lights already: the brighter it is, the less of the fire shows, so by
