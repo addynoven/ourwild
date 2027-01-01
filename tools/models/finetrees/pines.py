@@ -3,7 +3,10 @@ few large drooping ragged fans. Seeds, heights, reach and trunk radius stay, so 
 import math
 import random
 
-from mathutils import Vector
+from mathutils import Vector, noise
+from mathutils.bvhtree import BVHTree
+
+import soft
 
 # per shape: tiers this far apart, fans to a tier, half width of a fan per metre of length, droop, raised tip
 SHAPES = {
@@ -185,20 +188,155 @@ def install(S):
     def no_plates(m, rng, surf, start, end, girth, lanes, length, colour_at, wind_at):
         """The plates of bark were what looked cut from stone: the furrows are the trunk's own now."""
 
-    def furrowed(make, standing):
-        """Soft lengthwise stripes of shade on a lying log and a stump."""
-        def made():
-            lods = make()
-            for m in lods:
-                for idx, cols, _, _ in m.faces:
-                    for c, i in enumerate(idx):
-                        v = m.verts[i]
-                        if sum(cols[c]) < 0.25:
-                            a = math.atan2(v.y, v.x) if standing else math.atan2(v.z - 0.5, v.y)
-                            cols[c] = S.shade(cols[c], 1 + 0.3 * math.sin(a * 9 + v.x * 1.3) + 0.15 * math.sin(a * 4 - v.z * 5))
-            return lods
-        return made
+    def moss_patch(m, surf, s0, s1, around, half, rows, cols, seed):
+        """Moss cut along a wandering line and laid on the wood's own faces, thinning to nothing at its rim."""
+        wood = BVHTree.FromPolygons(m.verts, [f[0] for f in m.faces])
+        off = Vector((seed * 2.7, seed * 5.1, seed * 3.3))
+        mid, reach = (s0 + s1) / 2, (s1 - s0) / 2
+        edge, depth = (0.11, 6) if rows > 6 else (0.24, 4) if rows > 3 else (0.6, 2)
+        made = {}
 
-    S.stump, S.fallen = furrowed(S.stump, True), furrowed(S.fallen, False)
+        def value(c):
+            p, at = c
+            rho = ((at.x - mid) / (reach * 1.05)) ** 2 + ((at.y - around) / (half * 1.15)) ** 2
+            q = p + off
+            return 0.85 - rho + 0.5 * noise.noise(q * 3.2) + 0.3 * noise.noise(q * 8.0)
+
+        def emit(corners, values):
+            ids, cols = [], []
+            for (_, at), v in zip(corners, values):
+                p = surf(at.x, at.y, 1.0)
+                hit, normal, _, _ = wood.find_nearest(p)
+                if normal.dot(surf(at.x, at.y, 2.0) - p) < 0:
+                    normal = -normal
+                spot = hit + normal * (0.005 + 0.03 * min(1.0, v * 2.0))
+                key = (round(spot.x, 3), round(spot.y, 3), round(spot.z, 3))
+                if key not in made:
+                    made[key] = m.v(spot, 0.0)
+                ids.append(made[key])
+                cols.append(S.shade(S.MOSS, 0.65 + 0.55 * min(1.0, v) + 0.35 * noise.noise(spot * 7.0 + off)))
+            for i in range(1, len(ids) - 1):
+                if len({ids[0], ids[i], ids[i + 1]}) == 3:
+                    m.face([ids[0], ids[i], ids[i + 1]], [cols[0], cols[i], cols[i + 1]])
+
+        n = 5
+        grid = [[(s0 - reach * 0.2 + (s1 - s0 + reach * 0.4) * i / n, around + half * 1.5 * (2 * j / n - 1)) for j in range(n + 1)]
+                for i in range(n + 1)]
+        for i in range(n):
+            for j in range(n):
+                a, b, c, d = [(surf(x, y, 1.0), Vector((x, y, 0))) for x, y in
+                              (grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1])]
+                for tri in ((a, b, c), (a, c, d)):
+                    soft.torn(tri, value, edge, emit, depth)
+
+    def fallen():
+        """The lying pine: a round log, and at its foot a lumpy ball of earth with crooked roots."""
+        def centre(x):
+            t = (x + 6.5) / 13.5
+            r = 0.64 * (1 - 0.40 * t)
+            return Vector((x, 0.45 * math.sin(t * 4.2) + 0.10 * math.sin(t * 13), r * 0.74 + 0.18 * max(0.0, math.sin(t * 9 - 1)))), r
+
+        def surf(x, a, out=1.0):
+            c, r = centre(x)
+            bumps = 1 + 0.04 * math.sin(x * 2.3 + a * 3) + 0.035 * math.sin(a * 9 + x * 1.3)
+            return c + Vector((0, math.cos(a), math.sin(a))) * r * out * bumps
+
+        def wood_col(x, a):
+            return S.shade(S.mix(S.BARK, S.GROOVE, 0.25), 1 + 0.32 * math.sin(a * 9 + x * 1.3) + 0.16 * math.sin(a * 4 - x * 5))
+
+        lods = []
+        for lod in range(3):
+            m = S.Mesh()
+            rng = random.Random(61)
+            sides, n = (24, 13, 7)[lod], (40, 12, 5)[lod]
+            xs = [-6.5 + 13.5 * i / n for i in range(n + 1)]
+            turns = [k * math.tau / sides for k in range(sides)]
+            rings = [[m.v(surf(x, a), 0) for a in turns] for x in xs]
+            for i in range(n):
+                for k in range(sides):
+                    j = (k + 1) % sides
+                    m.face([rings[i][k], rings[i][j], rings[i + 1][j], rings[i + 1][k]],
+                           [wood_col(xs[i], turns[k]), wood_col(xs[i], turns[k] + math.tau / sides),
+                            wood_col(xs[i + 1], turns[k] + math.tau / sides), wood_col(xs[i + 1], turns[k])])
+            c, r = centre(7.0)
+            mid = m.v(c + Vector((-0.05, 0, 0)), 0)
+            for k in range(sides):
+                m.face([rings[n][k], rings[n][(k + 1) % sides], mid], S.shade(S.WOOD, 0.85 if k % 2 else 0.7))
+            for k in range((5, 4, 2)[lod]):
+                base = surf(6.95, 0.5 + k * 1.25, 0.7)
+                tube(m, [base, base + Vector((rng.uniform(.18, .38), 0, 0.02))], [r * 0.24, 0], 3, S.shade(S.WOOD, 0.9), [0, 0], cap=False)
+            for i, (s0, s1) in enumerate(((-4.9, -1.4), (0.2, 2.1), (3.4, 5.9))):
+                moss_patch(m, surf, s0, s1, math.pi / 2, 0.85, (8, 5, 2)[lod], 0, 80 + i)
+            for k in range((8, 5, 2)[lod]):
+                r2 = random.Random(700 + k)
+                x, a = r2.uniform(-4.5, 5.5), r2.choice((r2.uniform(-0.2, 0.7), r2.uniform(2.4, 3.3)))
+                p = surf(x, a, 0.8)
+                d = (surf(x, a, 2.0) - p).normalized() + Vector((r2.uniform(.2, .6), 0, 0))
+                tube(m, [p, p + d * r2.uniform(.4, .9)], [0.12, 0.05], (7, 4, 3)[lod], S.DEAD, [0] * 2)
+            # the torn-up earth: one lumpy mound on end
+            hub = Vector((-6.65, 0.05, 0.45))
+            lats, lons = ((11, 22), (7, 12), (4, 8))[lod]
+
+            def earth(i, k):
+                th, ph = math.pi * i / lats, math.tau * k / lons
+                d = Vector((math.cos(th), math.sin(th) * math.cos(ph), math.sin(th) * math.sin(ph)))
+                lump = 1 + 0.30 * noise.noise(d * 2.1 + Vector((4, 1, 7))) + 0.16 * noise.noise(d * 5.0)
+                p = hub + Vector((d.x * 0.42, d.y * 1.12, d.z * 1.0)) * lump
+                p.z = max(p.z, -0.4)
+                col = S.shade(S.mix(S.SOIL, S.BARK, 0.25), 1.15 + 0.7 * noise.noise(p * 3.3) + 0.35 * noise.noise(p * 9.0))
+                return p, col
+
+            balls = [[earth(i, k) for k in range(lons)] for i in range(1, lats)]
+            ids = [[m.v(p, 0) for p, _ in row] for row in balls]
+            for end, row, flip in ((0, 0, False), (lats, lats - 2, True)):
+                p, col = earth(end, 0)
+                tip = m.v(p, 0)
+                for k in range(lons):
+                    j = (k + 1) % lons
+                    face = [(ids[row][k], balls[row][k][1]), (ids[row][j], balls[row][j][1]), (tip, col)]
+                    face = face[::-1] if flip else face
+                    m.face([f[0] for f in face], [f[1] for f in face])
+            for i in range(lats - 2):
+                for k in range(lons):
+                    j = (k + 1) % lons
+                    quad = [(i, k), (i + 1, k), (i + 1, j), (i, j)]
+                    m.face([ids[a][b] for a, b in quad], [balls[a][b][1] for a, b in quad])
+            # roots torn off: thick where they leave the earth, crooked, thinning to a point
+            count = (15, 8, 5)[lod]
+            for k in range(count):
+                r2 = random.Random(900 + k)
+                a = k * math.tau / count + r2.uniform(-.25, .25)
+                d = Vector((0, math.cos(a), math.sin(a)))
+                thick = r2.uniform(0.08, 0.17) if k % 3 else r2.uniform(0.17, 0.22)
+                pts, q = [hub + d * 0.5], hub + d * 0.5
+                heading = (d + Vector((r2.uniform(-.7, .2), 0, 0))).normalized()
+                for step in range((4, 3, 2)[lod]):
+                    heading = (heading + Vector((r2.uniform(-.5, .4), r2.uniform(-.45, .45), r2.uniform(-.6, .35)))).normalized()
+                    q = q + heading * r2.uniform(0.25, 0.42) * (1, 1.3, 1.9)[lod]
+                    q.z = max(q.z, -0.2)
+                    pts.append(q)
+                radii = [thick * (1 - i / (len(pts) - 1)) for i in range(len(pts))]
+                tube(m, pts, radii, (7, 5, 4)[lod], S.mix(S.BARK, S.SOIL, 0.3), [0] * len(pts), cap=False)
+                if lod == 0 and k % 2 == 0:
+                    side = pts[1] + Vector((r2.uniform(-.3, .1), r2.uniform(-.3, .3), r2.uniform(-.35, .25)))
+                    tube(m, [pts[1], side, side + Vector((-0.1, r2.uniform(-.2, .2), -0.2))], [thick * 0.35, thick * 0.2, 0], 5,
+                         S.mix(S.BARK, S.SOIL, 0.5), [0] * 3, cap=False)
+            lods.append(m)
+        return lods
+
+    plain_stump = S.stump
+
+    def stump():
+        lods = plain_stump()
+        for m in lods:
+            for idx, cols, _, _ in m.faces:
+                for c, i in enumerate(idx):
+                    v = m.verts[i]
+                    if sum(cols[c]) < 0.25 and cols[c][1] < cols[c][0] * 1.4:
+                        a = math.atan2(v.y, v.x)
+                        cols[c] = S.shade(cols[c], 1 + 0.3 * math.sin(a * 9) + 0.15 * math.sin(a * 4 - v.z * 5))
+        return lods
+
+    S.stump, S.fallen, S.moss_patch = stump, fallen, moss_patch
     S.bark = no_plates
     S.Trunk, S.trunk_mesh, S.tube, S.conifer = Trunk, trunk_mesh, tube, conifer

@@ -76,7 +76,7 @@ def weathered(bm, lod, size, seed):
         v.co += d
     bmesh.ops.triangulate(out, faces=out.faces[:])
     area = sum(f.calc_area() for f in out.faces)
-    edge = max(size * (0.17, 0.34)[lod] * (1.12 if size > 1.8 else 1.0), 0.028)
+    edge = max(size * (0.17, 0.34)[lod] * (1.12 if size > 1.8 else 2.55 if size < 0.7 else 1.0), 0.028)
     want = max(40, int(area / (edge * edge * 0.43)))
     me = bpy.data.meshes.new("thin")
     out.to_mesh(me)
@@ -94,7 +94,7 @@ def weathered(bm, lod, size, seed):
     return out
 
 
-def piece(m, lod, poly, size, ground, seed, moss=0.5, crack=None, tall=1.0, tone=1.0):
+def piece(m, lod, poly, size, ground, seed, amount=0.5, crack=None, tall=1.0, tone=1.0):
     """As rocks.piece, but the mass is weathered round instead of chamfered."""
     bm = bmesh.new()
     seen = {}
@@ -138,8 +138,43 @@ def piece(m, lod, poly, size, ground, seed, moss=0.5, crack=None, tall=1.0, tone
             f = tone * shade
             cols.append(rocks._rgba(rocks._mix(rocks.FOOT, base, 0.2 + 0.8 * t ** 0.6), f))
         m.face(pts, cols, normal)
-    if moss > 0:
-        rocks.lay_moss(m, lod, faces, size, ground, seed, moss, crack)
+    if amount > 0:
+        moss(m, lod, faces, corner_normals, size, ground, seed, amount, crack)
+
+
+def moss(m, lod, faces, around, size, ground, seed, amount, crack):
+    """Moss as a skin cut along a wandering line: it thickens from nothing at its torn rim, so it lies on the stone."""
+    s = max(size, 0.25)
+    ns_ = min(s, 1.0)
+    off = Vector((seed * 2.7, seed * 5.1, seed * 3.3))
+    edge = max(0.05, min(s * (0.3 if size < 0.7 else 0.17), 0.36)) * (1, 2.1, 5)[lod]
+    thick = max(0.008, min(s * 0.022, 0.04))
+
+    def value(c):
+        p, n = c
+        if p.z < ground + s * 0.2:
+            return -1.0
+        q = p / ns_ + off
+        v = 0.55 * noise.noise(q * 1.3) + 0.38 * noise.noise(q * 3.6) + (0.2 * noise.noise(q * 9.0) if lod == 0 else 0.0)
+        v += (n.normalized().z - 0.74) * 2.4 + (amount - 0.55) * 1.6
+        if crack is not None and abs(crack[0].dot(p - crack[1])) < crack[2] * 1.3:
+            v += 0.5
+        return v
+
+    def emit(corners, values):
+        pts, cols = [], []
+        for (p, n), v in zip(corners, values):
+            pts.append(p + n.normalized() * (0.004 + thick * min(1.0, v * 2.5)))
+            t = min(1.0, v * 1.4) * 0.75 + 0.5 * noise.noise(p / ns_ * 4.0 + off)
+            c = rocks._mix(rocks.MOSS_D, rocks.MOSS_M, t * 2) if t < 0.5 else rocks._mix(rocks.MOSS_M, rocks.MOSS_L, t * 2 - 1)
+            cols.append(rocks._rgba(c))
+        for i in range(1, len(pts) - 1):
+            m.face([pts[0], pts[i], pts[i + 1]], [cols[0], cols[i], cols[i + 1]], corners[0][1])
+
+    m.group()
+    for (pts, normal, _), vn in zip(faces, around):
+        if max(n.z for n in vn) > 0.15:
+            soft.torn(tuple(zip(pts, vn)), value, edge, emit, (5, 3, 1)[lod])
 
 
 rocks.piece = piece
