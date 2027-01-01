@@ -468,6 +468,13 @@ Shader "Hidden/Wildbrush/PcAir"
                 kept += float3(0., .004, .045) * (1. - saturate(own * 3.));
                 kept = kept / (1. + .25 * kept);
                 T = lerp(T, kept, lerp(.82, .92, winter) - .42 * _PcNightRow);
+                if (winter > 0.)
+                {
+                    // The hour deepens blue once more; on snow its shade stays a clear, pale blue.
+                    float shady = smoothstep(.35, .7, (T.b - T.r) / max(T.b, .05)) * smoothstep(.16, .28, Lum(Tap(uv)))
+                                * (.5 * _PcDayRow + .9 * _PcRiseRow + .9 * other);
+                    T = lerp(T, Lum(T) * float3(.98, 1.27, 2.40), shady * winter);
+                }
                 T *= 1. - .45 * exp(-d / 9.) * (1. - seen * .6) * (1. - .75 * ground);
                 // One rule for every fire, lamp and lantern: its light is added to the thing's own colour and fades out
                 // evenly. Nothing is painted over, so a thing keeps its grain, its colour and its dark side.
@@ -488,12 +495,16 @@ Shader "Hidden/Wildbrush/PcAir"
                 float3 flame = lerp(float3(1.15, .50, .17), float3(1.35, .78, .33), smoothstep(.05, .5, lit_));
                 float3 add = skin * flame * (2.4 * lit_);
                 float3 burnt = T * (1. - min(1.5 * lit_, .92)) + add / (1. + .35 * add);
-                // Snow by a fire: orange and then gold towards it, and still blue snow further off; not sand.
+                // Snow by a fire: pale gold close to it, rose further out, and then the night's blue again; not sand.
+                // By the light as it falls, not as SoftLight evens it out, or all of it has one colour.
                 float pale = Lum(bare), most = max(bare.r, max(bare.g, bare.b)), least = min(bare.r, min(bare.g, bare.b));
-                float snowy = winter * smoothstep(.28, .5, pale) * (1. - smoothstep(.4, .65, (most - least) / max(most, .05)));
-                float3 shine = lerp(float3(1.15, .48, .20), float3(1.5, .92, .45), smoothstep(.25, .55, lit_));
-                float warmed = smoothstep(.20, .56, lit_);
-                T = lerp(burnt, T * (1. - .75 * warmed) + pale * shine * (1.35 * warmed), snowy);
+                float snowy = winter * smoothstep(.22, .44, pale) * (1. - smoothstep(.4, .65, (most - least) / max(most, .05)));
+                float falls = Lum(sum) * max(_PcNightRow, .5 * (1. - _PcDayRow));
+                float warmed = smoothstep(.18, .80, falls);
+                float3 shine = lerp(float3(1.05, .60, .52), float3(1.47, 1.13, .76), smoothstep(.32, .90, falls));
+                pale = min(pale, .85);
+                float3 still = lerp(T, T * .45 + pale * float3(.165, .22, .44), smoothstep(.02, .18, falls));
+                T = lerp(burnt, lerp(still, pale * shine * 1.05, warmed), snowy);
                 // Only what shines itself keeps the picture's brightness: flames, lamp glass, lit windows.
                 float fire = smoothstep(.14, .34, col.r - col.b) * _PcNightRow
                            * max(smoothstep(.85, 1.25, max(bare.r, bare.g)), smoothstep(.62, .82, own));
