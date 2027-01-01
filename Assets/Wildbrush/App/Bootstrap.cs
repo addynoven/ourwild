@@ -133,11 +133,11 @@ namespace Wildbrush.App
             }
             if (!Calm.Scripted() && !Application.isBatchMode) gameObject.AddComponent<Pace>();
             string measure = Argument("-measure");
-            string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film"), coast = Argument("-seastills"), shots = Argument("-shots"), pages = Argument("-pages"), worlds = Argument("-worlds"), map = Argument("-map"), seasons = Argument("-seasons"), titles = Argument("-title"), views = Argument("-titleviews"), sights = Argument("-sights"), daily = Argument("-daily"), adfilm = Argument("-adfilm");
+            string tour = Argument("-tour"), stills = Argument("-stills"), film = Argument("-film"), coast = Argument("-seastills"), shots = Argument("-shots"), pages = Argument("-pages"), worlds = Argument("-worlds"), map = Argument("-map"), seasons = Argument("-seasons"), titles = Argument("-title"), views = Argument("-titleviews"), sights = Argument("-sights"), daily = Argument("-daily"), adfilm = Argument("-adfilm"), layers = Argument("-layers");
             string auto = adventure ? Argument("-auto") : null, look = adventure ? Argument("-look") : null, walk = adventure ? Argument("-walk") : null, ways = adventure ? Argument("-ways") : null, pair = adventure ? Argument("-pair") : null, chop = adventure ? Argument("-chop") : null, story = adventure ? Argument("-storyrun") : null;
             string mode = auto != null ? "auto" : look != null ? "look" : walk != null ? "walk" : ways != null ? "ways" : pair != null ? "pair" : chop != null ? "chop" : story != null ? "storyrun" : null, run = auto ?? look ?? walk ?? ways ?? pair ?? chop ?? story;
             // A scripted run has a world file of its own, never the player's.
-            string scripted = tour ?? stills ?? coast ?? shots ?? pages ?? worlds ?? map ?? seasons ?? titles ?? views ?? sights ?? daily ?? adfilm ?? measure ?? run ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);
+            string scripted = tour ?? stills ?? coast ?? shots ?? pages ?? worlds ?? map ?? seasons ?? titles ?? views ?? sights ?? daily ?? adfilm ?? layers ?? measure ?? run ?? (film != null ? Path.GetDirectoryName(Path.GetFullPath(film)) : null);
             string save = Argument("-world") ?? (scripted != null
                 ? Path.Combine(scripted, "scripted.world")
                 : Path.Combine(Application.persistentDataPath, "world.wild"));
@@ -168,6 +168,12 @@ namespace Wildbrush.App
             if (adfilm != null)
             {
                 AdFilm.Begin(studio, kit, camera, Path.GetFullPath(adfilm), Argument("-only"), Argument("-seed"));
+                yield break;
+            }
+            // -layers folder -only place [-seed n]: a still scene cut into layers by distance.
+            if (layers != null)
+            {
+                Layers.Begin(studio, kit, camera, Path.GetFullPath(layers), Argument("-only"), Argument("-seed"));
                 yield break;
             }
             // -adventure [seed]: straight into a new one; -players n; -without names of parts; -continue its file.
