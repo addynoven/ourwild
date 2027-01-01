@@ -46,7 +46,7 @@ def main():
     wanted = [p for p in PLACES if not a.only or p[0] in a.only.split(',')]
     jobs = [dict(id=n, stage=s, arg=g, land=l, season=se, weather=w, hour=h, moment=0, seed=seed)
             for n, s, g, l, se, w, h, seed in wanted]
-    free = os.environ.get('WHEN_FREE', '/home/neon/.orca/bots/hammy/skills/run-workers/when-free.sh')
+    free = os.environ.get('WHEN_FREE', 'nice')
     quiet = dict(os.environ, PULSE_SERVER='/dev/null', PIPEWIRE_REMOTE='/dev/null', SDL_AUDIODRIVER='dummy')
     for look in ('new',) if a.only_new or a.cost else ('old', 'new'):
         work = out / 'work' / look
