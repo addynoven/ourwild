@@ -32,7 +32,7 @@ namespace Wildbrush.Scenery
             new[] { (0f, 0xf4946a), (14f, 0xea8068), (28f, 0xc47480), (45f, 0x8479a4), (62f, 0x4a6caa), (95f, 0x2a5496) },
             new[] { (0f, 0x02062a), (.12f, 0x061244), (.3f, 0x0e2660), (.55f, 0x1f4684), (1f, 0x4a78b4) },
             new[] { (0f, 0x0c0a2c), (.12f, 0x2a2048), (.3f, 0x6a4450), (.55f, 0xb87c58), (1f, 0xf6c484) },
-            0xfff6d2, 0xc08058, new[] { 0x06103c, 0x12265a, 0x2a4478 });
+            0xfff6d2, 0xa87060, new[] { 0x06103c, 0x12265a, 0x2a4478 });
 
         private static readonly PcRow Day = new PcRow(
             new[] { (0f, 0xf2fbe2), (18f, 0xcdf3e6), (40f, 0x98e2e4), (62f, 0x66cbdc), (85f, 0x45b2d0), (120f, 0x2f98c2) },
@@ -50,7 +50,7 @@ namespace Wildbrush.Scenery
             new[] { (0f, 0xee8c86), (14f, 0xdc7a8a), (28f, 0xa968a0), (45f, 0x5f5fae), (62f, 0x2a52a8), (95f, 0x123f96) },
             new[] { (0f, 0x00001a), (.12f, 0x000535), (.3f, 0x03124f), (.55f, 0x0d2a72), (1f, 0x2a56a8) },
             new[] { (0f, 0x05062a), (.12f, 0x141a50), (.3f, 0x39356f), (.55f, 0x7a5a80), (1f, 0xd79a8c) },
-            0xfff1da, 0x9a6248, new[] { 0x000a38, 0x00185f, 0x0f3478 });
+            0xfff1da, 0x8a5e5a, new[] { 0x000c44, 0x00185f, 0x0f3478 });
 
         private static readonly PcRow Night = new PcRow(
             new[] { (0f, 0x3aa6d8), (18f, 0x2b8ccc), (40f, 0x2274c0), (62f, 0x1f60b2), (85f, 0x1d4ea4), (120f, 0x1a3e94) },

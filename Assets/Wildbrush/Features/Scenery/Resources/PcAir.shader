@@ -375,23 +375,26 @@ Shader "Hidden/Wildbrush/PcAir"
                     RAMP(_PcSkyLow, ang, low)
                     RAMP(_PcSkyHighRow, ang, high)
                     float3 S = lerp(low, high, smoothstep(.10, .62, v.y));
-                    // A few long flat lens clouds with pointed ends, mostly to one side of the sun.
-                    float az = degrees(atan2(v.x, v.z)) + _Now * .15;
-                    float side = s.x * flat_.y - s.y * flat_.x;
-                    float cloud = 0.;
-                    for (int n = 0; n < 2; n++)
+                    // Small flat puffs with rounded ends, softly wavy below, in three loose groups about the sun.
+                    float az = degrees(atan2(s.x * flat_.y - s.y * flat_.x, dot(flat_, s))) + _Now * .15;
+                    // degrees beside the sun, degrees up, half the length
+                    static const float3 puffs[13] =
                     {
-                        float2 q = float2(az / 30. + n * .47, (e - 3.) / 5.5 + n * .5);
-                        float2 cell = floor(q), at = frac(q);
-                        cell.x = fmod(fmod(cell.x, 12.) + 12., 12.) + n * 17.;
-                        float4 r = frac(sin(float4(dot(cell, float2(127.1, 311.7)), dot(cell, float2(269.5, 183.3)),
-                            dot(cell, float2(419.2, 371.9)), dot(cell, float2(87.7, 53.1)))) * 43758.5453);
-                        if (cell.y < 0. || cell.y > 5. || r.x > (side > 0. ? .6 : .12)) continue;
-                        float x = (at.x - .5) * 30. + (r.y - .5) * 6.;
-                        float wide = 7. + 6. * r.z, tall = .45 + .7 * r.w;
-                        float taper = saturate(1. - x * x / (wide * wide));
-                        float y = (at.y - .5) * 5.5 - x * .04;
-                        cloud = max(cloud, smoothstep(0., .12, tall * taper - abs(y > 0. ? y : y * 2.)));
+                        float3(36, 25, 5.2), float3(43, 23.2, 3.4), float3(30, 22.4, 2.6), float3(47, 27, 2.2), float3(25, 27.6, 1.8),
+                        float3(-18, 16, 4.2), float3(-25, 14.6, 3), float3(-11, 13.8, 2.2), float3(-31, 17.4, 1.6),
+                        float3(9, 34, 3.6), float3(16, 32.4, 2.4), float3(1, 32.8, 1.7), float3(-64, 27, 4.6)
+                    };
+                    float cloud = 0.;
+                    for (int n = 0; n < 13; n++)
+                    {
+                        float a = puffs[n].z, x = (az - puffs[n].x) / a;
+                        if (abs(x) >= 1.) continue;
+                        // A fourth as high as it is long; the round top twice as high as the underside.
+                        float tall = a * .36, round = sqrt(1. - x * x);
+                        float y = e - puffs[n].y;
+                        float top = tall * round * (1. + .18 * sin(x * 4.2 + n * 2.1));
+                        float under = -round * tall * (.42 + .14 * sin(x * 9. + n));
+                        cloud = max(cloud, saturate(min(top - y, y - under) * 14.));
                     }
                     float3 lit = lerp(S * 1.03, _PcCloud.rgb, saturate(.75 - smoothstep(20., 90., ang) * .45));
                     S = lerp(S, lit, cloud * .9);
@@ -426,17 +429,17 @@ Shader "Hidden/Wildbrush/PcAir"
                 float3 mine = col / max(own, .02) * Lum(T);
                 T = .88 * T + .12 * saturate(mine);
                 // The ground near the eye is the row's own deep colour, without the sun's violet.
-                float ground = (1. - smoothstep(.8, 2.2, w.y - _PcFloor)) * (1. - smoothstep(30., 60., d));
+                float ground = (1. - smoothstep(2.5, 4.5, w.y - _PcFloor)) * (1. - smoothstep(55., 85., d));
                 float3 earth = lerp(_PcGround0.rgb, _PcGround1.rgb, smoothstep(0., .18, l));
                 earth = lerp(earth, _PcGround2.rgb, smoothstep(.18, .5, l));
                 earth = lerp(earth, shade, smoothstep(.55, .9, l));
                 T = lerp(T, earth, ground);
-                // Only long thin strips of low light are warm on it; they point at the eye.
-                float2 from = w.xz - _WorldSpaceCameraPos.xz;
-                float2 spoke = float2(atan2(from.x, from.y) / 6.2831853 * 190., length(from) / 22.);
-                float strip = smoothstep(.70, .80, Lattice(spoke, 190.)) * ground * smoothstep(4., 9., d)
-                    * (1. - smoothstep(20., 80., ang));
-                T = lerp(T, _PcStrip.rgb * saturate(.5 + l * 1.6), strip * (.3 + .5 * seen) * saturate(l * 7. + .35));
+                // Low light lies warm where the sun really reaches the ground, between the shadows of the trunks,
+                // broken into thin streaks that run with it.
+                float2 along = float2(dot(w.xz, float2(-s.y, s.x)) / 1.3, dot(w.xz, s) / 22.);
+                float streak = smoothstep(.46, .70, Lattice(along, 4096.));
+                float sunlit = smoothstep(.55, .95, seen) * streak * ground * smoothstep(3., 9., d) * (1. - smoothstep(45., 75., d));
+                T = lerp(T, _PcStrip.rgb * lerp(.62, 1.05, smoothstep(.02, .35, l)), sunlit * .75);
                 T *= 1. - .45 * exp(-d / 9.) * (1. - seen * .6) * (1. - .75 * ground);
                 // By night what fire, lamps and windows light stays warm.
                 float fire = smoothstep(.14, .34, col.r - col.b) * smoothstep(.18, .38, own) * _PcNightRow;
@@ -447,21 +450,20 @@ Shader "Hidden/Wildbrush/PcAir"
                 RAMP(_PcMist, ang, mist)
                 RAMP(_PcCrown, ang, crown)
                 RAMP(_PcSkyLow, ang, glow)
-                float drift = smoothstep(.28, .72, .65 * Lattice(w.xz / 15. + _Now * .02, 4096.) + .35 * Lattice(w.xz / 5. - _Now * .03, 4096.));
-                float lift = h + (Lattice(w.xz / 28., 4096.) - .5) * 9.;
-                float up = smoothstep(2.5, 15., lift) * .75;
+                // One soft glow with no pattern in it: it gathers a little under the feet of the eye's own ground,
+                // where the far trees stand, and thins upward.
+                float low = w.y - _PcFloor;
+                float up = smoothstep(1., 16., low) * .75;
                 // The far pines take the colour the sky has behind them, rose near the sun.
-                up = max(up, .55 * smoothstep(55., 130., d) * smoothstep(.6, 6., lift));
+                up = max(up, .55 * smoothstep(55., 130., d) * smoothstep(-2., 7., low));
                 float3 F = lerp(mist, crown, up);
                 F = lerp(F, lerp(crown, glow, .45), smoothstep(90., 420., d));
-                // Bright about the feet of the trees 30 to 70 m off, in patches.
-                float feet = exp(-h / 2.8) * smoothstep(24., 36., d) * (1. - smoothstep(60., 95., d));
-                F = saturate(F * (1. + feet * (.45 * drift - .1)));
-                F *= lerp(1., .84, (1. - drift) * exp(-h / 7.) * smoothstep(55., 90., d));
+                float pool = exp(-abs(low + 2.) / 5.5) * smoothstep(24., 45., d) * (1. - smoothstep(65., 150., d));
+                F = saturate(F * (1. + .22 * pool));
                 // The far woods stay to be seen: what is dark in them is a shade deeper than the mist, less far off.
                 F *= lerp(1., lerp(lerp(.72, .92, smoothstep(60., 600., d)), 1., smoothstep(.04, .22, own)), smoothstep(55., 130., d));
                 float k = 1. - exp(-max(d - 16., 0.) / 52.);
-                k = saturate(k + (1. - k) * .85 * exp(-h / 3.2) * smoothstep(22., 45., d) * lerp(.15, 1., drift));
+                k = saturate(k + (1. - k) * .75 * exp(-max(low, 0.) / 4.5) * smoothstep(22., 55., d));
                 // The ground stays clear and dark near by.
                 k *= 1. - .9 * ground * (1. - smoothstep(18., 40., d));
                 k *= 1. - fire;

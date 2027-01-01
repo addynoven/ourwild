@@ -105,7 +105,7 @@ namespace Wildbrush.Adventure.Play
             // Behind them the far woods: slim pines in clumps, layer behind layer, which the mist makes pale.
             var dice = new System.Random(7);
             float Roll01() => (float)dice.NextDouble();
-            foreach ((float from, float to, int clumps) in new[] { (40f, 58f, 11), (65f, 92f, 26), (108f, 152f, 48), (195f, 250f, 55) })
+            foreach ((float from, float to, int clumps) in new[] { (40f, 58f, 15), (65f, 92f, 34), (108f, 152f, 56), (195f, 250f, 55) })
                 for (int k = 0; k < clumps; k++)
                 {
                     // Spread over the view, each clump its own few.
@@ -114,11 +114,13 @@ namespace Wildbrush.Adventure.Play
                     for (int n = 2 + dice.Next(5); n > 0; n--)
                     {
                         Vector3 p = middle + new Vector3(Roll01() - .5f, 0f, Roll01() - .5f) * 11f;
-                        if (World.Height(p.x, p.z) < WorldData.WaterLevel + .2f || Vector3.Distance(p, best) < 38f) continue;
-                        // The thin shape.
+                        if (Vector3.Distance(p, best) < 38f) continue;
+                        // Slim shapes, and one in three a full grown pine that stands over the hill line. Where
+                        // water lies they stand in it: the mist has their feet.
+                        bool grown = dice.Next(3) == 0;
                         do id++;
-                        while (ForestRules.Unit(id, 1) < .05f || ForestRules.Unit(id, 3) >= .1f);
-                        var tree = Plant.At(PlantKind.Pine, 0, p.x, World.Height(p.x, p.z) - .3f, p.z, 5f, 14f + 6f * Roll01());
+                        while (ForestRules.Unit(id, 1) < .05f || (ForestRules.Unit(id, 3) >= .1f) != grown);
+                        var tree = Plant.At(PlantKind.Pine, 0, p.x, Floor(p.x, p.z) - .3f, p.z, 5f, grown ? 20f : 16f);
                         tree.Id = id;
                         mine.Add(tree);
                     }
