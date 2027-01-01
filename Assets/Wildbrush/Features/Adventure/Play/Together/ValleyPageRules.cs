@@ -25,7 +25,7 @@ namespace Wildbrush.Adventure.Play
         Who,
     }
 
-    public enum ValleyButton { HaveCode, Start, More, GoIn, FromMine, NewOne, Make, Copy, Leave, Again, Back, Who }
+    public enum ValleyButton { HaveCode, Start, More, GoIn, FromMine, NewOne, Make, Copy, Leave, Again, Back, Who, Paste }
 
     public enum ValleyRowKind { Title, Words, Small, BigCode, CodeLine, NameLine, Entry, Button, Land, People }
 
@@ -420,10 +420,27 @@ namespace Wildbrush.Adventure.Play
             return code.Length > 4 ? code.Substring(0, 4) + "-" + code.Substring(4) : code;
         }
 
-        public static string Invitation(string code) =>
-            "Come and play in my valley in Ourwild!\nCode: " + Shown(code) + "\nIn the game: Play with friends, then I have a code.";
+        public const string Play = "https://addynoven.github.io/ourwild/play/";
 
-        /// <summary>The short line the phone's share sheet is given: the code as it is shown on the sheet.</summary>
-        public static string Sharing(string code) => "Come into my Ourwild valley: " + Shown(code);
+        /// <summary>Opened in a browser it goes to the friends' sheet with the code in it.</summary>
+        public static string Link(string code) => Play + "?valley=" + Shown(code);
+
+        /// <summary>The whole code in a page's address (<c>?valley=KFMR-TWXB</c>), or null.</summary>
+        public static string FromLink(string address)
+        {
+            var found = System.Text.RegularExpressions.Regex.Match(address ?? "", @"[?&]valley=([A-Za-z]{4})-?([A-Za-z]{4})(?=$|[&#])");
+            if (!found.Success) return null;
+            string code = (found.Groups[1].Value + found.Groups[2].Value).ToUpperInvariant();
+            foreach (char c in code)
+                if (!Letter(c)) return null;
+            return code;
+        }
+
+        public static string Invitation(string code) =>
+            "Come and play in my valley in Ourwild!\n" + Link(code) + "\nCode: " + Shown(code) +
+            "\nIn the game: Play with friends, then I have a code.";
+
+        /// <summary>The short line the phone's share sheet is given: the code as it is shown on the sheet, and the link.</summary>
+        public static string Sharing(string code) => "Come into my Ourwild valley: " + Shown(code) + "\n" + Link(code);
     }
 }

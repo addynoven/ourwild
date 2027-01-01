@@ -32,7 +32,9 @@ namespace Wildbrush.Adventure.Play
         private string code = "", name = Together.PlayerName, said = "";
         private LandMaking making;
         private bool fromMine;
-        private bool trying, copied, needsName, needsPerson;
+        private bool trying, needsName, needsPerson;
+        /// <summary>The code that is in the clipboard, and the one on its way there.</summary>
+        private string copied, copying;
         private int page, at;
         private float tried, asked = float.NegativeInfinity, askedList = float.NegativeInfinity, finger = 52f;
         private Rect sheet;
@@ -148,7 +150,7 @@ namespace Wildbrush.Adventure.Play
             {
                 Count = inAdventure ? 0 : Valley.All.Count, Page = page, NeedsName = needsName, NeedsPerson = needsPerson,
                 Person = Together.PlayerPerson, InAdventure = inAdventure, Lines = Direct.Lines,
-                HasOwn = File.Exists(StartPage.Kept), Copied = copied, Code = Valley.Code, Phase = Valley.Phase, Part = Valley.Part,
+                HasOwn = File.Exists(StartPage.Kept), Copied = copied != null && copied == Valley.Code, Code = Valley.Code, Phase = Valley.Phase, Part = Valley.Part,
                 Why = view == ValleyView.Unreachable ? Valley.Why : said, Who = view == ValleyView.Inside ? ValleyPageRules.Who(mine) : null,
             };
             rows.Clear();
@@ -301,12 +303,17 @@ namespace Wildbrush.Adventure.Play
                     if (Named()) Make();
                     break;
                 case ValleyButton.Copy:
-                    GUIUtility.systemCopyBuffer = ValleyPageRules.Invitation(Valley.Code);
+                    copying = Valley.Code;
+                    copied = null;
+                    Clip.Copy(ValleyPageRules.Invitation(copying));
                     // On a phone the share sheet is offered as well, so the code goes to any app at once.
 #if !UNITY_WEBGL || UNITY_EDITOR
                     if (StudioScreen.Touching) Phone.Share(ValleyPageRules.Sharing(Valley.Code));
 #endif
-                    copied = true;
+                    break;
+                case ValleyButton.Paste:
+                    said = "";
+                    Clip.Paste();
                     break;
                 case ValleyButton.Leave:
                     ValleyWatch.Leave(studio);
@@ -340,6 +347,7 @@ namespace Wildbrush.Adventure.Play
 
         public void Close()
         {
+            Clip.Wants(false);
             making?.Stop();
             making = null;
             writing = null;
@@ -394,6 +402,7 @@ namespace Wildbrush.Adventure.Play
         {
             Lay();
             Ask();
+            Clipboard(keys);
             if (fromMine && !studio.PlanningAhead)
             {
                 fromMine = false;
@@ -428,6 +437,7 @@ namespace Wildbrush.Adventure.Play
                     {
                         if (!boxes[i].Contains(point)) continue;
                         if (rows[i].Kind == ValleyRowKind.Button) return Press(rows[i].Button);
+                        if (rows[i].Kind == ValleyRowKind.CodeLine && PasteBy(boxes[i]).Contains(point)) return Press(ValleyButton.Paste);
                         if (rows[i].Kind == ValleyRowKind.People)
                             for (int who = 0; who < ValleyPageRules.People.Length; who++)
                                 if (Face(boxes[i], who).Contains(point))
@@ -477,6 +487,23 @@ namespace Wildbrush.Adventure.Play
             if (row.Kind == ValleyRowKind.Button) return Press(row.Button);
             GoIn(Valley.All[row.Index].Code);
             return true;
+        }
+
+        /// <summary>What the clipboard answers, which in a browser comes later.</summary>
+        private void Clipboard(Keyboard keys)
+        {
+            if (Clip.Copied() && copying != null) copied = copying;
+            bool forCode = view == ValleyView.Code && writing != ValleyRowKind.NameLine;
+            Clip.Wants(forCode);
+            // While the line is written in, the field itself pastes (but in a browser, where the page does).
+            if (forCode && !WebPage.InBrowser && !writing.HasValue && keys != null && keys.vKey.wasPressedThisFrame &&
+                (keys.ctrlKey.isPressed || keys.leftCommandKey.isPressed || keys.rightCommandKey.isPressed)) Clip.Paste();
+            string pasted = Clip.Pasted();
+            if (pasted == null || view != ValleyView.Code) return;
+            said = "";
+            code = ValleyPageRules.Code(pasted);
+            writing = null;
+            GUI.FocusControl(null);
         }
 
         private void SetOutNew()
@@ -560,8 +587,14 @@ namespace Wildbrush.Adventure.Play
             }
         }
 
+        /// <summary>"Paste" stands at the right end of the line for the code.</summary>
+        private static Rect PasteBy(Rect line) => new Rect(line.xMax - line.width * .24f, line.y, line.width * .24f, line.height);
+
         private void CodeLine(Rect box, float u)
         {
+            Rect paste = PasteBy(box);
+            Paper.Word(paste, "Paste", 26f, false);
+            box.width -= paste.width + 8f * u;
             string shown = ValleyPageRules.Shown(code);
             if (shown.Length == 0 && writing != ValleyRowKind.CodeLine) Paper.Write(box, ValleyPageRules.CodeLabel, 22f, Paper.Pencil);
             string next = Line(box, ValleyRowKind.CodeLine, shown, 40f, u, s => ValleyPageRules.Shown(ValleyPageRules.Code(s)));

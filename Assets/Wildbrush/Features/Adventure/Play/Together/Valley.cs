@@ -126,7 +126,10 @@ namespace Wildbrush.Adventure.Play
             });
         }
 
-        /// <summary>The adventure now being played becomes a valley.</summary>
+        /// <summary>In <see cref="AdventureState.Numbers"/>: which adventure this is, so that it keeps its valley.</summary>
+        private const string Which = "valley.id";
+
+        /// <summary>The adventure now being played becomes a valley, or goes back into the one made from it.</summary>
         public static void Share(string name, string title)
         {
             AdventurePlay play = AdventurePlay.Current;
@@ -140,47 +143,78 @@ namespace Wildbrush.Adventure.Play
             name = Named(name);
             title = (title ?? "").Trim();
             var store = new WebStore(Web(), Key());
-            Then(store.Ask("POST", "/valley?name=" + Uri.EscapeDataString(name) + "&title=" + Uri.EscapeDataString(title), null), made =>
+            if (play.State.Number(Which) <= 0)
             {
-                if (mine != tried) return;
-                string fresh = made.Status >= 200 && made.Status < 300 && WireText.Read(Encoding.UTF8.GetString(made.Body ?? new byte[0])) is Dictionary<string, object> said
-                    ? WireText.Text(said, "code") : null;
-                if (fresh == null || AdventurePlay.Current != play)
+                // Small enough for a double to hold it exactly.
+                play.State.Numbers[Which] = 1 + (BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) >> 14);
+                play.Studio.PageHidden(); // which saves the adventure
+            }
+            string from = "together.from." + play.State.Number(Which).ToString("F0", System.Globalization.CultureInfo.InvariantCulture);
+            new ValleyShare
+            {
+                Ask = (method, path, body, then) => Then(store.Ask(method, path, body), then),
+                Recall = () => PlayerPrefs.GetString(from, ""),
+                Remember = words =>
                 {
-                    Failed("The server was not reached.");
-                    return;
-                }
-                byte[] land;
-                try { land = Land(play.World); }
-                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                    PlayerPrefs.SetString(from, words);
+                    PlayerPrefs.Save();
+                },
+                Land = () =>
                 {
-                    Debug.LogWarning("could not pack the land: " + e.Message);
-                    Failed("The land could not be written.");
-                    return;
-                }
-                Then(store.Ask("PUT", "/valley/" + fresh + "/land", land), put =>
-                {
-                    if (mine != tried) return;
-                    if (put.Status < 200 || put.Status >= 300 || AdventurePlay.Current != play)
+                    try { return Land(play.World); }
+                    catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                     {
-                        Failed(put.Status == 413 ? "size" : "The land could not be sent.");
-                        return;
+                        Debug.LogWarning("could not pack the land: " + e.Message);
+                        return null;
                     }
+                },
+                Wanted = () =>
+                {
+                    if (mine != tried) return false;
+                    if (AdventurePlay.Current == play) return true;
+                    Failed(ValleyShare.NotReached);
+                    return false;
+                },
+                Done = (end, said, land) =>
+                {
                     sharing = false;
-                    code = fresh;
-                    Files.PutLand(code, land);
-                    Files.Keep(new Known { Code = code, Title = title, Played = Now(), Names = new[] { name } });
-                    all = null;
-                    // From here on the game keeps this world in the valley's folder, never over the own adventure.
-                    play.Studio.KeepAdventureIn(Path.Combine(Files.Folder(code), "playing.wild"));
-                    play.Me.Name = name;
-                    screen = play.Studio;
-                    looks = play.Kit;
-                    Session = TogetherSession.Share(NewWire(), Line(code), store, Files, code, name, Key(), play.State);
-                    Session.Person = Together.PlayerPerson;
-                    inside = true;
-                    part.Bind(Session);
-                });
+                    if (end == ShareEnd.Failed) why = said;
+                    else if (end == ShareEnd.GoBack) GoBack(play, said, name);
+                    else
+                    {
+                        code = said;
+                        Files.PutLand(code, land);
+                        Files.Keep(new Known { Code = code, Title = title, Played = Now(), Names = new[] { name } });
+                        all = null;
+                        // From here on the game keeps this world in the valley's folder, never over the own adventure.
+                        play.Studio.KeepAdventureIn(Path.Combine(Files.Folder(code), "playing.wild"));
+                        play.Me.Name = name;
+                        screen = play.Studio;
+                        looks = play.Kit;
+                        Session = TogetherSession.Share(NewWire(), Line(code), store, Files, code, name, Key(), play.State);
+                        Session.Person = Together.PlayerPerson;
+                        inside = true;
+                        part.Bind(Session);
+                    }
+                },
+            }.Run(name, title);
+        }
+
+        /// <summary>
+        /// Into the valley made from this adventure before. The adventure is saved and left as it is, and the sheet
+        /// with the code stands there again once the valley does.
+        /// </summary>
+        private static void GoBack(AdventurePlay play, string valley, string name)
+        {
+            StudioScreen studio = play.Studio;
+            Enter(studio, play.Kit, valley, name);
+            TogetherSession entered = Session;
+            waiting.Add(() =>
+            {
+                if (Session != entered || entered == null || entered.Phase == TogetherPhase.Over) return true;
+                if (!inside || studio.Settling) return false;
+                studio.Show(() => new MenuPage(true));
+                return true;
             });
         }
 

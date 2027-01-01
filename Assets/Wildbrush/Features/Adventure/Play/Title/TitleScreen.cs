@@ -56,6 +56,8 @@ namespace Wildbrush.Adventure.Play
         private NewChoice choice;
         /// <summary>The sheet "Play with friends", while it is open.</summary>
         private ValleyPage friends;
+        /// <summary>The page's link is followed once, not again on the way back to the title.</summary>
+        private static bool followed;
         /// <summary>The settings' sheet, opened by the small word in the corner.</summary>
         private SettingsSheet settings;
         private static Rect Corner => new Rect(Room.xMax - 220f * Unit, Room.yMax - Mathf.Max(60f * Unit, Finger), 200f * Unit, Mathf.Max(44f * Unit, Finger));
@@ -412,6 +414,17 @@ namespace Wildbrush.Adventure.Play
             GrowSome();
             Come();
             if (leaveFor != null || !ShaderWarm.Done) return;
+            if (!followed && friends == null)
+            {
+                followed = true;
+                string invited = Together.Possible && WebPage.InBrowser ? ValleyPageRules.FromLink(Application.absoluteURL) : null;
+                if (invited != null)
+                {
+                    OpenFriends();
+                    friends.GoIn(invited);
+                    return;
+                }
+            }
             if (friends != null)
             {
                 bool back = keys != null && keys.escapeKey.wasPressedThisFrame;
