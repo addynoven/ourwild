@@ -448,8 +448,8 @@ Shader "Hidden/Wildbrush/PcAir"
                 // Near by things keep their own colours: green grass, brown bark, red caps, the cabin's wood, and the sun's
                 // patches as they fall on them. The hour only tints and deepens them; the blue belongs to the shade and the mist.
                 float other = 1. - _PcDayRow - _PcRiseRow - _PcNightRow; // the evening's share
-                float3 hour = float3(1.25, 1.42, 1.42) * _PcDayRow + float3(1.45, 1.45, 1.62) * _PcRiseRow
-                            + float3(1.29, 1.66, 1.96) * other + float3(.55, .95, 1.60) * _PcNightRow;
+                float3 hour = float3(.92, 1.10, 1.34) * _PcDayRow + float3(1.45, 1.45, 1.62) * _PcRiseRow
+                            + float3(1.42, 1.74, 1.78) * other + float3(.55, .95, 1.60) * _PcNightRow;
                 float3 kept = pow(saturate(own + (col - own) * 1.15), 1.3) * hour;
                 kept += float3(0., .004, .045) * (1. - saturate(own * 3.));
                 kept = kept / (1. + .25 * kept);
