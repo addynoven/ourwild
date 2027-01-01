@@ -787,8 +787,9 @@ namespace Wildbrush.Adventure.Play
                 default: throw new InvalidOperationException("no room called " + room);
             }
             cabin.StageRoom(room);
-            // Past the shelf by the door.
-            if (room == "workshop") from = Vector3.Lerp(from, to, .25f);
+            // Past the shelves by the door; in the kitchen under the lamp that hangs before the eye too.
+            if (room == "workshop" || room == "kitchen") from = Vector3.Lerp(from, to, .25f);
+            if (room == "kitchen") from.y -= .25f;
             Vector3 eye = cabin.Out(from), at = cabin.Out(to);
             Look(eye, at, eye - Vector3.up * Explorer.EyeHeight, true);
             Of(at, 1.4f);
