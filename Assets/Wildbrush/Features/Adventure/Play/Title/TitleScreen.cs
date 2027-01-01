@@ -282,6 +282,8 @@ namespace Wildbrush.Adventure.Play
         /// </summary>
         private void Blind()
         {
+            // Under the menu the camera is held and draws nothing: kept as it is then, no land would ever be seen again.
+            studio.LetGoHeld?.Invoke();
             Camera camera = studio.View3;
             seeing = (camera.cullingMask, camera.clearFlags, camera.backgroundColor);
             camera.cullingMask = 0;

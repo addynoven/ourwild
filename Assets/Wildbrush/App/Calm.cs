@@ -109,6 +109,7 @@ namespace Wildbrush.App
             PaintedFilter.Off = !shoot;
             shown = true;
             studio.Held = held;
+            studio.LetGoHeld = LetGo;
         }
 
         private void LetGo()
@@ -127,7 +128,9 @@ namespace Wildbrush.App
                 held = null;
             }
             shown = false;
-            if (studio != null) studio.Held = null;
+            if (studio == null) return;
+            studio.Held = null;
+            studio.LetGoHeld = null;
         }
 
         private void OnDestroy()

@@ -110,6 +110,8 @@ namespace Wildbrush.Studio
 
         /// <summary>The picture of the land a page stands before while the land itself is not drawn (App/Calm.cs), or null.</summary>
         public Texture Held { get; set; }
+        /// <summary>Set by who holds the land as a picture under a page: gives the camera back as it was.</summary>
+        public System.Action LetGoHeld { get; set; }
 
         /// <summary>Open, run and close pages. True while the keys and the pointer are a page's.</summary>
         private bool RunPage(Keyboard keys, Mouse mouse)
