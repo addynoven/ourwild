@@ -54,6 +54,7 @@ namespace Wildbrush.Scenery
             PhoneLook.Start();
             PaintedFilter.Attach(camera);
             PcLook.Attach(camera);
+            PcWater.Attach(camera);
             Quality.Set(Quality.Best);
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-plainlook") >= 0) Plain = true;
             Look.SwitchedOff = PlayerPrefs.GetInt(SoftKey, 1) == 0;
