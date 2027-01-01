@@ -215,7 +215,16 @@ float3 Halo(float3 want, float3 w)
         float q = saturate(1. - miss / reach);
         glow = max(glow, q * q * saturate(LampPower(k) * 1.3));
     }
-    return lerp(want, max(want, HEX(132, 78, 52)), glow * .5 * _Night);
+    return want + HEX(132, 78, 52) * (1. - saturate(want)) * (glow * .35 * _Night);
+}
+
+// Warm light on a thing of colour c, added to what it shows without it: the one rule for stove, lamps and lanterns.
+// No colour is painted over, so wood, cloth and faces keep their own, and pale things do not burn out.
+float3 LitBy(float3 without, float3 c, float pool)
+{
+    float3 flame = lerp(float3(1.35, .78, .46), float3(1.55, 1.08, .72), pool);
+    float3 add = saturate(c * 1.05 + .03) * flame;
+    return without * (1. - .7 * pool) + add / (1. + .45 * add) * (.95 * pool);
 }
 
 // The colour on screen of a thing of colour c at w in a room, facing n, before the grade.
@@ -267,17 +276,11 @@ float3 PcRoomColour(float3 c, float3 w, float3 n, float3 view)
     float3 cream = lerp(HEX(232, 196, 142), HEX(240, 158, 108), low);
     day = lerp(day, cream * clamp(.55 + own * .8, .6, 1.08), patch_ * .8);
 
-    // Candles, lamps and the stove by day, small: from the wall's own colour through brown and orange to gold.
-    float tint = clamp(.6 + own * .9, .7, 1.0);
+    // Candles, lamps and the stove by day, small: the same rule as by night.
     float pool = LampPool(w, n) * .4;
-    day = lerp(day, HEX(90, 44, 60) * tint, smoothstep(0., .34, pool));
-    day = lerp(day, HEX(160, 84, 50) * tint, smoothstep(.22, .58, pool));
+    day = LitBy(day, c, pool);
 
-    // By night: from the wall's blue through red-violet and brown to a muted amber close by.
-    pool = NightPool(w, n);
-    dark = lerp(dark, HEX(84, 56, 76) * tint, smoothstep(0., .3, pool));
-    dark = lerp(dark, HEX(138, 82, 54) * tint, smoothstep(.22, .58, pool));
-    dark = lerp(dark, HEX(188, 124, 70) * min(tint, .94), smoothstep(.52, 1., pool));
+    dark = LitBy(dark, c, NightPool(w, n));
     float3 lit = lerp(day, Halo(dark, w), night);
 
     return FromScreen(lit, w);

@@ -519,7 +519,7 @@ float3 Firelight(float3 c, float3 w, float3 n)
         glow *= UnderFloor(w);
     }
 #ifdef WILDBRUSH_PC
-    glow *= 1. + 1.1 * _Night;
+    glow *= 1. + .2 * _Night; // as PcAir.shader counts on; more would burn out to white
 #endif
     return (c + .03 * saturate(_LookFire.x)) * glow * keep;
 }

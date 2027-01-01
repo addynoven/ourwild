@@ -450,32 +450,29 @@ Shader "Hidden/Wildbrush/PcAir"
                 float sunlit = smoothstep(.55, .95, seen) * streak * ground * smoothstep(3., 9., d) * (1. - smoothstep(45., 75., d));
                 T = lerp(T, _PcStrip.rgb * lerp(.62, 1.05, smoothstep(.02, .35, l)), sunlit * (.75 - .25 * _PcDayRow));
                 T *= 1. - .45 * exp(-d / 9.) * (1. - seen * .6) * (1. - .75 * ground);
-                // By night what fire, lamps and windows light stays warm.
-                float fire = smoothstep(.14, .34, col.r - col.b) * smoothstep(.18, .38, own) * _PcNightRow;
-                // Round a fire or a lamp its light fades out softly: gold, dull orange, brown, then the night's own blue.
-                // A lamp in a room lights out here only what the picture shows warm already, so no wall lets it through.
-                float pool = 0.;
+                // One rule for every fire, lamp and lantern: its light is added to the thing's own colour and fades out
+                // evenly. Nothing is painted over, so a thing keeps its grain, its colour and its dark side.
+                float3 sum = 0.;
                 float hued = smoothstep(.02, .30, (col.r - col.b) / max(max(col.r, max(col.g, col.b)), .03));
                 for (int n = 0; n < (int)_SpotCount; n++)
                 {
-                    float burns = step(.5, _SpotColours[n].a); // a fire, not a lamp: strong enough to drown the night, so held back
-                    float q = saturate(1. - distance(w, _SpotLights[n].xyz) / max(_SpotLights[n].w * lerp(.7, .55, burns), .1));
-                    if (q <= 0.) continue;
-                    q *= q * saturate(dot(_SpotColours[n].rgb, float3(.5, .4, .1)) * 1.3) * lerp(1., .75, burns);
-                    q *= lerp(1., hued, RoomAt(_SpotLights[n].xyz).x);
-                    pool += q - pool * q;
+                    float q = saturate(1. - distance(w, _SpotLights[n].xyz) / max(_SpotLights[n].w, .1));
+                    // A lamp in a room lights out here only what the picture shows warm already: no wall lets it through.
+                    sum += _SpotColours[n].rgb * (q * q * .7 * lerp(1., hued, RoomAt(_SpotLights[n].xyz).x));
                 }
-                pool *= max(_PcNightRow, .5 * (1. - _PcDayRow));
-                float3 amber = lerp(float3(.13, .07, .09), float3(.42, .20, .10), smoothstep(.04, .28, pool));
-                amber = lerp(amber, float3(.76, .44, .19), smoothstep(.25, .85, pool));
-                // Light and dark of the thing itself stay, and a third of its own colour: faces, cloth and blades are to be read.
-                amber *= lerp(.30, 1.12, smoothstep(.02, .70, own));
-                amber = lerp(amber, saturate(col / max(own, .03) * Lum(amber)), .33);
-                float glowing = smoothstep(0., .30, pool);
-                // Only the flame itself and a lit window keep the picture's own brightness there.
-                fire *= 1. - glowing * (1. - smoothstep(.55, .75, own));
-                T = lerp(lerp(T, amber, glowing), col, fire);
-                fire = max(fire, .8 * glowing);
+                float3 G = SoftLight(sum) * (1. + .2 * _Night);
+                // The thing's own colour: what the picture shows, less the light that fell on it there.
+                float3 bare = col / (lerp(float3(.60, .55, .55), float3(.25, .35, .50), _PcNightRow) + G);
+                float3 skin = saturate(lerp(bare, Lum(bare), .25));
+                float g = Lum(G);
+                float lit_ = g / (g + .8) * max(_PcNightRow, .5 * (1. - _PcDayRow));
+                float3 flame = lerp(float3(.85, .42, .20), float3(1.15, .78, .44), smoothstep(.05, .45, lit_));
+                T = T * (1. - .6 * lit_) + skin * flame * (1.5 * lit_);
+                // Only what shines itself keeps the picture's brightness: flames, lamp glass, lit windows.
+                float fire = smoothstep(.14, .34, col.r - col.b) * _PcNightRow
+                           * max(smoothstep(.85, 1.25, max(bare.r, bare.g)), smoothstep(.62, .82, own));
+                T = lerp(T, col, fire);
+                fire = max(fire, .7 * lit_);
 
                 // Mist by distance and height: blue low down, rose and violet where the sky shines into the crowns.
                 float h = max(w.y - _PcFloor, 0.);
