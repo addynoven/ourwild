@@ -223,6 +223,13 @@ namespace Wildbrush.World
                 }
             }
 
+            /// <summary>Does water lie before the house, 13 and 20 m out, as Goals.WaterAhead asks?</summary>
+            private bool WaterBefore(WorldData world)
+            {
+                float Ground(int far) => world.Height(homeX - Mid + frontX * far / 1024f, homeZ - Mid + frontZ * far / 1024f);
+                return Ground(13) < WorldData.WaterLevel && Ground(20) < WorldData.WaterLevel - .4f;
+            }
+
             /// <summary>
             /// Where one stands at first: on the shore, with the lit front of the cabin across the water. Of many spots
             /// near the planned one the first from which nothing that grows and no hump of land hides it.
@@ -283,6 +290,96 @@ namespace Wildbrush.World
                     atX = (startX + dx) * 10;
                     atZ = (startZ + dz) * 10;
                 }
+                // The search above knows only what grows near the spot itself, and takes its best even when that one is
+                // hidden. So the whole line to the cabin is looked along once more; only a hidden spot gives way.
+                yield return 0;
+                var along = new List<Plant>();
+                var stone = new List<Rock>();
+                const float all = 200f;
+                float west = (midX + homeAtX - all) / 2f, south = (midZ + homeAtZ - all) / 2f;
+                Scatter.Plants(world, west, south, all, along);
+                along.RemoveAll(plant => plant.Kind != PlantKind.Bush && plant.Height < .8f);
+                yield return 0;
+                Scatter.Trees(world, west, south, all, along);
+                Scatter.Rocks(world, west, south, all, stone);
+                stone.RemoveAll(rock => rock.Sy < .4f);
+                yield return 0;
+
+                bool Open(float x, float z, List<Plant> hiding = null)
+                {
+                    float tox = homeAtX - x, toz = homeAtZ - z, far = (float)Math.Sqrt(tox * tox + toz * toz), up = world.Height(x, z) + eye;
+                    tox /= far;
+                    toz /= far;
+                    // The line of sight to the cabin's window, a little under it to be sure.
+                    float Line(float d) => up + (floor + .95f - up) * d / far;
+                    for (float d = 1f; d < far - 7f; d += 1f)
+                        if (!world.Underwater(x + tox * d, z + toz * d) && world.Height(x + tox * d, z + toz * d) > Line(d) && hiding == null) return false;
+                    bool Clear(float px, float pz, float half, float top)
+                    {
+                        float ox = px - x, oz = pz - z, ahead = ox * tox + oz * toz, beside = Math.Abs(ox * toz - oz * tox);
+                        if ((float)Math.Sqrt(ox * ox + oz * oz) - half < 6.05f && ahead > beside * .6f) return false;
+                        return !(ahead > 0f && ahead < far - 9f && top > Line(ahead) && beside - half < .55f + 4f * ahead / far);
+                    }
+                    foreach (Plant p in along)
+                        if (!Clear(p.X, p.Z, p.Kind == PlantKind.Pine ? .3f : p.Width / 2, p.Y + p.Height))
+                        {
+                            if (hiding == null) return false;
+                            hiding.Add(p);
+                        }
+                    foreach (Rock p in stone)
+                        if (!Clear(p.X, p.Z, Math.Max(p.Sx, p.Sz) / 2, p.Y + p.Sy))
+                            return false;
+                    return hiding == null || hiding.Count == 0;
+                }
+
+                if (!Open(atX / 10f - Mid, atZ / 10f - Mid))
+                {
+                    int nearest = int.MaxValue;
+                    for (int dz = -34; dz <= 34; dz += 1)
+                    {
+                        yield return 0;
+                        for (int dx = -34; dx <= 34; dx += 1)
+                        {
+                            float x = midX + dx, z = midZ + dz, tox = homeAtX - x, toz = homeAtZ - z, far = (float)Math.Sqrt(tox * tox + toz * toz);
+                            if (dx * dx + dz * dz >= nearest || far < 51f || far > 84f || walk[At(startX + dx, startZ + dz)] == Never) continue;
+                            // The lit front still looks this way.
+                            if (-(tox * frontX + toz * frontZ) / far < .35f * 1024f) continue;
+                            float low = world.Height(x, z), high = low;
+                            for (int turn = 0; turn < 16; turn += 2)
+                            {
+                                Way(turn, out int wx, out int wz);
+                                float there = world.Height(x + wx * 2f / 1024f, z + wz * 2f / 1024f);
+                                low = Math.Min(low, there);
+                                high = Math.Max(high, there);
+                            }
+                            if (low < WorldData.WaterLevel + .15f || high - low > .65f || !Open(x, z)) continue;
+                            // And still across the water, where there is any.
+                            int wet = 0, steps = 0;
+                            for (float d = 1f; d < far - 7f; d += 1f, steps++)
+                                if (world.Underwater(x + tox / far * d, z + toz / far * d))
+                                    wet++;
+                            if (WaterBefore(world) && wet * 3 < steps) continue;
+                            nearest = dx * dx + dz * dz;
+                            atX = (startX + dx) * 10;
+                            atZ = (startZ + dz) * 10;
+                        }
+                    }
+                }
+                // No open spot anywhere near: where something grows in the way of this one the ground is worn bare, so
+                // that it does not grow there (a wild bush has no paint of its own to take away).
+                // A huge world lays its ground only as it is looked at, so nothing painted here would stay.
+                var hiding = new List<Plant>();
+                if (!world.Huge && !Open(atX / 10f - Mid, atZ / 10f - Mid, hiding))
+                    foreach (Plant plant in hiding)
+                    {
+                        int cx = (int)Math.Floor(plant.X + world.Half), cz = (int)Math.Floor(plant.Z + world.Half);
+                        for (int z = Math.Max(0, cz - 1); z <= Math.Min(world.Size - 1, cz + 1); z++)
+                        for (int x = Math.Max(0, cx - 1); x <= Math.Min(world.Size - 1, cx + 1); x++)
+                        {
+                            foreach (PaintLayer layer in world.Painted) layer.Set(x, z, 0);
+                            world.Maps[(int)Layer.Ground][world.Cell(x, z)] = GroundPaint.Pack(GroundKind.Sand, 46);
+                        }
+                    }
                 for (int i = 0; i < spots.Count; i++)
                 {
                     MapPlace p = spots[i];

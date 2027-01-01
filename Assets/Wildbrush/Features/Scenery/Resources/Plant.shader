@@ -49,6 +49,7 @@ Shader "Wildbrush/Plant"
                 // A card is small and many lie over each other: the ground's colour and the air are worked out at its corners.
                 if (v.data.w < .5)
                     o.ground = float4(GroundColor(o.foot.xz), lerp(ShadeAt(o.foot.xz).g, smoothstep(8., -6., o.foot.x), _SunPatch));
+                if (v.data.w < .5) o.ground.rgb = GrassTurned(o.ground.rgb, o.foot);
 #ifndef WILDBRUSH_PHONE
                 o.fog = HazeOver(o.w);
                 o.fog.rgb += FireInFog(o.w);

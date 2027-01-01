@@ -132,6 +132,7 @@ Shader "Wildbrush/Model"
             if (_Floor > .5 && _Floor < 1.5 && _LookFloor.x > 0.)
                 o.ground = lerp(o.ground, FloorCover(o.ground, o.w.xz),
                     _LookFloor.x * (_HasSea > .5 ? smoothstep(-6., -11., Shore(o.w.xz)) : 1.));
+            if (_Floor > .5) o.ground = GrassTurned(o.ground, TransformObjectToWorld(float3(0, 0, 0)));
             return o;
         }
 
