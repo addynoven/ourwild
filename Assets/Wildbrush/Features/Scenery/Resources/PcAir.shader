@@ -450,10 +450,10 @@ Shader "Hidden/Wildbrush/PcAir"
                 float other = 1. - _PcDayRow - _PcRiseRow - _PcNightRow; // the evening's share
                 float3 hour = float3(1.25, 1.42, 1.42) * _PcDayRow + float3(1.45, 1.45, 1.62) * _PcRiseRow
                             + float3(1.29, 1.66, 1.96) * other + float3(.55, .95, 1.60) * _PcNightRow;
-                float3 real = pow(saturate(own + (col - own) * 1.15), 1.3) * hour;
-                real += float3(0., .004, .045) * (1. - saturate(own * 3.));
-                real = real / (1. + .25 * real);
-                T = lerp(T, real, .82 - .42 * _PcNightRow);
+                float3 kept = pow(saturate(own + (col - own) * 1.15), 1.3) * hour;
+                kept += float3(0., .004, .045) * (1. - saturate(own * 3.));
+                kept = kept / (1. + .25 * kept);
+                T = lerp(T, kept, .82 - .42 * _PcNightRow);
                 T *= 1. - .45 * exp(-d / 9.) * (1. - seen * .6) * (1. - .75 * ground);
                 // One rule for every fire, lamp and lantern: its light is added to the thing's own colour and fades out
                 // evenly. Nothing is painted over, so a thing keeps its grain, its colour and its dark side.
