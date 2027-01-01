@@ -500,8 +500,8 @@ Shader "Hidden/Wildbrush/PcAir"
                 float pale = Lum(bare), most = max(bare.r, max(bare.g, bare.b)), least = min(bare.r, min(bare.g, bare.b));
                 float snowy = winter * smoothstep(.22, .44, pale) * (1. - smoothstep(.4, .65, (most - least) / max(most, .05)));
                 float falls = Lum(sum) * max(_PcNightRow, .5 * (1. - _PcDayRow));
-                float warmed = smoothstep(.18, .80, falls);
-                float3 shine = lerp(float3(1.05, .60, .52), float3(1.47, 1.13, .76), smoothstep(.32, .90, falls));
+                float warmed = smoothstep(.42, 1.25, falls);
+                float3 shine = lerp(float3(1.15, .62, .88), float3(2.45, 1.75, 1.12), smoothstep(.50, 1.25, falls));
                 pale = min(pale, .85);
                 float3 still = lerp(T, T * .45 + pale * float3(.165, .22, .44), smoothstep(.02, .18, falls));
                 T = lerp(burnt, lerp(still, pale * shine * 1.05, warmed), snowy);
