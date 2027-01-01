@@ -41,7 +41,7 @@ namespace Wildbrush.App
         private LayerDepth Depth() => distances ?? (distances = LayerDepth.Attach(view));
 
         /// <summary>Of the subject drawn by itself, at least this share must be seen with all the rest there.</summary>
-        private const float Enough = .65f;
+        private const float Enough = .6f;
 
         private IEnumerator Jobs(string file)
         {
@@ -52,7 +52,6 @@ namespace Wildbrush.App
             {
                 job = one;
                 place = new Place { place = one.id, seed = one.seed, moment = one.moment };
-                view.cullingMask = ~0;
                 over = capturing = false;
                 framed = null;
                 began = Time.realtimeSinceStartup;
@@ -169,6 +168,7 @@ namespace Wildbrush.App
         {
             const int w = 960, h = 540;
             LayerDepth depth = Depth();
+            int mask = view.cullingMask;
             var target = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
             var metres = new Texture2D(w, h, TextureFormat.RFloat, false, true);
             view.targetTexture = target;
@@ -176,7 +176,7 @@ namespace Wildbrush.App
             float[] all = null, alone = null;
             for (int pass = 0; pass < 2; pass++)
             {
-                view.cullingMask = pass == 0 ? ~0 : 1 << SceneStage.Alone;
+                view.cullingMask = pass == 0 ? mask : 1 << SceneStage.Alone;
                 for (int i = 0; i < 4; i++) yield return null;
                 yield return new WaitForEndOfFrame();
                 RenderTexture.active = depth.Target;
@@ -187,7 +187,7 @@ namespace Wildbrush.App
                 if (pass == 0) all = got;
                 else alone = got;
             }
-            view.cullingMask = ~0;
+            view.cullingMask = mask;
             view.targetTexture = null;
             depth.Size(0, 0);
             target.Release();

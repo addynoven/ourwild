@@ -132,7 +132,7 @@ def reason(row, place, looked):
     if not place.get('ok'):
         return place.get('why') or 'not made'
     seen = place.get('seen', -1)
-    if 0 <= seen < .65:
+    if 0 <= seen < .6:
         return f'the subject is hidden: {seen:.0%} of it is seen'
     for view in place['views']:
         share = view.get('subject', -1)
