@@ -80,7 +80,8 @@ namespace Wildbrush.Adventure.Play
                 One one = all[slot];
                 bool inside = (one.Flags & TogetherFlags.Inside) != 0;
                 // Out of doors a fire's kind of lamp: it reaches far enough to be a glow in the fog first.
-                Play.Lamps.Shine(one.Light, Warm, 7f, FriendsViewSums.Strength(one.Flags) * one.Level, !inside);
+                Play.Lamps.Shine(one.Light, Warm, 7f, FriendsViewSums.Strength(one.Flags) * one.Level
+                    * (inside ? 1f : FriendsViewSums.Found(one.Far, Atmosphere.Dusk)), !inside);
             }
         }
 

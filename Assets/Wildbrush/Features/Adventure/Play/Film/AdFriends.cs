@@ -155,6 +155,31 @@ namespace Wildbrush.Adventure.Play
                     trunks.Add(new Vector2(tree.X, tree.Z));
         }
 
+        private readonly List<Bounds> blocks = new List<Bounds>();
+
+        /// <summary>What stands about besides trees and houses: tents, tables, piles. The car itself is not meant.</summary>
+        private void Blocks(Vector3 about, float reach, Vector3 notHere)
+        {
+            blocks.Clear();
+            foreach (Renderer one in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            {
+                Bounds box = one.bounds;
+                float wide = Mathf.Max(box.size.x, box.size.z);
+                if (!one.enabled || box.size.y < .6f || wide < .8f || wide > 14f || box.SqrDistance(about) > reach * reach) continue;
+                if (one is ParticleSystemRenderer || box.SqrDistance(notHere + Vector3.up) < 1f) continue;
+                blocks.Add(box);
+            }
+        }
+
+        private bool Past(Vector3 eye, Vector3 seen)
+        {
+            Vector3 to = seen + Vector3.up - eye;
+            var ray = new Ray(eye, to);
+            foreach (Bounds box in blocks)
+                if (box.SqrDistance(eye) < 2.25f || box.IntersectRay(ray, out float far) && far < to.magnitude) return false;
+            return true;
+        }
+
         private bool Dry(Vector3 at) => Height(at.x, at.z) > Water + .15f;
 
         private bool Built(Vector3 at, float near)
@@ -429,6 +454,14 @@ namespace Wildbrush.Adventure.Play
             var eye = Vector3.zero;
             bool found = false;
             Trunks(new Vector3(began.X, 0f, began.Z), 70f);
+            Blocks(Ground(began.X, began.Z), 40f, Ground(began.X, began.Z));
+            bool Free(CarState car)
+            {
+                Vector3 at = Ground(car.X, car.Z) + Vector3.up;
+                foreach (Bounds box in blocks)
+                    if (box.SqrDistance(at) < 2.5f) return false;
+                return true;
+            }
             // Each way of the wheel for the first seconds, then straight, until one goes far and can be watched.
             foreach (float steer in new[] { 0f, .5f, -.5f, 1f, -1f })
             foreach (float turn in new[] { 0f, 180f })
@@ -443,13 +476,17 @@ namespace Wildbrush.Adventure.Play
                     // Standing until just before the camera rolls, then off.
                     if (i >= before - 30) car = CarRules.Step(land, car, 1f, i < before + 20 ? steer : 0f, step);
                 }
+                bool open = true;
+                for (int i = before; i < way.Count && open; i += 6) open = Free(way[i]);
+                if (!open) continue;
                 CarState passes = way[before + 75], ends = way[before + Mathf.RoundToInt(length / step)];
                 if (new Vector2(ends.X - began.X, ends.Z - began.Z).magnitude < 14f) continue;
                 Vector3 mid = Ground(passes.X, passes.Z), ahead = Way(passes.Yaw), right = Vector3.Cross(Vector3.up, ahead);
                 foreach (float side in new[] { 5f, -5f, 7f, -7f })
                 {
                     eye = Ground(mid + right * side) + Vector3.up * 1.5f;
-                    found = Clear(eye, Ground(way[before].X, way[before].Z), mid, Ground(ends.X, ends.Z));
+                    found = Clear(eye, Ground(way[before].X, way[before].Z), mid, Ground(ends.X, ends.Z))
+                        && Past(eye, Ground(way[before].X, way[before].Z)) && Past(eye, mid) && Past(eye, Ground(ends.X, ends.Z));
                     if (found) break;
                 }
             }

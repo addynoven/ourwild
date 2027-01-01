@@ -13,6 +13,10 @@ namespace Wildbrush.Tests
             Assert.Less(FriendsViewSums.Height(TogetherFlags.Sitting), FriendsViewSums.Height(TogetherFlags.None));
             Assert.Less(FriendsViewSums.Strength(TogetherFlags.Asleep | TogetherFlags.Inside), .3f);
             Assert.Less(FriendsViewSums.Strength(TogetherFlags.Inside), FriendsViewSums.Strength(TogetherFlags.None));
+            // Found from afar, no blinding beside one.
+            Assert.AreEqual(1f, FriendsViewSums.Found(40f, 0f), .001f);
+            Assert.Less(FriendsViewSums.Found(6f, 1f), .3f);
+            Assert.Less(FriendsViewSums.Found(6f, 0f), FriendsViewSums.Found(6f, 1f));
         }
 
         [Test]

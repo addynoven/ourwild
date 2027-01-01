@@ -28,6 +28,16 @@ namespace Wildbrush.Adventure.Play
             : (flags & TogetherFlags.Sitting) != 0 ? .8f
             : 1f;
 
+        /// <summary>
+        /// The lamp is there to find each other by: full far off, small beside one, where several of them would
+        /// blind the picture, and least by day. <paramref name="dusk"/>: 0 by day, 1 at night.
+        /// </summary>
+        public static float Found(float distance, float dusk)
+        {
+            float close = .07f + .2f * Clamp(dusk), far = Clamp((distance - 12f) / 28f);
+            return close + (1f - close) * far * far;
+        }
+
         public static float Name(float distance) => Clamp((NameGone - distance) / (NameGone - NameClear));
 
         /// <summary>One step of a light coming or going out: 0 to 1.</summary>
