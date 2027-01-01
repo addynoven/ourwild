@@ -6,7 +6,7 @@
 // on screen; PreGrade undoes the exposure and contrast that PcAir.shader lays over a room. Include after Air.hlsl.
 
 float4 _CabinAt;  // xyz = where the cabin stands, w = its turn in radians
-float4 _CabinTurn; // x = sine, y = cosine of that turn, worked out once a picture and not for every dot
+float4 _CabinTurn; // x = sine, y = cosine of that turn, worked out once a picture and not for every dot; z = 1: there is a house
 float4 _CabinSky; // x = how low the sun stands (0..1), y = 1 while the cabin says so, z = how warm its main room is
 float4 _PcInside; // x = exposure in a room, y = contrast there
 float4 _PcGrade;  // w = how dark the corners of the picture are
@@ -284,6 +284,18 @@ float3 PcRoomColour(float3 c, float3 w, float3 n, float3 view)
     float3 lit = lerp(day, dark, night);
 
     return FromScreen(lit, w);
+}
+
+// How much snow lies here on the roof of the house (0..1): on its two slopes, and hanging a little over its edges.
+// The roof as tools/models/cabin/shell.py builds it (ceil_y): the ridge at 4.95 m, falling .3 m to the metre.
+float RoofSnow(float3 w, float up)
+{
+    if (_CabinTurn.z < .5) return 0.;
+    float3 p = CabinLocal(w);
+    if (p.y < 3. || abs(p.x) > 5.4 || p.z < -8. || p.z > 5.) return 0.;
+    float over = p.y - (4.95 - .3 * abs(p.x)); // metres above the ceiling's line; the edge boards end at .26
+    float lip = smoothstep(0., .05, over - .13 - .09 * ns(w.xz * 3.1 + 7.));
+    return max(smoothstep(.35, .7, up) * step(.1, over), lip * step(over, .6));
 }
 
 // Whether a point belongs to the outside of the house: past the inner faces of the main room's walls.

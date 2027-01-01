@@ -287,6 +287,15 @@ Shader "Wildbrush/Model"
                 // Seen from outdoors the outer walls are outdoors, though the room's box takes in the doorway.
                 if (_PcDream > .5 && _Hand < .5 && _CabinSky.y > .5 && room.x > 0. && RoomAt(_WorldSpaceCameraPos).x < .5 && CabinOuter(i.w)) room.x = 0.;
 #endif
+#ifdef WILDBRUSH_PC
+                // Snow on the roof of the house; it lies out of doors, though the room's box reaches up to it.
+                if (_Hand < .5 && _Kind < .5 && _CabinTurn.z > .5 && SeasonAny())
+                {
+                    float snow = RoofSnow(i.w, n.y);
+                    c = lerp(c, float3(.84, .87, .95), snow * SeasonAt(i.w.xz).y);
+                    room.x *= 1. - snow;
+                }
+#endif
                 // Fill and lamps are one light there, so that no wall burns out.
                 float3 lamps = SpotGlow(i.w, n);
                 float3 within = RoomLight(room, n) + lamps;
