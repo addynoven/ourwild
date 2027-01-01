@@ -458,16 +458,19 @@ Shader "Hidden/Wildbrush/PcAir"
                 float hued = smoothstep(.02, .30, (col.r - col.b) / max(max(col.r, max(col.g, col.b)), .03));
                 for (int n = 0; n < (int)_SpotCount; n++)
                 {
-                    float q = saturate(1. - distance(w, _SpotLights[n].xyz) / max(_SpotLights[n].w * .7, .1));
+                    float burns = step(.5, _SpotColours[n].a); // a fire, not a lamp: strong enough to drown the night, so held back
+                    float q = saturate(1. - distance(w, _SpotLights[n].xyz) / max(_SpotLights[n].w * lerp(.7, .55, burns), .1));
                     if (q <= 0.) continue;
-                    q *= q * saturate(dot(_SpotColours[n].rgb, float3(.5, .4, .1)) * 1.3);
+                    q *= q * saturate(dot(_SpotColours[n].rgb, float3(.5, .4, .1)) * 1.3) * lerp(1., .75, burns);
                     q *= lerp(1., hued, RoomAt(_SpotLights[n].xyz).x);
                     pool += q - pool * q;
                 }
                 pool *= max(_PcNightRow, .5 * (1. - _PcDayRow));
                 float3 amber = lerp(float3(.13, .07, .09), float3(.42, .20, .10), smoothstep(.04, .28, pool));
                 amber = lerp(amber, float3(.76, .44, .19), smoothstep(.25, .85, pool));
-                amber *= lerp(.35, 1.15, smoothstep(.01, .30, own));
+                // Light and dark of the thing itself stay, and a third of its own colour: faces, cloth and blades are to be read.
+                amber *= lerp(.30, 1.12, smoothstep(.02, .70, own));
+                amber = lerp(amber, saturate(col / max(own, .03) * Lum(amber)), .33);
                 float glowing = smoothstep(0., .30, pool);
                 // Only the flame itself and a lit window keep the picture's own brightness there.
                 fire *= 1. - glowing * (1. - smoothstep(.55, .75, own));
