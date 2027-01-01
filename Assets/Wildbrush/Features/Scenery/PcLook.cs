@@ -162,22 +162,27 @@ namespace Wildbrush.Scenery
         private static readonly FrameTiming[] timing = new FrameTiming[1];
         private static int part, frames;
         private static double sum;
+        private static double wall;
         private static int count;
 
         private static void Weigh()
         {
             const int Settle = 20, Measure = 40;
             FrameTimingManager.CaptureFrameTimings();
+            // Nothing may hold the frames back while they are weighed.
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+            if (frames > Settle) wall += Time.unscaledDeltaTime * 1000.0;
             if (++frames > Settle && FrameTimingManager.GetLatestTimings(1, timing) > 0 && timing[0].gpuFrameTime > 0)
             {
                 sum += timing[0].gpuFrameTime;
                 count++;
             }
             if (frames < Settle + Measure) return;
-            Debug.Log($"pc cost: {Parts[part]}: card {(count > 0 ? sum / count : -1):F2} ms ({Screen.width}x{Screen.height})");
+            Debug.Log($"pc cost: {Parts[part]}: card {(count > 0 ? sum / count : -1):F2} ms frame {wall / Measure:F2} ms ({Screen.width}x{Screen.height}, {SystemInfo.graphicsDeviceName})");
             part = (part + 1) % Parts.Length;
             frames = count = 0;
-            sum = 0;
+            sum = wall = 0;
             shadows = part != 1;
             air = part != 2;
             oldLook = part == 3;
