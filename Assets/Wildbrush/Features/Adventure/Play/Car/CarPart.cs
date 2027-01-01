@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Wildbrush.Scenery;
 using Wildbrush.Studio;
 using Wildbrush.World;
 
@@ -123,6 +124,9 @@ namespace Wildbrush.Adventure.Play
                 else car.Speed = 0f;
             }
             view.Place(land, car, step);
+            for (int i = 0; i < 4 && GrassTrail.On; i++)
+                GrassTrail.Follow(10 + i, view.Root.TransformPoint(new Vector3(i % 2 == 0 ? -CarRules.HalfTrack : CarRules.HalfTrack, 0f,
+                    (i < 2 ? .5f : -.5f) * CarRules.Wheelbase)), .42f, 1f);
             view.Hinges(!Runs, step);
             view.Load(Logs);
             if (seat >= 0 && Play.Keys != null && Play.Keys.vKey.wasPressedThisFrame) Switch();

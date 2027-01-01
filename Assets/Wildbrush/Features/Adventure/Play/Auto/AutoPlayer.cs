@@ -66,7 +66,7 @@ namespace Wildbrush.Adventure.Play
         {
             yield return Wait(2f);
             while (studio.Moving) yield return null;
-            IEnumerator run = Report.Mode == "look" ? Look() : Report.Mode == "walk" ? Cross() : Report.Mode == "ways" ? Ways() : Report.Mode == "chop" ? Chop() : Report.Mode == "storyrun" ? StoryRun() : Report.Mode == "daily" ? Daily() : PlayThrough();
+            IEnumerator run = Report.Mode == "look" ? Look() : Report.Mode == "walk" ? Cross() : Report.Mode == "ways" ? Ways() : Report.Mode == "chop" ? Chop() : Report.Mode == "grass" ? Grass() : Report.Mode == "storyrun" ? StoryRun() : Report.Mode == "daily" ? Daily() : PlayThrough();
 #if !UNITY_WEBGL || UNITY_EDITOR
             if (Report.Mode == "pair") run = Pair();
 #endif

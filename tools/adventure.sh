@@ -3,15 +3,16 @@
 # or goes home from the fire again and again (ways),
 # or fells a dead tree, every frame a picture (chop).
 # Silent, and off the screen. Prints the head of report.md; exit 0 only when no error came.
-#   tools/adventure.sh Builds/next /storage/tmp-wildbrush/auto [auto|look|walk|ways|chop]
+#   tools/adventure.sh Builds/next /storage/tmp-wildbrush/auto [auto|look|walk|ways|chop|grass]
+# grass films the living grass (film-*.jpg, 20 a second).
 # FPS=30 keeps the computer cool when speed is not what is looked at. SEED=77 picks the map, WITHOUT=parts,left,out leaves parts out. Every run stops by itself after 10 minutes.
 # The folder must not be in /tmp: that is memory and small.
 set -eu
-[ $# -ge 2 ] && [ $# -le 3 ] || { echo "usage: adventure.sh <build folder> <output folder> [auto|look|walk|ways|chop]" >&2; exit 2; }
+[ $# -ge 2 ] && [ $# -le 3 ] || { echo "usage: adventure.sh <build folder> <output folder> [auto|look|walk|ways|chop|grass]" >&2; exit 2; }
 game="$(readlink -f "$1")/Ourwild.x86_64"
 [ -x "$game" ] || { echo "adventure: no game at $game" >&2; exit 2; }
 mode="${3:-auto}"
-case "$mode" in auto|look|walk|ways|chop) ;; *) echo "adventure: auto, look, walk, ways or chop, not $mode" >&2; exit 2 ;; esac
+case "$mode" in auto|look|walk|ways|chop|grass) ;; *) echo "adventure: auto, look, walk, ways, chop or grass, not $mode" >&2; exit 2 ;; esac
 mkdir -p "$2"
 out="$(readlink -f "$2")"
 rm -f "$out"/[0-9][0-9][0-9]-*.jpg "$out"/film-*.jpg "$out/report.md" "$out/adventure.wild"
