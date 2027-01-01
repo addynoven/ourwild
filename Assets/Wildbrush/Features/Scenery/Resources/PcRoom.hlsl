@@ -294,8 +294,10 @@ float RoofSnow(float3 w, float up)
     float3 p = CabinLocal(w);
     if (p.y < 3. || abs(p.x) > 5.4 || p.z < -8. || p.z > 5.) return 0.;
     float over = p.y - (4.95 - .3 * abs(p.x)); // metres above the ceiling's line; the edge boards end at .26
-    float lip = smoothstep(0., .05, over - .13 - .09 * ns(w.xz * 3.1 + 7.));
-    return max(smoothstep(.35, .7, up) * step(.1, over), lip * step(over, .6));
+    // From the ground one sees no more of it than what hangs over the gutter and the gable boards, a hand deep.
+    float rim = max(smoothstep(4.45, 4.55, abs(p.x)), max(smoothstep(4.08, 4.13, p.z), smoothstep(-3.40, -3.45, p.z)));
+    float lip = smoothstep(0., .04, over - .01 - .10 * ns(w.xz * 2.3 + 7.)) * rim * step(-.3, up);
+    return max(smoothstep(.35, .7, up) * step(.05, over), lip * step(over, .6));
 }
 
 // Whether a point belongs to the outside of the house: past the inner faces of the main room's walls.
