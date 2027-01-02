@@ -228,7 +228,7 @@ Shader "Wildbrush/Model"
                     g = lerp(g, g * float3(1.25, 1.05, .55), wet * .7);
                     float3 tip = g * 1.35 * (1. + float3(.09, .04, -.12) * smoothstep(.68, .85, hue) + float3(-.08, 0., .10) * smoothstep(.32, .15, hue));
                     float3 blade = WinterGrass(lerp(g, tip, smoothstep(.1, 1., i.color.a * 2.)), i.w, i.color.a * 2.);
-#ifdef WILDBRUSH_PC
+#if defined(WILDBRUSH_PC) && defined(WB_GRASS_MOTION)
                     if (_GrassMotion > .5)
                     {
                         float up = saturate(i.color.a * 2.);
@@ -247,7 +247,7 @@ Shader "Wildbrush/Model"
                     float sunny = (.5 + .5 * dot(normalize(i.n), _LightDir.xyz)) * (1. - .8 * _Night);
                     float3 top = g * (1.05 + .4 * dot(c, float3(.3, .5, .2))) + float3(.06, .04, .01) * sunny * smoothstep(.5, 1., i.color.a);
                     float3 tuft = lerp(g, top, smoothstep(.35, .95, i.color.a));
-#ifdef WILDBRUSH_PC
+#if defined(WILDBRUSH_PC) && defined(WB_GRASS_MOTION)
                     if (_GrassMotion > .5) tuft = GrassTone(g, i.w.xz, i.color.a);
 #endif
                     tuft = WinterGrass(tuft, i.w, i.color.a);
